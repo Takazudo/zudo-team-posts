@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.cloudflare/
+.wrangler/
+.zfb/
+.local/
+.env*
+.dev.vars*
+*.tgz
+.zfb-build/
+examples/local/public/team.css

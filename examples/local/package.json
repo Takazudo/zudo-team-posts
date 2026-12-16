@@ -1,0 +1,16 @@
+{
+  "name": "local-installation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "zfb css --input node_modules/@takazudo/zudo-team-posts/panel.css --output public/team.css --source 'node_modules/@takazudo/zudo-team-posts/dist/index.js' --no-default-highlight-styles && zfb build && zfb-adapter-cloudflare package --mode preview",
+    "dry-run": "cf deploy --prebuilt --mode preview --dry-run"
+  },
+  "dependencies": {
+    "@takazudo/zudo-team-posts": "workspace:*",
+    "@takazudo/zfb": "9.1.0",
+    "@takazudo/zfb-adapter-cloudflare": "9.1.0",
+    "@takazudo/zfb-runtime": "9.1.0",
+    "cf": "1.1.0"
+  }
+}
