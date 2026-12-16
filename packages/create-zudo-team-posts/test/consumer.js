@@ -167,6 +167,11 @@ try {
 	]);
 	for (const dest of ["sub/team-ci", "team-pnpm", "team-exact"]) {
 		assert.ok(existsSync(join(root, dest, ".gitignore")));
+		assert.ok(!existsSync(join(root, dest, "LICENSE")));
+		assert.match(
+			readFileSync(join(root, dest, "TEMPLATE-LICENSE.txt"), "utf8"),
+			/Copyright \(c\) 2026 Takeshi Takatsudo/,
+		);
 		for (const path of ["node_modules", ".git"])
 			assert.ok(!existsSync(join(root, dest, path)));
 	}

@@ -29,6 +29,7 @@ const inventory = [
 	[
 		...shared,
 		"panel.css",
+		"NOTICE.txt",
 		..."account appearance auth blocks connections content domain icons images index inter media notifications notificationview protocol publication publicview reader registry resources routes server studio writer writerbundle"
 			.split(" ")
 			.flatMap((name) => ["dist/" + name + ".js", "dist/" + name + ".d.ts"]),
@@ -41,7 +42,7 @@ const inventory = [
 		...shared,
 		"bin/create-zudo-team-posts.js",
 		"index.js",
-		..."app.css env.example.in gitignore.in package.json.in tsconfig.json README.md local.mjs bindings.ts cloudflare.config.ts zfb.config.ts pages/account.tsx pages/index.tsx protocol.tsx pages/ready.tsx"
+		..."TEMPLATE-LICENSE.txt app.css env.example.in gitignore.in package.json.in tsconfig.json README.md local.mjs bindings.ts cloudflare.config.ts zfb.config.ts pages/account.tsx pages/index.tsx protocol.tsx pages/ready.tsx"
 			.split(" ")
 			.map((p) => "template/v1/" + p),
 	],
@@ -115,10 +116,36 @@ export function packPair(out) {
 				url: "git+https://github.com/Takazudo/zudo-team-posts.git",
 				directory: "packages/" + folder,
 			});
-			assert.ok(!pack.manifest.private && pack.manifest.license);
+			assert.ok(!pack.manifest.private);
+			assert.equal(pack.manifest.license, "MIT");
+			const license = extract("LICENSE");
+			assert.equal(
+				digest(license),
+				"eafd48167bb9c706c9206200e08e03d5987e54c59547b6173332dbf686515dea",
+				"Expected the reviewed complete MIT notice",
+			);
+			if (index === 0) {
+				assert.deepEqual(
+					extract("NOTICE.txt"),
+					readFileSync(
+						join(import.meta.dirname, "../../scripts/studio/NOTICE.txt"),
+					),
+				);
+				assert.match(
+					extract("dist/writerbundle.js").toString(),
+					/BSD 3-Clause License/,
+				);
+			} else {
+				assert.ok(
+					extract("template/v1/TEMPLATE-LICENSE.txt")
+						.toString()
+						.endsWith(license.toString()),
+				);
+			}
 			if (index) {
 				const template = JSON.parse(extract("template/v1/package.json.in"));
 				assert.equal(template.private, true);
+				assert.ok(!Object.hasOwn(template, "license"));
 				assert.equal(template.dependencies[runtime], pair[0].version);
 				assert.match(
 					extract(pack.manifest.bin[name]).toString(),

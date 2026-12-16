@@ -57,7 +57,7 @@ try {
 	for (const { path } of pack.files)
 		assert.match(
 			path,
-			/^(dist\/[a-z]+(\.d\.ts|\.js)|panel\.css|package\.json|migrations\/\d+(\.down)?\.sql|README\.md|CHANGELOG\.md|LICENSE)$/,
+			/^(dist\/[a-z]+(\.d\.ts|\.js)|panel\.css|package\.json|migrations\/\d+(\.down)?\.sql|README\.md|CHANGELOG\.md|LICENSE|NOTICE\.txt)$/,
 		);
 	writeFileSync(join(cwd, "package.json"), '{"private":true,"type":"module"}');
 	run("npm", [

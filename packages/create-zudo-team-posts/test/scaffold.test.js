@@ -69,6 +69,13 @@ test("offline creation, safe repeat and symlink ancestry", (t) => {
 	const manifest = JSON.parse(readFileSync(join(app, "package.json")));
 	assert.equal(manifest.name, "my-team");
 	assert.equal(manifest.private, true);
+	assert.ok(!Object.hasOwn(manifest, "license"));
+	assert.ok(!existsSync(join(app, "LICENSE")));
+	assert.ok(
+		readFileSync(join(app, "TEMPLATE-LICENSE.txt"), "utf8").endsWith(
+			readFileSync(new URL("../LICENSE", import.meta.url), "utf8"),
+		),
+	);
 	assert.ok(existsSync(join(app, ".gitignore")));
 	assert.ok(!existsSync(join(app, ".git")));
 	assert.ok(!existsSync(join(app, "node_modules")));
