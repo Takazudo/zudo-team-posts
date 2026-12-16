@@ -9,20 +9,32 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import { routeSource } from "../../packages/zudo-team-posts/dist/routes.js";
-import { validate, fixture } from "./target.mjs";
+import { validate, fixture, firstInstall } from "./target.mjs";
 
-const synthetic = process.argv[2] === "--fixture";
+const input = process.argv[2];
+const qa = input === "--fixture-qa";
+const synthetic = qa || input === "--fixture";
+function privateInventory() {
+	try {
+		return JSON.parse(readFileSync(input, "utf8"));
+	} catch {
+		throw Error("Cannot read private inventory JSON");
+	}
+}
 const target = validate(
-	synthetic ? fixture : JSON.parse(readFileSync(process.argv[2], "utf8")),
+	synthetic ? (qa ? firstInstall : fixture) : privateInventory(),
 	synthetic,
 );
+const disabled = target.mailMode === "disabled";
 mkdirSync(".local", { recursive: true, mode: 0o700 });
 const root = mkdtempSync(".local/isolated-");
 const { app, mail, origin, database, bucket, bootstrap, sender, recipient } =
 	target;
 for (const [kind, values] of Object.entries({
-	mail: { mail, origin, sender, recipient },
-	app: { app, mail, origin, database, bucket, bootstrap },
+	mail: disabled
+		? { mail, disabled }
+		: { mail, origin, sender, recipient, disabled },
+	app: { app, mail, origin, database, bucket, bootstrap, disabled },
 })) {
 	const cwd = resolve(root, kind);
 	mkdirSync(cwd);
@@ -34,7 +46,7 @@ for (const [kind, values] of Object.entries({
 	writeFileSync(`${cwd}/target.json`, JSON.stringify(values), { mode: 0o600 });
 	const options = {
 		cwd,
-		stdio: "inherit",
+		stdio: synthetic ? "inherit" : "ignore",
 		env: {
 			PATH: `${resolve("node_modules/.bin")}:${process.env.PATH}`,
 			CI: "true",
@@ -98,7 +110,7 @@ for (const [kind, values] of Object.entries({
 		run("cf", "deploy", "--prebuilt", "--mode", "isolated", "--dry-run");
 }
 if (synthetic)
-	execFileSync(process.execPath, ["ops/isolated/check.mjs", root], {
+	execFileSync(process.execPath, ["ops/isolated/check.mjs", root, input], {
 		stdio: "inherit",
 	});
 console.log(root);

@@ -15,7 +15,9 @@ export default defineConfig({
 			ASSETS: bindings.assets(),
 			DB: bindings.d1({ id: target.database }),
 			MEDIA: bindings.r2({ name: target.bucket }),
-			MAIL: bindings.worker({ worker: target.mail }),
+			...(target.disabled
+				? {}
+				: { MAIL: bindings.worker({ worker: target.mail }) }),
 			BETTER_AUTH_URL: bindings.text(target.origin),
 			BETTER_AUTH_SECRET: bindings.secret(),
 			...(target.bootstrap ? { BOOTSTRAP_EMAIL: bindings.secret() } : {}),

@@ -8,10 +8,12 @@ export default defineConfig({
 		compatibilityDate: "2026-06-01",
 		workersDev: false,
 		previewUrls: false,
-		env: {
-			APP_ORIGIN: bindings.text(target.origin),
-			FROM: bindings.text(target.sender),
-			TO: bindings.text(target.recipient),
-		},
+		env: target.disabled
+			? { MAIL_MODE: bindings.text("disabled") }
+			: {
+					APP_ORIGIN: bindings.text(target.origin),
+					FROM: bindings.text(target.sender),
+					TO: bindings.text(target.recipient),
+				},
 	},
 });

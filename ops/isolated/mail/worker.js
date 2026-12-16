@@ -3,6 +3,7 @@ const reply = (status) =>
 
 export default {
 	async fetch(request, env) {
+		if (env.MAIL_MODE === "disabled") return reply(503);
 		if (
 			request.method !== "POST" ||
 			request.url !== "https://mail.internal/code" ||
