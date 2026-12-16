@@ -3,9 +3,50 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-import { fixture, validate } from "./target.mjs";
+import { fixture, validate, firstInstall } from "./target.mjs";
 import { plan, ledger } from "./ledger.mjs";
 
+const disabled = process.argv[3] === "--fixture-qa";
+for (const shape of [fixture, firstInstall]) {
+	for (const production of [fixture.production, firstInstall.production])
+		validate({ ...shape, production }, true);
+	for (const production of [
+		undefined,
+		null,
+		{},
+		{ status: null },
+		{ status: "absent", app: "other" },
+		{ ...fixture.production, status: "absent" },
+		{ app: "other" },
+	])
+		assert.throws(() => validate({ ...shape, production }, true));
+	for (const key of Object.keys(fixture.production)) {
+		const inventory = { ...fixture.production };
+		delete inventory[key];
+		assert.throws(() => validate({ ...shape, production: inventory }, true));
+		assert.throws(() =>
+			validate(
+				{
+					...shape,
+					production: { ...fixture.production, [key]: fixture[key] },
+				},
+				true,
+			),
+		);
+	}
+	for (const key of Object.keys(shape))
+		assert.throws(() => validate({ ...shape, [key]: null }, true));
+}
+for (const patch of [
+	{ mailMode: "enabled" },
+	{ bootstrap: true },
+	{ sender: null },
+	{ recipient: null },
+	{ sender: fixture.sender, recipient: fixture.recipient },
+]) {
+	assert.throws(() => validate({ ...firstInstall, ...patch }, true));
+}
+assert.throws(() => validate({ ...fixture, mailMode: "disabled" }, true));
 for (const patch of [
 	{ origin: "http://127.0.0.1" },
 	{ origin: "https://isolated.example.test/path" },
@@ -33,15 +74,15 @@ function load(kind) {
 const app = load("app"),
 	mail = load("mail");
 assert.equal(mail.domains, undefined);
-assert.deepEqual(Object.keys(mail.env).sort(), ["APP_ORIGIN", "FROM", "TO"]);
+
 assert.deepEqual(app.domains, ["isolated.example.test"]);
 assert.deepEqual(app.env, {
 	DB: { type: "d1", id: fixture.database },
 	MEDIA: { type: "r2", name: fixture.bucket },
-	MAIL: { type: "worker", worker: mail.name },
+	...(disabled ? {} : { MAIL: { type: "worker", worker: mail.name } }),
 	ASSETS: { type: "assets" },
 	BETTER_AUTH_URL: { type: "text", value: fixture.origin },
-	BOOTSTRAP_EMAIL: { type: "secret" },
+	...(disabled ? {} : { BOOTSTRAP_EMAIL: { type: "secret" } }),
 	BETTER_AUTH_SECRET: { type: "secret" },
 });
 const directory = `${output("app")}/assets`;
@@ -58,11 +99,16 @@ for (const file of ["__zfb/routes.json", "team.css"])
 const bindings = Object.fromEntries(
 	Object.entries(mail.env).map(([k, v]) => [k, v.value]),
 );
-assert.deepEqual(bindings, {
-	APP_ORIGIN: fixture.origin,
-	FROM: fixture.sender,
-	TO: fixture.recipient,
-});
+assert.deepEqual(
+	bindings,
+	disabled
+		? { MAIL_MODE: "disabled" }
+		: {
+				APP_ORIGIN: fixture.origin,
+				FROM: fixture.sender,
+				TO: fixture.recipient,
+			},
+);
 const adapter = (await import(`${output("mail")}/bundle/worker.js`)).default;
 const calls = [];
 const fake = {
@@ -88,31 +134,71 @@ const send = (patch, env) =>
 		env,
 	);
 assert.equal((await send({}, bindings)).status, 503);
-for (const bad of [
-	{ origin: "https://other.test" },
-	{ code: "short" },
-	{ email: "other@example.test" },
-	{ cc: "other@example.test" },
-])
-	assert.equal((await send(bad, fake)).status, 400);
-assert.equal(calls.length, 0);
-assert.equal(
-	(
-		await send(
-			{},
-			{
-				...bindings,
-				OUTBOUND: {
-					send() {
-						throw Error("offline");
+if (disabled) {
+	const mailRoot = `${output("mail")}/bundle`;
+	const service = new Miniflare(
+		convertV4MiniflareOptions({
+			host: "127.0.0.1",
+			port: 0,
+			compatibilityDate: mail.compatibilityDate,
+			modulesRoot: mailRoot,
+			modules: [{ type: "ESModule", path: `${mailRoot}/worker.js` }],
+			bindings,
+		}),
+	);
+	try {
+		const response = await service.dispatchFetch("https://mail.internal/code", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(payload),
+		});
+		assert.equal(response.status, 503);
+		assert.equal(await response.text(), "");
+		assert.equal(response.headers.get("cache-control"), "no-store");
+		assert.equal(
+			(
+				await send(
+					{},
+					{
+						...fake,
+						FROM: fixture.sender,
+						TO: fixture.recipient,
+						APP_ORIGIN: fixture.origin,
+					},
+				)
+			).status,
+			503,
+		);
+		assert.equal(calls.length, 0);
+	} finally {
+		await service.dispose();
+	}
+} else {
+	for (const bad of [
+		{ origin: "https://other.test" },
+		{ code: "short" },
+		{ email: "other@example.test" },
+		{ cc: "other@example.test" },
+	])
+		assert.equal((await send(bad, fake)).status, 400);
+	assert.equal(calls.length, 0);
+	assert.equal(
+		(
+			await send(
+				{},
+				{
+					...bindings,
+					OUTBOUND: {
+						send() {
+							throw Error("offline");
+						},
 					},
 				},
-			},
-		)
-	).status,
-	503,
-);
-
+			)
+		).status,
+		503,
+	);
+}
 const root = `${output("app")}/bundle`;
 const mf = new Miniflare(
 	convertV4MiniflareOptions({
@@ -135,9 +221,11 @@ const mf = new Miniflare(
 		bindings: {
 			BETTER_AUTH_URL: fixture.origin,
 			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
-			BOOTSTRAP_EMAIL: fixture.recipient,
+			...(disabled ? {} : { BOOTSTRAP_EMAIL: fixture.recipient }),
 		},
-		serviceBindings: { MAIL: (request) => adapter.fetch(request, fake) },
+		serviceBindings: disabled
+			? {}
+			: { MAIL: (request) => adapter.fetch(request, fake) },
 	}),
 );
 try {
@@ -165,32 +253,73 @@ try {
 	await batch((await history()).apply);
 	assert.deepEqual((await history()).apply, []);
 	assert.throws(() => plan([{ id: "0001", checksum: "changed" }]));
-	assert.equal((await get("/ready")).status, 204);
-	assert.equal(calls.length, 0);
-	assert.equal((await get("/")).status, 401);
-	assert.equal(
-		(await post({ action: "request", email: fixture.recipient })).status,
-		303,
-	);
-	assert.equal(calls.length, 1);
-	assert.equal(calls[0].to, fixture.recipient);
-	assert.equal(calls[0].from, fixture.sender);
-	const code = calls[0].text.match(/[a-f0-9]{32}/)[0];
-	const login = await post({ action: "verify", code });
-	assert.equal(login.status, 303);
-	const session = login.headers.get("set-cookie");
-	assert.ok(session?.includes("Secure") && session.includes("HttpOnly"));
-	const headers = { Cookie: session.split(";")[0] };
-	assert.equal((await get("/", headers)).status, 200);
-	assert.match(await (await get("/account", headers)).text(), /Manage members/);
-	await batch((await history()).rollback);
-	assert.equal((await get("/ready")).status, 503);
-	await batch((await history()).apply);
-	assert.equal((await get("/", headers)).status, 401);
-	assert.equal((await get("/ready")).status, 204);
-	console.log(
-		"Isolated fixture passed: private adapter, assets, D1 recovery, readiness, HTTPS enrollment and session reset",
-	);
+	if (disabled) {
+		const denial = async (path, status, accept) => {
+			const res = await get(path, { accept });
+			assert.equal(res.status, status);
+			assert.equal(res.headers.get("cache-control"), "private, no-store");
+			assert.equal(res.headers.get("set-cookie"), null);
+			return res;
+		};
+		assert.equal(
+			await (await denial("/ready", 503, "application/json")).text(),
+			"",
+		);
+		assert.deepEqual(
+			await (await denial("/", 401, "application/json")).json(),
+			{ error: "unauthorized" },
+		);
+		assert.equal(
+			(await denial("/", 303, "text/html")).headers.get("location"),
+			"/account?back=%2F",
+		);
+		assert.doesNotMatch(
+			await (await denial("/account", 200, "text/html")).text(),
+			/Manage members|example.test/,
+		);
+		const result = await post({ action: "request", email: fixture.recipient });
+		assert.equal(result.status, 303);
+		assert.equal(result.headers.get("location"), "/account?sent=1&back=%2F");
+		for (const table of ["tp_codes", "tp_members", "tp_installation"])
+			assert.equal(
+				await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first("n"),
+				0,
+			);
+		assert.equal(calls.length, 0);
+		console.log(
+			"First-install QA passed: no mail, no enrollment, guest denied, readiness 503",
+		);
+	} else {
+		assert.equal((await get("/ready")).status, 204);
+		assert.equal(calls.length, 0);
+		assert.equal((await get("/")).status, 401);
+		assert.equal(
+			(await post({ action: "request", email: fixture.recipient })).status,
+			303,
+		);
+		assert.equal(calls.length, 1);
+		assert.equal(calls[0].to, fixture.recipient);
+		assert.equal(calls[0].from, fixture.sender);
+		const code = calls[0].text.match(/[a-f0-9]{32}/)[0];
+		const login = await post({ action: "verify", code });
+		assert.equal(login.status, 303);
+		const session = login.headers.get("set-cookie");
+		assert.ok(session?.includes("Secure") && session.includes("HttpOnly"));
+		const headers = { Cookie: session.split(";")[0] };
+		assert.equal((await get("/", headers)).status, 200);
+		assert.match(
+			await (await get("/account", headers)).text(),
+			/Manage members/,
+		);
+		await batch((await history()).rollback);
+		assert.equal((await get("/ready")).status, 503);
+		await batch((await history()).apply);
+		assert.equal((await get("/", headers)).status, 401);
+		assert.equal((await get("/ready")).status, 204);
+		console.log(
+			"Isolated fixture passed: private adapter, assets, D1 recovery, readiness, HTTPS enrollment and session reset",
+		);
+	}
 } finally {
 	await mf.dispose();
 }

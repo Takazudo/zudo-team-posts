@@ -35,7 +35,44 @@ function mailbox(address) {
 	);
 }
 const uuid = /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+
+export const firstInstall = {
+	app: fixture.app,
+	mail: fixture.mail,
+	origin: fixture.origin,
+	database: fixture.database,
+	bucket: fixture.bucket,
+	bootstrap: false,
+	mailMode: "disabled",
+	production: { status: "absent" },
+};
+function exact(value, shape) {
+	return (
+		value !== null &&
+		typeof value === "object" &&
+		!Array.isArray(value) &&
+		Object.keys(value).length === Object.keys(shape).length &&
+		Object.keys(shape).every((k) => Object.hasOwn(value, k))
+	);
+}
+function disjoint(p, resources) {
+	if (exact(p, firstInstall.production)) return p.status === "absent";
+	return (
+		exact(p, fixture.production) &&
+		canonical(p.origin) &&
+		typeof p.database === "string" &&
+		uuid.test(p.database) &&
+		Object.values(p).every(
+			(x) =>
+				typeof x === "string" &&
+				x.trim() &&
+				x === x.trim() &&
+				!resources.includes(x.toLowerCase()),
+		)
+	);
+}
 export function validate(t, synthetic = false) {
+	const disabled = exact(t, firstInstall);
 	const {
 		app,
 		mail,
@@ -48,8 +85,14 @@ export function validate(t, synthetic = false) {
 		production,
 	} = t;
 	const names = [app, mail, bucket];
+	const envelope = disabled ? [] : [sender, recipient];
 	if (
-		Object.keys(t).sort().join() !== Object.keys(fixture).sort().join() ||
+		(disabled
+			? t.mailMode !== "disabled" || bootstrap !== false
+			: !exact(t, fixture) ||
+				!mailbox(sender) ||
+				!mailbox(recipient) ||
+				sender === recipient) ||
 		names.some(
 			(n) =>
 				typeof n !== "string" ||
@@ -60,24 +103,10 @@ export function validate(t, synthetic = false) {
 		!uuid.test(database) ||
 		!canonical(origin) ||
 		typeof bootstrap !== "boolean" ||
-		!mailbox(sender) ||
-		!mailbox(recipient) ||
-		sender === recipient ||
-		!production ||
-		Object.keys(production).sort().join() !==
-			Object.keys(fixture.production).sort().join() ||
-		!canonical(production.origin) ||
-		!uuid.test(production.database) ||
-		Object.values(production).some(
-			(x) =>
-				typeof x !== "string" ||
-				!x.trim() ||
-				x !== x.trim() ||
-				[...names, database, origin].includes(x.toLowerCase()),
-		) ||
+		!disjoint(production, [...names, database, origin]) ||
 		(!synthetic &&
 			(database === fixture.database ||
-				[origin, sender, recipient].some((x) => x.endsWith(".test"))))
+				[origin, ...envelope].some((x) => x.endsWith(".test"))))
 	)
 		throw Error("Incomplete or overlapping isolated inventory");
 	return t;
