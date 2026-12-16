@@ -1,8 +1,42 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline/promises";
 import { scaffold } from "../index.js";
 import pkg from "../package.json" with { type: "json" };
+
+// Keep the CLI event loop responsive while the package manager owns the terminal.
+async function install(target, dest, manager) {
+	const child = spawn(manager, ["install"], { cwd: target, stdio: "inherit" });
+	let interrupted = false;
+	let timer;
+	function interrupt() {
+		if (interrupted) return;
+		interrupted = true;
+		child.kill("SIGINT");
+		timer = setTimeout(() => child.kill("SIGKILL"), 3000);
+	}
+	process.on("SIGINT", interrupt);
+	try {
+		const [status, signal] = await once(child, "close");
+		if (signal === "SIGINT") interrupted = true;
+		if (status !== 0 || interrupted) throw Error("Install failed");
+	} catch (cause) {
+		if (interrupted) process.exitCode = 130;
+		throw Error(
+			"Project retained. Retry inside " +
+				dest +
+				" with " +
+				manager +
+				" install",
+			{ cause },
+		);
+	} finally {
+		clearTimeout(timer);
+		process.off("SIGINT", interrupt);
+	}
+}
 
 async function main() {
 	const { values, positionals } = parseArgs({
@@ -50,11 +84,12 @@ async function main() {
 		}
 	}
 	if (!dest) throw Error("Expected a project directory");
-	const { runtime } = scaffold(dest, {
+	const { target, runtime } = scaffold(dest, {
 		manager,
 		git: !values["no-git"],
-		install: !values["no-install"],
+		install: false,
 	});
+	if (!values["no-install"]) await install(target, dest, manager);
 	console.log(
 		"Initializer",
 		pkg.version,
@@ -71,5 +106,5 @@ async function main() {
 }
 main().catch((e) => {
 	console.error(e.message);
-	process.exitCode = 1;
+	process.exitCode ??= 1;
 });

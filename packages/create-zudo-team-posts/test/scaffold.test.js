@@ -102,3 +102,68 @@ test("abort before committing and failed install recovery", (t) => {
 	assert.match(result.stderr, /pnpm install/);
 	assert.ok(existsSync(join(dir, "retry", "package.json")));
 });
+
+test("a late path failure leaves no new parent or staging residue", (t) => {
+	const dir = sandbox(t);
+	writeFileSync(join(dir, "mine"), "keep");
+	const result = run(
+		dir,
+		"new/inner/" + "x".repeat(256) + "/app",
+		"--no-install",
+		"--no-git",
+	);
+	assert.equal(result.status, 1);
+	assert.deepEqual(readdirSync(dir), ["mine"]);
+	assert.equal(readFileSync(join(dir, "mine"), "utf8"), "keep");
+});
+
+test("SIGINT during installation gives a retry command and retains a complete host", (t) => {
+	const dir = sandbox(t);
+	writeFileSync(
+		join(dir, "pnpm"),
+		`#!${process.execPath}
+process.on('SIGINT',()=>process.exit(130));
+process.kill(process.ppid,'SIGINT');
+setTimeout(()=>process.exit(0),1500);
+`,
+		{ mode: 0o755 },
+	);
+	const result = run(
+		dir,
+		"nested/app",
+		"--no-git",
+		"--package-manager",
+		"pnpm",
+	);
+	assert.match(result.stderr, /nested\/app.*pnpm install/);
+	assert.equal(result.status, 130);
+	assert.ok(existsSync(join(dir, "nested/app/package.json")));
+	assert.ok(existsSync(join(dir, "nested/app/pages/ready.tsx")));
+	assert.equal(run(dir, "nested/app", "--no-git", "--no-install").status, 1);
+});
+
+test("a concurrent destination wins while a partial scaffold stays private", (t) => {
+	const dir = sandbox(t);
+	const original = process.cwd();
+	const signal = {
+		throwIfAborted() {
+			const stage = readdirSync(dir).find((name) =>
+				name.startsWith(".team-posts-"),
+			);
+			if (stage && readdirSync(join(dir, stage)).length && !existsSync("app")) {
+				writeFileSync("app", "concurrent data", { flag: "wx" });
+			}
+		},
+	};
+	try {
+		process.chdir(dir);
+		assert.throws(
+			() => scaffold("app", { install: false, git: false, signal }),
+			/Refusing existing path/,
+		);
+		assert.deepEqual(readdirSync(dir), ["app"]);
+		assert.equal(readFileSync("app", "utf8"), "concurrent data");
+	} finally {
+		process.chdir(original);
+	}
+});

@@ -2,11 +2,14 @@ import { execFileSync } from "node:child_process";
 import {
 	lstatSync,
 	mkdirSync,
+	mkdtempSync,
+	renameSync,
+	rmSync,
 	readdirSync,
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const template = fileURLToPath(new URL("./template/v1/", import.meta.url));
@@ -62,36 +65,65 @@ export function scaffold(
 		throw Error("Unsafe destination");
 	const files = plan(template, name);
 	const target = resolve(destination);
-	const dirs = new Map();
+	const existing = new Map();
+	let parent = process.cwd();
+	let missing = 0;
+	for (; missing < parts.length; missing++) {
+		const path = join(parent, parts[missing]);
+		const info = lstatSync(path, { throwIfNoEntry: false });
+		if (!info) break;
+		if (path === target || !info.isDirectory())
+			throw Error("Refusing existing path: " + path);
+		existing.set(path, info);
+		parent = path;
+	}
+	const first = join(parent, parts[missing]);
 	function check() {
 		signal?.throwIfAborted();
-		for (const [path, ino] of dirs) {
+		for (const [path, expected] of existing) {
 			const info = lstatSync(path);
-			if (!info.isDirectory() || info.ino !== ino)
+			if (
+				!info.isDirectory() ||
+				info.ino !== expected.ino ||
+				info.dev !== expected.dev
+			)
 				throw Error("Directory changed: " + path);
 		}
 	}
-	function directory(path, exclusive) {
+	function vacant() {
 		check();
-		const old = lstatSync(path, { throwIfNoEntry: false });
-		if (old && (exclusive || !old.isDirectory()))
-			throw Error("Refusing existing path: " + path);
-		if (!old) mkdirSync(path, { mode: 0o700 });
-		const info = lstatSync(path);
-		if (!info.isDirectory()) throw Error("Invalid directory");
-		dirs.set(path, info.ino);
+		if (lstatSync(first, { throwIfNoEntry: false }))
+			throw Error("Refusing existing path: " + first);
 	}
-	let parent = process.cwd();
-	for (const part of parts) {
-		parent = join(parent, part);
-		directory(parent, parent === target);
+	// Stage the entire missing suffix on the destination filesystem. No new
+	// ancestor becomes visible under its requested name until the final rename.
+	vacant();
+	const stage = mkdtempSync(join(parent, ".team-posts-"));
+	const owned = lstatSync(stage);
+	function sameStage() {
+		const info = lstatSync(stage, { throwIfNoEntry: false });
+		return (
+			info?.isDirectory() && info.ino === owned.ino && info.dev === owned.dev
+		);
 	}
-	for (const [path, text] of files) {
-		const file = join(target, path);
-		const folder = file.slice(0, file.lastIndexOf("/"));
-		if (!dirs.has(folder)) directory(folder, true);
-		check();
-		writeFileSync(file, text, { flag: "wx" });
+	let committed = false;
+	try {
+		const root = join(stage, ...parts.slice(missing + 1));
+		for (const [path, text] of files) {
+			signal?.throwIfAborted();
+			const file = join(root, path);
+			mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+			writeFileSync(file, text, { flag: "wx" });
+		}
+		const project = lstatSync(root);
+		vacant();
+		if (!sameStage()) throw Error("Staging directory changed");
+		renameSync(stage, first);
+		committed = true;
+		existing.set(first, owned);
+		existing.set(target, project);
+	} finally {
+		if (!committed && sameStage()) rmSync(stage, { recursive: true });
 	}
 	check();
 	function run(command, args) {
