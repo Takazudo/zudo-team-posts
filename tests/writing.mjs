@@ -144,6 +144,12 @@ try {
 			await page.click("#preview");
 			await page.click("#zoom");
 			await page.waitForSelector("#divider");
+			assert.equal(
+				await page.evaluate(() => document.activeElement.id),
+				"paper",
+			);
+			await page.keyboard.press("Shift+Escape");
+			assert.ok(await page.locator("#desk.maximized").isVisible());
 			assert.equal(await page.locator("header").evaluate((e) => e.inert), true);
 			await shot(page, "maximized");
 			await page.click("#zoom");

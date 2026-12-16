@@ -34,6 +34,10 @@ export function layout(
 	};
 	function sync() {
 		const split = desk.getBoundingClientRect().width >= 864;
+		if (!split && desk.dataset.split === "true") {
+			if (editor.hasFocus()) preview = false;
+			else if (paper.contains(document.activeElement)) preview = true;
+		}
 		desk.dataset.split = String(split);
 		desk.dataset.preview = String(preview);
 		byId("write").setAttribute("aria-pressed", String(!preview));
@@ -75,10 +79,11 @@ export function layout(
 		zoom.setAttribute("aria-label", on ? "Restore editor" : "Maximize editor");
 		zoom.title = on ? "Restore editor" : "Maximize editor";
 		sync();
-		if (!on) window.scrollTo(0, scroll);
-		else if (!composing()) {
-			if (preview && desk.dataset.split === "false")
-				paper.focus({ preventScroll: true });
+		if (!on) {
+			window.scrollTo(0, scroll);
+			zoom.focus({ preventScroll: true });
+		} else if (!composing()) {
+			if (preview) paper.focus({ preventScroll: true });
 			else editor.focus();
 		}
 	}
@@ -88,13 +93,21 @@ export function layout(
 			e.key === "Escape" &&
 			!e.defaultPrevented &&
 			!e.isComposing &&
+			e.keyCode !== 229 &&
+			!e.altKey &&
+			!e.ctrlKey &&
+			!e.shiftKey &&
+			!e.metaKey &&
 			!composing() &&
 			!document.querySelector("dialog[open],.cm-tooltip") &&
-			!(vim() && editor.hasFocus()) &&
+			!(
+				vim() &&
+				(editor.hasFocus() || byId("mount").contains(document.activeElement))
+			) &&
 			desk.classList.contains("maximized")
 		) {
+			e.preventDefault();
 			maximize(false);
-			zoom.focus({ preventScroll: true });
 		}
 	});
 	window.addEventListener("pagehide", () => {
