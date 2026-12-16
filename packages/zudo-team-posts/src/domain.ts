@@ -48,6 +48,7 @@ export interface FeedQuery {
 	starred?: boolean;
 	cursor?: string;
 	oldest?: boolean;
+	mostStars?: boolean;
 }
 export interface Article {
 	id: string;
@@ -63,7 +64,7 @@ export interface Article {
 	topic: string;
 	version: number;
 	recorded: number;
-	first_seq: number;
+	first_seq: number | null;
 	stars: number;
 	starred: number;
 	saved: number;
@@ -307,6 +308,58 @@ function service(
 		).first<Article>();
 		return row ?? deny();
 	}
+	// Member-only discovery. Apply both the document ACL and account check in the read.
+	async function drafts(cursor = "") {
+		const { member } = await actor("personal");
+		check(
+			!cursor ||
+				(/^[1-9]\d*$/.test(cursor) && Number.isSafeInteger(Number(cursor))),
+			"Invalid cursor",
+		);
+		const rows = (
+			await sql(
+				`SELECT p.id,p.owner,p.head version,p.published,v.title,v.recorded,v.seq
+ FROM tp_posts p JOIN tp_versions v ON v.post=p.id AND v.version=p.head
+ WHERE p.head IS NOT p.published AND ${editor} AND EXISTS(${active}) AND v.seq<? ORDER BY v.seq DESC LIMIT 21`,
+				member,
+				member,
+				member,
+				cursor ? Number(cursor) : Number.MAX_SAFE_INTEGER,
+			).all<{
+				id: string;
+				owner: string;
+				version: number;
+				published: number | null;
+				title: string;
+				recorded: number;
+				seq: number;
+			}>()
+		).results;
+		return {
+			items: rows.slice(0, 20),
+			next: rows.length > 20 ? String(rows[19].seq) : null,
+		};
+	}
+	async function editors(id: string) {
+		const { member } = await actor("personal");
+		const row = await sql(
+			`SELECT p.owner,p.head version,
+ (SELECT json_group_array(json_object('id',u.id,'name',u.name)) FROM tp_editors e
+ JOIN tp_members m ON m.id=e.member JOIN user u ON u.id=e.member
+ WHERE e.post=p.id AND m.role!='revoked') people
+ FROM tp_posts p WHERE p.id=? AND ${editor} AND EXISTS(${active})`,
+			id,
+			member,
+			member,
+			member,
+		).first<{ owner: string; version: number; people: string }>();
+		if (!row) deny();
+		return {
+			owner: row.owner,
+			version: row.version,
+			coEditors: JSON.parse(row.people) as { id: string; name: string }[],
+		};
+	}
 	async function history(id: string) {
 		const { member } = await actor("personal");
 		return (
@@ -382,8 +435,17 @@ function service(
 	}
 	async function feed(filters: FeedQuery = {}) {
 		const { member, client } = await actor("read");
-		const { q, topic, kind, owner, collection, starred, cursor, oldest } =
-			filters;
+		const {
+			q,
+			topic,
+			kind,
+			owner,
+			collection,
+			starred,
+			cursor,
+			oldest,
+			mostStars,
+		} = filters;
 		if (client && (collection !== undefined || starred)) deny();
 		const where = ["v.version=p.published", "EXISTS(" + active + ")"],
 			params: unknown[] = [client ? "" : member, client ? "" : member, member];
@@ -413,7 +475,21 @@ function service(
 				q,
 			);
 		}
-		if (cursor) {
+		check(!(oldest && mostStars), "Choose one sort order");
+		if (cursor && mostStars) {
+			const pair = cursor.match(/^(0|[1-9]\d*)\.([1-9]\d*)$/);
+			check(
+				pair &&
+					Number.isSafeInteger(Number(pair[1])) &&
+					Number.isSafeInteger(Number(pair[2])),
+				"Invalid star cursor",
+			);
+			add(
+				"((SELECT count(*) FROM tp_stars WHERE post=p.id),p.first_seq)<(?,?)",
+				Number(pair[1]),
+				Number(pair[2]),
+			);
+		} else if (cursor) {
 			check(
 				/^[1-9]\d*$/.test(cursor) && Number.isSafeInteger(Number(cursor)),
 				"Invalid cursor",
@@ -426,7 +502,9 @@ function service(
 					tables +
 					"WHERE " +
 					where.join(" AND ") +
-					" ORDER BY p.first_seq " +
+					(mostStars
+						? " ORDER BY stars DESC,p.first_seq "
+						: " ORDER BY p.first_seq ") +
 					(oldest ? "ASC" : "DESC") +
 					" LIMIT 11",
 				...params,
@@ -434,7 +512,10 @@ function service(
 		).results;
 		return {
 			items: rows.slice(0, 10),
-			next: rows.length > 10 ? String(rows[9].first_seq) : null,
+			next:
+				rows.length > 10
+					? (mostStars ? rows[9].stars + "." : "") + String(rows[9].first_seq)
+					: null,
 		};
 	}
 	async function profile(id: string) {
@@ -547,6 +628,8 @@ function service(
 	return {
 		save,
 		read,
+		drafts,
+		editors,
 		history,
 		restore,
 		share,

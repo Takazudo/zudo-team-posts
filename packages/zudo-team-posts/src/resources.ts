@@ -11,14 +11,23 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 	const key = "team-posts:" + feed.closest("[data-reader]").dataset.reader;
 	try {
 		automatic.checked = localStorage.getItem(key + ":auto") !== "off";
-		const sort = localStorage.getItem(key + ":sort");
-		if (url.searchParams.has("sort"))
-			localStorage.setItem(
-				key + ":sort",
-				url.searchParams.get("sort") === "oldest" ? "oldest" : "latest",
-			);
-		else if (sort === "oldest" && !url.searchParams.has("cursor")) {
-			url.searchParams.set("sort", "oldest");
+		for (const [name, choices] of [
+			["sort", ["latest", "oldest", "stars"]],
+			["layout", ["blog", "cards", "list"]],
+		]) {
+			const value = url.searchParams.get(name);
+			const stored = localStorage.getItem(key + ":" + name);
+			if (choices.includes(value))
+				localStorage.setItem(key + ":" + name, value);
+			else if (
+				!value &&
+				stored !== choices[0] &&
+				choices.includes(stored) &&
+				!url.searchParams.has("cursor")
+			)
+				url.searchParams.set(name, stored);
+		}
+		if (url.href !== location.href) {
 			location.replace(url);
 			return;
 		}
@@ -176,6 +185,182 @@ for (const form of document.querySelectorAll("form[data-upload]")) {
 	});
 }
 
+const app = document.querySelector("[data-reader]");
+const preference = "team-posts:" + app.dataset.reader + ":";
+function getChoice(name) {
+	try {
+		return localStorage.getItem(preference + name);
+	} catch {
+		return null;
+	}
+}
+function setChoice(name, value) {
+	try {
+		localStorage.setItem(preference + name, value);
+	} catch {}
+}
+const order = app.querySelector("[data-order]");
+if (order) {
+	order.form.querySelector("button").hidden = true;
+	order.addEventListener("change", () => order.form.requestSubmit());
+}
+const desktop = matchMedia("(min-width:1024px)");
+const panel = app.querySelector(".rail");
+for (const a of panel.querySelectorAll("a")) {
+	const label = a.textContent.trim();
+	a.setAttribute("aria-label", label);
+	a.title = label;
+	const span = document.createElement("span");
+	span.className = "nav-label";
+	while (a.firstChild !== a.lastChild) span.prepend(a.lastChild);
+	a.append(span);
+}
+const headings = Array.from(app.querySelectorAll("[data-section]"));
+const links = Array.from(app.querySelectorAll("a[data-level]"));
+function current() {
+	const active =
+		headings.filter((h) => h.getBoundingClientRect().top <= 100).at(-1) ??
+		headings[0];
+	for (const a of links) {
+		if (a.getAttribute("href") === "#" + active?.id)
+			a.setAttribute("aria-current", "location");
+		else a.removeAttribute("aria-current");
+	}
+	return active;
+}
+for (const a of links)
+	a.addEventListener("click", (event) => {
+		if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
+			return;
+		const target = document.getElementById(a.getAttribute("href").slice(1));
+		if (!target) return;
+		const inline = a.closest("details");
+		if (inline) inline.open = false;
+		target.focus({ preventScroll: true });
+		requestAnimationFrame(() => {
+			target.scrollIntoView();
+			current();
+		});
+	});
+if (headings.length) {
+	current();
+	addEventListener("scroll", current, { passive: true });
+	addEventListener("resize", () => {
+		const focused = document.activeElement;
+		if (
+			focused?.matches("[data-section]") &&
+			Math.abs(focused.getBoundingClientRect().top) < 200
+		)
+			focused.scrollIntoView();
+		current();
+	});
+}
+function toggle(name, on, off, apply) {
+	const button = app.querySelector('[data-action="' + name + '"]');
+	if (!button) return;
+	let selected = getChoice(name) === "yes";
+	button.hidden = false;
+	function sync() {
+		const label = selected ? off : on;
+		button.setAttribute("aria-label", label);
+		button.title = label;
+		button.setAttribute("aria-expanded", String(!selected));
+		apply(selected);
+	}
+	sync();
+	button.addEventListener("click", () => {
+		const anchor = current();
+		const before = anchor?.getBoundingClientRect().top;
+		selected = !selected;
+		setChoice(name, selected ? "yes" : "no");
+		sync();
+		if (anchor && before <= 100)
+			scrollBy(0, anchor.getBoundingClientRect().top - before);
+		current();
+	});
+}
+toggle("compact", "Compact navigation", "Expand navigation", (value) =>
+	app.classList.toggle("icons", value),
+);
+toggle("sidebar", "Hide navigation", "Show navigation", (value) =>
+	app.classList.toggle("collapsed", value),
+);
+toggle(
+	"outline",
+	"Hide outline",
+	"Show outline",
+	(value) => (app.dataset.outline = String(!value)),
+);
+const groups = new Map();
+for (const section of app.querySelectorAll("section[data-tab]")) {
+	const id = section.dataset.tab;
+	if (!groups.has(id)) groups.set(id, []);
+	groups.get(id).push(section);
+}
+const tabSets = [];
+for (const [id, sections] of groups) {
+	const list = document.createElement("div");
+	list.setAttribute("role", "tablist");
+	list.setAttribute("aria-label", "Article tabs " + id);
+	sections[0].before(list);
+	const group = sections[0].dataset.group;
+	const buttons = sections.map((section, i) => {
+		const label = section.querySelector("strong");
+		const button = document.createElement("button");
+		button.type = "button";
+		button.textContent = label.textContent;
+		label.hidden = true;
+		button.id = "reader:tab:" + id + ":" + i;
+		section.id = button.id + ":panel";
+		button.setAttribute("role", "tab");
+		button.setAttribute("aria-controls", section.id);
+		section.setAttribute("role", "tabpanel");
+		section.setAttribute("aria-labelledby", button.id);
+		section.tabIndex = 0;
+		list.append(button);
+		button.addEventListener("click", () => select(i, true));
+		button.addEventListener("keydown", (event) => {
+			const dest = {
+				ArrowRight: (i + 1) % sections.length,
+				ArrowLeft: (i + sections.length - 1) % sections.length,
+				Home: 0,
+				End: sections.length - 1,
+			}[event.key];
+			if (typeof dest !== "number") return;
+			event.preventDefault();
+			select(dest, true);
+		});
+		return button;
+	});
+	function select(index, focus) {
+		buttons.forEach((button, i) => {
+			button.setAttribute("aria-selected", String(i === index));
+			button.tabIndex = i === index ? 0 : -1;
+			sections[i].hidden = i !== index;
+		});
+		if (focus) {
+			buttons[index].focus();
+			if (group)
+				for (const other of tabSets) {
+					if (group !== other.group || sections === other.sections) continue;
+					const peer = other.sections.findIndex(
+						(s) => s.dataset.key === sections[index].dataset.key,
+					);
+					if (peer >= 0) other.select(peer, false);
+				}
+		}
+	}
+	select(
+		Math.max(
+			0,
+			sections.findIndex((s) => s.dataset.selected === "true"),
+		),
+		false,
+	);
+	tabSets.push({ group, sections, select });
+}
+current();
+
 const menu = document.querySelector("[data-menu]");
 const drawer = document.querySelector("[data-drawer]");
 const rail = document.querySelector("[data-reader] .rail");
@@ -189,7 +374,7 @@ if (menu && drawer?.showModal && rail) {
 		rail.append(drawer.querySelector("nav"));
 		menu.focus();
 	});
-	matchMedia("(min-width:1024px)").addEventListener("change", (e) => {
+	desktop.addEventListener("change", (e) => {
 		if (e.matches && drawer.open) drawer.close();
 	});
 }

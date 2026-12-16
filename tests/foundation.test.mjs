@@ -52,6 +52,20 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	await migrate(db);
 	await migrate(db);
 	assert.equal(await request("/ready", 204), "");
+	const previous = await db
+		.prepare("SELECT checksum FROM tp_migrations WHERE id='0003'")
+		.first("checksum");
+	await db.prepare("DELETE FROM tp_migrations WHERE id='0003'").run();
+	await request("/ready", 503);
+	await db
+		.prepare("INSERT INTO tp_migrations VALUES('0003','unrecognized')")
+		.run();
+	await request("/ready", 503);
+	await db
+		.prepare("UPDATE tp_migrations SET checksum=? WHERE id='0003'")
+		.bind(previous)
+		.run();
+	await request("/ready", 204);
 	const bindings = await mf.getBindings();
 	const readiness = async (overrides, expected) => {
 		const res = await handle(

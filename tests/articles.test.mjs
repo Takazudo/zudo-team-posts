@@ -222,6 +222,12 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 		{ ...article, title: "Secret draft", body: "![Logo](asset:" + asset + ")" },
 		fresh(false),
 	);
+	assert.equal((await api.read(draft.id, 1)).first_seq, null);
+	assert.deepEqual((await peer.drafts()).items, []);
+	assert.equal((await api.drafts()).items[0].id, draft.id);
+	assert.equal("drafts" in a, false);
+	assert.equal("editors" in a, false);
+	await assert.rejects(peer.editors(draft.id), { code: "unavailable" });
 	await assert.rejects(media.remove(asset), { code: "in-use" });
 	await assert.rejects(peer.read(draft.id, 1), { code: "unavailable" });
 	await assert.rejects(theirs.get(asset), { code: "unavailable" });
@@ -243,6 +249,18 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 		{ code: "stale" },
 	);
 	assert.equal((await co.read(shared.id, 1)).title, article.title);
+	assert.deepEqual(
+		(await co.drafts()).items.map((x) => x.id),
+		[shared.id],
+	);
+	const permissions = await co.editors(shared.id);
+	assert.equal(permissions.owner, owner);
+	assert.equal(permissions.version, 2);
+	assert.deepEqual(
+		permissions.coEditors.map((c) => c.id),
+		[collaborator],
+	);
+	assert.deepEqual(await api.editors(shared.id), permissions);
 	await assert.rejects(peer.read(shared.id, 1), { code: "unavailable" });
 	const race = await Promise.allSettled(
 		[co, api].map((writer) =>
@@ -314,7 +332,22 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 		new Set([...page.items, ...more.items].map((p) => p.id)).size,
 		13,
 	);
+	const popular = await peer.feed({ mostStars: true });
+	assert.equal(popular.items[0].id, first.id);
+	const rest = await peer.feed({ mostStars: true, cursor: popular.next });
+	assert.equal(
+		new Set([...popular.items, ...rest.items].map((p) => p.id)).size,
+		15,
+	);
+	assert.equal(rest.next, null);
+	await assert.rejects(peer.feed({ mostStars: true, cursor: "1" }), {
+		code: "invalid",
+	});
+	await api.share(shared.id, collaborator, false, 5);
+	assert.deepEqual((await co.drafts()).items, []);
+	await assert.rejects(co.editors(shared.id), { code: "unavailable" });
 	await post(mf, { action: "revoked", id: member }, admin);
+	await assert.rejects(peer.drafts(), { code: "unavailable" });
 	await get("post&id=" + first.id, other, 401);
 	await assert.rejects(peer.read(first.id), { code: "unavailable" });
 	await assert.rejects(agent(member).read(first.id), { code: "unavailable" });
@@ -360,5 +393,53 @@ test("typed reader resources match Studio and the exact CSP digest", async () =>
 	assert.equal(
 		font,
 		readFileSync("scripts/studio/inter-latin.woff2", "base64"),
+	);
+});
+
+test("cloud authored tabs and hierarchical anchors v1", () => {
+	const cases = [
+		[
+			'<Tabs groupId="pm">\n\n<TabItem label="npm">\n\nRun `npm install`.\n\n</TabItem>\n\n<TabItem label="pnpm">\n\nRun `pnpm add`.\n\n</TabItem>\n\n</Tabs>',
+			"npm",
+			"npm",
+		],
+		[
+			'<Tabs groupId="pm">\n<TabItem label="npm">x</TabItem>\n<TabItem label="pnpm" default>y</TabItem>\n</Tabs>',
+			"pnpm",
+			"pnpm",
+		],
+		[
+			'<Tabs>\n<TabItem label="Label A" value="a">x</TabItem>\n<TabItem label="B" value="b">y</TabItem>\n</Tabs>',
+			"Label A",
+			"a",
+		],
+		[
+			'<Tabs>\n  <TabItem label="only" default>x</TabItem>\n</Tabs>',
+			"only",
+			"only",
+		],
+		[
+			'<Tabs groupId="g">\n<TabItem label="A &amp; B">x</TabItem>\n</Tabs>',
+			"A & B",
+			"A & B",
+		],
+	];
+	for (const [source, label, value] of cases) {
+		const { blocks } = parseArticle(source);
+		const selected = blocks.find((b) => b.selected) ?? blocks[0];
+		assert.equal(selected.label, label);
+		assert.equal(selected.value, value);
+	}
+	for (const source of [
+		"<Tabs>\n</Tabs>",
+		'<Tabs>\n<TabItem label="X">x</TabItem>\n<TabItem label="X">y</TabItem>\n</Tabs>',
+		'<Tabs>\n<TabItem label="X" default>x</TabItem>\n<TabItem label="Y" default>y</TabItem>\n</Tabs>',
+	])
+		assert.throws(() => parseArticle(source), { code: "invalid" });
+	assert.deepEqual(
+		parseArticle(
+			"## Alpha\n### Child\n## Beta\n### Child\n### 日本語",
+		).outline.map((h) => h.id),
+		["alpha", "alpha-child", "beta", "beta-child", "beta-日本語"],
 	);
 });

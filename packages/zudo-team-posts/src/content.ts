@@ -3,8 +3,17 @@ export type Block =
 	| { kind: "code" | "paragraph"; text: string }
 	| { kind: "table"; rows: string[][] }
 	| {
-			kind: "Note" | "Tip" | "Info" | "Warning" | "details" | "tab";
+			kind: "Note" | "Tip" | "Info" | "Warning" | "details";
 			label: string;
+			text: string;
+	  }
+	| {
+			kind: "tab";
+			group: number;
+			groupId?: string;
+			label: string;
+			value: string;
+			selected: boolean;
 			text: string;
 	  }
 	| { kind: "link" | "image" | "asset"; target: string; text: string };
@@ -35,7 +44,8 @@ export function parseArticle(source: string) {
 	const lines = source.replace(/\r\n?/g, "\n").split("\n");
 	const blocks: Block[] = [],
 		assets = new Set<string>(),
-		ids = new Set<string>();
+		ids = new Set<string>(["content", "save"]);
+	const parents: string[] = [];
 	const plain = (text: string) => {
 		check(
 			!/[<>{}]|^\s*(?:import|export)\b|!?\[[^\]]*\]\s*\(/u.test(text),
@@ -43,16 +53,61 @@ export function parseArticle(source: string) {
 		);
 		return text;
 	};
-	let tabs = false;
+	let tabs = false,
+		group = 0,
+		groupId: string | undefined,
+		hasDefault = false;
+	const values = new Set<string>();
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i].trim();
 		if (!line) continue;
-		if (line === "<Tabs>" && !tabs) {
+		const open = line.match(/^<Tabs(?: groupId="([a-zA-Z0-9_-]{1,80})")?>$/);
+		if (open && !tabs) {
+			group++;
+			groupId = open[1];
+			hasDefault = false;
+			values.clear();
 			tabs = true;
 			continue;
 		}
 		if (line === "</Tabs>" && tabs) {
+			check(values.size, "Add a labelled TabItem");
 			tabs = false;
+			continue;
+		}
+		if (tabs) {
+			const tab = line.match(
+				/^<TabItem label="([^"<>]+)"(?: value="([^"<>]+)")?( default)?>(?:(.*)<\/TabItem>)?$/,
+			);
+			check(
+				tab,
+				"Use TabItem with a label and optional literal value and default",
+			);
+			const label = plain(tab[1]).replaceAll("&amp;", "&"),
+				value = plain(tab[2] ?? label);
+			check(
+				label.trim() && value.trim() && !values.has(value),
+				"Choose a unique tab value and a nonempty label",
+			);
+			check(!(tab[3] && hasDefault), "Select only one default tab");
+			values.add(value);
+			if (tab[3]) hasDefault = true;
+			const text: string[] = [];
+			if (tab[4] !== undefined) text.push(plain(tab[4]));
+			else {
+				while (++i < lines.length && lines[i].trim() !== "</TabItem>")
+					text.push(plain(lines[i]));
+				check(i < lines.length, "Close TabItem");
+			}
+			blocks.push({
+				kind: "tab",
+				group,
+				groupId,
+				label,
+				value,
+				selected: !!tab[3],
+				text: text.join("\n").trim(),
+			});
 			continue;
 		}
 		const inline = line.match(
@@ -70,14 +125,10 @@ export function parseArticle(source: string) {
 			continue;
 		}
 		const box = line.match(
-			/^<(Note|Tip|Info|Warning|Details|TabItem)(?: (?:label|title)="([^"<>]+)")?>$/,
+			/^<(Note|Tip|Info|Warning|Details)(?: (?:label|title)="([^"<>]+)")?>$/,
 		);
 		if (box) {
 			const [, tag, label] = box;
-			check(
-				(tag === "TabItem") === tabs && (tag !== "TabItem" || label),
-				"Use labelled tab blocks inside Tabs",
-			);
 			const text = [];
 			while (++i < lines.length && lines[i].trim() !== "</" + tag + ">")
 				text.push(plain(lines[i]));
@@ -86,15 +137,13 @@ export function parseArticle(source: string) {
 				kind:
 					tag === "Details"
 						? "details"
-						: tag === "TabItem"
-							? "tab"
-							: (tag as "Note" | "Tip" | "Info" | "Warning"),
+						: (tag as "Note" | "Tip" | "Info" | "Warning"),
 				text: text.join("\n"),
 				label: plain(label ?? tag),
 			});
 			continue;
 		}
-		check(!tabs, "Expected a tab");
+
 		if (/^```[\w-]*$/.test(line)) {
 			const text = [];
 			while (++i < lines.length && lines[i].trim() !== "```")
@@ -106,12 +155,16 @@ export function parseArticle(source: string) {
 		const heading = line.match(/^(#{1,6})\s+(.+)$/);
 		if (heading) {
 			const text = plain(heading[2]);
-			const base =
+			const depth = heading[1].length;
+			parents.length = depth - 1;
+			const slug =
 				text
 					.normalize("NFC")
 					.toLowerCase()
 					.replace(/[^\p{Letter}\p{Number}]+/gu, "-")
 					.replace(/^-|-$/g, "") || "section";
+			const base = [...parents.filter(Boolean), slug].join("-");
+			parents.push(slug);
 			let id = base,
 				n = 2;
 			while (ids.has(id)) id = base + "-" + n++;

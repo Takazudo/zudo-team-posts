@@ -1716,3 +1716,100 @@ html:has(.tp.account dialog[open]) {
 		flex-wrap: wrap;
 	}
 }
+.tp[data-reader] .toolbar .sort {
+	width: auto;
+	max-width: 160px;
+}
+.tp[data-reader] .sort button:not([hidden]) {
+	color: var(--key);
+	font-size: 13px;
+	padding: 3px;
+}
+.tp[data-reader] .sort select {
+	cursor: pointer;
+}
+.tp[data-reader] [data-action="compact"] {
+	margin-left: auto;
+	color: var(--sub);
+}
+.tp[data-reader] .nav-label {
+	display: flex;
+	gap: 6px;
+	flex: 1;
+}
+.tp[data-reader] .rail nav a svg {
+	flex: none;
+}
+.tp[data-reader] [data-section] {
+	scroll-margin-top: calc(var(--bar) + 20px);
+}
+.tp[data-reader] [data-section]:focus-visible {
+	outline: 2px solid var(--key);
+	outline-offset: 4px;
+}
+.tp[data-reader] [data-level="4"] {
+	padding-left: 40px;
+}
+.tp[data-reader] [data-level="5"] {
+	padding-left: 52px;
+}
+.tp[data-reader] [data-level="6"] {
+	padding-left: 64px;
+}
+.tp[data-reader] [role="tablist"] {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	border-bottom: 1px solid var(--rule);
+	margin-top: 24px;
+}
+.tp[data-reader] [role="tab"] {
+	font-weight: 550;
+	color: var(--sub);
+	border-radius: 0;
+}
+.tp[data-reader] [role="tab"][aria-selected="true"] {
+	color: var(--key);
+	border-bottom: 3px solid currentColor;
+}
+.tp[data-reader] [data-tab] p {
+	white-space: pre-wrap;
+}
+@media (max-width: 1279px) {
+	.tp[data-reader] [data-action="outline"] {
+		display: none;
+	}
+}
+@media (max-width: 1023px) {
+	.tp[data-reader] [data-action="compact"] {
+		display: none;
+	}
+}
+@media (min-width: 1024px) {
+	.tp[data-reader].icons .rail nav > .line > :is(span, .mark),
+	.tp[data-reader].icons .rail details {
+		display: none;
+	}
+	.tp[data-reader].icons .rail nav a:is(:hover, :focus) .nav-label {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		z-index: 4;
+	}
+	.tp[data-reader].icons .rail nav a .push {
+		display: none;
+	}
+}
+@media (max-width: 740px) {
+	.tp[data-reader] .toolbar .sort:has(button[hidden]) {
+		width: 32px;
+	}
+	.tp[data-reader] .sort:has(button:not([hidden])) {
+		width: 72px;
+	}
+	.tp[data-reader] .sort:has(button:not([hidden])) select {
+		right: auto;
+		left: 0;
+		width: 32px;
+	}
+}

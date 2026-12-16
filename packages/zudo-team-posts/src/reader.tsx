@@ -11,7 +11,13 @@ import {
 	type Block,
 } from "./domain.js";
 import { memberMedia } from "./media.js";
-import { Byline, StudioMark, Portrait } from "./studio.js";
+import {
+	Byline,
+	StudioMark,
+	Portrait,
+	FeedToolbar,
+	PostList,
+} from "./studio.js";
 const href = (view: string, id = "") =>
 	"/?view=" + view + "&id=" + encodeURIComponent(id);
 function timestamp(recorded: number) {
@@ -76,13 +82,24 @@ function credit(p: Omit<Article, "body">) {
 		/>
 	);
 }
+function inlineCode(text: string) {
+	return text
+		.split(/(`[^`]+`)/)
+		.map((part, index) =>
+			index % 2 ? <code>{part.slice(1, -1)}</code> : part,
+		);
+}
 function block(b: Block) {
 	switch (b.kind) {
 		case "heading": {
 			const Heading = (["h1", "h2", "h3", "h4", "h5", "h6"] as const)[
 				b.depth - 1
 			];
-			return <Heading id={b.id}>{b.text}</Heading>;
+			return (
+				<Heading data-section="" tabindex={-1} id={b.id}>
+					{inlineCode(b.text)}
+				</Heading>
+			);
 		}
 		case "paragraph":
 			return <p>{b.text}</p>;
@@ -129,8 +146,19 @@ function block(b: Block) {
 					</tbody>
 				</table>
 			);
-		case "details":
 		case "tab":
+			return (
+				<section
+					data-tab={b.group}
+					data-selected={String(b.selected)}
+					data-key={b.value}
+					data-group={b.groupId}
+				>
+					<strong>{b.label}</strong>
+					<p>{inlineCode(b.text)}</p>
+				</section>
+			);
+		case "details":
 			return (
 				<details>
 					<summary>{b.label}</summary>
@@ -362,14 +390,18 @@ export async function articlePage(
 			preview ? rows.filter((row) => row.shared) : rows;
 		const screen =
 			view === "post" ? "article" : view === "profile" ? "profile" : "feed";
-		const shell = (inside: Parameters<typeof page>[0], layout = "blog") =>
+		const shell = (
+			inside: Parameters<typeof page>[0],
+			layout = "blog",
+			hasOutline = false,
+		) =>
 			html(
 				<div
 					class="tp"
 					data-reader={me.id}
 					data-screen={screen}
 					data-layout={layout}
-					data-outline={screen === "article" ? "true" : "false"}
+					data-outline={String(hasOutline)}
 				>
 					<a class="skip" href="#content">
 						Skip to content
@@ -422,7 +454,7 @@ export async function articlePage(
 							<button type="submit">Close navigation</button>
 						</form>
 					</dialog>
-					<div class="rail">
+					<div class="rail" id="reader:rail">
 						<nav aria-label="Team">
 							<div class="line">
 								<StudioMark />
@@ -432,6 +464,14 @@ export async function articlePage(
 										<Icon name="lock" /> Private team
 									</small>
 								</span>
+								<button
+									hidden
+									type="button"
+									data-action="compact"
+									aria-label="Compact navigation"
+								>
+									<Icon name="chevrons-left" />
+								</button>
 							</div>
 							<a
 								href="/?view=feed"
@@ -446,6 +486,13 @@ export async function articlePage(
 							>
 								<Icon name="star" />
 								Starred
+							</a>
+							<a
+								href="/?view=drafts"
+								aria-current={view === "drafts" ? "page" : undefined}
+							>
+								<Icon name="file-pen-line" />
+								Drafts
 							</a>
 							<a href="/account">
 								<Icon name="settings" />
@@ -467,6 +514,14 @@ export async function articlePage(
 							{creation()}
 						</nav>
 					</div>
+					<button
+						hidden
+						type="button"
+						data-action="sidebar"
+						aria-label="Hide navigation"
+					>
+						<Icon name="chevron-left" />
+					</button>
 					<main id="content">
 						{inside}
 						<footer>
@@ -477,6 +532,27 @@ export async function articlePage(
 					</main>
 				</div>,
 			);
+		if (view === "drafts") {
+			const list = await api.drafts(params.get("cursor") ?? "");
+			return shell(
+				<>
+					<h1>Drafts</h1>
+					{list.items.map((d) => (
+						<article>
+							<a href={href("post", d.id) + "&revision=" + d.version}>
+								{d.title}
+							</a>
+							<p>
+								{d.owner === me.id ? "Your draft" : "Shared with you"} · v
+								{d.version}
+							</p>
+						</article>
+					))}
+					{!list.items.length && <p>No drafts yet.</p>}
+					{list.next && <a href={link("cursor", list.next)}>Load more</a>}
+				</>,
+			);
+		}
 		if (view === "search")
 			return shell(
 				<>
@@ -562,8 +638,8 @@ export async function articlePage(
 							</div>
 						</div>
 						<p class="line audience">
-							<span class="topic">{p.topic}</span> <Icon name="lock" /> Team
-							only
+							<span class="topic">{p.topic}</span> <Icon name="lock" />{" "}
+							{version ? "Revision " + p.version : "Team only"}
 						</p>
 						<h1>{p.title}</h1>
 						<div class="line article-byline">
@@ -578,7 +654,7 @@ export async function articlePage(
 								</summary>
 								{outline.map((h) => (
 									<a data-level={h.depth} href={"#" + h.id}>
-										{h.text}
+										{inlineCode(h.text)}
 									</a>
 								))}
 							</details>
@@ -593,16 +669,26 @@ export async function articlePage(
 						),
 					)}
 					{!!outline.length && (
-						<aside>
-							<div>
-								<strong>On this page</strong>
-								{outline.map((h) => (
-									<a data-level={h.depth} href={"#" + h.id}>
-										{h.text}
-									</a>
-								))}
-							</div>
-						</aside>
+						<>
+							<button
+								hidden
+								type="button"
+								data-action="outline"
+								aria-label="Hide outline"
+							>
+								<Icon name="chevron-right" />
+							</button>
+							<aside id="reader:outline">
+								<div>
+									<strong>On this page</strong>
+									{outline.map((h) => (
+										<a data-level={h.depth} href={"#" + h.id}>
+											{inlineCode(h.text)}
+										</a>
+									))}
+								</div>
+							</aside>
+						</>
 					)}
 					<details open={params.has("save")}>
 						<summary id="save">Save to collection</summary>
@@ -649,6 +735,8 @@ export async function articlePage(
 						</details>
 					)}
 				</>,
+				"blog",
+				outline.length > 0,
 			);
 		}
 		const profile = view === "profile" ? await api.profile(id) : null;
@@ -679,6 +767,7 @@ export async function articlePage(
 			q,
 			topic: params.get("topic") ?? "",
 			oldest: params.get("sort") === "oldest",
+			mostStars: params.get("sort") === "stars",
 			cursor: params.get("cursor") ?? "",
 		};
 		const feed = await api.feed({
@@ -794,26 +883,42 @@ export async function articlePage(
 						</div>
 					</div>
 				)}
-				<div class="line toolbar">
-					<h2>
-						{profile ? "Posts" : view === "starred" ? "Starred" : "Team feed"}
-					</h2>
-					<a
-						class="push"
-						aria-label={filters.oldest ? "Latest first" : "Oldest first"}
-						title={filters.oldest ? "Latest first" : "Oldest first"}
-						href={link("sort", filters.oldest ? "latest" : "oldest")}
-					>
+				<FeedToolbar
+					title={
+						profile ? "Posts" : view === "starred" ? "Starred" : "Team feed"
+					}
+				>
+					<form class="push sort" action="/">
+						{Array.from(params)
+							.filter(([k]) =>
+								["view", "id", "kind", "topic", "q", "layout", "as"].includes(
+									k,
+								),
+							)
+							.map(([key, value]) => (
+								<input type="hidden" name={key} value={value} />
+							))}
 						<Icon name="arrow-down-wide-narrow" />
-						<span class="sort-label">
-							{filters.oldest ? "Oldest first" : "Latest first"}{" "}
-							<Icon name="chevron-down" />
-						</span>
-					</a>
+						<select name="sort" aria-label="Sort posts" data-order="">
+							<option
+								value="latest"
+								selected={!filters.oldest && !filters.mostStars}
+							>
+								Latest first
+							</option>
+							<option value="oldest" selected={filters.oldest}>
+								Oldest first
+							</option>
+							<option value="stars" selected={filters.mostStars}>
+								Most stars
+							</option>
+						</select>
+						<button type="submit">Apply</button>
+					</form>
 					<form action="/">
 						{Array.from(params)
 							.filter(([k]) =>
-								["view", "id", "kind", "topic", "q", "sort"].includes(k),
+								["view", "id", "kind", "topic", "q", "sort", "as"].includes(k),
 							)
 							.map(([key, value]) => (
 								<input type="hidden" name={key} value={value} />
@@ -846,7 +951,7 @@ export async function articlePage(
 							))}
 						</fieldset>
 					</form>
-				</div>
+				</FeedToolbar>
 				{!profile && (
 					<form class="filters" action="/">
 						{Array.from(params)
@@ -879,7 +984,7 @@ export async function articlePage(
 						</button>
 					</form>
 				)}
-				<div class="posts">
+				<PostList>
 					{feed.items.map((p) => (
 						<article>
 							<div class="line">
@@ -901,7 +1006,7 @@ export async function articlePage(
 							</div>
 						</article>
 					))}
-				</div>
+				</PostList>
 				{!feed.items.length && <p>No posts found.</p>}
 				<div data-pages="" class="line">
 					<label hidden>

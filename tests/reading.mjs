@@ -124,6 +124,11 @@ async function exerciseEnhancements(context, articles, url) {
 		assert.ok(y > 0);
 		await page.keyboard.press("Enter");
 		await page.getByRole("heading", { name: "Paging 12", level: 1 }).waitFor();
+		assert.equal(await page.locator("aside,[data-action=outline]").count(), 0);
+		assert.equal(
+			await page.locator("[data-reader]").getAttribute("data-outline"),
+			"false",
+		);
 		await page.goBack();
 		await end.waitFor();
 		await page.waitForFunction((y) => Math.abs(scrollY - y) < 5, y);
@@ -173,6 +178,7 @@ async function exerciseEnhancements(context, articles, url) {
 			assert.equal(bytes.headers()["content-type"], "image/png");
 			assert.match(bytes.headers()["cache-control"], /private, no-store/);
 		}
+		await exercisePanels(page, articles, url);
 		assert.deepEqual(errors, []);
 		console.log(
 			"Reader CSP, Inter, cursor fallback, resume, keyboard, JPEG and WebP passed",
@@ -180,4 +186,90 @@ async function exerciseEnhancements(context, articles, url) {
 	} finally {
 		await enabled.close();
 	}
+}
+
+async function exercisePanels(page, articles, url) {
+	const item = await articles.save(
+		{
+			title: "Outline test",
+			topic: "Read",
+			body: [
+				"## Alpha",
+				'<Tabs groupId="pm">',
+				'<TabItem label="npm">Run `npm install`.</TabItem>',
+				'<TabItem label="pnpm" default>Run `pnpm add`.</TabItem>',
+				"</Tabs>",
+				"### 日本語",
+				...Array(40).fill("Synthetic reading paragraph."),
+				"## Beta",
+				...Array(40).fill("Second paragraph."),
+			].join("\n"),
+		},
+		{ expected: 0, key: "outline", publish: true },
+	);
+	await page.goto(url.href + "?view=post&id=" + item.id);
+	await page
+		.getByText("On this page", { exact: true })
+		.filter({ visible: true })
+		.click();
+	await page.locator('details a[href="#alpha-日本語"]').focus();
+	await page.keyboard.press("Enter");
+	await page.locator('[id="alpha-日本語"]:focus').waitFor();
+	assert.equal(await page.locator(".reading details[open]").count(), 0);
+	await page.setViewportSize({ width: 1440, height: 800 });
+	await page
+		.locator('aside a[aria-current="location"][href="#alpha-日本語"]')
+		.waitFor();
+	const active = page.locator('[id="alpha-日本語"]');
+	await page.waitForFunction(() => {
+		const y = document
+			.getElementById("alpha-日本語")
+			.getBoundingClientRect().top;
+		return y >= 68 && y <= 100;
+	});
+	const top = await active.evaluate((h) => h.getBoundingClientRect().top);
+	assert.ok(top >= 68 && top <= 100);
+	for (const label of [
+		"Hide outline",
+		"Compact navigation",
+		"Hide navigation",
+		"Show navigation",
+		"Show outline",
+	]) {
+		await page.getByRole("button", { name: label, exact: true }).click();
+	}
+	assert.ok(
+		Math.abs(
+			(await active.evaluate((h) => h.getBoundingClientRect().top)) - top,
+		) < 3,
+	);
+	await page.getByRole("button", { name: "Expand navigation" }).click();
+	const pm = page.getByRole("tab", { name: "pnpm", exact: true });
+	assert.equal(await pm.getAttribute("aria-selected"), "true");
+	await pm.focus();
+	await page.keyboard.press("ArrowLeft");
+	assert.equal(
+		await page.getByRole("tabpanel").innerText(),
+		"Run npm install.",
+	);
+	await page.locator('aside a[href="#beta"]').click();
+	await page
+		.locator('aside a[href="#beta"][aria-current="location"]')
+		.waitFor();
+	await page.goto(url.href + "?view=feed");
+	await page.waitForURL(/sort=oldest/);
+	await page.getByLabel("Sort posts").selectOption("stars");
+	await page.waitForURL(/sort=stars/);
+	await page.getByRole("button", { name: "Cards", exact: true }).click();
+	await page.locator('[data-layout="cards"]').waitFor();
+	await page.goto(url.href + "?view=feed");
+	await page.waitForURL(/layout=cards/);
+	assert.equal(await page.getByLabel("Sort posts").inputValue(), "stars");
+	assert.equal(
+		await page.locator(".posts h3").first().innerText(),
+		"Team updates · 読書",
+	);
+	console.log(
+		"Section keyboard focus, independent panels, tabs and saved sort/layout passed",
+	);
 }

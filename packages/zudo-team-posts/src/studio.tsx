@@ -1,3 +1,4 @@
+import type { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { Icon, type SymbolName } from "./icons.js";
 export type Person = { id: string; name: string; image?: string };
 export type Post = {
@@ -287,27 +288,45 @@ function rows(posts: Post[]) {
 		</div>
 	);
 }
-function FeedToolbar({ title }: { title: string }) {
+type Slot = Parameters<typeof renderToString>[0];
+export function FeedToolbar({
+	title,
+	children,
+}: {
+	title: string;
+	children?: Slot;
+}) {
 	return (
 		<div class="line toolbar">
 			<h2>{title}</h2>
-			<div class="push sort">
-				<Icon name="arrow-down-wide-narrow" />
-				<select aria-label="Sort posts" data-sort="">
-					<option value="latest">Latest first</option>
-					<option value="oldest">Oldest first</option>
-					<option value="stars">Most stars</option>
-				</select>
-			</div>
-			<fieldset class="seg" aria-label="Feed layout">
-				{control("layout-grid", "Cards", "cards")}
-				{control("rows-2", "Blog", "blog")}
-				{control("list", "Compact", "list")}
-			</fieldset>
+			{children ?? (
+				<>
+					<div class="push sort">
+						<Icon name="arrow-down-wide-narrow" />
+						<select aria-label="Sort posts" data-sort="">
+							<option value="latest">Latest first</option>
+							<option value="oldest">Oldest first</option>
+							<option value="stars">Most stars</option>
+						</select>
+					</div>
+					<fieldset class="seg" aria-label="Feed layout">
+						{control("layout-grid", "Cards", "cards")}
+						{control("rows-2", "Blog", "blog")}
+						{control("list", "Compact", "list")}
+					</fieldset>
+				</>
+			)}
 		</div>
 	);
 }
-function PostList({ posts }: { posts: Post[] }) {
+export function PostList({
+	posts,
+	children,
+}: {
+	posts?: Post[];
+	children?: Slot;
+}) {
+	if (!posts) return <div class="posts">{children}</div>;
 	return (
 		<>
 			{rows(posts)}
