@@ -289,3 +289,78 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 		1,
 	);
 });
+
+test("packaged mail failures and suppression are actionable only for administrators", async (t) => {
+	let status = 204;
+	const mf = await worker(false, () => status);
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const admin = await seed(mf, "Synthetic admin");
+	const email = "invited@example.test";
+	const invite = () => post(mf, { action: "invite", email }, admin);
+	const error = async (response, expected, pattern) => {
+		assert.equal(response.status, expected);
+		assert.equal(response.headers.get("cache-control"), "private, no-store");
+		assert.equal(response.headers.get("location"), null);
+		const body = await response.text();
+		assert.match(body, pattern);
+		assert.match(body, /role="alert".*autofocus/);
+		assert.ok(!body.includes(email));
+		assert.ok(!body.includes(mf.messages.at(-1).code));
+	};
+	status = 503;
+	await error(await invite(), 503, /one minute/);
+	assert.equal(mf.messages.length, 2);
+	await error(await invite(), 409, /No new invitation/);
+	assert.equal(mf.messages.length, 2);
+	const generic = async (address) => {
+		const result = await post(mf, { action: "request", email: address });
+		assert.equal(result.status, 303);
+		assert.equal(result.headers.get("cache-control"), "private, no-store");
+		assert.equal(await result.text(), "");
+		assert.equal(result.headers.get("location"), "/account?sent=1&back=%2F");
+		const notice = await fetch(
+			new URL(result.headers.get("location"), await mf.ready),
+		);
+		const text = await notice.text();
+		assert.match(text, /If eligible/);
+		assert.doesNotMatch(
+			text,
+			/example.test|one minute|No new invitation|mail service/i,
+		);
+		return text;
+	};
+	const guest = await generic("unknown@example.test");
+	assert.equal(await generic("admin@example.test"), guest);
+	assert.equal(mf.messages.length, 3);
+	assert.equal(await generic("admin@example.test"), guest);
+	assert.equal(mf.messages.length, 3);
+	await db
+		.prepare("UPDATE tp_codes SET expires=expires-61 WHERE consumed IS NULL")
+		.run();
+	status = 204;
+	assert.equal(await generic("admin@example.test"), guest);
+	assert.equal(mf.messages.length, 4);
+	const accepted = await invite();
+	assert.equal(accepted.status, 303);
+	const target = new URL(accepted.headers.get("location"), await mf.ready);
+	const notice = accepted.headers.get("set-cookie");
+	assert.match(notice, /HttpOnly; SameSite=Strict/);
+	const confirmation = await fetch(target, {
+		headers: { Cookie: admin + "; " + notice.split(";")[0] },
+	});
+	assert.match(confirmation.headers.get("set-cookie"), /Max-Age=0/);
+	assert.doesNotMatch(
+		await (await fetch(target, { headers: { Cookie: admin } })).text(),
+		/mail service accepted/,
+	);
+	assert.match(await confirmation.text(), /mail service accepted/);
+	assert.doesNotMatch(
+		await (await fetch(target)).text(),
+		/mail service accepted/,
+	);
+	assert.equal(mf.messages.length, 5);
+	await error(await invite(), 409, /No new invitation/);
+	assert.equal(mf.messages.length, 5);
+});

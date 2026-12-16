@@ -27,8 +27,10 @@ export const errors = {
 	profile:
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
 	invite: "Enter a valid email address of up to 254 characters.",
+	suppressed:
+		"No new invitation was submitted. Check the address and member list. If you just tried, wait one minute before retrying.",
 	delivery:
-		"The invitation could not be delivered. Wait one minute and try again.",
+		"The invitation could not be confirmed. Wait one minute and try again.",
 };
 export type AccountError = keyof typeof errors;
 export type AccountSubmission =
@@ -48,6 +50,7 @@ export interface AccountProps {
 	members: readonly Readonly<MemberRow>[];
 	back: string;
 	sent: boolean;
+	invitationAccepted?: boolean;
 	feedback: {
 		code: AccountError;
 		message: string;
@@ -66,6 +69,7 @@ export function account({
 	members,
 	back,
 	sent,
+	invitationAccepted,
 	feedback,
 }: AccountProps) {
 	return (
@@ -123,6 +127,11 @@ export function account({
 					{me.role === "admin" && (
 						<section>
 							<h2 id="members">Manage members</h2>
+							{invitationAccepted && (
+								<output>
+									The mail service accepted the invitation for delivery.
+								</output>
+							)}
 							<form method="post" action="/account">
 								<p>
 									<label>

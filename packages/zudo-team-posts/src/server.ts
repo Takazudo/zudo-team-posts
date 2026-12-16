@@ -100,6 +100,10 @@ export async function withMember(
 export function documentHtml(name: string) {
 	return home(name);
 }
+function invitationNotice(url: URL, maxAge: number) {
+	const secure = url.protocol === "https:" ? "; Secure" : "";
+	return `tp-invitation=accepted; Path=/account; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure}`;
+}
 async function renderAccount(
 	views: Partial<TeamViews>,
 	request: Request,
@@ -120,13 +124,19 @@ async function renderAccount(
 			: [];
 
 	const render = views.account ?? account;
-	return html(
+	const notice =
+		request.method === "GET" &&
+		/(?:^|;\s*)tp-invitation=accepted(?:;|$)/.test(
+			request.headers.get("Cookie") ?? "",
+		);
+	const response = html(
 		page(
 			render({
 				viewer: me,
 				members,
 				back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
 				sent: !me && !error && url.searchParams.has("sent"),
+				invitationAccepted: me?.role === "admin" && notice,
 				feedback: error
 					? {
 							code: error,
@@ -143,6 +153,8 @@ async function renderAccount(
 		),
 		status,
 	);
+	if (notice) response.headers.append("Set-Cookie", invitationNotice(url, 0));
+	return response;
 }
 async function settings(
 	request: Request,
@@ -180,11 +192,8 @@ async function settings(
 	const action = get("action"),
 		back = safeReturn(get("back"));
 	if (action === "request") {
-		try {
-			await issueCode(env, get("email").toLowerCase());
-		} catch {
-			/* Keep account and delivery failures indistinguishable. */
-		}
+		// Public responses must be identical for every issuance outcome.
+		await issueCode(env, get("email").toLowerCase());
 		return redirect("/account?sent=1&back=" + encodeURIComponent(back));
 	}
 	if (action === "verify") {
@@ -234,11 +243,14 @@ async function settings(
 				const email = get("email").toLowerCase();
 				if (!validEmail(email))
 					return renderAccount(views, request, env, "invite", 400);
-				try {
-					await issueCode(env, email, me.id);
-				} catch {
+				const outcome = await issueCode(env, email, me.id);
+				if (outcome === "failed")
 					return renderAccount(views, request, env, "delivery", 503);
-				}
+				if (outcome === "suppressed")
+					return renderAccount(views, request, env, "suppressed", 409);
+				const accepted = redirect("/account#members");
+				accepted.headers.append("Set-Cookie", invitationNotice(url, 30));
+				return accepted;
 			} else if (["member", "admin", "revoked"].includes(action)) {
 				try {
 					const change = await db

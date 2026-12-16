@@ -128,16 +128,22 @@ const hash = async (value: string) =>
 		),
 		(n) => n.toString(16).padStart(2, "0"),
 	).join("");
-export async function issueCode(env: Bindings, email: string, issuer?: string) {
-	if (!validEmail(email)) return;
-	const code = crypto.randomUUID().replaceAll("-", "");
-	const digest = await hash(code);
-	const kind = issuer
-		? "invite"
-		: env.BOOTSTRAP_EMAIL?.trim().toLowerCase() === email
-			? "bootstrap"
-			: "login";
-	const issued = await env.DB.prepare(`
+export type IssuanceOutcome = "accepted" | "suppressed" | "failed";
+export async function issueCode(
+	env: Bindings,
+	email: string,
+	issuer?: string,
+): Promise<IssuanceOutcome> {
+	if (!validEmail(email)) return "suppressed";
+	try {
+		const code = crypto.randomUUID().replaceAll("-", "");
+		const digest = await hash(code);
+		const kind = issuer
+			? "invite"
+			: env.BOOTSTRAP_EMAIL?.trim().toLowerCase() === email
+				? "bootstrap"
+				: "login";
+		const issued = await env.DB.prepare(`
  INSERT INTO tp_codes(digest,email,kind,issuer,expires)
  SELECT ?1,?2,
  CASE WHEN ?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation) THEN 'bootstrap'
@@ -151,17 +157,20 @@ export async function issueCode(env: Bindings, email: string, issuer?: string) {
    OR (EXISTS(SELECT 1 FROM tp_members WHERE id=?4 AND role='admin')
        AND NOT EXISTS(SELECT 1 FROM user WHERE email=?2))
  )`)
-		.bind(digest, email, kind, issuer ?? null)
-		.run();
-	if (!issued.meta.changes) return;
-	const response = await env.MAIL.fetch(
-		new Request("https://mail.internal/code", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ email, code, origin: env.BETTER_AUTH_URL }),
-		}),
-	);
-	if (!response.ok) throw Error("Mail unavailable");
+			.bind(digest, email, kind, issuer ?? null)
+			.run();
+		if (!issued.meta.changes) return "suppressed";
+		const response = await env.MAIL.fetch(
+			new Request("https://mail.internal/code", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ email, code, origin: env.BETTER_AUTH_URL }),
+			}),
+		);
+		return response.ok ? "accepted" : "failed";
+	} catch {
+		return "failed";
+	}
 }
 export async function redeem(env: Bindings, code: string) {
 	if (!/^[a-f0-9]{32}$/.test(code)) return null;

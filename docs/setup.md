@@ -94,3 +94,13 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | invite | Admin only. One valid email up to 254 characters. New accounts enter as members. |
 | admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
 | logout | No other fields. Returns to sign-in. |
+
+### Invitation feedback and host composition
+
+The private mail service returns 2xx for accepted requests. A transport error or non-2xx gives the administrator HTTP 503 with `feedback.code="delivery"`. An immediate retry during the one-minute cooldown sends no new request and returns 409 with `feedback.code="suppressed"`. Other ineligible invitations use the same message. Keep both alerts focused and link back to `#members`. For the successful 303 redirect, show the optional `invitationAccepted` notice only to administrators. The server sets a 30-second HttpOnly, SameSite=Strict notice cookie scoped to /account and clears it on the next account page. It contains no identity or code and indicates submission to the mail service. Inbox delivery still needs separate verification. Signed-out requests always use the generic redirect and notice.
+
+For the local ZFB host, compose the shared shell once in a server-only views module. Type its export as `Partial<TeamViews>`. Map the authenticated viewer to the shell's person fields, derive admin access from the current role and supply only authorized data. Keep the sign-in branch independent of the roster. Use native forms for the account actions so they still work with JavaScript disabled.
+
+When integrating those views, update the shared `routeSource` generator and the matching home and account wrappers together. Pass the imported views as the fourth argument to `handle`. Keep `prerender = false` and leave readiness independent. Apply the same wrapper contract to the generated installation and rerun route drift checks in both hosts. This is a composition step for the shell integration. The current wrappers use the default views.
+
+Compile the shell styles into the existing same-origin `/team.css`. Use classes, server-rendered markup and guarded same-origin images. Keep the default deny policy, same-origin form and asset restrictions, frame protection and private response headers intact. Do not inject inline styles, scripts or serialized account data. If a future enhancement needs a new asset type, review that directive and its exact sources separately and test with the packaged Worker. Check keyboard recovery, native form submission, CSP violations and the public asset inventory before integration.

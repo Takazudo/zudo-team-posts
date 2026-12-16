@@ -31,7 +31,9 @@ await new Promise((done) => catalog.listen(0, "127.0.0.1", done));
 const base = "http://127.0.0.1:" + catalog.address().port;
 import assert from "node:assert/strict";
 import { worker, migrate, seed } from "../scripts/local.mjs";
-const mf = await worker();
+const mf = await worker(false, ({ email }) =>
+	email === "paused@example.test" ? 503 : 204,
+);
 const browser = await chromium.launch({
 	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 });
@@ -182,9 +184,24 @@ try {
 	await signIn.waitForSelector("#code:focus");
 	await actual.getByText("Make member").click();
 	await feedback(actual, "last-admin", /Make another member an administrator/);
+	const before = mf.messages.length;
+	for (const [kind, pattern] of [
+		["invite-failed", /could not be confirmed/],
+		["invite-suppressed", /No new invitation/],
+	]) {
+		await actual.getByLabel("Email").fill("paused@example.test");
+		await actual.getByText("Invite member").click();
+		await feedback(actual, kind, pattern);
+		assert.equal(mf.messages.length, before + 1);
+		assert.equal(await actual.getByLabel("Email").inputValue(), "");
+	}
 	await actual.getByLabel("Email").fill("reader@example.test");
 	await actual.getByText("Invite member").click();
 	assert.equal(mf.messages.at(-1).email, "reader@example.test");
+	assert.match(
+		await actual.getByRole("status").innerText(),
+		/accepted the invitation/,
+	);
 	await signIn
 		.getByLabel("Sign-in or invitation code")
 		.fill(mf.messages.at(-1).code);

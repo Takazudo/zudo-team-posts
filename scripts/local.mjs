@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 const root = resolve("examples/local/.cloudflare/output/v1/workers/default");
 const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 import { createServer } from "node:net";
-export async function worker(persist = false) {
+export async function worker(persist = false, mailStatus = () => 204) {
 	const listener = createServer();
 	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
 	const port = listener.address().port;
@@ -34,7 +34,7 @@ export async function worker(persist = false) {
 				messages.push(message);
 				if (persist && message.email.endsWith("@example.test"))
 					console.log("Local code for", message.email, message.code);
-				return new Response(null, { status: 204 });
+				return new Response(null, { status: mailStatus(message) });
 			},
 		},
 		compatibilityDate: config.compatibilityDate,
