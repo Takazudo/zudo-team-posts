@@ -68,7 +68,8 @@ jobs:
           node packages/create-zudo-team-posts/test/consumer.js --candidate --browser
           sha256sum -c "$RUNNER_TEMP/pair.sha256"
           echo "manifest=$(sha256sum dist/candidate/manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      - if: always() && !cancelled() && hashFiles('dist/evidence/*.png') != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: synthetic-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/evidence/*.png

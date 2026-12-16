@@ -79,6 +79,7 @@ async function capture(browser, mf) {
 	page.setDefaultTimeout(6000);
 	const frames = [];
 	async function snap() {
+		await page.evaluate(() => document.fonts.ready);
 		await page.evaluate(() =>
 			Promise.all([...document.images].map((i) => i.decode())),
 		);
@@ -124,6 +125,8 @@ async function capture(browser, mf) {
 								parseFloat(getComputedStyle(el).fontSize) > 0,
 						),
 				);
+				// Avoid carrying the previous dialog’s pointer hover into a keyboard capture.
+				await page.mouse.move(0, 0);
 				await page.keyboard.press("Tab");
 				await page.waitForSelector('a[href="/account"]:focus-visible');
 				await snap();
@@ -181,6 +184,13 @@ async function capture(browser, mf) {
 export async function compareHosts(app) {
 	const cwd = process.cwd();
 	const browser = await chromium.launch({
+		// Both hosts must rasterize the rounded focus outline in the same paint pass.
+		args: [
+			"--disable-gpu",
+			"--disable-partial-raster",
+			"--num-raster-threads=1",
+			"--disable-skia-runtime-opts",
+		],
 		executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 	});
 	try {
