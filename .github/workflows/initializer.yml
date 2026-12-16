@@ -1,0 +1,30 @@
+name: Verify npm initializer
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'packages/create-zudo-team-posts/**'
+      - '.github/workflows/initializer.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/create-zudo-team-posts/**'
+      - '.github/workflows/initializer.yml'
+permissions:
+  contents: read
+jobs:
+  initializer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+      - run: npm install --global pnpm@10.32.1 npm@11.9.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsc -p packages/zudo-team-posts
+      - run: pnpm --filter create-zudo-team-posts test
+      - run: node packages/create-zudo-team-posts/test/consumer.js

@@ -1,8 +1,10 @@
+import { studioAssets, studioStories, head, client } from "./studio.mjs";
 import { createRegistry } from "@takazudo/zudo-sg/registry";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { TeamPanel } from "../packages/zudo-team-posts/dist/index.js";
 import { mkdirSync, writeFileSync, copyFileSync } from "node:fs";
 const registry = createRegistry({
+	"./studio.stories.tsx": studioStories,
 	"./panel.stories.tsx": {
 		default: { title: "Session panel", category: "Foundation" },
 		Member: { name: "Member", render: () => TeamPanel({ name: "Yuki Mori" }) },
@@ -13,6 +15,7 @@ const registry = createRegistry({
 	},
 });
 mkdirSync("dist/catalog", { recursive: true });
+studioAssets("dist/catalog/studio");
 copyFileSync("examples/local/public/team.css", "dist/catalog/team.css");
 const links = [];
 for (const story of registry.storyEntries) {
@@ -29,8 +32,11 @@ for (const story of registry.storyEntries) {
 		);
 		writeFileSync(
 			"dist/catalog/" + file,
-			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="team.css"><title>Session story</title><body>' +
+			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="team.css"><title>Session story</title>' +
+				(story.slug === "studio" ? head : "") +
+				"<body>" +
 				renderToString(variant.story.render()) +
+				(story.slug === "studio" ? client : "") +
 				"</body></html>",
 		);
 	}
