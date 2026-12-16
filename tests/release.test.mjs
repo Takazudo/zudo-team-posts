@@ -1,26 +1,25 @@
-import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	mkdtempSync,
-	writeFileSync,
-	readFileSync,
 	readdirSync,
+	readFileSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
-import { generateKeyPairSync, sign } from "node:crypto";
 import { tmpdir } from "node:os";
-import { gate, repo, source, evidence } from "../scripts/release/gate.mjs";
-import {
-	verifyReview,
-	checkReviewer,
-	checkProtection,
-} from "../scripts/release/review.mjs";
-import { registryState, nextPhase } from "../scripts/release/recovery.mjs";
+import test from "node:test";
+import { evidence, gate, repo, source } from "../scripts/release/gate.mjs";
 import { digest, inspect, names } from "../scripts/release/pack.mjs";
+import { nextPhase, registryState } from "../scripts/release/recovery.mjs";
+import {
+	checkOwner,
+	checkProtection,
+	reviewBody,
+} from "../scripts/release/review.mjs";
 
 const sha = "a".repeat(40);
 const path = ".github/workflows/rehearse.yml";
-const workflow = repo + "/" + path + "@refs/heads/main";
+const workflow = `${repo}/${path}@refs/heads/main`;
 const env = {
 	EXPECTED_SHA: sha,
 	GITHUB_SHA: sha,
@@ -69,7 +68,7 @@ const artifact = {
 	name: "pair-22-1",
 	expired: false,
 	expires_at: new Date(Date.now() + 3600000).toISOString(),
-	digest: "sha256:" + archiveHash,
+	digest: `sha256:${archiveHash}`,
 };
 function query(overrides = {}) {
 	const routes = {
@@ -148,16 +147,16 @@ test("manual rehearsal requires exact workflow, owner, attempt and protected mai
 const bytes = Buffer.from("candidate");
 const packages = names.map((name) => ({
 	name,
-	filename: name.replace("@", "").replace("/", "-") + "-0.1.0.tgz",
+	filename: `${name.replace("@", "").replace("/", "-")}-0.1.0.tgz`,
 	version: "0.1.0",
 	size: bytes.length,
 	sha256: digest(bytes),
-	integrity: "sha512-" + digest(bytes, "sha512", "base64"),
+	integrity: `sha512-${digest(bytes, "sha512", "base64")}`,
 }));
 test("reject missing, stale or edited candidate evidence", (t) => {
-	const dir = mkdtempSync(tmpdir() + "/release-");
+	const dir = mkdtempSync(`${tmpdir()}/release-`);
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
-	for (const p of packages) writeFileSync(dir + "/" + p.filename, bytes);
+	for (const p of packages) writeFileSync(`${dir}/${p.filename}`, bytes);
 	const data = JSON.stringify({
 		packages,
 		repository: repo,
@@ -169,7 +168,7 @@ test("reject missing, stale or edited candidate evidence", (t) => {
 		tag: "latest",
 		registry: "https://registry.npmjs.org/",
 	});
-	writeFileSync(dir + "/manifest.json", data);
+	writeFileSync(`${dir}/manifest.json`, data);
 	const context = gate(env, query());
 	const check = (item, ctx = context, hash = digest(data)) =>
 		evidence(
@@ -193,7 +192,7 @@ test("reject missing, stale or edited candidate evidence", (t) => {
 		assert.throws(() => check({ ...artifact, ...changes }));
 	assert.throws(() => check(artifact, { ...context, foundation: "11.2" }));
 	assert.throws(() => check(artifact, context, archiveHash));
-	writeFileSync(dir + "/" + packages[0].filename, "Candidate");
+	writeFileSync(`${dir}/${packages[0].filename}`, "Candidate");
 	assert.throws(() => check(artifact));
 });
 test("only the authenticated personal repository may omit the bypass object", () => {
@@ -206,13 +205,22 @@ test("only the authenticated personal repository may omit the bypass object", ()
 	const url =
 		"https://api.github.com/repos/Takazudo/zudo-team-posts/branches/main/protection";
 	const reviews = {
-		url: url + "/required_pull_request_reviews",
-		required_approving_review_count: 1,
+		url: `${url}/required_pull_request_reviews`,
+		required_approving_review_count: 0,
 		dismiss_stale_reviews: true,
 	};
+	const contexts = ["foundation", "initializer", "pair"];
+	const status = {
+		strict: true,
+		contexts,
+		checks: contexts.map((context) => ({ context, app_id: 15368 })),
+	};
 	const policy = {
+		allow_force_pushes: { enabled: false },
+		allow_deletions: { enabled: false },
+		required_status_checks: status,
 		url,
-		enforce_admins: { url: url + "/enforce_admins", enabled: true },
+		enforce_admins: { url: `${url}/enforce_admins`, enabled: true },
 		required_pull_request_reviews: reviews,
 	};
 	const empty = { users: [], teams: [], apps: [] };
@@ -231,6 +239,30 @@ test("only the authenticated personal repository may omit the bypass object", ()
 		assert.deepEqual(requests, ["", "branches/main/protection"]);
 	}
 	check();
+	check({}, {}, { required_approving_review_count: 1 });
+	for (const field of ["allow_force_pushes", "allow_deletions"])
+		for (const value of [undefined, { enabled: true }, {}])
+			assert.throws(() => check({}, { [field]: value }));
+	for (const invalid of [
+		null,
+		{},
+		{ ...status, strict: false },
+		{ ...status, checks: [] },
+		...contexts.flatMap((context) => [
+			{ ...status, contexts: contexts.filter((name) => name !== context) },
+			{
+				...status,
+				checks: status.checks.map((item) =>
+					item.context === context ? { context, app_id: -1 } : item,
+				),
+			},
+			{
+				...status,
+				checks: status.checks.filter((item) => item.context !== context),
+			},
+		]),
+	])
+		assert.throws(() => check({}, { required_status_checks: invalid }));
 	check({}, {}, { bypass_pull_request_allowances: empty });
 	for (const bad of [
 		{ permissions: undefined },
@@ -270,7 +302,7 @@ test("only the authenticated personal repository may omit the bypass object", ()
 	for (const change of [
 		{ dismiss_stale_reviews: false },
 		{ dismiss_stale_reviews: undefined },
-		...[0, -1, 1.5, "1", undefined].map((required_approving_review_count) => ({
+		...[-1, 1.5, "1", undefined].map((required_approving_review_count) => ({
 			required_approving_review_count,
 		})),
 	])
@@ -302,35 +334,7 @@ test("initializer runs on every PR to main under the stable check name", () => {
 		/- run: pnpm verify\n/,
 	);
 });
-test("unverified reviewer identity and admin privileges fail closed", () => {
-	const reviewer = { login: "Independent", id: 999 };
-	const user = { ...reviewer, type: "User", permissions: { admin: false } };
-	const result = { user, role_name: "read", permission: "read" };
-	checkReviewer(reviewer, () => result);
-	for (const changes of [
-		{ role_name: "admin" },
-		{ permission: "admin" },
-		{ user: { ...user, id: 1 } },
-		{ user: { ...user, type: "Bot" } },
-		{ user: { ...user, permissions: { admin: true } } },
-		{ user: { ...user, permissions: {} } },
-	])
-		assert.throws(() =>
-			checkReviewer(reviewer, () => ({ ...result, ...changes })),
-		);
-	assert.throws(() =>
-		checkReviewer(reviewer, () => {
-			throw Error("403");
-		}),
-	);
-});
-test("an admin, a different signer or an approval for another run cannot authorize review", () => {
-	const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-	const reviewer = {
-		id: 999,
-		login: "Independent",
-		publicKey: publicKey.export({ type: "spki", format: "pem" }),
-	};
+test("separate reports and ledger receipt bind every rehearsal field", () => {
 	const record = {
 		...source(
 			sha,
@@ -349,41 +353,96 @@ test("an admin, a different signer or an approval for another run cannot authori
 		manifestHash: "d".repeat(64),
 		expires: artifact.expires_at,
 	};
-	const message = JSON.stringify({
+	const cloud = Buffer.from("synthetic clean consumer report");
+	const moya = Buffer.from("synthetic independent comparison");
+	const receipt = {
 		decision: "accept-rehearsal",
-		reviewer: { id: 999, login: "Independent" },
+		reviewer: "Moya",
 		record,
-	});
-	const signature = sign(null, Buffer.from(message), privateKey);
-	verifyReview(record, reviewer, signature);
-	for (const changed of [
-		null,
-		{},
-		{ ...reviewer, id: 128233 },
-		{ ...reviewer, login: "takazudo" },
-		{ ...reviewer, id: 998 },
-		{
-			...reviewer,
-			publicKey: generateKeyPairSync("ed25519").publicKey.export({
-				type: "spki",
-				format: "pem",
-			}),
-		},
-	])
-		assert.throws(() => verifyReview(record, changed, signature));
+		cloudReportSha256: digest(cloud),
+		moyaReportSha256: digest(moya),
+	};
+	const bytes = Buffer.from(JSON.stringify(receipt));
+	const ledger = digest(bytes);
+	assert.equal(
+		reviewBody(record, bytes, cloud, moya, ledger),
+		["accept-rehearsal", sha, "22.1", ledger].join(" "),
+	);
 	for (const field of Object.keys(record))
 		assert.throws(
 			() =>
-				verifyReview({ ...record, [field]: "changed" }, reviewer, signature),
+				reviewBody(
+					{ ...record, [field]: "changed" },
+					bytes,
+					cloud,
+					moya,
+					ledger,
+				),
 			field,
 		);
-	assert.throws(() =>
-		verifyReview(record, reviewer, Buffer.from("approved by admin")),
+	for (const changes of [
+		{ reviewer: "Takazudo" },
+		{ decision: "publish" },
+		{ record: { ...record, phase: "publish" } },
+		{ record: { ...record, expires: "2000-01-01" } },
+		{ cloudReportSha256: digest(moya) },
+		{ moyaReportSha256: undefined },
+	]) {
+		const edited = Buffer.from(JSON.stringify({ ...receipt, ...changes }));
+		assert.throws(() =>
+			reviewBody(changes.record ?? record, edited, cloud, moya, digest(edited)),
+		);
+	}
+	for (const args of [
+		[bytes, cloud, moya, "wrong"],
+		[bytes, moya, cloud, ledger],
+		[bytes, cloud, cloud, ledger],
+		[bytes, cloud, Buffer.alloc(0), ledger],
+		[Buffer.from("invalid"), cloud, moya, ledger],
+	])
+		assert.throws(() => reviewBody(record, ...args));
+});
+test("owner account acknowledgement must be exact, unedited and on #12", () => {
+	const body = `accept-rehearsal ${sha} 22.1 ${archiveHash}`;
+	const comment = {
+		id: 99,
+		issue_url: `https://api.github.com/repos/${repo}/issues/12`,
+		author_association: "OWNER",
+		user: actor,
+		body,
+		created_at: "2026-01-01T00:00:00Z",
+		updated_at: "2026-01-01T00:00:00Z",
+	};
+	const check = (change) =>
+		checkOwner(body, 99, (path) => {
+			assert.equal(path, "issues/comments/99");
+			return { ...comment, ...change };
+		});
+	check({});
+	for (const change of [
+		{ body: "approved" },
+		{ body: `${body} edited` },
+		{ id: 100 },
+		{ issue_url: `${comment.issue_url}3` },
+		{ author_association: "MEMBER" },
+		{ updated_at: "2026-01-02T00:00:00Z" },
+		...["login", "id", "type"].map((key) => ({
+			user: { ...actor, [key]: "other" },
+		})),
+		...Object.keys(comment).map((key) => ({ [key]: undefined })),
+	])
+		assert.throws(() => check(change));
+	assert.throws(
+		() =>
+			checkOwner(body, 99, () => {
+				throw Error("403");
+			}),
+		/403/,
 	);
 });
 test("manual workflows cannot mint tokens or invoke promotion", () => {
 	const manual = readdirSync(".github/workflows").filter((f) =>
-		/workflow_dispatch/.test(readFileSync(".github/workflows/" + f, "utf8")),
+		/workflow_dispatch/.test(readFileSync(`.github/workflows/${f}`, "utf8")),
 	);
 	assert.deepEqual(manual, ["rehearse.yml"]);
 	const yaml = readFileSync(path, "utf8");
