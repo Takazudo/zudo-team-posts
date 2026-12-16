@@ -1,3 +1,4 @@
+import { writingRequest, writingView } from "./writer.js";
 import { font } from "./inter.js";
 import { script } from "./resources.js";
 import { Icon } from "./icons.js";
@@ -294,6 +295,8 @@ export async function articlePage(
 		return "/?" + q;
 	};
 	try {
+		if (view === "write" && (request.method === "POST" || params.has("action")))
+			return await writingRequest(request, env, me);
 		if (request.method === "POST") {
 			const size = request.headers.get("content-length");
 			if (!size || Number(size) > 5300000)
@@ -436,6 +439,10 @@ export async function articlePage(
 						<a class="push" href="/?view=assets" aria-label="Assets">
 							<Icon name="images" />
 						</a>
+						<a class="new-post" href="/?view=write" aria-label="New post">
+							<Icon name="plus" />
+							<span>New post</span>
+						</a>
 						<a href={href("profile", me.id)} aria-label="My profile">
 							<Portrait
 								fallback="user-round"
@@ -532,6 +539,7 @@ export async function articlePage(
 					</main>
 				</div>,
 			);
+		if (view === "write") return shell(await writingView(api, id, me));
 		if (view === "drafts") {
 			const list = await api.drafts(params.get("cursor") ?? "");
 			return shell(
@@ -539,9 +547,7 @@ export async function articlePage(
 					<h1>Drafts</h1>
 					{list.items.map((d) => (
 						<article>
-							<a href={href("post", d.id) + "&revision=" + d.version}>
-								{d.title}
-							</a>
+							<a href={href("write", d.id)}>{d.title}</a>
 							<p>
 								{d.owner === me.id ? "Your draft" : "Shared with you"} · v
 								{d.version}
@@ -633,6 +639,7 @@ export async function articlePage(
 								Back
 							</a>
 							<div class="push line">
+								{!!history.length && <a href={href("write", id)}>Edit</a>}
 								{star(p)}
 								{bookmark(p)}
 							</div>

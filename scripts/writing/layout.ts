@@ -1,0 +1,98 @@
+import type { Editor } from "@takazudo/zudo-editor";
+export const byId = <T extends HTMLElement = HTMLElement>(id: string) =>
+	document.getElementById(id) as T;
+export function layout(
+	editor: Editor,
+	composing: () => boolean,
+	vim: () => boolean,
+) {
+	const desk = byId("desk"),
+		bar = byId("divider"),
+		zoom = byId("zoom"),
+		paper = byId("paper");
+	let ratio = 50,
+		preview = false;
+	function resize(value: number) {
+		ratio = Math.max(20, Math.min(80, Math.round(value)));
+		bar.setAttribute("aria-valuenow", String(ratio));
+		desk.style.setProperty("--ratio", ratio + "%");
+	}
+	bar.onkeydown = (e) => {
+		if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Enter") {
+			e.preventDefault();
+			resize(
+				e.key === "Enter" ? 50 : ratio + (e.key === "ArrowRight" ? 5 : -5),
+			);
+		}
+	};
+	bar.ondblclick = () => resize(50);
+	bar.onpointerdown = (e) => bar.setPointerCapture(e.pointerId);
+	bar.onpointermove = (e) => {
+		if (!bar.hasPointerCapture(e.pointerId)) return;
+		const rect = desk.getBoundingClientRect();
+		resize((100 * (e.clientX - rect.left)) / rect.width);
+	};
+	function sync() {
+		const split = desk.getBoundingClientRect().width >= 864;
+		desk.dataset.split = String(split);
+		desk.dataset.preview = String(preview);
+		byId("write").setAttribute("aria-pressed", String(!preview));
+		byId("preview").setAttribute("aria-pressed", String(preview));
+	}
+	new ResizeObserver(sync).observe(desk);
+	sync();
+	byId("preview").onclick = () => {
+		preview = true;
+		sync();
+		paper.focus();
+	};
+	byId("write").onclick = () => {
+		preview = false;
+		sync();
+		editor.focus();
+	};
+	let scroll = 0;
+	function maximize(on: boolean) {
+		if (on) scroll = window.scrollY;
+		for (
+			let node: HTMLElement = desk;
+			node.parentElement && node !== document.body;
+			node = node.parentElement
+		) {
+			for (const sibling of node.parentElement.children)
+				if (sibling !== node && sibling instanceof HTMLElement) {
+					if (on && !sibling.inert) {
+						sibling.inert = true;
+						sibling.dataset.writerInert = "";
+					} else if (!on && sibling.hasAttribute("data-writer-inert")) {
+						sibling.inert = false;
+						delete sibling.dataset.writerInert;
+					}
+				}
+		}
+		desk.classList.toggle("maximized", on);
+		document.documentElement.classList.toggle("writing-full", on);
+		zoom.setAttribute("aria-label", on ? "Restore editor" : "Maximize editor");
+		zoom.textContent = on ? "Restore" : "⛶";
+		sync();
+		if (!on) window.scrollTo(0, scroll);
+	}
+	zoom.onclick = () => maximize(!desk.classList.contains("maximized"));
+	document.addEventListener("keydown", (e) => {
+		if (
+			e.key === "Escape" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!composing() &&
+			!document.querySelector("dialog[open],.cm-tooltip") &&
+			!(vim() && editor.hasFocus()) &&
+			desk.classList.contains("maximized")
+		) {
+			maximize(false);
+			zoom.focus({ preventScroll: true });
+		}
+	});
+	window.addEventListener("pagehide", () => {
+		if (desk.classList.contains("maximized")) maximize(false);
+	});
+}

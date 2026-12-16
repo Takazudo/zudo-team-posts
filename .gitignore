@@ -9,3 +9,4 @@ dist/
 *.tgz
 .zfb-build/
 examples/local/public/team.css
+packages/zudo-team-posts/src/writerbundle.ts

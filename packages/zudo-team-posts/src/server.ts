@@ -1,3 +1,4 @@
+import { writerHash } from "./writerbundle.js";
 import { integrity } from "./resources.js";
 import { articlePage } from "./reader.js";
 export * from "./domain.js";
@@ -298,12 +299,18 @@ export async function handle(
 				result.status === 200 &&
 				result.headers.get("Content-Type")?.startsWith("text/html")
 			) {
+				const writing =
+					new URL(request.url).searchParams.get("view") === "write";
 				result.headers.set(
 					"Content-Security-Policy",
 					headers["Content-Security-Policy"] +
 						"; script-src '" +
 						(await integrity()) +
-						"'; connect-src 'self'; font-src 'self'",
+						"'" +
+						(writing
+							? " '" + writerHash + "'; style-src-elem 'self' 'unsafe-inline'"
+							: "") +
+						"; connect-src 'self'; font-src 'self'",
 				);
 			}
 			return result;
