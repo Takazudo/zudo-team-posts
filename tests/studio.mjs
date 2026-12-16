@@ -1,3 +1,4 @@
+import { placeholderContrast } from "./placeholder.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -59,6 +60,10 @@ try {
 					c.getPropertyValue("--zd-bg"),
 				];
 			});
+			const ratio = await p
+				.locator('header input[name="q"]')
+				.evaluate(placeholderContrast);
+			assert.ok(ratio >= 4.5, `Search posts ${pack} ${mode}: ${ratio}:1`);
 			assert.equal(scheme, mode);
 			assert.notEqual(bg, ink);
 			if (pack !== "classic") assert.ok(token, pack);
