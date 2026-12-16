@@ -20,6 +20,12 @@ export default defineConfig({
 				: { MAIL: bindings.worker({ worker: target.mail }) }),
 			BETTER_AUTH_URL: bindings.text(target.origin),
 			BETTER_AUTH_SECRET: bindings.secret(),
+			...(target.googleSignIn === true
+				? {
+						GOOGLE_CLIENT_ID: bindings.secret(),
+						GOOGLE_CLIENT_SECRET: bindings.secret(),
+					}
+				: {}),
 			...(target.bootstrap ? { BOOTSTRAP_EMAIL: bindings.secret() } : {}),
 		},
 		assets: { notFoundHandling: "404-page", runWorkerFirst: false },

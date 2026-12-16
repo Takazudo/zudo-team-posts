@@ -26,6 +26,8 @@ export interface Bindings {
 	BETTER_AUTH_URL: string;
 	BETTER_AUTH_SECRET: string;
 	BOOTSTRAP_EMAIL?: string;
+	GOOGLE_CLIENT_ID?: string;
+	GOOGLE_CLIENT_SECRET?: string;
 	AGENT_CLIENTS?: string;
 	MAIL: { fetch(request: Request): Promise<Response> };
 }
@@ -85,9 +87,9 @@ export async function ready(request: Request, env: Bindings) {
 	await env.MEDIA.head("readiness");
 	return true;
 }
-export function auth(env: Bindings, verifiedEmail?: string) {
+export function authOptions(env: Bindings) {
 	if (!hasSecret(env)) throw Error("Missing configuration");
-	return betterAuth({
+	return {
 		database: env.DB,
 		baseURL: env.BETTER_AUTH_URL,
 		secret: env.BETTER_AUTH_SECRET,
@@ -98,6 +100,11 @@ export function auth(env: Bindings, verifiedEmail?: string) {
 			disableSessionRefresh: true,
 			cookieCache: { enabled: false },
 		},
+	};
+}
+export function auth(env: Bindings, verifiedEmail?: string) {
+	return betterAuth({
+		...authOptions(env),
 		plugins: [
 			{
 				id: "team",

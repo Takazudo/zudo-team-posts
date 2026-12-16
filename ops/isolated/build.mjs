@@ -16,7 +16,8 @@ import { validate, fixture, firstInstall } from "./target.mjs";
 
 const input = process.argv[2];
 const qa = input === "--fixture-qa";
-const synthetic = qa || input === "--fixture";
+const google = input === "--fixture-google";
+const synthetic = qa || google || input === "--fixture";
 function privateInventory() {
 	try {
 		return JSON.parse(readFileSync(input, "utf8"));
@@ -25,7 +26,11 @@ function privateInventory() {
 	}
 }
 const target = validate(
-	synthetic ? (qa ? firstInstall : fixture) : privateInventory(),
+	synthetic
+		? qa
+			? firstInstall
+			: { ...fixture, ...(google ? { googleSignIn: true } : {}) }
+		: privateInventory(),
 	synthetic,
 );
 const disabled = target.mailMode === "disabled";
@@ -37,7 +42,16 @@ for (const [kind, values] of Object.entries({
 	mail: disabled
 		? { mail, disabled }
 		: { mail, origin, sender, recipient, disabled },
-	app: { app, mail, origin, database, bucket, bootstrap, disabled },
+	app: {
+		app,
+		mail,
+		origin,
+		database,
+		bucket,
+		bootstrap,
+		disabled,
+		googleSignIn: target.googleSignIn,
+	},
 })) {
 	const cwd = resolve(root, kind);
 	mkdirSync(cwd);

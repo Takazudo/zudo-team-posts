@@ -125,6 +125,12 @@ try {
 	const pair = candidate
 		? JSON.parse(readFileSync(join(candidate, "manifest.json"))).packages
 		: packPair(root);
+	assert.equal(pair[0].files.length, 68);
+	for (const path of ["dist/google.js", "dist/google.d.ts"])
+		assert.ok(
+			pair[0].files.some((file) => file.path === path),
+			path,
+		);
 	assert.deepEqual(
 		pair.map((p) => p.name),
 		names,
@@ -204,6 +210,18 @@ try {
  import {TeamPanel} from '@takazudo/zudo-team-posts';
  import {handle,handleProtocol} from '@takazudo/zudo-team-posts/server';
  import {routeSource} from '@takazudo/zudo-team-posts/routes';
+ import assert from 'node:assert/strict';
+ const origin="https://team.example.test";
+ const env={BETTER_AUTH_URL:origin};
+ for (const enabled of [false,true]) {
+   const config=enabled?{...env,GOOGLE_CLIENT_ID:"fixture",GOOGLE_CLIENT_SECRET:"fixture"}:env;
+   const account=await handle(new Request(origin+"/account"),config,"account");
+   assert.equal(account.status,200);
+   assert.equal((await account.text()).includes("Sign in with Google"),enabled);
+   const cb=await handleProtocol(new Request(origin+"/api/auth/callback/google"),config);
+   assert.equal(cb.status,enabled?303:404);
+   if(enabled) assert.equal(cb.headers.get("location"),"/account?google=failed");
+ }
  if(!TeamPanel({name:"Test"})||typeof handle!=="function"||typeof handleProtocol!=="function"||!routeSource("home").includes("prerender = false"))throw Error("Invalid runtime");
  `,
 		],

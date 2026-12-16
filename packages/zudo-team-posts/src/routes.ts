@@ -11,6 +11,7 @@ export default function Page(_: unknown,{request}:PageContext){
 }
 
 export const protocolPaths = [
+	"/api/auth/callback/google",
 	"/public",
 	"/public/articles/[slug]",
 	"/public/images/[slug]/[asset]",

@@ -78,6 +78,16 @@ Verify the sender, mailbox delivery, TLS, secure cookies and sign-out in the iso
 
 Production identifiers, credentials, publication rights, license and release approvals remain operator decisions. Follow the [zudo-doc release sequence](https://github.com/zudolab/zudo-doc/blob/a005fa70308a6393b8d6d7c6091d0e2a368c8726/RELEASE.md) with runtime verification before initializer publication.
 
+### Optional Google sign-in
+
+Keep the email-code service. It is the only way to enroll the first administrator or accept an invitation. After enrolling, sign in with a code, open **Personal settings → Connect Google**, and select the Google account with the same verified address. On later visits choose **Sign in with Google**. A public reader does not become a member by signing in with Google.
+
+1. In Google Auth Platform create an OAuth client of type **Web application**. Register exactly `https://team.example.org/api/auth/callback/google`, replacing the origin with the exact `BETTER_AUTH_URL`. Do not add a trailing slash, wildcards, preview aliases or a JavaScript origin. Authorize the intended test users if the consent screen is in testing.
+2. Set both **GOOGLE_CLIENT_ID** and **GOOGLE_CLIENT_SECRET** as secrets on the app Worker only. Never place either value in a browser bundle, a tracked file or logs. The callback is injected by the protocol plugin, so rebuild the site after upgrading the runtime. With either setting missing, the Google controls and endpoint are disabled; email codes still work.
+3. Verify in isolation: enroll by code, connect, sign out, then sign in with Google. Confirm a different account, a revoked member and a canceled prompt cannot start sessions. Removing the bindings disables new Google sign-ins without invalidating existing sessions or removing connections.
+
+Only `openid` and `email` are requested. Sign-in checks both the previously connected Google subject and the verified team email, case-insensitively without removing dots or plus tags. No provider tokens are stored. Never log callback query strings. Google does not create team users, change roles or issue API grants.
+
 ### Account view contract
 
 The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `AccountProps`, `AccountSubmission` and `Identity` as types from `@takazudo/zudo-team-posts/server`. Supply either or both renderers in `Partial<TeamViews>`. Each returns a synchronous zudo-react node. The server wraps it in the private HTML document and owns authentication, POST handling, redirects and response headers.
@@ -91,6 +101,8 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | Action | Fields and behavior |
 | --- | --- |
 | request | email and optional back |
+| google | Optional safe back path; signed-out users when `google` is available |
+| connect-google | Signed-in member only, when `google` is available and not connected |
 | verify | code and optional back. All invalid, expired or consumed codes receive the same feedback. |
 | profile | name trimmed to 1–80 characters, intro up to 400, avatar empty or pine, blue or plum. Applies only to the viewer. |
 | invite | Admin only. One valid email up to 254 characters. New accounts enter as members. |

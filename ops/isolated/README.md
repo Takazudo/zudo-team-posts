@@ -36,6 +36,24 @@ the test process. Rerun with `node ops/isolated/check.mjs .local/isolated-XXXXX`
 using the printed synthetic directory. Append `--fixture-qa` when checking the disabled build. Root CI runs the normal foundation suite.
 Run this separate review on changes to host configuration or the binding contract.
 
+Google sign-in is off by default. On an enrolled, mail-enabled installation
+set `"googleSignIn": true` in the private inventory to declare the two app
+secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` together. The inventory
+accepts only the boolean, never credential values or individual secret
+names. Set the two values separately using the platform's protected secret
+controls. Never add them to the mail Worker. See the [Google sign-in guide](../../docs/setup.md#optional-google-sign-in)
+for the exact callback and enrollment rules.
+
+For credential-free review, run `node ops/isolated/build.mjs --fixture-google`
+for Google-on and `node ops/isolated/build.mjs --fixture` for the default-off
+rollback. Each command renders and verifies the exact binding names and runs
+`cf deploy --prebuilt --mode isolated --dry-run`; neither accepts credentials.
+When rebuilding a prior compatible version, preserve the same inventory flag
+to retain both secret declarations. For a deliberate Google-off rollback,
+use the off inventory and remove both app Worker secrets through the
+authorized operator workflow. Omitting them from a manifest alone does not
+prove already provisioned secrets were removed. Email-code access is unchanged.
+
 ## Operator handoff
 
 Use a fresh, private inventory outside Git. Only after target approval, run
