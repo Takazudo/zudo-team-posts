@@ -73,9 +73,14 @@ export function layout(
 		desk.classList.toggle("maximized", on);
 		document.documentElement.classList.toggle("writing-full", on);
 		zoom.setAttribute("aria-label", on ? "Restore editor" : "Maximize editor");
-		zoom.textContent = on ? "Restore" : "⛶";
+		zoom.title = on ? "Restore editor" : "Maximize editor";
 		sync();
 		if (!on) window.scrollTo(0, scroll);
+		else if (!composing()) {
+			if (preview && desk.dataset.split === "false")
+				paper.focus({ preventScroll: true });
+			else editor.focus();
+		}
 	}
 	zoom.onclick = () => maximize(!desk.classList.contains("maximized"));
 	document.addEventListener("keydown", (e) => {

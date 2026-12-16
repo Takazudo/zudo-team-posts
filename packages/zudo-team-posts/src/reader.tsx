@@ -501,10 +501,12 @@ export async function articlePage(
 								<Icon name="file-pen-line" />
 								Drafts
 							</a>
-							<a href="/account">
-								<Icon name="settings" />
-								Your account
-							</a>
+							{view !== "write" && (
+								<a href="/account">
+									<Icon name="settings" />
+									Your account
+								</a>
+							)}
 							<a href="/?view=assets">
 								<Icon name="bot" />
 								AI companions
@@ -519,6 +521,18 @@ export async function articlePage(
 								</a>
 							))}
 							{creation()}
+							{view === "write" && (
+								<>
+									<a class="writer-profile" href={href("profile", me.id)}>
+										<Icon name="user-round" />
+										My profile
+									</a>
+									<a href="/account">
+										<Icon name="settings" />
+										Personal settings
+									</a>
+								</>
+							)}
 						</nav>
 					</div>
 					<button

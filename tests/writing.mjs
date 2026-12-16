@@ -44,7 +44,13 @@ try {
 		return page;
 	}
 	const endpoint = url.href + "?view=write";
-	for (const action of ["client", "snapshot", "assets", "members"]) {
+	for (const action of [
+		"preference",
+		"client",
+		"snapshot",
+		"assets",
+		"members",
+	]) {
 		const denied = await fetch(endpoint + "&action=" + action);
 		assert.equal(denied.status, 401);
 	}
@@ -76,6 +82,52 @@ try {
 		p.screenshot({ path: "dist/writing/" + name + ".png" });
 	const notice = (p, part) =>
 		p.locator("#notice").filter({ hasText: part }).waitFor();
+	await page.goto(url.href);
+	await page.getByRole("link", { name: "New post" }).click();
+	assert.equal(page.url(), endpoint);
+	await page.waitForSelector(".cm-content");
+	const account = await page.context().newPage();
+	account.setDefaultTimeout(5000);
+	const response = await account.goto(url.href + "account");
+	const toggle = account.getByRole("checkbox", { name: "Vim mode" });
+	await toggle.waitFor();
+	const hash = await account.locator("script").getAttribute("integrity");
+	assert.ok(
+		response
+			.headers()
+			["content-security-policy"].endsWith("script-src '" + hash + "'"),
+	);
+	const viewer = await page
+		.locator("[data-reader]")
+		.getAttribute("data-reader");
+	const key = "team-posts:" + viewer + ":vim";
+	assert.equal(await toggle.getAttribute("data-vim-member"), viewer);
+	await account.evaluate(() =>
+		localStorage.setItem("team-posts:other:vim", "on"),
+	);
+	await toggle.check();
+	await page.waitForSelector('#vim[aria-pressed="true"]');
+	assert.equal(
+		await account.evaluate((k) => localStorage.getItem(k), key),
+		"on",
+	);
+	await shot(account, "account-vim");
+	await page.click("#vim");
+	await account.waitForFunction(
+		() => !document.querySelector("[data-vim-member]").checked,
+	);
+	assert.equal(
+		await account.evaluate((k) => localStorage.getItem(k), key),
+		"off",
+	);
+	assert.equal(
+		await account.evaluate(() => localStorage.getItem("team-posts:other:vim")),
+		"on",
+	);
+	await account.reload();
+	assert.equal(await toggle.isChecked(), false);
+	await account.close();
+	assert.equal(await page.locator(".cm-editor").count(), 1);
 	await page.emulateMedia({ colorScheme: "light" });
 	for (const width of [863, 864]) {
 		await page.setViewportSize({ width: width + 60, height: 850 });
@@ -98,10 +150,24 @@ try {
 			await page.waitForSelector("#divider", { state: "hidden" });
 			assert.ok(await page.locator("#paper").isVisible());
 			await page.click("#write");
+			assert.ok(
+				await page
+					.locator(".cm-content")
+					.evaluate((el) => el === document.activeElement),
+			);
+			await page.click("#zoom");
+			await page.keyboard.press("Escape");
+			await page.waitForSelector("#desk:not(.maximized)");
+			await shot(page, "escape-restore");
+			assert.equal(
+				await page.evaluate(() => document.activeElement.id),
+				"zoom",
+			);
 		} else {
 			const divider = page.locator("#divider");
 			await divider.press("ArrowRight");
 			assert.equal(await divider.getAttribute("aria-valuenow"), "55");
+			await shot(page, "divider-55");
 			await divider.press("Enter");
 			assert.equal(await divider.getAttribute("aria-valuenow"), "50");
 		}
@@ -114,6 +180,14 @@ try {
 	await page.fill("#title", "Writing together · 共同編集");
 	await body.click();
 	await page.keyboard.insertText("A\nbody\nZ");
+	const canceled = page.waitForEvent("dialog").then(async (d) => {
+		await d.dismiss();
+		return d.type();
+	});
+	await page.click("header .new-post");
+	assert.equal(await canceled, "confirm");
+	assert.equal(await page.inputValue("#title"), "Writing together · 共同編集");
+	await shot(page, "dirty-navigation");
 	await page.click("#zoom");
 	await page.click("#vim");
 	await body.click();
@@ -169,6 +243,7 @@ try {
 	await page.locator("#paper img").evaluate((img) => img.decode());
 	await page.click("#save");
 	await notice(page, "Saved v3");
+	await shot(page, "private-media");
 	assert.match((await api.read(id, 3)).body, /asset:/);
 	await db
 		.prepare(
@@ -190,6 +265,14 @@ try {
 			.first("n"),
 		1,
 	);
+	await page.goto(url.href + "?view=post&id=" + encodeURIComponent(id));
+	const edit = page.getByRole("link", { name: "Edit", exact: true });
+	assert.equal(
+		await edit.getAttribute("href"),
+		"/?view=write&id=" + encodeURIComponent(id),
+	);
+	await edit.click();
+	await page.waitForSelector(".cm-content");
 	const touch = await open(admin, page.url(), true);
 	await touch.setViewportSize({ width: 390, height: 850 });
 	await touch.tap("#preview");
@@ -198,13 +281,41 @@ try {
 	assert.ok(await touch.locator("#paper").isVisible());
 	await touch.tap("#write");
 	await touch.fill("#title", "編集中の原稿");
-	await touch.locator("#title").dispatchEvent("compositionstart");
-	await touch.tap("#save");
-	await touch.locator("#title").dispatchEvent("compositionend");
+	// Portable composition event regression only. Device IME checks are separate.
+	async function syntheticComposition(page) {
+		for (const selector of ["#title", "#summary", ".cm-content"]) {
+			const target = page.locator(selector);
+			await target.focus();
+			await target.dispatchEvent("compositionstart");
+			await page.tap("#zoom");
+			await page.setViewportSize({ width: 900, height: 850 });
+			await page.keyboard.press("Escape");
+			assert.ok(await page.locator("#desk.maximized").isVisible());
+			await page.click("#quick");
+			await page.setViewportSize({ width: 390, height: 850 });
+			await page.tap("#zoom");
+			await page.tap("#save");
+			await target.dispatchEvent("compositionend");
+		}
+	}
+	await syntheticComposition(touch);
 	assert.equal((await api.history(id)).length, 6);
 	touch.once("dialog", (d) => d.accept());
 	await touch.reload();
-	await touch.getByText("Recover draft", { exact: true }).click();
+	await touch.waitForSelector("#choices[open]");
+	await touch.keyboard.press("Escape");
+	await touch.fill("#title", "Later independent changes");
+	touch.once("dialog", (d) => d.accept());
+	await touch.reload();
+	await touch.waitForSelector("#choices[open]");
+	assert.equal(
+		await touch.getByText("Recover draft", { exact: true }).count(),
+		2,
+	);
+	await touch.getByRole("button", { name: "Cancel" }).click();
+	await touch.reload();
+	await touch.waitForSelector("#choices[open]");
+	await touch.getByText("Recover draft", { exact: true }).first().click();
 	assert.equal(await touch.inputValue("#title"), "編集中の原稿");
 	await shot(touch, "touch-recovery");
 	await touch.context().close();
@@ -212,6 +323,89 @@ try {
 	assert.equal(await body.innerText().then((s) => s.trim()), "");
 	console.log(
 		"Passed responsive editor, Vim :w, offline retry, image insertion, draft and explicit publication.",
+	);
+	// Distinguish an offline publication from a committed request with a lost response.
+	const outbox = (postID) =>
+		db
+			.prepare("SELECT count(*) n FROM tp_outbox WHERE post=?")
+			.bind(postID)
+			.first("n");
+	const publication = await open(admin, endpoint);
+	await publication.setViewportSize({ width: 1440, height: 850 });
+	await publication.fill("#title", "Earlier unpublished title");
+	await publication.locator(".cm-content").click();
+	await publication.keyboard.insertText(
+		'## Using `tools`\n<Tabs>\n<TabItem label="First">A</TabItem>\n<TabItem label="Second" default>Run `pnpm`</TabItem>\n</Tabs>',
+	);
+	assert.equal(
+		await publication.locator("#paper h2 code").textContent(),
+		"tools",
+	);
+	assert.equal(
+		await publication.getByRole("tabpanel").locator("code").textContent(),
+		"pnpm",
+	);
+	await publication.getByRole("tab", { name: "Second" }).press("Home");
+	assert.equal(await publication.getByRole("tabpanel").textContent(), "A");
+	await shot(publication, "preview-tabs");
+	await publication.context().setOffline(true);
+	await publication.click("#publish");
+	await notice(publication, "interrupted");
+	await publication.fill("#title", "Current private copy");
+	await publication.context().setOffline(false);
+	await publication.click("#save");
+	await publication.waitForSelector("#choices[open]");
+	assert.equal(
+		await publication
+			.getByText("Publish current text", { exact: true })
+			.count(),
+		0,
+	);
+	await shot(publication, "interrupted-publication");
+	await publication.getByText("Save current draft", { exact: true }).click();
+	await notice(publication, "Saved v1");
+	const privateID = new URL(publication.url()).searchParams.get("id");
+	assert.equal((await api.read(privateID, 1)).title, "Current private copy");
+	assert.equal(await outbox(privateID), 0);
+	await assert.rejects(api.read(privateID), (e) => e.code === "unavailable");
+	await publication.route(
+		"**/?view=write&action=save**",
+		async (route) => {
+			const committed = await route.fetch();
+			assert.equal(committed.status(), 200);
+			await route.abort();
+		},
+		{ times: 1 },
+	);
+	await publication.click("#publish");
+	await notice(publication, "interrupted");
+	await publication.fill("#title", "Newer private copy");
+	await publication.click("#save");
+	await publication.getByText("Save current draft", { exact: true }).click();
+	await notice(publication, "Saved v3");
+	assert.equal((await api.read(privateID)).title, "Current private copy");
+	assert.equal((await api.read(privateID, 3)).title, "Newer private copy");
+	assert.equal((await api.history(privateID)).length, 3);
+	assert.equal(await outbox(privateID), 1);
+	await publication.context().setOffline(true);
+	await publication.click("#publish");
+	await notice(publication, "interrupted");
+	await publication.fill("#title", "Only this title should update");
+	await publication.context().setOffline(false);
+	await publication.click("#publish");
+	await publication
+		.getByText("Update with current text", { exact: true })
+		.click();
+	await notice(publication, "Published v4");
+	assert.equal(
+		(await api.read(privateID)).title,
+		"Only this title should update",
+	);
+	assert.equal((await api.history(privateID)).length, 4);
+	assert.equal(await outbox(privateID), 1);
+	await publication.context().close();
+	console.log(
+		"Passed canceled recovery, tab defaults, interrupted publication and one publication event.",
 	);
 	await post(mf, { action: "invite", email: "peer@example.test" }, admin);
 	const peer = (

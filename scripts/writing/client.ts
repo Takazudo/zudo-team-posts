@@ -45,7 +45,9 @@ let busy = false,
 let pending: Save | undefined;
 summary.value = base.fields.summary;
 title.value = base.fields.title;
-const recoveryKey = () => prefix + "pending:" + base.id;
+const recoveryRoot = () => prefix + "pending:" + base.id;
+let slot = "";
+const recoveryKey = () => recoveryRoot() + slot;
 function notify(message: string) {
 	byId("notice").textContent = message;
 }
@@ -110,7 +112,11 @@ function update() {
 	byId("count").textContent = current.body.length + " characters";
 	const history = byId<HTMLAnchorElement>("history");
 	history.hidden = !base.id;
-	history.href = "/?view=post&id=" + base.id + "&revision=" + base.version;
+	history.href =
+		"/?view=post&id=" +
+		encodeURIComponent(base.id) +
+		"&revision=" +
+		base.version;
 	position();
 	preview(byId("paper"), current);
 }
@@ -123,7 +129,7 @@ const editor: Editor = createEditor({
 	wrap: true,
 	dark: os.matches,
 	fontSize: "16px",
-	lineHeight: "1.6",
+	lineHeight: "1.76",
 	contentAttributes: { "aria-label": "Markdown body" },
 	onChange: () => {
 		notify("");
@@ -166,7 +172,8 @@ byId("vim").onclick = () => {
 	editor.focus();
 };
 addEventListener("storage", (event) => {
-	if (event.key === prefix + "vim") setVim(event.newValue === "on");
+	if (event.key === prefix + "vim" || event.key === null)
+		setVim(event.newValue === "on");
 });
 layout(
 	editor,
@@ -355,7 +362,81 @@ function review(remote: Snapshot) {
 		notify("Review changes, then save.");
 	});
 }
-async function save(publish: boolean) {
+// An interrupted POST may already have committed. Never replay a publication
+// to find out. A later attempt uses the same unique key until a receipt exists,
+// so even an in-flight first save cannot create a second post.
+async function reconcilePending(op: Save, publish: boolean) {
+	busy = true;
+	try {
+		const receipt = await request<Pick<
+			Snapshot,
+			"id" | "version" | "fields" | "live"
+		> | null>("receipt", { action: "receipt", key: op.key });
+		if (receipt) {
+			try {
+				sessionStorage.removeItem(recoveryKey());
+			} catch {
+				notify("Tab recovery unavailable.");
+			}
+			base = { ...base, ...receipt };
+			pending = undefined;
+			history.replaceState(
+				null,
+				"",
+				"/?view=write&id=" + encodeURIComponent(receipt.id),
+			);
+			update();
+		}
+		show("Review interrupted save");
+		answers.append(
+			element(
+				"p",
+				receipt
+					? "The earlier request was recorded as v" +
+							receipt.version +
+							". Current editor text is preserved."
+					: "No receipt yet. The earlier request may still finish. Saving a draft will not send a publication request.",
+			),
+			element(
+				"h3",
+				op.publish ? "Earlier publication attempt" : "Earlier draft attempt",
+			),
+			element("pre", Object.values(op.fields).join("\n")),
+			element("h3", "Current editor"),
+			element("pre", Object.values(fields()).join("\n")),
+		);
+		if (!equal(fields(), op.fields))
+			choice("Restore earlier text for review", () => {
+				if (!confirm("Replace the current editor text with the earlier copy?"))
+					return;
+				if (apply(op.fields)) {
+					dialog.close();
+					update();
+					notify("Restored locally. Review before saving.");
+				}
+			});
+		if (receipt && !dirty) choice("Continue editing", () => dialog.close());
+		if (!receipt || dirty) {
+			choice("Save current draft", () => {
+				dialog.close();
+				void save(false, true);
+			});
+			if (publish)
+				choice(
+					base.live ? "Update with current text" : "Publish current text",
+					() => {
+						dialog.close();
+						void save(true, true);
+					},
+				);
+		}
+	} catch (error) {
+		report(error);
+	} finally {
+		busy = false;
+	}
+}
+async function save(publish: boolean, reviewed = false) {
 	if (busy || composing || dialog.open) return;
 	if (uploading) {
 		notify("Wait for image insertion.");
@@ -363,21 +444,23 @@ async function save(publish: boolean) {
 	}
 	if (publish && byId("desk").classList.contains("maximized")) return;
 	const current = fields();
-	if (!pending && !current.title.trim()) {
+	if (
+		pending &&
+		!reviewed &&
+		(publish || pending.publish || !equal(current, pending.fields))
+	) {
+		await reconcilePending(pending, publish);
+		return;
+	}
+	if (!current.title.trim()) {
 		notify("Add a post title before saving.");
 		return;
 	}
-	if (pending && pending.publish !== publish) {
-		notify(
-			pending.publish ? "Retry publication first." : "Retry Save draft first.",
-		);
-		return;
-	}
 	busy = true;
-	const op: Save = pending ?? {
+	const op: Save = {
 		fields: current,
 		expected: base.version,
-		key: crypto.randomUUID(),
+		key: pending?.key ?? crypto.randomUUID(),
 		publish,
 		action: "save",
 	};
@@ -397,7 +480,11 @@ async function save(publish: boolean) {
 			live: base.live || publish,
 		};
 		if (title.value === op.fields.title) title.value = base.fields.title;
-		history.replaceState(null, "", "/?view=write&id=" + result.id);
+		history.replaceState(
+			null,
+			"",
+			"/?view=write&id=" + encodeURIComponent(result.id),
+		);
 		update();
 		notify(
 			(publish ? "Published" : "Saved") +
@@ -408,13 +495,13 @@ async function save(publish: boolean) {
 	} catch (error) {
 		if (
 			error instanceof Failure &&
-			["invalid", "unavailable", "stale", "replay", "400", "413"].includes(
-				error.code,
-			)
+			["invalid", "unavailable", "stale", "400", "413"].includes(error.code)
 		)
 			pending = undefined;
 		update();
-		if (error instanceof Failure && error.code === "stale") {
+		if (error instanceof Failure && error.code === "replay") {
+			await reconcilePending(op, publish);
+		} else if (error instanceof Failure && error.code === "stale") {
 			notify("Newer version available.");
 			try {
 				review(await request<Snapshot>("snapshot"));
@@ -442,6 +529,23 @@ document.addEventListener(
 	},
 	true,
 );
+// Reuse the document switch for an ordinary New post click. Preserve native
+// modified clicks so a second tab never discards the first tab's draft.
+document
+	.querySelector<HTMLAnchorElement>("header .new-post")
+	?.addEventListener("click", (event) => {
+		if (
+			event.defaultPrevented ||
+			event.button !== 0 ||
+			event.metaKey ||
+			event.ctrlKey ||
+			event.shiftKey ||
+			event.altKey
+		)
+			return;
+		event.preventDefault();
+		byId("fresh").click();
+	});
 byId("fresh").onclick = () => {
 	if (busy || composing || pending) {
 		notify("Finish the current operation first.");
@@ -625,31 +729,43 @@ byId("assets").onclick = async () => {
 };
 function recover() {
 	try {
-		const raw = sessionStorage.getItem(recoveryKey());
-		if (!raw) return;
-		const data = JSON.parse(raw);
-		if (data.base.id !== base.id) return;
+		const root = recoveryRoot();
+		const keys = Object.keys(sessionStorage)
+			.filter((k) => k === root || k.startsWith(root + ":"))
+			.sort();
+		if (!keys.length) return;
+		// Preserve every deferred copy. Cancel, Escape or editing the loaded
+		// version must not transfer ownership of any previously occupied slot.
+		slot = ":" + crypto.randomUUID();
 		show("Recover unsaved changes?");
-		answers.append(
-			element(
-				"p",
-				"The saved tab copy started at version " + data.base.version + ".",
-			),
-		);
-		choice("Recover draft", () => {
-			if (apply(data.current)) {
+		for (const key of keys) {
+			const data = JSON.parse(sessionStorage.getItem(key) ?? "null");
+			if (!data || data.base.id !== base.id) continue;
+			answers.append(
+				element(
+					"p",
+					"Tab copy from version " +
+						data.base.version +
+						" · " +
+						data.current.title,
+				),
+				element("pre", data.current.body),
+			);
+			choice("Recover draft", () => {
+				if (!apply(data.current)) return;
+				slot = key.slice(root.length);
 				base = data.base;
 				pending = data.pending;
 				update();
 				notify("Recovered. Save to check for newer edits.");
-			}
-			dialog.close();
-		});
-		choice("Discard tab copy", () => {
-			sessionStorage.removeItem(recoveryKey());
-			dialog.close();
-			update();
-		});
+				dialog.close();
+			});
+			choice("Discard tab copy", () => {
+				sessionStorage.removeItem(key);
+				dialog.close();
+				if (keys.length > 1) recover();
+			});
+		}
 	} catch {
 		notify("Tab recovery unavailable.");
 	}

@@ -1,4 +1,4 @@
-import { writerHash } from "./writerbundle.js";
+import { preferenceHash, writerHash } from "./writerbundle.js";
 import { integrity } from "./resources.js";
 import { articlePage } from "./reader.js";
 export * from "./domain.js";
@@ -159,6 +159,14 @@ async function renderAccount(
 		),
 		status,
 	);
+	if (me && render === teamViews.account)
+		response.headers.set(
+			"Content-Security-Policy",
+			headers["Content-Security-Policy"] +
+				"; script-src '" +
+				preferenceHash +
+				"'",
+		);
 	if (notice) response.headers.append("Set-Cookie", invitationNotice(url, 0));
 	return response;
 }

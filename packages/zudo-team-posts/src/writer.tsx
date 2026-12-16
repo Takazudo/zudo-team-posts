@@ -2,7 +2,7 @@ import { memberArticles, ArticleError, type Change } from "./domain.js";
 import { memberMedia } from "./media.js";
 import type { Bindings, Identity } from "./auth.js";
 import { Icon } from "./icons.js";
-import { writerCode, writerHash } from "./writerbundle.js";
+import { preferenceCode, writerCode, writerHash } from "./writerbundle.js";
 
 type Articles = ReturnType<typeof memberArticles>;
 async function snapshot(api: Articles, id: string) {
@@ -31,10 +31,16 @@ export async function writingRequest(
 	try {
 		if (request.method === "GET") {
 			switch (url.searchParams.get("action")) {
+				case "preference":
 				case "client":
-					return new Response(writerCode, {
-						headers: { "Content-Type": "text/javascript; charset=utf-8" },
-					});
+					return new Response(
+						url.searchParams.get("action") === "preference"
+							? preferenceCode
+							: writerCode,
+						{
+							headers: { "Content-Type": "text/javascript; charset=utf-8" },
+						},
+					);
 				case "snapshot":
 					return Response.json(await snapshot(api, id));
 				case "assets":
@@ -82,6 +88,27 @@ export async function writingRequest(
 				target: string;
 				allow: boolean;
 			};
+		// A receipt lookup never replays the mutation. Scope the key to this
+		// authenticated member and check current editing rights on the exact version.
+		if (action === "receipt" && typeof key === "string") {
+			const row = await env.DB.prepare(
+				"SELECT post,version FROM tp_requests WHERE owner=? AND client='' AND request_key=?",
+			)
+				.bind(me.id, key)
+				.first<{ post: string; version: number }>();
+			if (!row) return Response.json(null);
+			if (id && row.post !== id) throw new ArticleError("unavailable");
+			const { title, summary, topic, body, first_seq } = await api.read(
+				row.post,
+				row.version,
+			);
+			return Response.json({
+				id: row.post,
+				version: row.version,
+				fields: { title, summary, topic, body },
+				live: first_seq !== null,
+			});
+		}
 		if (action === "save")
 			return Response.json(
 				await api.save(fields, { id: id || undefined, key, expected, publish }),
@@ -181,16 +208,16 @@ export async function writingView(api: Articles, id: string, me: Identity) {
 							H₂
 						</button>
 						<button type="button" id="code" aria-label="Code block">
-							&lt; &gt;
+							<Icon name="code" />
 						</button>
 						<button type="button" id="assets" aria-label="Insert image">
 							<Icon name="images" />
 						</button>
 						<button type="button" id="undo" aria-label="Undo">
-							↶
+							<Icon name="undo" />
 						</button>
 						<button type="button" id="redo" aria-label="Redo">
-							↷
+							<Icon name="redo" />
 						</button>
 					</div>
 					<div class="modes">
@@ -202,20 +229,29 @@ export async function writingView(api: Articles, id: string, me: Identity) {
 						</button>
 					</div>
 					<div class="options">
-						<button type="button" id="vim">
+						<button
+							type="button"
+							id="quick"
+							aria-label="Save draft"
+							title="Save draft"
+						>
+							<Icon name="save" />
+							<span>Save draft</span>
+						</button>
+						<button type="button" id="vim" title="Vim mode">
 							Vim
 						</button>
-						<button type="button" id="quick">
-							Save draft
-						</button>
 						<button type="button" id="zoom" aria-label="Maximize editor">
-							⛶
+							<Icon name="maximize" />
+							<Icon name="restore" />
 						</button>
 					</div>
 				</div>
 				<div class="panes">
 					<div id="source">
-						<div class="caption">〈 〉 Markdown</div>
+						<div class="caption">
+							<Icon name="code" /> Markdown
+						</div>
 						<div id="mount" />
 					</div>
 					<hr
@@ -254,7 +290,12 @@ export async function writingView(api: Articles, id: string, me: Identity) {
 				<a
 					id="history"
 					hidden={!id}
-					href={"/?view=post&id=" + id + "&revision=" + initial.version}
+					href={
+						"/?view=post&id=" +
+						encodeURIComponent(id) +
+						"&revision=" +
+						initial.version
+					}
 				>
 					History
 				</a>
