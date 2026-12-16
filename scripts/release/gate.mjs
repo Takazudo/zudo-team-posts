@@ -4,15 +4,20 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { digest, names, verifyBytes } from "./pack.mjs";
 
 export const repo = "Takazudo/zudo-team-posts";
-const repositoryId = 1498986557;
+export const repositoryId = 1498986557;
 const workflow = ".github/workflows/rehearse.yml";
 const workflowRef = repo + "/" + workflow + "@refs/heads/main";
-const dispatcher = { id: 128233, login: "Takazudo" };
+export const owner = Object.freeze({ id: 128233, login: "Takazudo" });
 export function api(path) {
 	return JSON.parse(
 		execFileSync(
 			"gh",
-			["api", "--hostname", "github.com", "repos/" + repo + "/" + path],
+			[
+				"api",
+				"--hostname",
+				"github.com",
+				"repos/" + repo + (path === "" ? "" : "/" + path),
+			],
 			{ encoding: "utf8" },
 		),
 	);
@@ -23,8 +28,8 @@ function positive(id) {
 }
 function actor(user) {
 	assert.equal(user.type, "User");
-	assert.equal(user.id, dispatcher.id);
-	assert.equal(user.login, dispatcher.login);
+	assert.equal(user.id, owner.id);
+	assert.equal(user.login, owner.login);
 	return { id: user.id, login: user.login };
 }
 export function source(sha, runId, request, completed) {

@@ -196,44 +196,111 @@ test("reject missing, stale or edited candidate evidence", (t) => {
 	writeFileSync(dir + "/" + packages[0].filename, "Candidate");
 	assert.throws(() => check(artifact));
 });
-test("reject admin and explicit branch review bypass or unverifiable policy", () => {
-	const rules = {
+test("only the authenticated personal repository may omit the bypass object", () => {
+	const personal = {
+		id: 1498986557,
+		full_name: "Takazudo/zudo-team-posts",
+		owner: { login: "Takazudo", id: 128233, type: "User" },
+		permissions: { admin: true, push: true, pull: true },
+	};
+	const url =
+		"https://api.github.com/repos/Takazudo/zudo-team-posts/branches/main/protection";
+	const reviews = {
+		url: url + "/required_pull_request_reviews",
 		required_approving_review_count: 1,
 		dismiss_stale_reviews: true,
-		bypass_pull_request_allowances: { users: [], teams: [], apps: [] },
 	};
 	const policy = {
-		enforce_admins: { enabled: true },
-		required_pull_request_reviews: rules,
+		url,
+		enforce_admins: { url: url + "/enforce_admins", enabled: true },
+		required_pull_request_reviews: reviews,
 	};
-	checkProtection(() => policy);
-	for (const changes of [
+	const empty = { users: [], teams: [], apps: [] };
+	function check(metadata = {}, changes = {}, rules = {}) {
+		const requests = [];
+		checkProtection((path) => {
+			requests.push(path);
+			if (path === "") return { ...personal, ...metadata };
+			assert.equal(path, "branches/main/protection");
+			return {
+				...policy,
+				required_pull_request_reviews: { ...reviews, ...rules },
+				...changes,
+			};
+		});
+		assert.deepEqual(requests, ["", "branches/main/protection"]);
+	}
+	check();
+	check({}, {}, { bypass_pull_request_allowances: empty });
+	for (const bad of [
+		{ permissions: undefined },
+		{ permissions: { pull: false } },
+		{ id: 12 },
+		{ full_name: "Takazudo/other" },
+		{ owner: null },
+		...[
+			{ id: 42 },
+			{ login: "other" },
+			{ type: "Organization" },
+			{ type: undefined },
+			{ type: "Bot" },
+		].map((change) => ({ owner: { ...personal.owner, ...change } })),
+	]) {
+		assert.throws(() => check(bad));
+		assert.throws(() =>
+			check(bad, {}, { bypass_pull_request_allowances: empty }),
+		);
+	}
+	for (const denied of ["", "branches/main/protection"])
+		assert.throws(
+			() =>
+				checkProtection((path) => {
+					if (path === denied) throw Error("403");
+					return personal;
+				}),
+			/403/,
+		);
+	for (const change of [
+		{ url: url.replace("main", "dev") },
 		{ enforce_admins: { enabled: false } },
 		{ enforce_admins: undefined },
-		{
-			required_pull_request_reviews: { ...rules, dismiss_stale_reviews: false },
-		},
-		{
-			required_pull_request_reviews: {
-				...rules,
-				bypass_pull_request_allowances: undefined,
-			},
-		},
+		{ required_pull_request_reviews: null },
 	])
-		assert.throws(() => checkProtection(() => ({ ...policy, ...changes })));
-	for (const group of ["users", "teams", "apps"])
-		assert.throws(() =>
-			checkProtection(() => ({
-				...policy,
-				required_pull_request_reviews: {
-					...rules,
-					bypass_pull_request_allowances: {
-						...rules.bypass_pull_request_allowances,
-						[group]: [{}],
-					},
-				},
+		assert.throws(() => check({}, change));
+	for (const change of [
+		{ dismiss_stale_reviews: false },
+		{ dismiss_stale_reviews: undefined },
+		...[0, -1, 1.5, "1", undefined].map((required_approving_review_count) => ({
+			required_approving_review_count,
+		})),
+	])
+		assert.throws(() => check({}, {}, change));
+	for (const invalid of [
+		undefined,
+		null,
+		[],
+		{},
+		false,
+		{ ...empty, unknown: [] },
+		...Object.keys(empty).flatMap((group) =>
+			[[{ id: 7 }], null, {}, undefined].map((value) => ({
+				...empty,
+				[group]: value,
 			})),
+		),
+	])
+		assert.throws(() =>
+			check({}, {}, { bypass_pull_request_allowances: invalid }),
 		);
+});
+test("initializer runs on every PR to main under the stable check name", () => {
+	const yaml = readFileSync(".github/workflows/initializer.yml", "utf8");
+	assert.match(yaml, /pull_request:\s+branches: \[main\]\s+push:/);
+	assert.match(yaml, /jobs:\s+initializer:\s+runs-on:/);
+	assert.match(
+		readFileSync(".github/workflows/verify.yml", "utf8"),
+		/- run: pnpm verify\n/,
+	);
 });
 test("unverified reviewer identity and admin privileges fail closed", () => {
 	const reviewer = { login: "Independent", id: 999 };

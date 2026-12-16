@@ -2,9 +2,6 @@ name: Verify npm initializer
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'packages/create-zudo-team-posts/**'
-      - '.github/workflows/initializer.yml'
   push:
     branches: [main]
     paths:
