@@ -6,12 +6,12 @@ Use Linux x64, Node 26.15.0 and pnpm 10.32.1. From a clean checkout run the foll
 pnpm install --frozen-lockfile
 pnpm build
 pnpm db:migrate:local
-pnpm dev --seed
+pnpm dev
 ```
 
-Open the printed loopback address. A fresh browser gets an empty 401. In the browser storage inspector add the printed temporary cookie on that host with path `/`. Reload to see the synthetic member and open **Session details** with Enter or a click. The preview session expires in 15 minutes. Remove the cookie afterward. Leave off `--seed` to start without creating a session. Keep the local cookie out of logs and issues.
+Open the printed loopback address. Sign in as `admin@example.test` and enter the one-time code from the local terminal. The first verified account becomes the administrator. Visit `/account` to edit the profile, invite another synthetic `@example.test` member, change roles or sign out. Use a second browser profile to accept an invitation. Mail stays in memory. Only synthetic addresses at this domain print codes. Keep terminal output private. Restarting the local server rotates its temporary signing secret.
 
-Open `/ready` for a bodyless 204 after migration. A missing schema or unavailable binding yields 503. Stop the server before changing the local database. Run `pnpm db:rollback:local` to drop only the local preview sessions, then `pnpm db:migrate:local` to recreate the table. The server and these commands use the same ignored `.local/state` directory. Tests use temporary storage.
+Open `/ready` on the canonical origin. A bodyless 204 requires the migrated schema, private storage, a signing secret, the mail binding and a valid bootstrap address before enrollment or an active administrator afterward. Missing configuration gives a bodyless 503. Readiness never sends mail. It cannot verify remote delivery. Stop the server before changing the local database. Run `pnpm db:rollback:local` to erase all local members, sessions, codes and audit history, then `pnpm db:migrate:local` to recreate the schema. The server and these commands use the same ignored `.local/state` directory. Tests use temporary storage.
 
 ## Verify the package
 
@@ -23,7 +23,7 @@ pnpm verify
 The Linux job runs lint, runtime compilation, route drift checks, example and adapter packaging, host type checking, specs, catalog, unit and workerd tests, the CSS and public asset audit, a fresh npm consumer, the Cloudflare dry run and Chromium. For an installed Chromium set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. On managed workstations run the suite through the shared heavy test guard.
 
 - `pnpm run docs` builds the zudo-doc navigation and installation page under `dist/docs`.
-- `pnpm catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. This fixture panel has no product screen equivalent. Its story defines the expected appearance. The Worker must match in both modes, without clipping, with a keyboard-accessible disclosure.
+- `pnpm catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. The diagnostic disclosure stays in the catalog. The authenticated home has a keyboard-accessible account link. Browser tests compare its normal and focused states against a separate fixture in both modes.
 - `pnpm boundary` permits only the route manifest and compiled stylesheet as public assets. It installs a runtime tarball with its public peer in a temporary project outside the checkout and loads the exports there.
 - `pnpm dry-run` reads only the prebuilt preview with the Cloudflare CLI. The example has no deployment workflow or target IDs. Never provision the example or expose its session mechanism to a real team.
 
@@ -44,7 +44,7 @@ The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Reche
 | Surface | Owner and rule |
 | --- | --- |
 | Root manifests, lockfile, CI, runtime exports and route map | F1 until handoff. Coordinate one writer with the integration owner afterward. |
-| GET / and GET /ready | F1 fixture and readiness. I1 replaces preview sessions with real membership. U1 owns the product shell. Use literal SSR flags and private, no-store responses. |
+| GET / and GET /ready | Authenticated home and readiness. I1 also owns GET and POST /account. U1 owns the product shell. Use literal SSR flags and private, no-store responses. |
 | Migrations | F1 reserves 0001 for preview only. I1 owns auth next. P1 coordinates subsequent domain allocations. Add new numbered up/down pairs and register each step in order. Keep released files immutable. Apply SQL and its ledger entry in a D1 batch. Check both directions against the recorded checksum before repeating or undoing. |
 | Data and integration routes | Reserve articles and private media for P1, editor for W1, REST and MCP for A1, Slack for S1. Keep credentials and server dependencies outside browser exports. |
 | Installation | N1 owns the initializer and generated host. M1 owns isolated bindings. M2 adds a verified operator guide here. Only the runtime and eventual initializer are candidates for publication. The initializer stays private until implemented. |
@@ -53,8 +53,56 @@ The browser entry exports TeamPanel. Use `/server` for request handling, `/route
 
 | Binding | Type | Purpose |
 | --- | --- | --- |
-| DB | D1Database | Local schema ledger and temporary sessions |
+| DB | D1Database | Schema ledger, Better Auth, membership and audit |
 | MEDIA | R2Bucket | Private objects, no public origin |
 | ASSETS | Fetcher | Adapter-owned static assets only |
 
-The example's mail and Slack adapters record messages in memory. M1 must use separate isolated resources and replace the fixture authentication before any remote rollout. Production identifiers, credentials, publication rights, license and release approvals remain operator decisions. Follow the [zudo-doc release sequence](https://github.com/zudolab/zudo-doc/blob/a005fa70308a6393b8d6d7c6091d0e2a368c8726/RELEASE.md) with runtime verification before initializer publication.
+## Identity integration
+
+Register the literal `routeSource("account")` wrapper alongside home and ready. Use `withMember(request, env, "member" | "admin", async identity => response)` from `@takazudo/zudo-team-posts/server` **before** private reads, rendering or object access. `Identity` supplies id, current role, name, introduction and optional avatar key. Admin includes member access. Check resource ownership in each domain query and repeat permissions inside mutations. The example has no generic Better Auth endpoint or sign-up route.
+
+Apply immutable 0001 then 0002 with their ledger records. The SQL delimiter is a line containing `-- next`. Keep triggers intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
+
+For an isolated installation, M1 supplies the following additional Worker bindings through the host. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
+
+| Binding | Required value |
+| --- | --- |
+| BETTER_AUTH_URL | Exact canonical HTTPS origin without trailing slash. Serve forms and private pages there. Only the local 127.0.0.1 origin permits HTTP. |
+| BETTER_AUTH_SECRET | Private random signing secret of at least 32 characters, unique and stable per installation. Rotation signs everyone out. |
+| BOOTSTRAP_EMAIL | Intended first administrator's verified mailbox. Remove after enrollment. The installation record prevents a second bootstrap. |
+| MAIL | Private service binding accepting POST at `https://mail.internal/code` with JSON fields `email`, `code` and `origin`. Return 2xx on acceptance. Deliver the code to that mailbox only, with the canonical /account address. Do not log the payload. |
+
+Verify the sender, mailbox delivery, TLS, secure cookies and sign-out in the isolated environment before rollout. Codes expire after 15 minutes, with a one-minute resend interval while pending. Retry sign-in after a missed bootstrap message. An administrator must resend a missed invitation. Use isolated resources and enforce delivery quotas.
+
+Production identifiers, credentials, publication rights, license and release approvals remain operator decisions. Follow the [zudo-doc release sequence](https://github.com/zudolab/zudo-doc/blob/a005fa70308a6393b8d6d7c6091d0e2a368c8726/RELEASE.md) with runtime verification before initializer publication.
+
+### Account view contract
+
+The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `AccountProps`, `AccountSubmission` and `Identity` as types from `@takazudo/zudo-team-posts/server`. Supply either or both renderers in `Partial<TeamViews>`. Each returns a synchronous zudo-react node. The server wraps it in the private HTML document and owns authentication, POST handling, redirects and response headers.
+
+- `home({ viewer, accountHref })` runs only for an active member. Link to `accountHref` for account settings.
+- `account({ viewer, members, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for invitations. A future `/personal/edit` alias should redirect to the profile anchor.
+- Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests.
+
+Submit same-origin, URL-encoded forms with an `action` field. Successful writes redirect with HTTP 303. Validation errors return 400, membership conflicts 409 and delivery failures 503. The public request action always returns the same redirect.
+
+| Action | Fields and behavior |
+| --- | --- |
+| request | email and optional back |
+| verify | code and optional back. All invalid, expired or consumed codes receive the same feedback. |
+| profile | name trimmed to 1–80 characters, intro up to 400, avatar empty or pine, blue or plum. Applies only to the viewer. |
+| invite | Admin only. One valid email up to 254 characters. New accounts enter as members. |
+| admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
+| logout | No other fields. Returns to sign-in. |
+
+### Invitation feedback and host composition
+
+The private mail service returns 2xx for accepted requests. A transport error or non-2xx gives the administrator HTTP 503 with `feedback.code="delivery"`. An immediate retry during the one-minute cooldown sends no new request and returns 409 with `feedback.code="suppressed"`. Other ineligible invitations use the same message. Keep both alerts focused and link back to `#members`. For the successful 303 redirect, show the optional `invitationAccepted` notice only to administrators. The server sets a 30-second HttpOnly, SameSite=Strict notice cookie scoped to /account and clears it on the next account page. It contains no identity or code and indicates submission to the mail service. Inbox delivery still needs separate verification. Signed-out requests always use the generic redirect and notice.
+
+The default TeamViews use Studio’s shared mark, portrait, icons and CSS. Both wrappers already receive them from `handle`. Keep `prerender = false` and leave readiness independent. The optional fourth argument is for server-only overrides. Never mount the preview editor on the authenticated forms.
+
+Use a browser with native dialog command support. Open Edit profile or Invite member with Enter. Escape and Cancel close without submitting and restore focus. Unsaved fields remain until navigation or reload. The profile dialog shows the current role and offers an avatar preset. Invitations always start as Member. Change roles separately from the roster.
+
+To review locally, run `pnpm verify` with Chromium installed. Inspect `dist/evidence` for profile and invite captures, focused errors, and member and administrator states. For manual review run `pnpm db:migrate:local`, then `pnpm dev`. Use only the printed loopback address, `admin@example.test` and the synthetic code printed locally. Navigate from Your account to Edit profile or Invite member. The local fixture accepts only example.test mail and never forwards delivery.
+
+Compile the shell styles into the existing same-origin `/team.css`. Use classes, server-rendered markup and guarded same-origin images. Keep the default deny policy, same-origin form and asset restrictions, frame protection and private response headers intact. Do not inject inline styles, scripts or serialized account data. If a future enhancement needs a new asset type, review that directive and its exact sources separately and test with the packaged Worker. Check keyboard recovery, native form submission, CSP violations and the public asset inventory before integration.

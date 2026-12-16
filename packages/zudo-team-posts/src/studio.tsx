@@ -43,7 +43,7 @@ export interface Studio {
 	status?: "loading" | "error" | "disabled";
 }
 const id = encodeURIComponent;
-function StudioMark() {
+export function StudioMark() {
 	return (
 		<svg
 			class="mark"
@@ -90,7 +90,7 @@ function StudioMark() {
 		</svg>
 	);
 }
-function Portrait({ person }: { person: Person }) {
+export function Portrait({ person }: { person: Person }) {
 	return (
 		<span class="portrait" aria-hidden="true">
 			{person.name.slice(0, 1) || "AI"}

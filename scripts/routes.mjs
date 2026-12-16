@@ -3,6 +3,7 @@ import { writeFileSync, readFileSync } from "node:fs";
 for (const [page, route] of [
 	["index", "home"],
 	["ready", "ready"],
+	["account", "account"],
 ]) {
 	const file = "examples/local/pages/" + page + ".tsx";
 	if (process.argv.includes("--create"))

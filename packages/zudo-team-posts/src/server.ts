@@ -1,51 +1,298 @@
-import { renderToString } from "@takazudo/zfb/zudo-react/server";
-import { TeamPanel } from "./index.js";
-export interface Bindings {
-	DB: {
-		prepare(sql: string): {
-			bind(value: string): { first<T>(): Promise<T | null> };
-			first<T>(): Promise<T | null>;
-		};
-	};
-	MEDIA: { head(key: string): Promise<unknown> };
-}
+import {
+	teamViews,
+	colors,
+	home,
+	errors,
+	page,
+	type TeamViews,
+	type AccountError,
+	type MemberRow,
+} from "./account.js";
+import {
+	auth,
+	identity,
+	issueCode,
+	redeem,
+	sameOrigin,
+	ready,
+	validEmail,
+	type Bindings,
+	type Identity,
+} from "./auth.js";
+export type { Bindings, Identity };
+export type {
+	TeamViews,
+	AccountProps,
+	AccountSubmission,
+	AccountError,
+	MemberRow,
+} from "./account.js";
 export interface Delivery {
 	mail(text: string): Promise<void>;
 	slack(text: string): Promise<void>;
 }
-const headers = { "Cache-Control": "private, no-store", Vary: "Cookie" };
-export async function handle(
+const headers = {
+	"Cache-Control": "private, no-store",
+	Vary: "Cookie, Origin",
+	"Referrer-Policy": "same-origin",
+	"X-Content-Type-Options": "nosniff",
+	"Content-Security-Policy":
+		"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+};
+const reply = (status: number) => new Response(null, { status, headers });
+const html = (body: string, status = 200) =>
+	new Response(body, {
+		status,
+		headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+	});
+function redirect(location: string, source?: Response) {
+	const response = new Response(null, {
+		status: 303,
+		headers: { ...headers, Location: location },
+	});
+	for (const cookie of source?.headers.getSetCookie() ?? [])
+		response.headers.append("Set-Cookie", cookie);
+	return response;
+}
+function safeReturn(value: string) {
+	if (
+		!/^\/(?!\/)/.test(value) ||
+		value.includes("\\") ||
+		Array.from(value).some((ch) => ch.charCodeAt(0) <= 32)
+	)
+		return "/";
+	const path = new URL(value, "https://return.invalid");
+	return path.pathname.startsWith("//") ? "/" : path.pathname + path.search;
+}
+export async function withMember(
 	request: Request,
 	env: Bindings,
-	route: "home" | "ready",
+	required: "member" | "admin",
+	load: (member: Identity) => Promise<Response>,
 ) {
-	const reply = (status: number) => new Response(null, { status, headers });
-	if (request.method !== "GET") return reply(405);
 	try {
-		if (route === "ready") {
-			const row = await env.DB.prepare(
-				"SELECT id FROM tp_migrations WHERE id='0001'",
-			).first();
-			await env.MEDIA.head("readiness");
-			return reply(row ? 204 : 503);
+		if (!sameOrigin(request, env)) return reply(403);
+		const me = await identity(request, env);
+		if (!me) {
+			if (
+				request.method === "GET" &&
+				request.headers.get("accept")?.includes("text/html")
+			) {
+				const url = new URL(request.url);
+				return redirect(
+					"/account?back=" +
+						encodeURIComponent(safeReturn(url.pathname + url.search)),
+				);
+			}
+			return Response.json({ error: "unauthorized" }, { status: 401, headers });
 		}
-		const token = request.headers
-			.get("Cookie")
-			?.match(/(?:^|;\s*)preview=([a-f0-9]{64})(?:;|$)/)?.[1];
-		if (!token) return reply(401);
-		const row = await env.DB.prepare(
-			"SELECT name FROM preview_sessions WHERE token=? AND expires>unixepoch()",
-		)
-			.bind(token)
-			.first<{ name: string }>();
-		if (!row) return reply(401);
-		return new Response(documentHtml(row.name), {
-			headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
-		});
+		if (required !== "member" && !(required === "admin" && me.role === "admin"))
+			return Response.json({ error: "forbidden" }, { status: 403, headers });
+		const response = await load(me);
+		const result = new Response(response.body, response);
+		for (const [name, value] of Object.entries(headers))
+			result.headers.set(name, value);
+		return result;
 	} catch {
 		return reply(503);
 	}
 }
 export function documentHtml(name: string) {
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title><link rel="stylesheet" href="/team.css"></head><body>${renderToString(TeamPanel({ name }))}</body></html>`;
+	return page(home(name));
+}
+function invitationNotice(url: URL, maxAge: number) {
+	const secure = url.protocol === "https:" ? "; Secure" : "";
+	return `tp-invitation=accepted; Path=/account; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure}`;
+}
+async function renderAccount(
+	views: Partial<TeamViews>,
+	request: Request,
+	env: Bindings,
+	error?: AccountError,
+	status = 200,
+	returnPath?: string,
+) {
+	const url = new URL(request.url);
+	const me = error === "code" ? null : await identity(request, env);
+	const members =
+		me?.role === "admin"
+			? (
+					await env.DB.prepare(
+						"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
+					).all<MemberRow>()
+				).results
+			: [];
+
+	const render = views.account ?? teamViews.account;
+	const notice =
+		request.method === "GET" &&
+		/(?:^|;\s*)tp-invitation=accepted(?:;|$)/.test(
+			request.headers.get("Cookie") ?? "",
+		);
+	const response = html(
+		page(
+			render({
+				viewer: me,
+				members,
+				back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
+				sent: !me && !error && url.searchParams.has("sent"),
+				invitationAccepted: me?.role === "admin" && notice,
+				feedback: error
+					? {
+							code: error,
+							message: errors[error],
+							target:
+								error === "code"
+									? "#code"
+									: error === "profile"
+										? "#profile"
+										: "#members",
+						}
+					: null,
+			}),
+		),
+		status,
+	);
+	if (notice) response.headers.append("Set-Cookie", invitationNotice(url, 0));
+	return response;
+}
+async function settings(
+	request: Request,
+	env: Bindings,
+	views: Partial<TeamViews>,
+) {
+	const url = new URL(request.url);
+	if (url.searchParams.has("image")) {
+		if (request.method !== "GET") return reply(405);
+		return withMember(request, env, "member", async () => {
+			const row = await env.DB.prepare(
+				"SELECT avatar FROM tp_members WHERE id=? AND role!='revoked'",
+			)
+				.bind(url.searchParams.get("image"))
+				.first<{ avatar: keyof typeof colors }>();
+			if (!row || !Object.hasOwn(colors, row.avatar)) return reply(404);
+			return new Response(
+				`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><circle cx="24" cy="24" r="24" fill="${colors[row.avatar]}"/><path fill="white" d="M10 36a14 14 0 0128 0Z"/><circle cx="24" cy="15" r="6" fill="white"/></svg>`,
+				{ headers: { "Content-Type": "image/svg+xml" } },
+			);
+		});
+	}
+	if (request.method === "GET") {
+		return renderAccount(views, request, env);
+	}
+	if (request.method !== "POST") return reply(405);
+	if (
+		request.headers.get("content-type")?.split(";")[0] !==
+		"application/x-www-form-urlencoded"
+	)
+		return reply(415);
+	if (Number(request.headers.get("content-length")) > 16384) return reply(413);
+	const form = new URLSearchParams(await request.text());
+	const get = (key: string) => form.get(key)?.trim() ?? "";
+	const action = get("action"),
+		back = safeReturn(get("back"));
+	if (action === "request") {
+		// Public responses must be identical for every issuance outcome.
+		await issueCode(env, get("email").toLowerCase());
+		return redirect("/account?sent=1&back=" + encodeURIComponent(back));
+	}
+	if (action === "verify") {
+		const session = await redeem(env, get("code"));
+		return session?.ok
+			? redirect(back, session)
+			: renderAccount(views, request, env, "code", 400, back);
+	}
+	if (action === "logout")
+		return redirect(
+			"/account",
+			await auth(env).api.signOut({
+				headers: request.headers,
+				asResponse: true,
+			}),
+		);
+	return withMember(
+		request,
+		env,
+		action === "profile" ? "member" : "admin",
+		async (me) => {
+			const db = env.DB;
+			if (action === "profile") {
+				const name = get("name"),
+					intro = get("intro"),
+					avatar = get("avatar");
+				if (
+					!name ||
+					name.length > 80 ||
+					intro.length > 400 ||
+					(avatar && !Object.hasOwn(colors, avatar))
+				)
+					return renderAccount(views, request, env, "profile", 400);
+				await db.batch([
+					db
+						.prepare(
+							"UPDATE user SET name=?,updatedAt=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')",
+						)
+						.bind(name, me.id, me.id),
+					db
+						.prepare(
+							"UPDATE tp_members SET introduction=?,avatar=? WHERE id=? AND role!='revoked'",
+						)
+						.bind(intro, avatar || null, me.id),
+				]);
+			} else if (action === "invite") {
+				const email = get("email").toLowerCase();
+				if (!validEmail(email))
+					return renderAccount(views, request, env, "invite", 400);
+				const outcome = await issueCode(env, email, me.id);
+				if (outcome === "failed")
+					return renderAccount(views, request, env, "delivery", 503);
+				if (outcome === "suppressed")
+					return renderAccount(views, request, env, "suppressed", 409);
+				const accepted = redirect("/account#members");
+				accepted.headers.append("Set-Cookie", invitationNotice(url, 30));
+				return accepted;
+			} else if (["member", "admin", "revoked"].includes(action)) {
+				try {
+					const change = await db
+						.prepare(`UPDATE tp_members SET role=?,changed_by=? WHERE id=? AND role!='revoked'
+ AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role='admin')`)
+						.bind(action, me.id, get("id"), me.id)
+						.run();
+					if (!change.meta.changes)
+						return renderAccount(views, request, env, "changed", 409);
+				} catch (error) {
+					if (String(error).includes("last admin"))
+						return renderAccount(views, request, env, "lastAdmin", 409);
+					throw error;
+				}
+			} else return reply(400);
+			return redirect("/account");
+		},
+	);
+}
+export async function handle(
+	request: Request,
+	env: Bindings,
+	route: "home" | "ready" | "account",
+	views: Partial<TeamViews> = teamViews,
+) {
+	try {
+		if (route === "ready") {
+			if (request.method !== "GET") return reply(405);
+			return reply((await ready(request, env)) ? 204 : 503);
+		}
+		if (!sameOrigin(request, env)) return reply(403);
+		if (route === "account") return await settings(request, env, views);
+		if (route !== "home") return reply(404);
+		if (request.method !== "GET") return reply(405);
+		return withMember(request, env, "member", async (me) =>
+			html(
+				views.home
+					? page(views.home({ viewer: me, accountHref: "/account" }))
+					: documentHtml(me.name),
+			),
+		);
+	} catch {
+		return reply(503);
+	}
 }

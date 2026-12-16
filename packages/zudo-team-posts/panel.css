@@ -1291,3 +1291,146 @@ body:has(.tp) {
 		padding-right: 6px;
 	}
 }
+
+/* Server-rendered TeamViews share Studio's theme and controls. */
+.tp.account {
+	--rail: 0px;
+	box-sizing: border-box;
+}
+.tp.account main {
+	max-width: 810px;
+}
+.tp.account[data-screen="signin"] main {
+	max-width: 480px;
+}
+.tp.account header form.push {
+	display: flex;
+	flex: 0 0 auto;
+	margin-right: 0;
+}
+.tp.account header a .mark {
+	display: block;
+	width: 38px;
+}
+.tp.account header .line {
+	font-size: 21px;
+	font-weight: 750;
+	letter-spacing: -1px;
+}
+.tp.account main a {
+	color: var(--key);
+	text-decoration: underline;
+}
+.tp.account section {
+	margin-top: 24px;
+}
+.tp.account :target,
+.tp.account #feedback {
+	scroll-margin-top: calc(var(--bar) + 14px);
+}
+.tp.account #feedback:focus {
+	outline: 3px solid var(--key);
+	outline-offset: 4px;
+}
+.tp.account .identity {
+	flex: 1 1 205px;
+}
+.tp.account .portrait {
+	width: 50px;
+	height: 50px;
+}
+.tp.account dialog {
+	width: min(460px, 94vw);
+	max-width: 94vw;
+	max-height: 88dvh;
+	border: none;
+	border-radius: 18px;
+	padding: 24px 26px 26px;
+	background: var(--base);
+	color: var(--text);
+	box-shadow: 0 22px 72px #0003;
+}
+.tp.account dialog::backdrop {
+	background: #11182966;
+	backdrop-filter: blur(3px);
+}
+html:has(.tp.account dialog[open]) {
+	overflow: hidden;
+}
+.tp.account dialog .line {
+	padding: 0;
+	border: 0;
+}
+.tp.account dialog h2 {
+	margin: 0;
+	font-size: 20px;
+	line-height: 27px;
+}
+.tp.account dialog .dismiss {
+	width: 34px;
+	height: 34px;
+	justify-content: center;
+	font-size: 23px;
+	color: var(--sub);
+}
+.tp.account .fields {
+	display: grid;
+	margin-top: 17px;
+	gap: 15px;
+}
+.tp.account .fields label {
+	display: grid;
+	gap: 7px;
+	font-size: 14.48px;
+	line-height: 21.72px;
+	font-weight: 600;
+}
+.tp.account .fields :is(input, textarea, select) {
+	width: 100%;
+	height: 45px;
+	padding: 10px 12px;
+	color: inherit;
+	background: var(--base);
+	border: 1px solid var(--rule);
+	border-radius: 9px;
+	font: 400 15.2px / 22.8px var(--font-sans, Inter, system-ui, sans-serif);
+	cursor: text;
+}
+.tp.account .fields input::placeholder {
+	color: var(--sub);
+	opacity: 1;
+}
+.tp.account .fields select {
+	cursor: pointer;
+}
+.tp.account .fields select:disabled {
+	cursor: default;
+	color: var(--sub);
+}
+.tp.account .fields textarea {
+	height: 90px;
+	resize: vertical;
+}
+.tp.account .fields p {
+	margin: 0;
+	font-size: 14.96px;
+	line-height: 23.936px;
+}
+.tp.account .dialog-actions {
+	margin-top: 24px;
+	justify-content: flex-end;
+}
+.tp.account .dialog-actions button {
+	min-height: 39px;
+	padding: 8px 14px;
+	font-size: 14px;
+	font-weight: 600;
+}
+.tp.account .dialog-actions button:first-child {
+	border-color: var(--rule);
+}
+@media (max-width: 740px) {
+	.tp.account dialog {
+		padding: 16px 17px 19px;
+	}
+}

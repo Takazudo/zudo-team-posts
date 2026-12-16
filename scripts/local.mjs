@@ -4,7 +4,20 @@ import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 const root = resolve("examples/local/.cloudflare/output/v1/workers/default");
 const config = JSON.parse(readFileSync(root + "/worker.config.json"));
-export function worker(persist = false) {
+import { createServer } from "node:net";
+export async function worker(persist = false, mailStatus = () => 204) {
+	if (
+		Object.keys(config.env).some(
+			(key) => !["DB", "MEDIA", "ASSETS"].includes(key),
+		)
+	)
+		throw Error("Unexpected local fixture binding");
+	const listener = createServer();
+	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
+	const port = listener.address().port;
+	await new Promise((done) => listener.close(done));
+	const messages = [];
+
 	for (const [key, type] of Object.entries({
 		DB: "d1",
 		MEDIA: "r2",
@@ -15,6 +28,25 @@ export function worker(persist = false) {
 	}
 	const opts = convertV4MiniflareOptions({
 		host: "127.0.0.1",
+		port,
+		bindings: {
+			BETTER_AUTH_URL: "http://127.0.0.1:" + port,
+			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
+			BOOTSTRAP_EMAIL: "admin@example.test",
+		},
+		serviceBindings: {
+			MAIL: async (request) => {
+				const message = await request.json();
+				if (
+					message.origin !== "http://127.0.0.1:" + port ||
+					!message.email.endsWith("@example.test")
+				)
+					return new Response(null, { status: 400 });
+				messages.push(message);
+				if (persist) console.log("Local code for", message.email, message.code);
+				return new Response(null, { status: mailStatus(message) });
+			},
+		},
 		compatibilityDate: config.compatibilityDate,
 		compatibilityFlags: config.compatibilityFlags,
 		modulesRoot: root + "/bundle",
@@ -31,46 +63,70 @@ export function worker(persist = false) {
 		},
 	});
 	if (persist) opts.resourcePersistencePath = resolve(".local/state");
-	return new Miniflare(opts);
+	return Object.assign(new Miniflare(opts), { messages });
 }
 export async function migrate(db, down = false) {
-	const sql = (suffix) =>
-		readFileSync(
-			"packages/zudo-team-posts/migrations/0001" + suffix + ".sql",
-			"utf8",
-		);
-	const digest = createHash("sha256")
-		.update(sql(""))
-		.update(sql(".down"))
-		.digest("hex");
+	const ids = ["0001", "0002"];
+	const statements = [];
 	await db
 		.prepare(
 			"CREATE TABLE IF NOT EXISTS tp_migrations(id TEXT PRIMARY KEY, checksum TEXT NOT NULL)",
 		)
 		.run();
-	const row = await db
-		.prepare("SELECT checksum FROM tp_migrations WHERE id='0001'")
-		.first();
-	if (row && row.checksum !== digest)
-		throw Error("Migration checksum mismatch");
-	if (Boolean(row) === !down) return;
-	await db.batch([
-		db.prepare(sql(down ? ".down" : "")),
-		down
-			? db.prepare("DELETE FROM tp_migrations WHERE id='0001'")
-			: db.prepare("INSERT INTO tp_migrations VALUES ('0001',?)").bind(digest),
-	]);
+	for (const id of down ? ids.reverse() : ids) {
+		const sql = (suffix) =>
+			readFileSync(
+				"packages/zudo-team-posts/migrations/" + id + suffix + ".sql",
+				"utf8",
+			);
+		const digest = createHash("sha256")
+			.update(sql(""))
+			.update(sql(".down"))
+			.digest("hex");
+		const row = await db
+			.prepare("SELECT checksum FROM tp_migrations WHERE id=?")
+			.bind(id)
+			.first();
+		if (row && row.checksum !== digest)
+			throw Error("Migration checksum mismatch");
+		if (Boolean(row) === !down) continue;
+		statements.push(
+			...sql(down ? ".down" : "")
+				.split("\n-- next\n")
+				.map((s) => db.prepare(s)),
+			down
+				? db.prepare("DELETE FROM tp_migrations WHERE id=?").bind(id)
+				: db.prepare("INSERT INTO tp_migrations VALUES (?,?)").bind(id, digest),
+		);
+	}
+	if (statements.length) await db.batch(statements);
 }
-export async function seed(db, name) {
-	const token = randomBytes(32).toString("hex");
-	await db
-		.prepare("INSERT INTO preview_sessions VALUES (?,?,unixepoch()+900)")
-		.bind(token, name)
-		.run();
-	return token;
+export async function post(mf, values, cookie = "") {
+	const url = new URL(await mf.ready);
+	if (url.protocol !== "http:" || url.hostname !== "127.0.0.1")
+		throw Error("Local fixture requires loopback");
+	return fetch(new URL("/account", url), {
+		method: "POST",
+		headers: { Origin: url.origin, Cookie: cookie },
+		body: new URLSearchParams(values),
+		redirect: "manual",
+	});
+}
+export async function seed(mf, name) {
+	await post(mf, { action: "request", email: "admin@example.test" });
+	const result = await post(mf, {
+		action: "verify",
+		code: mf.messages.at(-1).code,
+	});
+	if (result.status !== 303)
+		throw Error("Verification failed " + result.status);
+	const cookie = result.headers.get("set-cookie").split(";")[0];
+	const profile = await post(mf, { action: "profile", name }, cookie);
+	if (profile.status !== 303) throw Error("Profile failed " + profile.status);
+	return cookie;
 }
 if (import.meta.main) {
-	const mf = worker(true);
+	const mf = await worker(true);
 	try {
 		const db = await mf.getD1Database("DB");
 		switch (process.argv[2]) {
@@ -82,10 +138,6 @@ if (import.meta.main) {
 				break;
 			case "serve":
 				console.log("Local preview", String(await mf.ready));
-				if (process.argv.includes("--seed"))
-					console.log(
-						"Temporary local cookie: preview=" + (await seed(db, "Yuki Mori")),
-					);
 				await new Promise((resolve) => process.once("SIGINT", resolve));
 				break;
 			default:
