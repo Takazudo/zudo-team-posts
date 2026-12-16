@@ -22,5 +22,7 @@ jobs:
           node-version-file: .node-version
       - run: npm install --global pnpm@10.32.1
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: google-chrome --version
       - run: pnpm verify
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
