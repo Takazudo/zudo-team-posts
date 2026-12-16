@@ -238,7 +238,12 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 	);
 	const profile = await (await status(get("/account", member), 200)).text();
 	assert.match(profile, /日本語/);
-	assert.doesNotMatch(profile, /Manage members/);
+	assert.doesNotMatch(
+		profile,
+		/Manage members|invite-dialog|@example.test|<script/,
+	);
+	assert.match(profile, /commandfor="profile-dialog" command="show-modal"/);
+	assert.match(profile, /commandfor="profile-dialog" command="close"/);
 	const image = "/account?image=" + memberId;
 	await status(get(image), 401);
 	await status(get(image, member), 200);
@@ -363,4 +368,11 @@ test("packaged mail failures and suppression are actionable only for administrat
 	assert.equal(mf.messages.length, 5);
 	await error(await invite(), 409, /No new invitation/);
 	assert.equal(mf.messages.length, 5);
+});
+
+test("synthetic client requires a loopback origin", async () => {
+	await assert.rejects(
+		post({ ready: new URL("https://example.test") }, { action: "logout" }),
+		/requires loopback/,
+	);
 });

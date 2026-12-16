@@ -1,21 +1,35 @@
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
+import { StudioMark, Portrait } from "./studio.js";
+import { Icon } from "./icons.js";
 import type { Identity } from "./auth.js";
 export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 	email: string;
 };
 export const colors = { pine: "#155c54", blue: "#3564a6", plum: "#883f80" };
 export function page(content: Parameters<typeof renderToString>[0]) {
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title><link rel="stylesheet" href="/team.css"></head><body>${renderToString(content)}</body></html>`;
+	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
+	const markup = renderToString(content).replace(
+		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog)" data-operation="(show-modal|close)"/g,
+		'$1commandfor="$2" command="$3"',
+	);
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title><link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
 }
-export function home(name: string) {
-	return page(
-		<main class="flex">
-			<p>Team Posts</p>
-			<h1>Welcome, {name}</h1>
-			<nav aria-label="Team">
-				<a href="/account">Your account</a>
-			</nav>
-		</main>,
+export function home(name: string, accountHref = "/account") {
+	return (
+		<div class="tp account">
+			<header>
+				<span class="line">
+					<StudioMark />
+					Team Posts
+				</span>
+			</header>
+			<main class="flex">
+				<h1>Welcome, {name}</h1>
+				<nav aria-label="Team">
+					<a href={accountHref}>Your account</a>
+				</nav>
+			</main>
+		</div>
 	);
 }
 export const errors = {
@@ -64,7 +78,126 @@ export interface TeamViews {
 	}): Parameters<typeof renderToString>[0];
 	account(props: AccountProps): Parameters<typeof renderToString>[0];
 }
-export function account({
+function editor(kind: "profile" | "invite", me: Identity) {
+	const profile = kind === "profile";
+	const id = kind + "-dialog";
+	const open = { "data-invoke": id, "data-operation": "show-modal" };
+	const close = { "data-invoke": id, "data-operation": "close" };
+	return (
+		<>
+			<button
+				type="button"
+				class="push"
+				{...open}
+				aria-haspopup="dialog"
+				aria-controls={id}
+			>
+				<Icon name={profile ? "pencil" : "plus"} />
+				{profile ? "Edit profile" : "Invite member"}
+			</button>
+			<dialog id={id} aria-labelledby={id + "-title"}>
+				<form method="post" action="/account">
+					<div class="line">
+						<h2 id={id + "-title"}>
+							{profile ? "Your profile" : "Invite a member"}
+						</h2>
+						<button
+							class="push dismiss"
+							type="button"
+							aria-label="Close"
+							{...close}
+						>
+							×
+						</button>
+					</div>
+					<div class="fields">
+						{profile ? (
+							<>
+								<div class="line">
+									<Portrait person={person(me)} />
+									<span>
+										{me.role === "admin" ? "Administrator" : "Member"}
+									</span>
+								</div>
+								<label>
+									Display name
+									<input
+										name="name"
+										required
+										maxlength={80}
+										value={me.name}
+										autofocus
+									/>
+								</label>
+								<label>
+									Introduction
+									<textarea name="intro" rows={3} maxlength={400}>
+										{me.introduction}
+									</textarea>
+								</label>
+								<label>
+									Profile image
+									<select name="avatar">
+										<option value="">None</option>
+										{Object.keys(colors).map((key) => (
+											<option
+												key={key}
+												selected={key === me.avatar}
+												value={key}
+											>
+												{key}
+											</option>
+										))}
+									</select>
+								</label>
+								<p>Teammates can see your name, image and introduction.</p>
+							</>
+						) : (
+							<>
+								<label>
+									Email address
+									<input
+										name="email"
+										type="email"
+										required
+										maxlength={254}
+										placeholder="name@example.com"
+										autofocus
+									/>
+								</label>
+								<label>
+									Role
+									<select disabled>
+										<option>Member</option>
+									</select>
+								</label>
+								<p>Codes expire in 15 minutes. Change roles after joining.</p>
+							</>
+						)}
+					</div>
+					<div class="line dialog-actions">
+						<button type="button" {...close}>
+							Cancel
+						</button>
+						<button type="submit" class="primary" name="action" value={kind}>
+							{profile ? "Save changes" : "Send invitation"}
+						</button>
+					</div>
+				</form>
+			</dialog>
+		</>
+	);
+}
+function person(me: Identity) {
+	return {
+		id: me.id,
+		name: me.name,
+		image: me.avatar
+			? "/account?image=" + encodeURIComponent(me.id)
+			: undefined,
+	};
+}
+function account({
 	viewer: me,
 	members,
 	back,
@@ -73,123 +206,105 @@ export function account({
 	feedback,
 }: AccountProps) {
 	return (
-		<main class="flex">
-			<p>Team Posts</p>
-			{feedback && (
-				<p id="feedback" role="alert" tabindex={-1} autofocus>
-					{feedback.message} <a href={feedback.target}>Review form</a>
-				</p>
-			)}
-			{me ? (
-				<section>
-					<h1 id="profile">Your profile</h1>
-					<a href="/">Home</a>
-					{me.avatar && (
-						<img
-							width="48"
-							height="48"
-							alt="Profile"
-							src={"/account?image=" + me.id}
-						/>
-					)}
-					<form method="post" action="/account">
-						<p>
-							<label>
-								Display name{" "}
-								<input name="name" required maxlength={80} value={me.name} />
-							</label>
-						</p>
-						<p>
-							<label>
-								Introduction{" "}
-								<textarea name="intro" maxlength={400}>
-									{me.introduction}
-								</textarea>
-							</label>
-						</p>
-						<p>
-							<label>
-								Profile image{" "}
-								<select name="avatar">
-									<option value="">None</option>
-									{Object.keys(colors).map((key) => (
-										<option key={key} selected={key === me.avatar} value={key}>
-											{key}
-										</option>
-									))}
-								</select>
-							</label>
-						</p>
-						<button type="submit" name="action" value="profile">
-							Save profile
-						</button>
-					</form>
-					{me.role === "admin" && (
-						<section>
-							<h2 id="members">Manage members</h2>
-							{invitationAccepted && (
-								<output>
-									The mail service accepted the invitation for delivery.
-								</output>
-							)}
-							<form method="post" action="/account">
-								<p>
-									<label>
-										Email <input name="email" required type="email" />
-									</label>
-								</p>
-								<button type="submit" name="action" value="invite">
-									Invite member
-								</button>
-							</form>
-							{members.map((m) => (
-								<form key={m.id} method="post" action="/account">
-									<p>
-										{m.name} · {m.email} · {m.role}
-									</p>
-									<input type="hidden" name="id" value={m.id} />
-									<button
-										type="submit"
-										name="action"
-										value={m.role === "admin" ? "member" : "admin"}
-									>
-										{m.role === "admin" ? "Make member" : "Make admin"}
-									</button>{" "}
-									<button type="submit" name="action" value="revoked">
-										Revoke access
-									</button>
-								</form>
-							))}
-						</section>
-					)}
-					<hr />
-					<form method="post" action="/account">
+		<div class="tp account" data-screen={me ? "personal" : "signin"}>
+			<header>
+				<a href="/">
+					<StudioMark />
+					Team Posts
+				</a>
+				{me && (
+					<form class="push" method="post" action="/account">
 						<button type="submit" name="action" value="logout">
 							Sign out
 						</button>
 					</form>
-				</section>
-			) : (
-				<section>
-					<h1>Sign in</h1>
-					{sent && <p>If eligible, check your email for a code.</p>}
-					<form method="post" action="/account">
-						<input type="hidden" name="back" value={back} />
-						<p>
+				)}
+			</header>
+			<main>
+				{feedback && (
+					<p id="feedback" role="alert" tabindex={-1} autofocus>
+						{feedback.message} <a href={feedback.target}>Review form</a>
+					</p>
+				)}
+				{me ? (
+					<>
+						<h1>Personal settings</h1>
+						<section
+							tabindex={-1}
+							id="profile"
+							class="box line"
+							aria-label="Your profile"
+						>
+							<Portrait person={person(me)} />
+							<div class="identity">
+								<strong>{me.name}</strong>
+								<em>
+									{me.introduction || "Add a short introduction for your team."}
+								</em>
+							</div>
+							{editor("profile", me)}
+						</section>
+						{me.role === "admin" && (
+							<section tabindex={-1} id="members">
+								<div class="line">
+									<h2>Manage members</h2>
+									{editor("invite", me)}
+								</div>
+								{invitationAccepted && (
+									<output>
+										The mail service accepted the invitation for delivery.
+									</output>
+								)}
+								<div class="box">
+									{members.map((m) => (
+										<form
+											class="line"
+											key={m.id}
+											method="post"
+											action="/account"
+										>
+											<div class="identity">
+												<strong>
+													{m.name} · {m.role}
+												</strong>
+												<em>{m.email}</em>
+											</div>
+											<input type="hidden" name="id" value={m.id} />
+											<button
+												type="submit"
+												name="action"
+												value={m.role === "admin" ? "member" : "admin"}
+											>
+												{m.role === "admin" ? "Make member" : "Make admin"}
+											</button>
+											<button type="submit" name="action" value="revoked">
+												Revoke access
+											</button>
+										</form>
+									))}
+								</div>
+							</section>
+						)}
+					</>
+				) : (
+					<>
+						<h1>Sign in</h1>
+						{sent && <p>If eligible, check your email for a code.</p>}
+						<form class="fields" method="post" action="/account">
+							<input type="hidden" name="back" value={back} />
 							<label>
-								Email <input type="email" name="email" required />
+								Email
+								<input type="email" name="email" required maxlength={254} />
 							</label>
-						</p>
-						<button type="submit" name="action" value="request">
-							Send code
-						</button>
-					</form>
-					<h2>Use a code</h2>
-					<form method="post" action="/account">
-						<input type="hidden" name="back" value={back} />
-						<p>
+							<button type="submit" name="action" value="request">
+								Send code
+							</button>
+						</form>
+						<h2>Use a code</h2>
+						<form class="fields" method="post" action="/account">
+							<input type="hidden" name="back" value={back} />
 							<label>
-								Sign-in or invitation code{" "}
+								Sign-in or invitation code
 								<input
 									id="code"
 									name="code"
@@ -197,13 +312,22 @@ export function account({
 									autocomplete="one-time-code"
 								/>
 							</label>
-						</p>
-						<button type="submit" name="action" value="verify">
-							Continue
-						</button>
-					</form>
-				</section>
-			)}
-		</main>
+							<button
+								type="submit"
+								class="primary"
+								name="action"
+								value="verify"
+							>
+								Continue
+							</button>
+						</form>
+					</>
+				)}
+			</main>
+		</div>
 	);
 }
+export const teamViews: TeamViews = {
+	home: ({ viewer, accountHref }) => home(viewer.name, accountHref),
+	account,
+};

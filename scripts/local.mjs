@@ -6,6 +6,12 @@ const root = resolve("examples/local/.cloudflare/output/v1/workers/default");
 const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 import { createServer } from "node:net";
 export async function worker(persist = false, mailStatus = () => 204) {
+	if (
+		Object.keys(config.env).some(
+			(key) => !["DB", "MEDIA", "ASSETS"].includes(key),
+		)
+	)
+		throw Error("Unexpected local fixture binding");
 	const listener = createServer();
 	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
 	const port = listener.address().port;
@@ -31,9 +37,13 @@ export async function worker(persist = false, mailStatus = () => 204) {
 		serviceBindings: {
 			MAIL: async (request) => {
 				const message = await request.json();
+				if (
+					message.origin !== "http://127.0.0.1:" + port ||
+					!message.email.endsWith("@example.test")
+				)
+					return new Response(null, { status: 400 });
 				messages.push(message);
-				if (persist && message.email.endsWith("@example.test"))
-					console.log("Local code for", message.email, message.code);
+				if (persist) console.log("Local code for", message.email, message.code);
 				return new Response(null, { status: mailStatus(message) });
 			},
 		},
@@ -92,7 +102,9 @@ export async function migrate(db, down = false) {
 	if (statements.length) await db.batch(statements);
 }
 export async function post(mf, values, cookie = "") {
-	const url = await mf.ready;
+	const url = new URL(await mf.ready);
+	if (url.protocol !== "http:" || url.hostname !== "127.0.0.1")
+		throw Error("Local fixture requires loopback");
 	return fetch(new URL("/account", url), {
 		method: "POST",
 		headers: { Origin: url.origin, Cookie: cookie },

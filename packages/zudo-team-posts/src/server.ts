@@ -1,5 +1,5 @@
 import {
-	account,
+	teamViews,
 	colors,
 	home,
 	errors,
@@ -98,7 +98,7 @@ export async function withMember(
 	}
 }
 export function documentHtml(name: string) {
-	return home(name);
+	return page(home(name));
 }
 function invitationNotice(url: URL, maxAge: number) {
 	const secure = url.protocol === "https:" ? "; Secure" : "";
@@ -123,7 +123,7 @@ async function renderAccount(
 				).results
 			: [];
 
-	const render = views.account ?? account;
+	const render = views.account ?? teamViews.account;
 	const notice =
 		request.method === "GET" &&
 		/(?:^|;\s*)tp-invitation=accepted(?:;|$)/.test(
@@ -274,7 +274,7 @@ export async function handle(
 	request: Request,
 	env: Bindings,
 	route: "home" | "ready" | "account",
-	views: Partial<TeamViews> = {},
+	views: Partial<TeamViews> = teamViews,
 ) {
 	try {
 		if (route === "ready") {

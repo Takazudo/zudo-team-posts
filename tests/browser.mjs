@@ -3,11 +3,15 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
+import { StudioMark } from "../packages/zudo-team-posts/dist/index.js";
+import { renderToString } from "@takazudo/zfb/zudo-react/server";
 const catalog = createServer((req, res) => {
 	if (req.url === "/authenticated-home.html") {
 		res.setHeader("content-type", "text/html");
 		res.end(
-			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/team.css"><title>Authenticated home</title><body><main class="flex"><p>Team Posts</p><h1>Welcome, Yuki Mori</h1><nav aria-label="Team"><a href="/account">Your account</a></nav></main></body></html>',
+			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/team.css"><title>Authenticated home</title><body><div class="tp account"><header><span class="line">' +
+				renderToString(StudioMark()) +
+				'Team Posts</span></header><main class="flex"><h1>Welcome, Yuki Mori</h1><nav aria-label="Team"><a href="/account">Your account</a></nav></main></div></body></html>',
 		);
 		return;
 	}
@@ -77,14 +81,14 @@ try {
 						getComputedStyle(el).display,
 						document.documentElement.scrollWidth,
 						el.getBoundingClientRect().bottom,
-						getComputedStyle(el).backgroundColor,
+						getComputedStyle(el.closest(".tp")).backgroundColor,
 					]);
 				assert.equal(layout[0], "flex");
 				assert.equal(layout[1], width);
 				assert.ok(layout[2] < 800);
 				assert.equal(
 					layout[3],
-					colorScheme === "dark" ? "rgb(36, 41, 49)" : "rgb(255, 255, 255)",
+					colorScheme === "dark" ? "rgb(25, 29, 39)" : "rgb(255, 255, 255)",
 				);
 			}
 			const capture = (page, kind) =>
@@ -141,14 +145,14 @@ try {
 					.locator("main")
 					.evaluate((el) => [
 						document.documentElement.scrollWidth,
-						getComputedStyle(el).backgroundColor,
+						getComputedStyle(el.closest(".tp")).backgroundColor,
 						Array.from(
 							el.querySelectorAll("button,input:not([type=hidden])"),
 						).every((node) => node.getBoundingClientRect().right <= innerWidth),
 					]);
 				assert.deepEqual(layout, [
 					width,
-					colorScheme === "dark" ? "rgb(36, 41, 49)" : "rgb(255, 255, 255)",
+					colorScheme === "dark" ? "rgb(25, 29, 39)" : "rgb(255, 255, 255)",
 					true,
 				]);
 				await page.screenshot({
@@ -184,19 +188,56 @@ try {
 	await signIn.waitForSelector("#code:focus");
 	await actual.getByText("Make member").click();
 	await feedback(actual, "last-admin", /Make another member an administrator/);
+	for (const [kind, label, field] of [
+		["profile", "Edit profile", "Display name"],
+		["invite", "Invite member", "Email address"],
+	]) {
+		const opener = actual.getByRole("button", { name: label });
+		for (const colorScheme of ["light", "dark"])
+			for (const width of [360, 390, 768, 1440]) {
+				await actual.setViewportSize({ width, height: 800 });
+				await actual.emulateMedia({ colorScheme });
+				await opener.focus();
+				await actual.keyboard.press("Enter");
+				const dialog = actual.getByRole("dialog");
+				await dialog.waitFor();
+				assert.ok(
+					await dialog
+						.getByLabel(field)
+						.evaluate((el) => el === document.activeElement),
+				);
+				assert.ok(
+					await dialog.evaluate(
+						(el) =>
+							el.scrollWidth === el.clientWidth &&
+							el.offsetWidth === Math.round(Math.min(460, innerWidth * 0.94)),
+					),
+				);
+				await actual.screenshot({
+					path:
+						"dist/evidence/" + kind + "-" + colorScheme + "-" + width + ".png",
+				});
+				if (colorScheme === "dark") await dialog.getByText("Cancel").click();
+				else await actual.keyboard.press("Escape");
+				await dialog.waitFor({ state: "hidden" });
+				assert.ok(await opener.evaluate((el) => el === document.activeElement));
+			}
+	}
 	const before = mf.messages.length;
 	for (const [kind, pattern] of [
 		["invite-failed", /could not be confirmed/],
 		["invite-suppressed", /No new invitation/],
 	]) {
-		await actual.getByLabel("Email").fill("paused@example.test");
-		await actual.getByText("Invite member").click();
+		await actual.getByRole("button", { name: "Invite member" }).click();
+		await actual.getByLabel("Email address").fill("paused@example.test");
+		await actual.getByText("Send invitation").click();
 		await feedback(actual, kind, pattern);
 		assert.equal(mf.messages.length, before + 1);
 		assert.equal(await actual.getByLabel("Email").inputValue(), "");
 	}
-	await actual.getByLabel("Email").fill("reader@example.test");
-	await actual.getByText("Invite member").click();
+	await actual.getByRole("button", { name: "Invite member" }).click();
+	await actual.getByLabel("Email address").fill("reader@example.test");
+	await actual.getByText("Send invitation").click();
 	assert.equal(mf.messages.at(-1).email, "reader@example.test");
 	assert.match(
 		await actual.getByRole("status").innerText(),
@@ -209,17 +250,32 @@ try {
 	await signIn.waitForURL(url);
 	await signIn.getByText("Your account").click();
 	assert.equal(await signIn.getByText("Manage members").count(), 0);
+	await signIn.getByRole("button", { name: "Edit profile" }).click();
+	await signIn.getByLabel("Display name").fill("   ");
+	await signIn.getByText("Save changes").click();
+	await feedback(signIn, "invalid-profile", /Enter a display name/);
+	await signIn.getByRole("link", { name: "Review form" }).click();
+	await signIn.waitForSelector("#profile:focus");
+	await signIn.getByRole("button", { name: "Edit profile" }).click();
 	await signIn.getByLabel("Display name").fill("読者");
 	await signIn.getByLabel("Introduction").fill("Synthetic introduction");
 	await signIn.getByLabel("Profile image").selectOption("pine");
-	await signIn.getByText("Save profile").click();
+	await signIn.getByText("Save changes").click();
 	await signIn.reload();
 	assert.equal(await signIn.getByLabel("Display name").inputValue(), "読者");
 	assert.equal(
 		await signIn.getByLabel("Introduction").inputValue(),
 		"Synthetic introduction",
 	);
-	const image = await signIn.locator("img").getAttribute("src");
+	await signIn.getByRole("button", { name: "Edit profile" }).click();
+	assert.equal(await signIn.getByLabel("Profile image").inputValue(), "pine");
+	await signIn.getByLabel("Display name").fill("Unsaved change");
+	await signIn.getByText("Cancel").click();
+	await signIn.reload();
+	assert.equal(await signIn.getByLabel("Display name").inputValue(), "読者");
+	const image = await signIn
+		.locator("#profile > .portrait img")
+		.getAttribute("src");
 	await captureAccount(signIn, "member");
 	await actual.reload();
 	await actual
