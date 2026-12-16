@@ -1,6 +1,23 @@
 {
 	"name": "create-zudo-team-posts",
 	"version": "0.1.0",
+	"private": true,
+	"license": "UNLICENSED",
 	"type": "module",
-	"private": true
+	"engines": {
+		"node": ">=26.15.0"
+	},
+	"bin": {
+		"create-zudo-team-posts": "bin/create-zudo-team-posts.js"
+	},
+	"exports": "./index.js",
+	"files": [
+		"bin",
+		"index.js",
+		"template"
+	],
+	"scripts": {
+		"test": "node --test test/scaffold.test.js",
+		"consumer": "node test/consumer.js"
+	}
 }

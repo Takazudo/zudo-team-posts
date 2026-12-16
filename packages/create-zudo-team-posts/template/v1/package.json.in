@@ -1,0 +1,31 @@
+{
+  "name": "__team_name__",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "zfb css --input node_modules/@takazudo/zudo-team-posts/panel.css --output public/team.css --source 'node_modules/@takazudo/zudo-team-posts/dist/index.js' --no-default-highlight-styles && node local.mjs css && zfb build && zfb-adapter-cloudflare package --mode preview",
+    "typecheck": "tsc --noEmit",
+    "setup:local": "node local.mjs setup",
+    "db:migrate:local": "node local.mjs up",
+    "db:rollback:local": "node local.mjs down",
+    "routes:check": "node local.mjs routes",
+    "dev": "npm run build && node local.mjs serve",
+    "dev:seed": "npm run build && node local.mjs serve --seed",
+    "preview": "node local.mjs serve"
+  },
+  "dependencies": {
+    "@takazudo/zudo-team-posts": "0.1.0",
+    "@takazudo/zfb": "9.1.0",
+    "@takazudo/zfb-adapter-cloudflare": "9.1.0",
+    "@takazudo/zfb-runtime": "9.1.0",
+    "cf": "1.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "4.20260702.1",
+    "miniflare": "5.20261210.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": "26.15.0"
+  }
+}
