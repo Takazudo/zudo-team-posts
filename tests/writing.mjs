@@ -1,3 +1,4 @@
+import { placeholderContrast } from "./placeholder.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -69,6 +70,26 @@ try {
 		]) {
 			await page.setViewportSize({ width, height: 850 });
 			await page.waitForTimeout(75);
+			if (width === 1440 || width === 360) {
+				const names = ["Post title", "Topic", "Summary"];
+				const toggle = page.locator(".new-collection:visible").first();
+				if (width === 1440) {
+					await toggle.click();
+					names.push("Search posts", "Collection name");
+				}
+				for (const name of names) {
+					const field = page.locator(
+						`[aria-label="${name}"][placeholder]:visible`,
+					);
+					assert.ok(await field.getAttribute("placeholder"));
+					const ratio = await field.evaluate(placeholderContrast);
+					assert.ok(
+						ratio >= 4.5,
+						`${name} ${colorScheme} ${width}: ${ratio}:1`,
+					);
+				}
+				if (width === 1440) await toggle.click();
+			}
 			await page.screenshot({
 				path: "dist/writing/new-" + colorScheme + "-" + width + ".png",
 			});

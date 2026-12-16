@@ -1396,7 +1396,9 @@ html:has(.tp.account dialog[open]) {
 	font: 400 15.2px / 22.8px var(--font-sans, Inter, system-ui, sans-serif);
 	cursor: text;
 }
-.tp.account .fields input::placeholder {
+.tp.account .fields input::placeholder,
+.tp header input[name="q"]:read-write::placeholder,
+.tp[data-reader] :is(input, textarea):read-write::placeholder {
 	color: var(--sub);
 	opacity: 1;
 }
@@ -2179,7 +2181,7 @@ html:has(.tp.account dialog[open]) {
 	width: 100%;
 	border: 1px solid var(--rule);
 }
-.writer :is(input, textarea)::placeholder {
+.writer :is(input, textarea):read-only::placeholder {
 	color: color-mix(in srgb, var(--sub) 80%, var(--base));
 }
 .writer #state,
