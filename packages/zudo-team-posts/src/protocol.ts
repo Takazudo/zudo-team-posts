@@ -1,3 +1,4 @@
+import { guest } from "./publicview.js";
 import { validRegistry, type Client } from "./registry.js";
 import type { Bindings } from "./auth.js";
 import {
@@ -308,6 +309,9 @@ export async function handleProtocol(
 	clients?: readonly Client[],
 ) {
 	try {
+		const path = new URL(request.url).pathname;
+		if (path === "/public" || path.startsWith("/public/"))
+			return guest(request, env);
 		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");
 		if (!validRegistry(registry)) return error(503, "unavailable");
 		return await route(request, env, registry);
