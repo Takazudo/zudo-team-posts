@@ -1,0 +1,35 @@
+:root {
+	color-scheme: light dark;
+	--paper: light-dark(#f4f6f8, #15181e);
+	--panel: light-dark(white, #242931);
+	--accent: light-dark(#155c54, #95e6cc);
+}
+body {
+	background: var(--paper);
+	font: 1rem / 1.55 system-ui;
+	margin: 0;
+	padding: 1rem;
+}
+main {
+	flex-direction: column;
+	max-width: 32rem;
+	margin: 12vh auto;
+	padding: clamp(1rem, 5vw, 3rem);
+	border-radius: 1.25rem;
+	background: var(--panel);
+	overflow-wrap: anywhere;
+}
+main > p {
+	font-weight: 700;
+	color: var(--accent);
+	margin: 0;
+}
+h1 {
+	line-height: 1.2;
+	margin: 1rem 0 2rem;
+}
+summary {
+	cursor: pointer;
+	padding: 0.75rem 0;
+	border-top: 1px solid currentColor;
+}

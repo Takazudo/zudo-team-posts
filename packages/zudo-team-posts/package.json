@@ -1,0 +1,23 @@
+{
+	"name": "@takazudo/zudo-team-posts",
+	"version": "0.1.0",
+	"type": "module",
+	"publishConfig": {
+		"access": "public"
+	},
+	"files": [
+		"dist",
+		"migrations",
+		"panel.css"
+	],
+	"exports": {
+		".": "./dist/index.js",
+		"./server": "./dist/server.js",
+		"./routes": "./dist/routes.js",
+		"./migrations/*": "./migrations/*",
+		"./panel.css": "./panel.css"
+	},
+	"peerDependencies": {
+		"@takazudo/zfb": "9.1.0"
+	}
+}
