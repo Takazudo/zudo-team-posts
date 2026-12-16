@@ -285,7 +285,7 @@ export async function writingView(api: Articles, id: string, me: Identity) {
 				</dialog>
 			</div>
 			<div class="hint">
-				<Icon name="lock" /> Team only{" "}
+				<Icon name="lock" /> Team editor{" "}
 				<span id="hint">Drafts stay private until shared.</span>
 				<a
 					id="history"

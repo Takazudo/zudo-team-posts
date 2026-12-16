@@ -1,3 +1,6 @@
+import { released } from "./publication.js";
+import { block, inlineCode } from "./blocks.js";
+import { publicSettings } from "./publicview.js";
 import { writingRequest, writingView } from "./writer.js";
 import { notificationSettings } from "./notificationview.js";
 import { font } from "./inter.js";
@@ -10,7 +13,6 @@ import {
 	memberArticles,
 	parseArticle,
 	type Article,
-	type Block,
 } from "./domain.js";
 import { memberMedia } from "./media.js";
 import {
@@ -83,98 +85,6 @@ function credit(p: Omit<Article, "body">) {
 			}
 		/>
 	);
-}
-function inlineCode(text: string) {
-	return text
-		.split(/(`[^`]+`)/)
-		.map((part, index) =>
-			index % 2 ? <code>{part.slice(1, -1)}</code> : part,
-		);
-}
-function block(b: Block) {
-	switch (b.kind) {
-		case "heading": {
-			const Heading = (["h1", "h2", "h3", "h4", "h5", "h6"] as const)[
-				b.depth - 1
-			];
-			return (
-				<Heading data-section="" tabindex={-1} id={b.id}>
-					{inlineCode(b.text)}
-				</Heading>
-			);
-		}
-		case "paragraph":
-			return <p>{b.text}</p>;
-		case "code":
-			return (
-				<pre>
-					<code>{b.text}</code>
-				</pre>
-			);
-		case "image":
-			return <img src={href("media", b.target)} alt={b.text} width="100%" />;
-		case "link":
-			return (
-				<p>
-					<a rel="noreferrer" href={b.target}>
-						{b.text}
-					</a>
-				</p>
-			);
-		case "asset":
-			return (
-				<p>
-					<a href={href("media", b.target)}>Attachment · {b.text}</a>
-				</p>
-			);
-		case "table":
-			return (
-				<table>
-					<thead>
-						<tr>
-							{b.rows[0].map((cell) => (
-								<th>{cell}</th>
-							))}
-						</tr>
-					</thead>
-					<tbody>
-						{b.rows.slice(1).map((row) => (
-							<tr>
-								{row.map((cell) => (
-									<td>{cell}</td>
-								))}
-							</tr>
-						))}
-					</tbody>
-				</table>
-			);
-		case "tab":
-			return (
-				<section
-					data-tab={b.group}
-					data-selected={String(b.selected)}
-					data-key={b.value}
-					data-group={b.groupId}
-				>
-					<strong>{b.label}</strong>
-					<p>{inlineCode(b.text)}</p>
-				</section>
-			);
-		case "details":
-			return (
-				<details>
-					<summary>{b.label}</summary>
-					<p>{b.text}</p>
-				</details>
-			);
-		default:
-			return (
-				<blockquote>
-					<strong>{b.label}</strong>
-					<p>{b.text}</p>
-				</blockquote>
-			);
-	}
 }
 function creation() {
 	return (
@@ -298,7 +208,7 @@ export async function articlePage(
 	try {
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
-		const settings = view === "team" || view === "slack";
+		const settings = view === "public" || view === "team" || view === "slack";
 		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
 			if (!size || Number(size) > 5300000)
@@ -565,6 +475,7 @@ export async function articlePage(
 				</div>,
 			);
 		if (view === "write") return shell(await writingView(api, id, me));
+		if (view === "public") return await publicSettings(request, env, me, shell);
 		if (settings)
 			return await notificationSettings(
 				request,
@@ -661,6 +572,11 @@ export async function articlePage(
 		if (view === "post") {
 			const version = params.get("revision");
 			const p = await api.read(id, version ? Number(version) : undefined);
+			const release = await env.DB.prepare(
+				"SELECT r.slug FROM " + released + " WHERE p.id=? AND v.version=?",
+			)
+				.bind(id, p.version)
+				.first<{ slug: string }>();
 			const { blocks, outline } = parseArticle(p.body);
 			const history = await api.history(id);
 			return shell(
@@ -678,8 +594,17 @@ export async function articlePage(
 							</div>
 						</div>
 						<p class="line audience">
-							<span class="topic">{p.topic}</span> <Icon name="lock" />{" "}
-							{version ? "Revision " + p.version : "Team only"}
+							<span class="topic">{p.topic}</span>{" "}
+							{release ? (
+								<a href={"/public/articles/" + release.slug}>
+									Public{version ? " · Revision " + p.version : ""}
+								</a>
+							) : (
+								<>
+									<Icon name="lock" />{" "}
+									{version ? "Revision " + p.version : "Team only"}
+								</>
+							)}
 						</p>
 						<h1>{p.title}</h1>
 						<div class="line article-byline">

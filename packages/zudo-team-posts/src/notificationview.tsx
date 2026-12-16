@@ -187,7 +187,7 @@ export async function notificationSettings(
 		return shell(
 			<div class="notifications team-settings">
 				<h1>Team settings</h1>
-				<p>Team Posts · One private team</p>
+				<p>Team Posts · One team</p>
 				<section class="box">
 					<div class="line">
 						<div>
@@ -212,6 +212,15 @@ export async function notificationSettings(
 						>
 							{current.enabled ? "Simulation enabled" : "Configure"}{" "}
 							<Icon name="chevron-right" />
+						</a>
+					</div>
+					<div class="line">
+						<div>
+							<strong>Public reading</strong>
+							<em>Choose which versions anyone can read.</em>
+						</div>
+						<a class="push" href="/?view=public">
+							Manage public reading <Icon name="chevron-right" />
 						</a>
 					</div>
 				</section>

@@ -228,7 +228,7 @@ try {
  assert.equal((await get("/account?image=private")).status,303);
 
  const ids=async()=> (await db.prepare("SELECT id FROM tp_migrations ORDER BY id").all()).results.map(x=>x.id);
- assert.deepEqual(await ids(),["0001","0002","0003","0005"]);
+ assert.deepEqual(await ids(),["0001","0002","0003","0005","0006"]);
  const rows=async()=> (await db.prepare("SELECT * FROM tp_migrations ORDER BY id").all()).results;
  const installed=await rows();
  assert.equal(installed[2].checksum,"0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463");
@@ -237,8 +237,11 @@ try {
  const posts=()=>db.prepare("SELECT COUNT(*) AS n FROM tp_posts").first("n");
  await migrate(db);
  assert.equal(await posts(),1);
+ const down6=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0006.down.sql")),"utf8");
+ const remove6=()=>db.batch([...down6.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0006'")]);
  const down5=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0005.down.sql")),"utf8");
  const remove5=()=>db.batch([...down5.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0005'")]);
+ await remove6();
  await remove5();
  assert.deepEqual(await rows(),installed.slice(0,3));
  assert.equal((await get("/ready")).status,503);
@@ -246,6 +249,7 @@ try {
  assert.deepEqual(await rows(),installed);
  assert.equal(await posts(),1);
  assert.equal((await get("/ready")).status,204);
+ await remove6();
  await remove5();
  const reverse=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0003.down.sql")),"utf8");
  await db.batch([...reverse.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0003'")]);
@@ -259,17 +263,17 @@ try {
  assert.match(await (await get("/",member)).text(),/Welcome, Test/);
  await db.batch([db.prepare("CREATE TABLE upgrade_probe(id INTEGER PRIMARY KEY)"),db.prepare("INSERT INTO tp_migrations VALUES ('probe_v1','fixture')")]);
  await migrate(db);
- assert.deepEqual(await ids(),["0001","0002","0003","0005","probe_v1"]);
+ assert.deepEqual(await ids(),["0001","0002","0003","0005","0006","probe_v1"]);
  assert.equal((await get("/",member)).status,200);
  await assert.rejects(db.batch([db.prepare("INSERT INTO tp_migrations VALUES ('failed_probe','fixture')"),db.prepare("INSERT INTO missing VALUES (1)")]));
- assert.deepEqual(await ids(),["0001","0002","0003","0005","probe_v1"]);
+ assert.deepEqual(await ids(),["0001","0002","0003","0005","0006","probe_v1"]);
  await db.batch([db.prepare("DROP TABLE upgrade_probe"),db.prepare("DELETE FROM tp_migrations WHERE id='probe_v1'")]);
  await migrate(db,true);
  await migrate(db,true);
  assert.deepEqual(await ids(),[]);
  await migrate(db);
  await migrate(db);
- assert.deepEqual(await ids(),["0001","0002","0003","0005"]);
+ assert.deepEqual(await ids(),["0001","0002","0003","0005","0006"]);
  assert.equal((await get("/",member)).status,303);
  const checksum=(await db.prepare("SELECT checksum FROM tp_migrations WHERE id='0002'").first()).checksum;
  await db.prepare("UPDATE tp_migrations SET checksum='tampered' WHERE id='0002'").run();
@@ -280,18 +284,13 @@ try {
 	);
 	await run("node", ["verify.mjs"], app);
 	env.PROTOCOL_GENERATED = "1";
-	console.log(
-		await run(
-			"node",
-			[
-				"--test",
-				fileURLToPath(
-					new URL("../../../tests/protocol.test.mjs", import.meta.url),
-				),
-			],
-			app,
-		),
-	);
+	// Generated workers persist their D1 state in the same installation.
+	for (const suite of ["protocol", "public"]) {
+		await run("npm", ["run", "db:rollback:local"], app);
+		await run("npm", ["run", "db:migrate:local"], app);
+		const test = new URL(`../../../tests/${suite}.test.mjs`, import.meta.url);
+		console.log(await run("node", ["--test", fileURLToPath(test)], app));
+	}
 	if (process.argv.includes("--browser")) {
 		await run("npm", ["run", "db:rollback:local"], app);
 		await run("npm", ["run", "db:migrate:local"], app);

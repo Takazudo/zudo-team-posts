@@ -11,6 +11,9 @@ export default function Page(_: unknown,{request}:PageContext){
 }
 
 export const protocolPaths = [
+	"/public",
+	"/public/articles/[slug]",
+	"/public/images/[slug]/[asset]",
 	"/.well-known/oauth-authorization-server",
 	"/.well-known/oauth-protected-resource/api/mcp",
 	"/.well-known/oauth-protected-resource/api/v1",
