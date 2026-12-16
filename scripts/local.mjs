@@ -5,31 +5,33 @@ import { resolve } from "node:path";
 const root = resolve("examples/local/.cloudflare/output/v1/workers/default");
 const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 export function worker(persist = false) {
-	return new Miniflare(
-		convertV4MiniflareOptions({
-			host: "127.0.0.1",
-			compatibilityDate: config.compatibilityDate,
-			compatibilityFlags: config.compatibilityFlags,
-			modulesRoot: root + "/bundle",
-			modules: Object.keys(config.manifest.modules).map((path) => ({
-				type: "ESModule",
-				path: root + "/bundle/" + path,
-			})),
-			d1Databases: ["DB"],
-			r2Buckets: ["MEDIA"],
-			assets: {
-				directory: root + "/assets",
-				routerConfig: { has_user_worker: true },
-				binding: "ASSETS",
-			},
-			...(persist
-				? {
-						d1Persist: resolve(".local/db"),
-						r2Persist: resolve(".local/media"),
-					}
-				: {}),
-		}),
-	);
+	for (const [key, type] of Object.entries({
+		DB: "d1",
+		MEDIA: "r2",
+		ASSETS: "assets",
+	})) {
+		if (config.env[key]?.type !== type)
+			throw Error("Packaged binding mismatch: " + key);
+	}
+	const opts = convertV4MiniflareOptions({
+		host: "127.0.0.1",
+		compatibilityDate: config.compatibilityDate,
+		compatibilityFlags: config.compatibilityFlags,
+		modulesRoot: root + "/bundle",
+		modules: Object.keys(config.manifest.modules).map((path) => ({
+			type: "ESModule",
+			path: root + "/bundle/" + path,
+		})),
+		d1Databases: ["DB"],
+		r2Buckets: ["MEDIA"],
+		assets: {
+			directory: root + "/assets",
+			routerConfig: { has_user_worker: true },
+			binding: "ASSETS",
+		},
+	});
+	if (persist) opts.resourcePersistencePath = resolve(".local/state");
+	return new Miniflare(opts);
 }
 export async function migrate(db, down = false) {
 	const sql = (suffix) =>

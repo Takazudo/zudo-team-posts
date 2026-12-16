@@ -41,6 +41,9 @@ importers:
       cf:
         specifier: 1.1.0
         version: 1.1.0(@types/node@26.6.12)
+      marked:
+        specifier: 17.0.1
+        version: 17.0.1
       miniflare:
         specifier: 5.20261210.0
         version: 5.20261210.0(@types/node@26.6.12)
@@ -1235,6 +1238,11 @@ packages:
 
   longest-streak@3.1.0:
     resolution: {integrity: sha512-9Ri+o0JYgehTaVBBDoMqIl8GXtbWg711O3srftcHhZ0dqnETqLaoIK0x17fUw9rFSlK/0NlsKe0Ahhyl5pXE2g==}
+
+  marked@17.0.1:
+    resolution: {integrity: sha512-boeBdiS0ghpWcSwoNm/jJBwdpFaMnZWRzjA6SkUMYb40SVaN1x7mmfGKp0jvexGcx+7y2La5zRZsYFZI6Qpypg==}
+    engines: {node: '>= 20'}
+    hasBin: true
 
   mdast-util-directive@3.2.1:
     resolution: {integrity: sha512-KAzmHyiPBxPEgX9dh+uk6a9xivmiQIqAvRnQSMm3xkk+iX/EsXEXHT1CTGsMc3jerKDCbQbOgLEejfrUjRTnaw==}
@@ -2531,6 +2539,8 @@ snapshots:
       lightningcss-win32-x64-msvc: 1.33.0
 
   longest-streak@3.1.0: {}
+
+  marked@17.0.1: {}
 
   mdast-util-directive@3.2.1:
     dependencies:

@@ -18,6 +18,7 @@
 		"@takazudo/zudo-sg": "0.15.1",
 		"@types/node": "26.6.12",
 		"cf": "1.1.0",
+		"marked": "17.0.1",
 		"miniflare": "5.20261210.0",
 		"playwright": "1.58.2",
 		"typescript": "5.9.3"
@@ -27,6 +28,14 @@
 		"dev": "node scripts/local.mjs serve",
 		"db:migrate:local": "node scripts/local.mjs up",
 		"db:rollback:local": "node scripts/local.mjs down",
-		"dry-run": "pnpm --filter local-installation dry-run"
+		"dry-run": "pnpm --filter local-installation dry-run",
+		"lint": "biome lint --diagnostic-level=warn packages scripts examples/local/*.ts examples/local/pages tests",
+		"typecheck": "tsc -p examples/local",
+		"docs": "node scripts/docs.mjs",
+		"catalog": "node scripts/catalog.mjs",
+		"test": "node --test tests/foundation.test.mjs",
+		"boundary": "node scripts/boundary.mjs",
+		"browser": "node tests/browser.mjs",
+		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm catalog && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }
