@@ -6,6 +6,7 @@ const nav = buildNavTree(
 	[
 		{ id: "setup", data: { title: "Local installation" } },
 		{ id: "cloudflare", data: { title: "Cloudflare setup" } },
+		{ id: "article-contract", data: { title: "Article and migration contract" } },
 	],
 	"en",
 	new Map(),
