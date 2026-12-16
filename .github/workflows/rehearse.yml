@@ -1,0 +1,113 @@
+name: Rehearse candidate pair
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Reviewed full main commit
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+env:
+  EXPECTED_SHA: ${{ inputs.sha || github.event.pull_request.head.sha }}
+jobs:
+  authorize:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      foundation: ${{ steps.guard.outputs.foundation }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: guard
+        run: node scripts/release/gate.mjs start
+        env:
+          GH_TOKEN: ${{ github.token }}
+  pair:
+    needs: authorize
+    if: always() && !cancelled() && (github.event_name == 'pull_request' || needs.authorize.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      FOUNDATION_RUN: ${{ needs.authorize.outputs.foundation }}
+      PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - id: test
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test -z "$(git status --porcelain)"
+          test -z "${NPM_TOKEN:-}${NODE_AUTH_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          npm install --global pnpm@10.32.1 npm@11.9.0
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm run docs
+          pnpm catalog
+          pnpm --filter create-zudo-team-posts test
+          node --test tests/release.test.mjs
+          git diff --exit-code
+          node scripts/release/pack.mjs
+          sha256sum dist/candidate/* > "$RUNNER_TEMP/pair.sha256"
+          node packages/create-zudo-team-posts/test/consumer.js --candidate --browser
+          sha256sum -c "$RUNNER_TEMP/pair.sha256"
+          echo "manifest=$(sha256sum dist/candidate/manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - if: always() && !cancelled() && hashFiles('dist/evidence/*.png') != ''
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: synthetic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/evidence/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - if: github.event_name == 'workflow_dispatch'
+        id: archive
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: pair-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/candidate/
+          if-no-files-found: error
+          retention-days: 7
+    outputs:
+      manifest: ${{ steps.test.outputs.manifest }}
+      artifact: ${{ steps.archive.outputs.artifact-id }}
+      archive_digest: ${{ steps.archive.outputs.artifact-digest }}
+  record-evidence:
+    needs: [authorize, pair]
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ needs.pair.outputs.artifact }}
+          merge-multiple: true
+          path: dist/candidate
+      - run: node scripts/release/gate.mjs receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FOUNDATION_RUN: ${{ needs.authorize.outputs.foundation }}
+          MANIFEST_SHA256: ${{ needs.pair.outputs.manifest }}
+          ARCHIVE_SHA256: ${{ needs.pair.outputs.archive_digest }}
+          ARTIFACT_ID: ${{ needs.pair.outputs.artifact }}
