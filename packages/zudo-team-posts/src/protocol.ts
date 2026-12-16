@@ -1,3 +1,4 @@
+import { googleCallback } from "./google.js";
 import { guest } from "./publicview.js";
 import { validRegistry, type Client } from "./registry.js";
 import type { Bindings } from "./auth.js";
@@ -310,6 +311,8 @@ export async function handleProtocol(
 ) {
 	try {
 		const path = new URL(request.url).pathname;
+		if (path === "/api/auth/callback/google")
+			return await googleCallback(request, env);
 		if (path === "/public" || path.startsWith("/public/"))
 			return guest(request, env);
 		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");

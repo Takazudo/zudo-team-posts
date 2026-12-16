@@ -8,6 +8,7 @@ export async function worker(
 	persist = false,
 	mailStatus = () => 204,
 	clients = [],
+	googleFixture,
 ) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (
@@ -33,7 +34,12 @@ export async function worker(
 	const opts = convertV4MiniflareOptions({
 		host: "127.0.0.1",
 		port,
+		outboundService: googleFixture?.fetch,
 		bindings: {
+			...(googleFixture?.id ? { GOOGLE_CLIENT_ID: googleFixture.id } : {}),
+			...(googleFixture?.secret
+				? { GOOGLE_CLIENT_SECRET: googleFixture.secret }
+				: {}),
 			BETTER_AUTH_URL: "http://127.0.0.1:" + port,
 			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
 			BOOTSTRAP_EMAIL: "admin@example.test",

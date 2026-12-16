@@ -1,3 +1,4 @@
+import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { preferenceHash, writerHash } from "./writerbundle.js";
 export {
 	simulateNext,
@@ -144,6 +145,12 @@ async function renderAccount(
 		page(
 			render({
 				viewer: me,
+				...(googleEnabled(env)
+					? {
+							google: await googleStatus(env, me),
+							googleError: url.searchParams.get("google") === "failed",
+						}
+					: {}),
 				members,
 				back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
 				sent: !me && !error && url.searchParams.has("sent"),
@@ -171,6 +178,18 @@ async function renderAccount(
 				"; script-src '" +
 				preferenceHash +
 				"'",
+		);
+	// Chromium applies form-action to the external redirect after the POST.
+	if (googleEnabled(env))
+		response.headers.set(
+			"Content-Security-Policy",
+			(
+				response.headers.get("Content-Security-Policy") ??
+				headers["Content-Security-Policy"]
+			).replace(
+				"form-action 'self'",
+				"form-action 'self' https://accounts.google.com",
+			),
 		);
 	if (notice) response.headers.append("Set-Cookie", invitationNotice(url, 0));
 	return response;
@@ -210,6 +229,8 @@ async function settings(
 	const get = (key: string) => form.get(key)?.trim() ?? "";
 	const action = get("action"),
 		back = safeReturn(get("back"));
+	if (action === "google" || action === "connect-google")
+		return googleStart(request, env, action === "connect-google", back);
 	if (action === "request") {
 		// Public responses must be identical for every issuance outcome.
 		await issueCode(env, get("email").toLowerCase());

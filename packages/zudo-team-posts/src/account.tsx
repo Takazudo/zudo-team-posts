@@ -53,6 +53,7 @@ export const errors = {
 };
 export type AccountError = keyof typeof errors;
 export type AccountSubmission =
+	| { action: "google" | "connect-google"; back?: string }
 	| { action: "request"; email: string; back?: string }
 	| { action: "verify"; code: string; back?: string }
 	| {
@@ -70,6 +71,8 @@ export interface AccountProps {
 	back: string;
 	sent: boolean;
 	invitationAccepted?: boolean;
+	google?: "available" | "connected";
+	googleError?: boolean;
 	feedback: {
 		code: AccountError;
 		message: string;
@@ -208,6 +211,8 @@ function account({
 	back,
 	sent,
 	invitationAccepted,
+	google,
+	googleError,
 	feedback,
 }: AccountProps) {
 	return (
@@ -226,6 +231,12 @@ function account({
 				)}
 			</header>
 			<main>
+				{googleError && (
+					<p role="alert">
+						Google sign-in was not completed. Use your email code and check your
+						Google connection in Personal settings.
+					</p>
+				)}
 				{feedback && (
 					<p id="feedback" role="alert" tabindex={-1} autofocus>
 						{feedback.message} <a href={feedback.target}>Review form</a>
@@ -235,6 +246,18 @@ function account({
 					<>
 						<h1>Personal settings</h1>
 						<a href="/connections">Manage connected apps</a>
+						{google === "connected" ? (
+							<p>Google sign-in connected</p>
+						) : (
+							google && (
+								<form class="fields" method="post" action="/account">
+									<p>Choose the Google account matching your team email.</p>
+									<button type="submit" name="action" value="connect-google">
+										Connect Google
+									</button>
+								</form>
+							)
+						)}
 						<section
 							tabindex={-1}
 							id="profile"
@@ -274,7 +297,7 @@ function account({
 						/>
 						{me.role === "admin" && (
 							<section tabindex={-1} id="members">
-							<a href="/?view=team">Team settings</a>
+								<a href="/?view=team">Team settings</a>
 								<div class="line">
 									<h2>Manage members</h2>
 									{editor("invite", me)}
@@ -318,6 +341,18 @@ function account({
 				) : (
 					<>
 						<h1>Sign in</h1>
+						{google && (
+							<form class="fields" method="post" action="/account">
+								<input type="hidden" name="back" value={back} />
+								<button type="submit" name="action" value="google">
+									Sign in with Google
+								</button>
+								<p>
+									First time? Use your email code, then connect Google in
+									Personal settings.
+								</p>
+							</form>
+						)}
 						{sent && <p>If eligible, check your email for a code.</p>}
 						<form class="fields" method="post" action="/account">
 							<input type="hidden" name="back" value={back} />
