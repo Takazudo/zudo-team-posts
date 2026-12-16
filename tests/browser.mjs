@@ -34,6 +34,7 @@ const catalog = createServer((req, res) => {
 await new Promise((done) => catalog.listen(0, "127.0.0.1", done));
 const base = "http://127.0.0.1:" + catalog.address().port;
 import assert from "node:assert/strict";
+import { exerciseReading } from "./reading.mjs";
 import { worker, migrate, seed } from "../scripts/local.mjs";
 const mf = await worker(false, ({ email }) =>
 	email === "paused@example.test" ? 503 : 204,
@@ -128,6 +129,7 @@ try {
 	await actual.keyboard.press("Tab");
 	await actual.keyboard.press("Enter");
 	await actual.waitForURL(new URL("/account", url).href);
+	await exerciseReading(mf, context, token);
 	await story.goto(base + "/session-panel-Member.html");
 	await story.keyboard.press("Tab");
 	await story.keyboard.press("Enter");

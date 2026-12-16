@@ -114,6 +114,27 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	});
 	assert.equal(await count("tp_outbox"), 1);
 	assert.equal(await count("tp_companions"), 1);
+	const messages = [];
+	/** @type {import("../packages/zudo-team-posts/dist/server.js").PublicationTransport} */
+	const fakeTransport = async (event) => {
+		messages.push(event);
+		return { outcome: "accepted", timestamp: "1.0" };
+	};
+	const event = await db
+		.prepare(
+			"SELECT post,revision,destination,policy_version,excerpt FROM tp_outbox",
+		)
+		.first();
+	await fakeTransport(event);
+	assert.deepEqual(messages, [
+		{
+			post: first.id,
+			revision: 1,
+			destination: "synthetic",
+			policy_version: 1,
+			excerpt: 80,
+		},
+	]);
 	const png = new File(
 		[readFileSync("scripts/studio/zudo-team-posts-slack.png")],
 		"logo.png",
@@ -240,6 +261,24 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	await get("post&id=" + first.id, "", 401);
 	assert.match(await get("post&id=" + first.id, other), /japanese-2/);
 	for (let n = 0; n < 9; n++) await api.save(article, fresh());
+	await db
+		.prepare("UPDATE tp_notification_policy SET authors='human',version=2")
+		.run();
+	const events = await count("tp_outbox");
+	const later = await a.save(
+		{ title: "Later", body: "New", agentName: "Future" },
+		fresh(false),
+	);
+	assert.equal(await count("tp_companions"), 2);
+	await a.save(
+		{ title: "Later", body: "New" },
+		{ ...fresh(), id: later.id, expected: 1 },
+	);
+	assert.equal(await count("tp_companions"), 3);
+	assert.equal(await count("tp_outbox"), events);
+	await db
+		.prepare("UPDATE tp_notification_policy SET enabled=0,version=3")
+		.run();
 	const page = await peer.feed({ q: "日本語" });
 	assert.equal(page.items.length, 10);
 	await api.save(article, fresh());

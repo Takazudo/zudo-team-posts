@@ -1,3 +1,4 @@
+import { Icon } from "./icons.js";
 import { page } from "./account.js";
 import type { Bindings, Identity } from "./auth.js";
 import {
@@ -18,7 +19,9 @@ function credit(p: Omit<Article, "body">) {
 			member={{
 				name: p.name,
 				id: p.owner,
-				image: "/account?image=" + encodeURIComponent(p.owner),
+				image: p.avatar
+					? "/account?image=" + encodeURIComponent(p.owner)
+					: undefined,
 			}}
 			agent={
 				p.isAgent
@@ -293,7 +296,7 @@ export async function articlePage(
 					class="tp"
 					data-screen={screen}
 					data-layout={layout}
-					data-outline="false"
+					data-outline={screen === "article" ? "true" : "false"}
 				>
 					<a class="skip" href="#content">
 						Skip to content
@@ -303,7 +306,11 @@ export async function articlePage(
 							<StudioMark />
 							Team Posts
 						</a>
+						<a class="mobile-search" href="/?view=search" aria-label="Search">
+							<Icon name="search" />
+						</a>
 						<form action="/">
+							<Icon name="search" />
 							<input type="hidden" name="view" value="feed" />
 							<input
 								name="q"
@@ -312,8 +319,8 @@ export async function articlePage(
 								value={params.get("q") ?? ""}
 							/>
 						</form>
-						<a class="push" href="/?view=assets">
-							Assets
+						<a class="push" href="/?view=assets" aria-label="Assets">
+							<Icon name="images" />
 						</a>
 						<a href={href("profile", me.id)} aria-label="My profile">
 							<Portrait person={{ id: me.id, name: me.name }} />
@@ -321,10 +328,22 @@ export async function articlePage(
 					</header>
 					<div class="rail">
 						<nav aria-label="Team">
-							<a href="/?view=feed">Team feed</a>
-							<a href="/?view=starred">Starred</a>
-							<a href="/account">Your account</a>
-							<a href="/?view=assets">AI companions</a>
+							<a href="/?view=feed">
+								<Icon name="house" />
+								Team feed
+							</a>
+							<a href="/?view=starred">
+								<Icon name="star" />
+								Starred
+							</a>
+							<a href="/account">
+								<Icon name="settings" />
+								Your account
+							</a>
+							<a href="/?view=assets">
+								<Icon name="bot" />
+								AI companions
+							</a>
 							<strong>Collections</strong>
 							{mine.collections.map((c) => (
 								<a href={href("collection", c.id)}>
@@ -343,6 +362,22 @@ export async function articlePage(
 						</footer>
 					</main>
 				</div>,
+			);
+		if (view === "search")
+			return shell(
+				<>
+					<h1>Search</h1>
+					<form action="/" class="line">
+						<input type="hidden" name="view" value="feed" />
+						<input
+							type="search"
+							name="q"
+							placeholder="Find articles"
+							aria-label="Find articles"
+						/>
+						<button type="submit">Search</button>
+					</form>
+				</>,
 			);
 		if (view === "assets") {
 			const library = await media.list();
@@ -400,21 +435,60 @@ export async function articlePage(
 			const { blocks, outline } = parseArticle(p.body);
 			const history = await api.history(id);
 			return shell(
-				<article class="reading">
-					<h1>{p.title}</h1>
-					<div class="article-byline">
-						{credit(p)} · {p.topic}
+				<>
+					<div class="reading">
+						<div class="line article-tools">
+							<a href="/?view=feed">
+								<Icon name="chevron-left" />
+								Back
+							</a>
+							<span class="push">{star(p)}</span>
+						</div>
+						<p>
+							<span class="topic">{p.topic}</span> · Team only
+						</p>
+						<h1>{p.title}</h1>
+						<div class="line article-byline">
+							{credit(p)}{" "}
+							<span>
+								· {new Date(p.recorded * 1000).toISOString().slice(0, 10)}
+							</span>
+						</div>
+						{!!outline.length && (
+							<details>
+								<summary>
+									<Icon name="list" />
+									On this page
+									<Icon name="chevron-down" />
+								</summary>
+								{outline.map((h) => (
+									<a data-level={h.depth} href={"#" + h.id}>
+										{h.text}
+									</a>
+								))}
+							</details>
+						)}
+						<p>{p.summary}</p>
 					</div>
-					<p>{p.summary}</p>
-					<nav aria-label="On this page">
-						{outline.map((h) => (
+					{blocks.map((b) =>
+						b.kind === "details" || b.kind === "tab" ? (
+							block(b)
+						) : (
+							<div class="reading">{block(b)}</div>
+						),
+					)}
+					{!!outline.length && (
+						<aside>
 							<div>
-								<a href={"#" + h.id}>{h.text}</a>
+								<strong>On this page</strong>
+								{outline.map((h) => (
+									<a data-level={h.depth} href={"#" + h.id}>
+										{h.text}
+									</a>
+								))}
 							</div>
-						))}
-					</nav>
-					{blocks.map(block)}
-					{star(p)}
+						</aside>
+					)}
 					<details>
 						<summary>Save to collection</summary>
 						{mine.collections.map((c) => (
@@ -459,7 +533,7 @@ export async function articlePage(
 							))}
 						</details>
 					)}
-				</article>,
+				</>,
 			);
 		}
 		const profile = view === "profile" ? await api.profile(id) : null;
@@ -523,26 +597,79 @@ export async function articlePage(
 					</h2>
 					<a
 						class="push"
+						aria-label={filters.oldest ? "Latest first" : "Oldest first"}
+						title={filters.oldest ? "Latest first" : "Oldest first"}
 						href={link("sort", filters.oldest ? "latest" : "oldest")}
 					>
-						{filters.oldest ? "Latest first" : "Oldest first"}
+						<Icon name="arrow-down-wide-narrow" />
 					</a>
+					<form action="/">
+						{Array.from(params)
+							.filter(([k]) =>
+								["view", "id", "kind", "topic", "q", "sort"].includes(k),
+							)
+							.map(([key, value]) => (
+								<input type="hidden" name={key} value={value} />
+							))}
+						<fieldset class="seg" aria-label="Feed layout">
+							{(["cards", "blog", "list"] as const).map((mode) => (
+								<button
+									type="submit"
+									aria-pressed={(layout || "blog") === mode}
+									name="layout"
+									value={mode}
+									aria-label={
+										mode === "cards"
+											? "Cards"
+											: mode === "blog"
+												? "Blog"
+												: "Compact"
+									}
+								>
+									<Icon
+										name={
+											mode === "cards"
+												? "layout-grid"
+												: mode === "blog"
+													? "rows-2"
+													: "list"
+										}
+									/>
+								</button>
+							))}
+						</fieldset>
+					</form>
 				</div>
-				<nav aria-label="Layout">
-					<a href={link("layout", "blog")}>Blog</a> ·{" "}
-					<a href={link("layout", "cards")}>Cards</a> ·{" "}
-					<a href={link("layout", "list")}>Compact</a>
-				</nav>
-				<form action="/">
-					<input type="hidden" name="view" value="feed" />
-					<input type="search" name="q" value={q} aria-label="Find articles" />
-					<button type="submit">Search</button>
+				<form class="filters" action="/">
+					{Array.from(params)
+						.filter(([k]) =>
+							["view", "id", "layout", "topic", "q", "sort"].includes(k),
+						)
+						.map(([key, value]) => (
+							<input type="hidden" name={key} value={value} />
+						))}
+					<button type="submit" name="kind" value="" aria-pressed={!kind}>
+						All posts
+					</button>
+					<button
+						type="submit"
+						name="kind"
+						value="human"
+						aria-pressed={kind === "human"}
+					>
+						<Icon name="user-round" />
+						People
+					</button>
+					<button
+						type="submit"
+						name="kind"
+						value="agent"
+						aria-pressed={kind === "agent"}
+					>
+						<Icon name="bot" />
+						AI agents
+					</button>
 				</form>
-				<div class="filters">
-					<a href="/?view=feed">All posts</a>
-					<a href={link("kind", "human")}>People</a>
-					<a href={link("kind", "agent")}>AI agents</a>
-				</div>
 				<div class="posts">
 					{feed.items.map((p) => (
 						<article>

@@ -3,6 +3,28 @@ import { ArticleError, check, identifier, parseArticle } from "./content.js";
 export { ArticleError, parseArticle };
 export type { Block } from "./content.js";
 
+export interface PublicationPolicy {
+	destination: string;
+	version: number;
+	enabled: boolean;
+	authors: "human" | "agent" | "all";
+	excerpt: 80 | 180;
+}
+export interface PublicationEvent {
+	post: string;
+	revision: number;
+	destination: string;
+	policy_version: number;
+	excerpt: 80 | 180;
+}
+export type PublicationTransport = (
+	event: Readonly<PublicationEvent>,
+) => Promise<
+	| { outcome: "accepted"; timestamp: string }
+	| { outcome: "retry"; afterSeconds: number }
+	| { outcome: "rejected" | "unknown" }
+>;
+
 export interface Grant {
 	member: string;
 	client: string;
@@ -32,6 +54,7 @@ export interface Article {
 	owner: string;
 	name: string;
 	agent: string | null;
+	avatar: string | null;
 	image: string | null;
 	isAgent: number;
 	title: string;
@@ -51,11 +74,11 @@ function deny(): never {
 }
 const active =
 	"SELECT 1 FROM tp_members WHERE id=? AND role IN ('member','admin')";
-const projection = `SELECT p.id,p.owner,u.name,p.agent,c.image,p.client!='' isAgent,
+const projection = `SELECT p.id,p.owner,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,p.agent,c.image,p.client!='' isAgent,
 v.title,v.summary,v.topic,v.version,v.recorded,p.first_seq,
 (SELECT count(*) FROM tp_stars WHERE post=p.id) stars,
 EXISTS(SELECT 1 FROM tp_stars WHERE post=p.id AND member=?) starred`;
-const tables = ` FROM tp_posts p JOIN user u ON u.id=p.owner
+const tables = ` FROM tp_posts p JOIN user u ON u.id=p.owner JOIN tp_members m ON m.id=p.owner
 LEFT JOIN tp_companions c ON c.id=p.companion JOIN tp_versions v ON v.post=p.id `;
 const editor =
 	"(p.owner=? OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?))";

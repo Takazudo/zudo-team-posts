@@ -90,7 +90,7 @@ BEGIN
  AND n.authors IN ('all',CASE WHEN p.client='' THEN 'human' ELSE 'agent' END);
  UPDATE tp_posts SET head=NEW.version,
    companion=CASE WHEN NEW.live=1 THEN (SELECT id FROM tp_companions c WHERE c.owner=tp_posts.owner AND c.name=tp_posts.agent) ELSE companion END,
-   first_seq=CASE WHEN NEW.live=1 THEN coalesce(first_seq,NEW.seq) ELSE first_seq END,
+   first_seq=CASE WHEN NEW.live=1 THEN coalesce(first_seq,(SELECT coalesce(max(first_seq),0)+1 FROM tp_posts)) ELSE first_seq END,
    published=CASE WHEN NEW.live=1 THEN NEW.version ELSE published END
  WHERE id=NEW.post;
 END
