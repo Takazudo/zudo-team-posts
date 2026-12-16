@@ -46,8 +46,23 @@ let pending: Save | undefined;
 summary.value = base.fields.summary;
 title.value = base.fields.title;
 const recoveryRoot = () => prefix + "pending:" + base.id;
-let slot = "";
-const recoveryKey = () => recoveryRoot() + slot;
+// Only a write or an explicit Recover claims a slot. Never derive a
+// deletion target from the next document's ID.
+let ownedKey: string | undefined;
+function claimCopy() {
+	if (ownedKey) return ownedKey;
+	const root = recoveryRoot();
+	ownedKey =
+		sessionStorage.getItem(root) === null
+			? root
+			: root + ":" + crypto.randomUUID();
+	return ownedKey;
+}
+function releaseCopy() {
+	const key = ownedKey;
+	ownedKey = undefined;
+	if (key) sessionStorage.removeItem(key);
+}
 function notify(message: string) {
 	byId("notice").textContent = message;
 }
@@ -94,10 +109,10 @@ function update() {
 	try {
 		if (dirty)
 			sessionStorage.setItem(
-				recoveryKey(),
+				claimCopy(),
 				JSON.stringify({ base, current, pending }),
 			);
-		else sessionStorage.removeItem(recoveryKey());
+		else releaseCopy();
 	} catch {
 		byId("hint").textContent = "Tab recovery unavailable. Save before leaving.";
 	}
@@ -125,6 +140,7 @@ const editor: Editor = createEditor({
 	text: base.fields.body,
 	documentId: base.id,
 	lineNumbers: true,
+	tokenClasses: true,
 	fontFamily: "ui-monospace, monospace",
 	wrap: true,
 	dark: os.matches,
@@ -374,7 +390,7 @@ async function reconcilePending(op: Save, publish: boolean) {
 		> | null>("receipt", { action: "receipt", key: op.key });
 		if (receipt) {
 			try {
-				sessionStorage.removeItem(recoveryKey());
+				releaseCopy();
 			} catch {
 				notify("Tab recovery unavailable.");
 			}
@@ -471,7 +487,7 @@ async function save(publish: boolean, reviewed = false) {
 		const result = await request<{ id: string; version: number }>("save", op);
 		pending = undefined;
 		try {
-			sessionStorage.removeItem(recoveryKey());
+			releaseCopy();
 		} catch {}
 		base = {
 			...base,
@@ -557,7 +573,7 @@ byId("fresh").onclick = () => {
 	)
 		return;
 	try {
-		sessionStorage.removeItem(recoveryKey());
+		releaseCopy();
 	} catch {}
 	base = {
 		id: "",
@@ -734,9 +750,6 @@ function recover() {
 			.filter((k) => k === root || k.startsWith(root + ":"))
 			.sort();
 		if (!keys.length) return;
-		// Preserve every deferred copy. Cancel, Escape or editing the loaded
-		// version must not transfer ownership of any previously occupied slot.
-		slot = ":" + crypto.randomUUID();
 		show("Recover unsaved changes?");
 		for (const key of keys) {
 			const data = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -753,7 +766,7 @@ function recover() {
 			);
 			choice("Recover draft", () => {
 				if (!apply(data.current)) return;
-				slot = key.slice(root.length);
+				ownedKey = key;
 				base = data.base;
 				pending = data.pending;
 				update();

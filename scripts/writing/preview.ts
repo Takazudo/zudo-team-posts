@@ -87,7 +87,11 @@ export function preview(paper: HTMLElement, fields: Fields) {
 	const scroll = paper.scrollTop;
 	paper.replaceChildren();
 	if (fields.title) paper.append(element("h1", fields.title));
-	if (fields.summary) paper.append(element("p", fields.summary));
+	if (fields.summary) {
+		const summary = element("p", fields.summary);
+		summary.className = "preview-summary";
+		paper.append(summary);
+	}
 	try {
 		const { blocks } = parseArticle(fields.body);
 		if (!blocks.length)

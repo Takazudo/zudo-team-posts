@@ -289,6 +289,72 @@ try {
 	);
 	await edit.click();
 	await page.waitForSelector(".cm-content");
+	// Dismissing recovery does not give an existing post ownership of a
+	// deferred blank draft, even after an in-place New post transition.
+	const cross = await open(admin, endpoint);
+	const blankKey = "team-posts:" + viewer + ":pending:";
+	const blankCopies = () =>
+		cross.evaluate(
+			(root) =>
+				Object.keys(sessionStorage)
+					.filter((k) => k === root || k.startsWith(root + ":"))
+					.map((k) => sessionStorage.getItem(k))
+					.sort(),
+			blankKey,
+		);
+	await cross.fill("#title", "Deferred blank");
+	await cross.locator(".cm-content").click();
+	await cross.keyboard.insertText("Original text");
+	const original = await blankCopies();
+	assert.equal(original.length, 1);
+	cross.once("dialog", (d) => d.accept());
+	await cross.reload();
+	await cross.waitForSelector("#choices[open]");
+	await cross.keyboard.press("Escape");
+	await cross.goto(url.href + "?view=post&id=" + encodeURIComponent(id));
+	await cross.getByRole("link", { name: "Edit", exact: true }).click();
+	await cross.waitForSelector(".cm-content");
+	assert.deepEqual(await blankCopies(), original);
+	await cross.click("header .new-post");
+	assert.equal(cross.url(), endpoint);
+	const switched = await blankCopies();
+	await cross.reload();
+	await cross.waitForSelector(".cm-content");
+	const reloaded = await blankCopies();
+	console.log(
+		"Deferred blank copies before switch, after New post and after reload",
+		original.length,
+		switched.length,
+		reloaded.length,
+	);
+	assert.deepEqual(switched, original);
+	assert.deepEqual(reloaded, original);
+	await cross.waitForSelector("#choices[open]");
+	await cross.keyboard.press("Escape");
+	await cross.fill("#title", "Another blank");
+	assert.equal((await blankCopies()).length, 2);
+	await cross.click("#save");
+	await notice(cross, "Saved v1");
+	assert.deepEqual(await blankCopies(), original);
+	const anotherID = new URL(cross.url()).searchParams.get("id");
+	assert.ok(anotherID && anotherID !== id);
+	await cross.fill("#summary", "Deferred existing post");
+	cross.once("dialog", (d) => d.accept());
+	await cross.reload();
+	await cross.waitForSelector("#choices[open]");
+	await cross.keyboard.press("Escape");
+	await cross.click("header .new-post");
+	await cross.reload();
+	await cross.getByText("Recover draft", { exact: true }).click();
+	assert.equal(await cross.inputValue("#title"), "Deferred blank");
+	assert.equal(await cross.locator(".cm-content").innerText(), "Original text");
+	await cross.click("#save");
+	await notice(cross, "Saved v1");
+	assert.equal((await blankCopies()).length, 0);
+	await cross.goto(endpoint + "&id=" + encodeURIComponent(anotherID));
+	await cross.getByText("Recover draft", { exact: true }).click();
+	assert.equal(await cross.inputValue("#summary"), "Deferred existing post");
+	await cross.context().close();
 	const touch = await open(admin, page.url(), true);
 	await touch.setViewportSize({ width: 390, height: 850 });
 	await touch.tap("#preview");
@@ -355,6 +421,16 @@ try {
 	await publication.locator(".cm-content").click();
 	await publication.keyboard.insertText(
 		'## Using `tools`\n<Tabs>\n<TabItem label="First">A</TabItem>\n<TabItem label="Second" default>Run `pnpm`</TabItem>\n</Tabs>',
+	);
+	const heading = publication.locator("#mount .zudo-md-heading").first();
+	await heading.waitFor();
+	assert.ok(
+		await heading.evaluate(
+			(node) =>
+				Number(getComputedStyle(node).fontWeight) >= 600 &&
+				getComputedStyle(node).color !==
+					getComputedStyle(node.closest(".cm-line")).color,
+		),
 	);
 	assert.equal(
 		await publication.locator("#paper h2 code").textContent(),

@@ -2273,7 +2273,7 @@ html.writing-full {
 .writer .caption {
 	border-bottom: 1px solid var(--rule);
 	font-weight: 550;
-	height: 37px;
+	height: 39px;
 	flex: none;
 }
 .writer :is(.caption, .hint) svg {
@@ -2353,6 +2353,10 @@ html.writing-full {
 .writer #mount .cm-line {
 	padding-inline: 22px;
 }
+.writer #mount .zudo-md-heading {
+	color: var(--key);
+	font-weight: 700;
+}
 .writer #mount.empty .cm-line:first-child::before {
 	content: "Write in Markdown…";
 	color: var(--sub);
@@ -2375,7 +2379,18 @@ html.writing-full {
 	margin-block-start: 1.35em;
 }
 .writer #paper h3 {
-	font-size: 1.2rem;
+	font-size: 1.15rem;
+	line-height: 1.45;
+	margin-block: 1.35em 0;
+}
+.writer #paper p {
+	margin-block: 1em;
+	color: color-mix(in srgb, var(--text) 70%, var(--sub));
+}
+.writer #paper .preview-summary {
+	font-size: 1.045rem;
+	line-height: 1.68;
+	color: var(--sub);
 }
 .writer #paper small {
 	color: var(--sub);
@@ -2484,14 +2499,16 @@ html.writing-full {
 		grid-column: 1 / -1;
 	}
 	.writer #topic {
+		min-height: 36px;
 		grid-column: 2;
 		grid-row: 2;
 	}
 	.writer #summary {
 		grid-column: 1;
 		grid-row: 2;
-		font-size: 15px;
-		min-height: 3em;
+		font-size: 0.92rem;
+		min-height: 1.5em;
+		align-self: center;
 	}
 	.writer #mount .cm-line {
 		padding-inline: 14px;
@@ -2500,11 +2517,15 @@ html.writing-full {
 		padding-block: 14px 40px;
 	}
 	.writer .tools {
-		padding: 6px;
+		padding: 7px 6px 6px;
 	}
 	.writer .tools button,
 	.writer .actions button {
 		padding: 6px 8px;
+	}
+	.writer .tools .modes button {
+		padding-block: 4px;
+		min-height: 32px;
 	}
 	.writer .tools .options {
 		gap: 2px;
