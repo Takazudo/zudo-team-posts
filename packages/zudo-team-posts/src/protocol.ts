@@ -1,3 +1,4 @@
+import { validRegistry, type Client } from "./registry.js";
 import type { Bindings } from "./auth.js";
 import {
 	agentArticles,
@@ -11,7 +12,6 @@ import {
 	resolveConnection,
 	error,
 	headers,
-	type Client,
 } from "./connections.js";
 
 const string = { type: "string" };
@@ -233,11 +233,18 @@ async function route(
 	)
 		return error(403, "forbidden");
 	const resource =
-		path === "/api/mcp" ? path : path.startsWith("/api/v1/") ? "/api/v1" : null;
+		path === "/api/mcp"
+			? path
+			: path === "/api/v1" || path.startsWith("/api/v1/")
+				? "/api/v1"
+				: null;
 	if (!resource) return authorization(request, env, clients);
 	const rpc = resource === "/api/mcp";
 	const get =
-		!rpc && (path === "/api/v1/search" || path.startsWith("/api/v1/articles/"));
+		!rpc &&
+		(path === "/api/v1" ||
+			path === "/api/v1/search" ||
+			path.startsWith("/api/v1/articles/"));
 	const method = get ? "GET" : "POST";
 	if (request.method !== method)
 		return error(405, "method_not_allowed", { Allow: method });
@@ -245,6 +252,12 @@ async function route(
 	if (body === null) return error(413, "too_large");
 	const grant = await resolveConnection(request, env, clients, resource);
 	if (grant instanceof Response) return grant;
+	if (path === "/api/v1")
+		return json({
+			operations: tools
+				.filter((t) => grant.scopes.includes(t.scope))
+				.map((t) => t.definition.name),
+		});
 	let input: unknown;
 	if (!get) {
 		if (
@@ -292,10 +305,12 @@ async function route(
 export async function handleProtocol(
 	request: Request,
 	env: Bindings,
-	clients: readonly Client[],
+	clients?: readonly Client[],
 ) {
 	try {
-		return await route(request, env, clients);
+		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");
+		if (!validRegistry(registry)) return error(503, "unavailable");
+		return await route(request, env, registry);
 	} catch {
 		return error(503, "unavailable");
 	}

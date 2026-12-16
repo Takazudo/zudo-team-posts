@@ -1,10 +1,9 @@
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { StudioMark } from "./studio.js";
-import { identity, sameOrigin, type Bindings } from "./auth.js";
+import { identity, sameOrigin, type Identity, type Bindings } from "./auth.js";
 import type { Grant } from "./domain.js";
 
-export type Client = { id: string; redirect: string; scopes: Grant["scopes"] };
-const permissions = ["read", "draft", "publish"] as const;
+import { type Client, clientFor, permissions } from "./registry.js";
 const resources = ["/api/mcp", "/api/v1"];
 const metadata = "/.well-known/oauth-protected-resource";
 export const headers = {
@@ -37,42 +36,19 @@ async function digest(value: string) {
 		.replaceAll("/", "_")
 		.replaceAll("=", "");
 }
-function clientFor(
-	clients: readonly Client[],
-	id: string | null,
-	redirect: string | null,
-) {
-	const matches = clients.filter((c) => c.id === id);
-	if (
-		matches.length !== 1 ||
-		!id ||
-		!/^[\w.-]{1,100}$/.test(id) ||
-		!redirect ||
-		redirect !== matches[0].redirect
-	)
-		return;
-	const url = new URL(redirect);
-	if (
-		url.protocol !== "https:" ||
-		url.username ||
-		url.password ||
-		url.hash ||
-		url.search ||
-		url.href !== redirect
-	)
-		return;
-	return matches[0];
-}
 const escapeHtml = (value: string) =>
 	value
 		.replaceAll("&", "&amp;")
 		.replaceAll("<", "&lt;")
 		.replaceAll(">", "&gt;")
 		.replaceAll('"', "&quot;");
-function page(title: string, body: string) {
+function page(title: string, body: string, status = 200) {
 	return new Response(
 		`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="stylesheet" href="/team.css"><body><div class="tp account"><header><span class="line">${renderToString(StudioMark())} Team Posts</span></header><main class="flex"><h1>${title}</h1>${body}</main></div></body></html>`,
-		{ headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } },
+		{
+			status,
+			headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+		},
 	);
 }
 function unique(p: URLSearchParams) {
@@ -117,6 +93,85 @@ interface Connection {
 	last_used: number | null;
 	requests: number;
 }
+const descriptions = {
+	read: "Read published team articles",
+	draft: "Create and edit drafts for this app",
+	publish:
+		"Publish articles to the team, including first-publication notifications",
+};
+function when(time: number) {
+	return new Date(time).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
+function details(c: Connection) {
+	const scopes = permissions.filter((p) => c.scopes.split(" ").includes(p));
+	return `<p>${escapeHtml(c.resource)}</p>
+ <ul>${scopes.map((p) => `<li>${descriptions[p]}</li>`).join("")}</ul>
+ <p>Last used: ${c.last_used ? when(c.last_used) : "never"}<br>Expires: ${when(c.expires)}</p>`;
+}
+async function connections(request: Request, env: Bindings, member: Identity) {
+	const params = new URL(request.url).searchParams;
+	const manage = params.get("manage");
+	const db = env.DB;
+	const post = request.method === "POST";
+	const choice = post ? await form(request) : null;
+	if (
+		post &&
+		(!manage || choice?.get("confirm") !== manage || choice.size !== 1)
+	)
+		return invalid();
+	const rows = (
+		await db
+			.prepare(
+				"SELECT id,client,scopes,resource,expires,last_used FROM tp_connections WHERE member=? AND expires>? ORDER BY expires DESC",
+			)
+			.bind(member.id, Date.now())
+			.all<Connection>()
+	).results;
+	const current = rows.find((c) => c.id === manage);
+	if (manage && !current)
+		return page(
+			"Connection unavailable",
+			'<p role="alert" tabindex="-1" autofocus>This connection has expired or is no longer available.</p><a href="/connections">Back to connections</a>',
+			404,
+		);
+	if (current && !post) {
+		const id = escapeHtml(current.id);
+		return page(
+			"Manage connection",
+			`<section class="box"><h2 tabindex="-1" autofocus>${escapeHtml(current.client)}</h2>
+ ${details(current)}
+ <p id="consequence">Revoking access stops this connection immediately. Existing articles stay in the team. To reconnect, you’ll need to approve access again.</p>
+ <form method="post" class="line"><a href="/connections?focus=${id}">Cancel</a>
+ <button class="primary" name="confirm" value="${id}" aria-describedby="consequence">Confirm revocation</button></form></section>`,
+		);
+	}
+	let status = "";
+	if (current && post) {
+		const result = await db
+			.prepare("DELETE FROM tp_connections WHERE id=? AND member=?")
+			.bind(current.id, member.id)
+			.run();
+		if (result.meta.changes !== 1) return error(404, "unavailable");
+		status = `<p id="feedback" role="status" tabindex="-1" autofocus>Access revoked for ${escapeHtml(current.client)}.</p>`;
+	}
+	const cards = rows
+		.filter((c) => c !== current)
+		.map((c) => {
+			const id = escapeHtml(c.id);
+			const channel = c.resource.endsWith("/api/mcp") ? "MCP" : "REST";
+			const access = escapeHtml(c.scopes.split(" ").join(", "));
+			return `<div class="line"><div class="identity"><strong>${escapeHtml(c.client)} · ${channel}</strong>
+ <p>${access} · via ${escapeHtml(member.name)}<br>Last used: ${c.last_used ? when(c.last_used) : "never"}<br>Expires: ${when(c.expires)}</p></div>
+ <a class="push" href="/connections?manage=${id}" aria-label="Manage ${escapeHtml(c.client)} ${channel} · ${access}"${params.get("focus") === c.id && !post ? " autofocus" : ""}>Manage</a></div>`;
+		});
+	return page(
+		"Connections",
+		`${status}<p>Signed in as ${escapeHtml(member.name)}</p>
+ <p>Each connection gives one app access on your behalf. Manage a connection to review or revoke its permissions.</p>
+ <a href="/account">Personal settings</a><section class="box" aria-label="Connected agents">${cards.join("") || "<p>No active connections.</p>"}</section>`,
+	);
+}
+
 function allowed(client: Client, scope: string) {
 	const values = scope.split(" ");
 	return (
@@ -220,36 +275,7 @@ export async function authorization(
 	const member = await identity(request, env);
 	if (!member) return error(401, "unauthorized");
 	const now = Date.now();
-	if (path === "/connections") {
-		if (!get) {
-			const id = (await form(request))?.get("revoke");
-			if (!id) return invalid();
-			await db
-				.prepare("DELETE FROM tp_connections WHERE id=? AND member=?")
-				.bind(id, member.id)
-				.run();
-			return new Response(null, {
-				status: 303,
-				headers: { ...headers, Location: "/connections" },
-			});
-		}
-		const rows = await db
-			.prepare(
-				"SELECT id,client,scopes,resource,expires,last_used FROM tp_connections WHERE member=? AND expires>? ORDER BY expires DESC",
-			)
-			.bind(member.id, now)
-			.all<Connection>();
-		return page(
-			"Connections",
-			`<p>Signed in as ${escapeHtml(member.name)}</p>` +
-				(rows.results
-					.map(
-						(c) =>
-							`<section><h2>${escapeHtml(c.client)}</h2><p>${escapeHtml(c.resource)} · ${escapeHtml(c.scopes)}</p><p>Last used ${c.last_used ? new Date(c.last_used).toISOString() : "never"} · Expires ${new Date(c.expires).toISOString()}</p><form method="post"><button name="revoke" value="${escapeHtml(c.id)}">Revoke access</button></form></section>`,
-					)
-					.join("") || "<p>No active connections.</p>"),
-		);
-	}
+	if (path === "/connections") return connections(request, env, member);
 	const p = url.searchParams,
 		client = clientFor(clients, p.get("client_id"), p.get("redirect_uri"));
 	const challenge = p.get("code_challenge") ?? "",
@@ -268,18 +294,15 @@ export async function authorization(
 		!allowed(client, scope)
 	)
 		return invalid();
-	const descriptions = {
-		read: "Read published team articles",
-		draft: "Create and edit this client’s drafts",
-		publish:
-			"Publish articles to the team, including first-publication notifications",
-	};
 	const requested = permissions.filter((s) => scope.split(" ").includes(s));
-	if (get)
+	const consent = (message = "") => {
 		return page(
 			"Connect an app",
-			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for 15 minutes?</p><p>${escapeHtml(audience ?? "")}</p><form method="post"><fieldset><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></form>`,
+			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for 15 minutes?</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
+			message ? 400 : 200,
 		);
+	};
+	if (get) return consent();
 	const choice = await form(request),
 		target = new URL(client.redirect);
 	target.searchParams.set("state", state);
@@ -295,7 +318,9 @@ export async function authorization(
 				(k) => k !== "decision" && !requested.some((s) => s === k),
 			)
 		)
-			return invalid();
+			return consent(
+				"Select at least one listed permission to continue, or choose Deny.",
+			);
 		const code = opaque();
 		await db.batch([
 			db

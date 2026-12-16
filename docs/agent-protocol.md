@@ -1,6 +1,6 @@
 # Connect a Team Posts client
 
-The local fixture installs the packed runtime and registers the adapters in a temporary Worker entry point. Shared host registration is pending. Use synthetic accounts only.
+The local, generated and isolated hosts register the same server routes through the ZFB plugin `@takazudo/zudo-team-posts/routes`. The host’s `protocol.tsx` forwards the original request and bindings to `handleProtocol` from `@takazudo/zudo-team-posts/server`. Keep the plugin and wrapper together when upgrading. Do not shadow the registered paths with static content or application pages.
 
 ## Grant exactly the operations a client needs
 
@@ -14,12 +14,18 @@ Configure the client on the server. Give each integration a stable unique ID, on
 | draft | POST /api/v1/update | update | Replace the editing head without publishing |
 | publish | POST /api/v1/publish | publish | Explicitly publish new or replacement content |
 
+Set the server-only AGENT_CLIENTS text binding to a JSON array. The default empty list accepts no clients. Invalid registrations make readiness fail. For a generated local preview, put a synthetic example on one line in the ignored .dev.vars file and restart the preview.
+
+```text
+AGENT_CLIENTS=[{"id":"notes","redirect":"https://client.example.test/callback","scopes":["read","draft"]}]
+```
+
 Permissions are independent. Sign into Team Posts first. Discover the issuer at `/.well-known/oauth-authorization-server` and resource metadata at `/.well-known/oauth-protected-resource/api/mcp` or `/.well-known/oauth-protected-resource/api/v1`. Request the full resource URL including the installation origin. Each transport needs its own consent and bearer token.
 
 1. Generate a fresh PKCE verifier, its base64url SHA-256 challenge and random state. Open `/oauth/authorize` with response_type=code, client_id, redirect_uri, scope (space separated), resource, state, code_challenge and code_challenge_method=S256.
 2. The member chooses a subset and follows the return link. Check state and issuer against the initiating request. Stop on access_denied.
 3. Within 60 seconds POST a form to `/oauth/token` with grant_type=authorization_code, client_id, redirect_uri, resource, code and code_verifier. Use the returned scope. Send the access token only in the Authorization header as a Bearer credential. Request fresh consent after 15 minutes.
-4. Visit `/connections` to see grants, last use and expiry. Revoking a connection removes it immediately. Revoking membership removes all connections for that member.
+4. Open Personal settings → Manage connected apps to see grants, last use and expiry. Choose Manage and then Cancel or Confirm revocation. Revoking a connection removes it immediately. Revoking membership removes all connections for that member.
 
 ## Publish once across both transports
 
@@ -29,7 +35,7 @@ Send JSON with Content-Type application/json. For REST, POST this body to `/api/
 {"key":"build-42","title":"Nightly build summary","body":"All six preview checks passed.","agentName":"Notebook"}
 ```
 
-For stateless MCP, POST JSON-RPC to `/api/mcp`. Use the negotiated MCP-Protocol-Version header after initialization. This example uses 2025-11-25. The fixture handles JSON responses without a session or event stream.
+For stateless MCP, POST JSON-RPC to `/api/mcp`. Use the negotiated MCP-Protocol-Version header after initialization. Use a client approved for publication for the example above. This example uses 2025-11-25. The Worker handles JSON responses without a session or event stream.
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"example","version":"1"}}}
@@ -48,4 +54,6 @@ Invalid fields return 400. Missing or expired grants return 401. Unavailable art
 
 Run `pnpm build` then `node --test tests/protocol.test.mjs`. Set PROTOCOL_BROWSER to the local Chromium executable for keyboard, pointer and viewport checks. PROTOCOL_SHOTS optionally names a private screenshot directory.
 
-For integration, expose handleProtocol from the runtime server entry and supply the reviewed client list at the host route boundary. Register only the listed paths. Apply 0005 after 0004 in every host and migration ledger. The fixture checks 0005 independently against the article schema. Its down migration discards all grants and pending codes.
+Run `node packages/create-zudo-team-posts/test/consumer.js --browser` to install the packed CLI and runtime through the synthetic registry, repeat the protocol suite against the generated Worker and compare browser captures. Run `node ops/isolated/build.mjs --fixture` to check the synthetic isolated installation.
+
+The ordered ledger is 0001, 0002, 0003, 0005. Slot 0004 is unused. A populated 0003 host returns 503 from /ready until 0005 is installed with its checksum. The 0005 down migration discards connections and pending codes while preserving existing articles.

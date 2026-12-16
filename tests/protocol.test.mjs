@@ -1,131 +1,49 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
-import { createRequire } from "node:module";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { resolve, join } from "node:path";
-import { Miniflare, convertV4MiniflareOptions } from "miniflare";
-import { migrate, seed, post } from "../scripts/local.mjs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { migrate, seed, post, worker } from "../scripts/local.mjs";
 
 const redirect = "https://client.example.test/callback";
 const scopes = ["read", "draft", "publish"];
 const clients = ["notes", "notebook"].map((id) => ({ id, redirect, scopes }));
-const read = (path) => readFileSync(path, "utf8");
 async function fixture(t) {
-	const cwd = mkdtempSync(join(tmpdir(), "posts-protocol-"));
-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
-	const npm = (...args) =>
-		execFileSync("npm", args, { cwd, encoding: "utf8", timeout: 120000 });
-	const [pack] = JSON.parse(
-		npm(
-			"pack",
-			resolve("packages/zudo-team-posts"),
-			"--json",
-			"--ignore-scripts",
-		),
-	);
-	writeFileSync(join(cwd, "package.json"), '{"private":true,"type":"module"}');
-	npm(
-		"install",
-		"--ignore-scripts",
-		"--no-audit",
-		"--no-fund",
-		"--prefer-offline",
-		"./" + pack.filename,
-		"@takazudo/zfb@9.1.0",
-	);
-	const pkg = join(cwd, "node_modules/@takazudo/zudo-team-posts");
-	const root = resolve("examples/local/.cloudflare/output/v1/workers/default");
-	const config = JSON.parse(read(root + "/worker.config.json"));
-	const { buildSync } = createRequire(
-		import.meta.resolve("@takazudo/zfb-adapter-cloudflare"),
-	)("esbuild");
-	const entry = buildSync({
-		stdin: {
-			contents: `
- import base from "./_worker.js";
- import {handleProtocol} from "./dist/protocol.js";
- export default {fetch(request,env,ctx){
- const path=new URL(request.url).pathname;
- return path==="/connections"||/^\\/(api|oauth|\\.well-known)\\//.test(path)
- ?handleProtocol(request,env,${JSON.stringify(clients)}):base.fetch(request,env,ctx);
- }}`,
-			resolveDir: pkg,
-		},
-		external: ["./_worker.js", "node:*"],
-		bundle: true,
-		format: "esm",
-		platform: "neutral",
-		mainFields: ["module", "main"],
-		conditions: ["workerd", "worker"],
-		write: false,
-	}).outputFiles[0].text;
-	const listener = createServer();
-	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
-	const { port } = listener.address();
-	await new Promise((done) => listener.close(done));
-	const origin = "http://127.0.0.1:" + port,
-		messages = [];
-	const mf = Object.assign(
-		new Miniflare(
-			convertV4MiniflareOptions({
-				host: "127.0.0.1",
-				port,
-				bindings: {
-					BETTER_AUTH_URL: origin,
-					BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
-					BOOTSTRAP_EMAIL: "admin@example.test",
-				},
-				serviceBindings: {
-					MAIL: async (request) => {
-						messages.push(await request.json());
-						return new Response(null, { status: 204 });
-					},
-				},
-				compatibilityDate: config.compatibilityDate,
-				compatibilityFlags: config.compatibilityFlags,
-				modulesRoot: root + "/bundle",
-				modules: [
-					{
-						type: "ESModule",
-						path: root + "/bundle/entry.js",
-						contents: entry,
-					},
-					...Object.keys(config.manifest.modules).map((path) => ({
-						type: "ESModule",
-						path: root + "/bundle/" + path,
-					})),
-				],
-				d1Databases: ["DB"],
-				r2Buckets: ["MEDIA"],
-				assets: {
-					directory: root + "/assets",
-					routerConfig: { has_user_worker: true },
-					binding: "ASSETS",
-				},
-			}),
-		),
-		{ messages },
-	);
+	const generated =
+		process.env.PROTOCOL_GENERATED === "1"
+			? await import(pathToFileURL(join(process.cwd(), "local.mjs")))
+			: null;
+	const mf = generated
+		? await generated.worker(false, clients)
+		: await worker(false, undefined, clients);
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
-	await migrate(db);
-	const migration = (suffix) =>
-		db.batch(
-			read(pkg + "/migrations/0005" + suffix + ".sql")
-				.split("\n-- next\n")
-				.map((sql) => db.prepare(sql)),
-		);
-	await migration("");
+	const change = generated?.migrate ?? migrate;
+	await change(db);
+	const { origin } = await mf.ready;
+	assert.equal((await fetch(origin + "/ready")).status, 204);
+	const checksum = await db
+		.prepare("SELECT checksum FROM tp_migrations WHERE id='0005'")
+		.first("checksum");
+	assert.equal(
+		checksum,
+		"9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62",
+	);
+	await db
+		.prepare("UPDATE tp_migrations SET checksum='mismatch' WHERE id='0005'")
+		.run();
+	assert.equal((await fetch(origin + "/ready")).status, 503);
+	await assert.rejects(change(db), /checksum/);
+	await db
+		.prepare("UPDATE tp_migrations SET checksum=? WHERE id='0005'")
+		.bind(checksum)
+		.run();
 	const cookie = await seed(mf, "Yuki Mori");
-	return { db, mf, cookie, origin, migration };
+	return { db, mf, cookie, origin };
 }
 
-test("installed Worker uses scoped grants for REST and stateless MCP", async (t) => {
-	const { db, mf, cookie, origin, migration } = await fixture(t);
+test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) => {
+	const { db, mf, cookie, origin } = await fixture(t);
 	const request = (path, options = {}) =>
 		fetch(origin + path, { redirect: "manual", ...options });
 	const form = (path, values, session = cookie) =>
@@ -377,10 +295,6 @@ test("installed Worker uses scoped grants for REST and stateless MCP", async (t)
 	assert.equal(published.version, 2);
 	assert.equal(published.saved, undefined);
 	assert.equal(published.starred, undefined);
-	await db
-		.prepare("UPDATE tp_members SET role='revoked' WHERE role='member'")
-		.run();
-	assert.equal((await api("/api/v1/publish", peer, input)).status, 401);
 	const connections = await (
 		await request("/connections", { headers: { cookie } })
 	).text();
@@ -389,8 +303,19 @@ test("installed Worker uses scoped grants for REST and stateless MCP", async (t)
 		.prepare("SELECT id FROM tp_connections WHERE token_digest=?")
 		.bind(hash)
 		.first("id");
-	assert.ok(connections.includes('name="revoke" value="' + id + '"'));
-	await form("/connections", { revoke: id }, member);
+	const manage = "/connections?manage=" + id;
+	assert.ok(connections.includes(manage));
+	assert.equal((await form(manage, { confirm: id }, member)).status, 404);
+	assert.equal((await form("/connections", { revoke: id })).status, 400);
+	assert.equal((await request(manage, { headers: { cookie } })).status, 200);
+	assert.equal((await api("/api/v1", rest)).status, 200);
+	const invalid = await form(narrow.path, { decision: "allow" });
+	assert.equal(invalid.status, 400);
+	assert.match(await invalid.text(), /role="alert".+Select at least one/);
+	await db
+		.prepare("UPDATE tp_members SET role='revoked' WHERE role='member'")
+		.run();
+	assert.equal((await api("/api/v1/publish", peer, input)).status, 401);
 	assert.equal((await api("/api/v1/search", rest)).status, 200);
 	if (process.env.PROTOCOL_BROWSER) {
 		const { chromium } = await import("playwright");
@@ -411,6 +336,7 @@ test("installed Worker uses scoped grants for REST and stateless MCP", async (t)
 					for (const [screen, path] of [
 						["consent", prompt.path],
 						["connections", "/connections"],
+						["manage", manage],
 					]) {
 						const res = await page.goto(origin + path);
 						assert.equal(res.status(), 200);
@@ -436,6 +362,8 @@ test("installed Worker uses scoped grants for REST and stateless MCP", async (t)
 				}
 			}
 			await page.goto(origin + prompt.path);
+			await page.getByRole("button", { name: "Allow selected" }).click();
+			await page.waitForSelector('[role="alert"]:focus');
 			const check = page.getByRole("checkbox").first();
 			await check.focus();
 			await page.keyboard.press("Space");
@@ -446,15 +374,26 @@ test("installed Worker uses scoped grants for REST and stateless MCP", async (t)
 			]);
 			assert.equal(approval.status(), 200);
 			await page.getByRole("link", { name: "Continue to notes" }).waitFor();
-			await page.goto(origin + "/connections");
-			await page.locator('button[value="' + id + '"]').click();
-			await page
-				.locator('button[value="' + id + '"]')
-				.waitFor({ state: "detached" });
+			await page.goto(origin + "/account");
+			await page.getByRole("link", { name: "Manage connected apps" }).click();
+			const open = page.locator('a[href="' + manage + '"]');
+			await open.click();
+			await page.waitForSelector("h2:focus");
+			await page.getByRole("link", { name: "Cancel" }).click();
+			await page.waitForSelector('a[href="' + manage + '"]:focus');
+			assert.equal((await api("/api/v1/search", rest)).status, 200);
+			await page.keyboard.press("Enter");
+			await page.getByRole("button", { name: "Confirm revocation" }).click();
+			await page.waitForSelector('[role="status"]:focus');
+			assert.equal(await open.count(), 0);
 		} finally {
 			await browser.close();
 		}
-	} else await form("/connections", { revoke: id });
+	} else {
+		const revoked = await form(manage, { confirm: id });
+		assert.equal(revoked.status, 200);
+		assert.match(await revoked.text(), /Access revoked/);
+	}
 	assert.equal((await api("/api/v1/search", rest)).status, 401);
 	await db
 		.prepare("UPDATE tp_connections SET window=?,requests=60")
@@ -463,5 +402,4 @@ test("installed Worker uses scoped grants for REST and stateless MCP", async (t)
 	assert.equal((await api("/api/v1/search", readOnly)).status, 429);
 	await db.prepare("UPDATE tp_connections SET expires=0").run();
 	assert.equal((await api("/api/mcp", mcp, {})).status, 401);
-	await migration(".down");
 });

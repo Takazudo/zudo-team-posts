@@ -9,3 +9,40 @@ export default function Page(_: unknown,{request}:PageContext){
 }
 `;
 }
+
+export const protocolPaths = [
+	"/.well-known/oauth-authorization-server",
+	"/.well-known/oauth-protected-resource/api/mcp",
+	"/.well-known/oauth-protected-resource/api/v1",
+	"/oauth/authorize",
+	"/oauth/token",
+	"/connections",
+	"/api/mcp",
+	"/api/v1",
+	"/api/v1/search",
+	"/api/v1/articles/[id]",
+	"/api/v1/create_draft",
+	"/api/v1/update",
+	"/api/v1/publish",
+] as const;
+
+export default {
+	name: "team-posts-protocol",
+	setup({ injectRoute }) {
+		for (const path of protocolPaths)
+			injectRoute(path, "./protocol.tsx", { prerender: false });
+	},
+} satisfies import("@takazudo/zfb/plugins").ZfbPlugin;
+
+export const protocolSource = `import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+import type { PageContext } from "@takazudo/zfb/content";
+import {
+	handleProtocol,
+	type Bindings,
+} from "@takazudo/zudo-team-posts/server";
+
+export const prerender = false;
+export default function Protocol(_: unknown, { request }: PageContext) {
+	return handleProtocol(request, getCloudflareContext<Bindings>().env);
+}
+`;
