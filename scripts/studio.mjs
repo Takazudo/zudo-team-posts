@@ -145,6 +145,7 @@ const posts = [
 ];
 const profile = {
 	...viewer,
+	role: "Admin",
 	bio: "Design systems, writing tools, and small improvements to our daily workflow.",
 	collections: ["Read later", "Design notes", "Engineering"].map((name, i) => ({
 		id: String(i),
@@ -163,20 +164,45 @@ const base = {
 	profile,
 	posts,
 	packs,
+	connections: [
+		{
+			...agent,
+			access: "Read and publish · via Yuki Mori",
+			activity: "Last used 2 hours ago",
+		},
+		{
+			name: "Orbit",
+			id: "orbit",
+			access: "Read and publish · via Kai Sato",
+			activity: "Last used yesterday",
+		},
+	],
 	companions: [
 		{ ...agent, source: "MCP · 2 posts" },
 		{ name: "Patch", id: "patch", source: "API · 1 post" },
 	],
 };
+const profilePosts = [
+	{
+		id: "5",
+		time: "Dec 14",
+		title: "A first draft of the team writing guide",
+		summary:
+			"A few conventions for short introductions, useful headings, and lasting links.",
+		topic: "Team",
+		member: viewer,
+		stars: 12,
+	},
+];
 export const stories = {
 	Feed: {},
 	Article: { screen: "article" },
-	Owner: { screen: "profile", posts: [posts[3]] },
+	Owner: { screen: "profile", posts: profilePosts },
 	Teammate: {
 		screen: "profile",
 		viewer: people[1],
 		admin: false,
-		posts: [posts[3]],
+		posts: profilePosts,
 	},
 	Personal: { screen: "personal" },
 	Disabled: { screen: "personal", status: "disabled" },

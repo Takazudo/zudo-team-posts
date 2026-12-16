@@ -37,7 +37,8 @@ export interface Studio {
 	posts: Post[];
 	people: Person[];
 	agents: number;
-	profile?: Person & { bio: string; collections: Collection[] };
+	profile?: Person & { bio: string; role?: string; collections: Collection[] };
+	connections?: (Person & { access: string; activity: string })[];
 	companions?: (Person & { source: string })[];
 	status?: "loading" | "error" | "disabled";
 }
@@ -370,37 +371,107 @@ function article(post: Post) {
 		</>
 	);
 }
+function editProfile(s: Studio) {
+	return (
+		<>
+			<button class="push" type="button" data-action="edit">
+				Edit profile
+			</button>
+			<dialog data-edit="" aria-label="Edit profile">
+				<form data-editor="profile">
+					<h2>Edit profile</h2>
+					<label>
+						Display name
+						<input required maxlength={80} name="name" value={s.viewer.name} />
+					</label>
+					<label>
+						Bio
+						<textarea rows={4} maxlength={320} name="bio">
+							{s.profile?.id === s.viewer.id ? s.profile.bio : ""}
+						</textarea>
+					</label>
+					<div class="line">
+						<button type="button" data-action="close">
+							Cancel
+						</button>
+						<button class="primary" type="submit">
+							Save
+						</button>
+					</div>
+				</form>
+			</dialog>
+		</>
+	);
+}
 function profile(s: Studio) {
 	const p = s.profile;
 	if (!p) return <p>Profile unavailable</p>;
 	const own = s.viewer.id === p.id;
 	return (
 		<>
-			<div class="line">
+			<div class="line profile">
 				<Portrait person={p} />
-				<h1>{p.name}</h1>
+				<div>
+					<h1 data-name="">{p.name}</h1>
+					<em>
+						{p.role} · {s.posts.length}{" "}
+						{s.posts.length === 1 ? "post" : "posts"}
+					</em>
+					<p data-bio="">{p.bio}</p>
+				</div>
+				{own && editProfile(s)}
+			</div>
+			<hr />
+			<div class="line">
+				<h2>
+					Collections <small data-total="">{collections(s).length}</small>
+				</h2>
 				{own && (
-					<a class="push" href="/personal">
-						Edit profile
-					</a>
+					<button type="button" class="push" data-action="create">
+						＋ New collection
+					</button>
 				)}
 			</div>
-			<p>{p.bio}</p>
-			<hr />
-			<h2>Collections</h2>
-			<div class="cards">
+			{own && (
+				<dialog data-create="" aria-label="New collection">
+					<form data-editor="collection">
+						<h2>New collection</h2>
+						<label>
+							Name
+							<input name="name" maxlength={80} required />
+						</label>
+						<label>
+							<input type="checkbox" name="visible" /> Visible to team
+						</label>
+						<div class="line">
+							<button type="button" data-action="close">
+								Cancel
+							</button>
+							<button type="submit" class="primary">
+								Create
+							</button>
+						</div>
+					</form>
+				</dialog>
+			)}
+			<div class="cards" data-collections="">
 				{collections(s).map((c) => (
 					<div class="box">
-						<a href={"/collections/" + id(c.id)}>{c.name}</a>
-						<p>{c.count} posts</p>
-						{own ? (
-							<label>
-								<input type="checkbox" data-share={c.id} checked={c.shared} />{" "}
-								Visible to team
-							</label>
-						) : (
-							"Public"
-						)}
+						<a class="line" href={"/collections/" + id(c.id)}>
+							<Icon name={c.shared ? "folder" : "folder-lock"} />
+							{c.name}
+						</a>
+						<div class="line">
+							<p>{c.count} posts</p>
+							{own ? (
+								<label class="push">
+									<input type="checkbox" data-share={c.id} checked={c.shared} />
+									<span>{c.shared ? "Public" : "Private"}</span>
+								</label>
+							) : (
+								"Public"
+							)}
+						</div>
 					</div>
 				))}
 			</div>
@@ -427,12 +498,12 @@ function personal(s: Studio) {
 				<div class="line box">
 					<Portrait person={s.viewer} />
 					<span>
-						{s.viewer.name}
-						<em>{s.profile?.id === s.viewer.id ? s.profile.bio : ""}</em>
+						<bdi data-name="">{s.viewer.name}</bdi>
+						<em data-bio="">
+							{s.profile?.id === s.viewer.id ? s.profile.bio : ""}
+						</em>
 					</span>
-					<a class="push" href="/personal/edit">
-						Edit profile
-					</a>
+					{editProfile(s)}
 				</div>
 				<h2>AI companions</h2>
 				<p>Choose a picture for each named agent.</p>
@@ -605,11 +676,34 @@ export function TeamShell(s: Studio) {
 						<p>{s.team} · One private team</p>
 						<div class="box">
 							<a class="line" href="/members">
-								Members
+								<span>
+									Members<em>Manage team members and invitations.</em>
+								</span>
+								<span class="push">Members</span>
 							</a>
 							<a class="line" href="/settings/slack">
-								Slack notifications <span class="push">Configure ›</span>
+								<span>
+									Slack notifications
+									<em>Share a summary when a new post goes live.</em>
+								</span>
+								<span class="push">Configure ›</span>
 							</a>
+						</div>
+						<h2>Connected agents</h2>
+						<div class="box">
+							{s.connections?.map((c) => (
+								<div class="line">
+									<Portrait person={c} />
+									<span>
+										{c.name}
+										<em>{c.access}</em>
+										<em>{c.activity}</em>
+									</span>
+									<a class="push" href={"/settings/agents/" + id(c.id)}>
+										Manage
+									</a>
+								</div>
+							))}
 						</div>
 					</>
 				) : (

@@ -231,6 +231,10 @@ export function mountTeam(root: HTMLElement, scope: string) {
 				page = 1;
 				paginate();
 			}
+			if (el instanceof HTMLInputElement && share) {
+				const text = el.closest("label")?.querySelector("span");
+				if (text) text.textContent = el.checked ? "Public" : "Private";
+			}
 			if (el instanceof HTMLInputElement && (icon || share)) {
 				const file = el.files?.[0];
 				if (
@@ -310,6 +314,12 @@ export function mountTeam(root: HTMLElement, scope: string) {
 				el.closest("details")?.removeAttribute("open");
 			const anchor = position();
 			switch (action) {
+				case "edit":
+					required<HTMLDialogElement>("[data-edit]").showModal();
+					break;
+				case "create":
+					required<HTMLDialogElement>("[data-create]").showModal();
+					break;
 				case "appearance":
 					required<HTMLDialogElement>("[data-theme]").showModal();
 					break;
@@ -347,6 +357,48 @@ export function mountTeam(root: HTMLElement, scope: string) {
 				)
 			)
 				restore(anchor);
+		},
+		{ signal },
+	);
+	root.addEventListener(
+		"submit",
+		(e) => {
+			const form = e.target;
+			if (!(form instanceof HTMLFormElement) || !form.dataset.editor) return;
+			e.preventDefault();
+			const values = new FormData(form);
+			const name = String(values.get("name") ?? "").trim();
+			if (!name) {
+				form.querySelector("input")?.focus();
+				return;
+			}
+			const bio = String(values.get("bio") ?? "").trim();
+			const visible = values.has("visible");
+			if (form.dataset.editor === "profile") {
+				required("[data-name]").textContent = name;
+				required("[data-bio]").textContent = bio;
+			} else {
+				const box = document.createElement("div");
+				box.className = "box";
+				const title = document.createElement("strong");
+				title.textContent = name;
+				const description = document.createElement("p");
+				description.textContent =
+					"0 posts · " + (visible ? "Public" : "Private");
+				box.append(title, description);
+				required("[data-collections]").append(box);
+				required("[data-total]").textContent = String(
+					required("[data-collections]").childElementCount,
+				);
+				form.reset();
+			}
+			form.closest("dialog")?.close();
+			root.dispatchEvent(
+				new CustomEvent("team-change", {
+					bubbles: true,
+					detail: { editor: form.dataset.editor, name, bio, visible },
+				}),
+			);
 		},
 		{ signal },
 	);

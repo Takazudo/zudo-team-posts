@@ -846,3 +846,81 @@ body:has(.tp) {
 .tp .reading .topic {
 	font-size: 13px;
 }
+.tp .profile {
+	gap: 20px;
+	margin-bottom: 24px;
+}
+.tp .profile .portrait {
+	width: 68px;
+	height: 68px;
+}
+.tp .profile > div {
+	flex: 1;
+}
+.tp .profile h1 {
+	margin: 0;
+}
+.tp [data-collections] {
+	margin-bottom: 32px;
+}
+.tp [data-collections] .box {
+	padding: 14px 16px;
+}
+.tp [data-collections] .line {
+	padding: 4px 0;
+	border: 0;
+}
+.tp [data-collections] a svg {
+	color: var(--key);
+}
+.tp [data-collections] label {
+	font-size: 13px;
+}
+.tp [data-editor] label {
+	display: block;
+	margin: 18px 0;
+}
+.tp [data-editor] input[name="name"],
+.tp textarea {
+	display: block;
+	width: 100%;
+	padding: 10px;
+	font: inherit;
+	color: inherit;
+	border: 1px solid var(--sub);
+	border-radius: 8px;
+	background: var(--base);
+}
+.tp [data-create],
+.tp [data-edit] {
+	max-width: 450px;
+}
+.tp [data-action="edit"],
+.tp[data-screen="settings"] .push {
+	border: 1px solid var(--rule);
+	padding: 8px 14px;
+	border-radius: 9px;
+}
+.tp [data-action="create"] {
+	color: var(--key);
+}
+.tp h2 small {
+	font-size: 14px;
+	background: var(--soft);
+	padding: 3px 7px;
+}
+@media (max-width: 600px) {
+	.tp .profile > div {
+		flex-basis: 60%;
+	}
+	.tp .profile .portrait {
+		width: 52px;
+		height: 52px;
+	}
+	.tp .profile h1 {
+		font-size: 25px;
+	}
+	.tp .profile [data-action="edit"] {
+		margin: auto;
+	}
+}

@@ -73,6 +73,15 @@ try {
 	await p.click("[data-pack=classic]");
 	await p.keyboard.press("Escape");
 	await show("Owner");
+	await p.click("[data-action=create]");
+	await p.fill("[data-create] input[name=name]", "工程 <draft>");
+	await p.click("[data-create] button[type=submit]");
+	assert.equal(await p.locator("[data-total]").innerText(), "4");
+	assert.ok(await p.getByText("工程 <draft>").isVisible());
+	await p.click("[data-action=edit]");
+	await p.fill("[data-edit] input[name=name]", "Yuki Test");
+	await p.click("[data-edit] button[type=submit]");
+	assert.equal(await p.locator("[data-name]").textContent(), "Yuki Test");
 	const share = p.locator("[data-share]").first();
 	await share.check();
 	assert.ok(await share.isChecked());
