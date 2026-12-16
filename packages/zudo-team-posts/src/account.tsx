@@ -27,6 +27,8 @@ export function home(name: string, accountHref = "/account") {
 				<h1>Welcome, {name}</h1>
 				<nav aria-label="Team">
 					<a href={accountHref}>Your account</a>
+					{" · "}
+					<a href="/?view=feed">Team feed</a>
 				</nav>
 			</main>
 		</div>

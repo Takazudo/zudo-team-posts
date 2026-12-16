@@ -242,16 +242,23 @@ try {
 			body: new URLSearchParams(data).toString(),
 			redirect: "manual",
 		});
-	const history = async () =>
-		plan(
-			(await db.prepare("SELECT * FROM tp_migrations ORDER BY id").all())
-				.results,
-		);
+	const rows = async () =>
+		(await db.prepare("SELECT * FROM tp_migrations ORDER BY id").all()).results;
+	const history = async () => plan(await rows());
 	const batch = (sql) => db.batch(sql.map((s) => db.prepare(s)));
 	assert.equal((await get("/ready")).status, 503);
 	await db.prepare(ledger).run();
 	await batch((await history()).apply);
 	assert.deepEqual((await history()).apply, []);
+	const installed = await rows();
+	assert.deepEqual(
+		installed.map((row) => row.id),
+		["0001", "0002", "0003"],
+	);
+	assert.equal(
+		installed[2].checksum,
+		"0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463",
+	);
 	assert.throws(() => plan([{ id: "0001", checksum: "changed" }]));
 	if (disabled) {
 		const denial = async (path, status, accept) => {
@@ -311,6 +318,32 @@ try {
 			await (await get("/account", headers)).text(),
 			/Manage members/,
 		);
+		// Roll back only the article step in this disposable populated installation.
+		await db
+			.prepare(
+				"INSERT INTO tp_posts(id,owner,client) SELECT 'fixture',id,'web' FROM tp_members LIMIT 1",
+			)
+			.run();
+		const posts = () =>
+			db.prepare("SELECT COUNT(*) AS n FROM tp_posts").first("n");
+		const current = await history();
+		assert.deepEqual(current.apply, []);
+		assert.equal(await posts(), 1);
+		const previous = installed.slice(0, 2);
+		const priorRollback = plan(previous).rollback;
+		assert.deepEqual(
+			current.rollback.slice(-priorRollback.length),
+			priorRollback,
+		);
+		await batch(current.rollback.slice(0, -priorRollback.length));
+		assert.deepEqual(await rows(), previous);
+		assert.equal((await get("/ready")).status, 503);
+		await batch((await history()).apply);
+		assert.deepEqual(await rows(), installed);
+		assert.deepEqual((await history()).apply, []);
+		assert.equal(await posts(), 0);
+		assert.equal((await get("/ready")).status, 204);
+		assert.equal((await get("/", headers)).status, 200);
 		await batch((await history()).rollback);
 		assert.equal((await get("/ready")).status, 503);
 		await batch((await history()).apply);

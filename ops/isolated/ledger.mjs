@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 export const ledger =
 	"CREATE TABLE IF NOT EXISTS tp_migrations(id TEXT PRIMARY KEY, checksum TEXT NOT NULL)";
 export function plan(rows) {
-	const steps = ["0001", "0002"].map((id) => {
+	const steps = ["0001", "0002", "0003"].map((id) => {
 		const read = (suffix) =>
 			readFileSync(
 				`packages/zudo-team-posts/migrations/${id}${suffix}.sql`,

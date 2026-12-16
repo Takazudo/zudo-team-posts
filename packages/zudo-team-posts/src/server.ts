@@ -1,3 +1,8 @@
+import { integrity } from "./resources.js";
+import { articlePage } from "./reader.js";
+export * from "./domain.js";
+export { memberMedia } from "./media.js";
+export type { ImageDecoder } from "./images.js";
 import {
 	teamViews,
 	colors,
@@ -284,6 +289,25 @@ export async function handle(
 		if (!sameOrigin(request, env)) return reply(403);
 		if (route === "account") return await settings(request, env, views);
 		if (route !== "home") return reply(404);
+		if (new URL(request.url).searchParams.has("view")) {
+			if (!["GET", "POST"].includes(request.method)) return reply(405);
+			const result = await withMember(request, env, "member", (me) =>
+				articlePage(request, env, me),
+			);
+			if (
+				result.status === 200 &&
+				result.headers.get("Content-Type")?.startsWith("text/html")
+			) {
+				result.headers.set(
+					"Content-Security-Policy",
+					headers["Content-Security-Policy"] +
+						"; script-src '" +
+						(await integrity()) +
+						"'; connect-src 'self'; font-src 'self'",
+				);
+			}
+			return result;
+		}
 		if (request.method !== "GET") return reply(405);
 		return withMember(request, env, "member", async (me) =>
 			html(

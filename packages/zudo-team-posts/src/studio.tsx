@@ -1,3 +1,4 @@
+import type { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { Icon, type SymbolName } from "./icons.js";
 export type Person = { id: string; name: string; image?: string };
 export type Post = {
@@ -90,25 +91,59 @@ export function StudioMark() {
 		</svg>
 	);
 }
-export function Portrait({ person }: { person: Person }) {
+export function Portrait({
+	person,
+	fallback,
+}: {
+	person: Person;
+	fallback?: "bot" | "user-round";
+}) {
 	return (
 		<span class="portrait" aria-hidden="true">
-			{person.name.slice(0, 1) || "AI"}
+			{fallback && !person.image ? (
+				<Icon name={fallback} />
+			) : (
+				person.name.slice(0, 1) || "AI"
+			)}
 			{person.image?.startsWith("/") && !/^\/[/\\]/.test(person.image) && (
 				<img alt="" src={person.image} />
 			)}
 		</span>
 	);
 }
-export function Byline({ member, agent }: { member: Person; agent?: Person }) {
+export function Byline({
+	member,
+	agent,
+	profile,
+}: {
+	member: Person;
+	agent?: Person;
+	profile?: string;
+}) {
 	const label = agent
 		? (agent.name ? agent.name + ", " : "") + "AI agent for " + member.name
 		: member.name;
 	return (
-		<a class="credit" href={"/members/" + id(member.id)} aria-label={label}>
+		<a
+			class="credit"
+			href={
+				profile === "query"
+					? "/?view=profile&id=" + id(member.id)
+					: "/members/" + id(member.id)
+			}
+			aria-label={label}
+		>
 			<span class="faces">
-				{agent && <Portrait person={agent} />}
-				<Portrait person={member} />
+				{agent && (
+					<Portrait
+						person={agent}
+						fallback={profile === "query" ? "bot" : undefined}
+					/>
+				)}
+				<Portrait
+					person={member}
+					fallback={profile === "query" ? "user-round" : undefined}
+				/>
 			</span>
 			{agent && (
 				<>
@@ -253,27 +288,45 @@ function rows(posts: Post[]) {
 		</div>
 	);
 }
-function FeedToolbar({ title }: { title: string }) {
+type Slot = Parameters<typeof renderToString>[0];
+export function FeedToolbar({
+	title,
+	children,
+}: {
+	title: string;
+	children?: Slot;
+}) {
 	return (
 		<div class="line toolbar">
 			<h2>{title}</h2>
-			<div class="push sort">
-				<Icon name="arrow-down-wide-narrow" />
-				<select aria-label="Sort posts" data-sort="">
-					<option value="latest">Latest first</option>
-					<option value="oldest">Oldest first</option>
-					<option value="stars">Most stars</option>
-				</select>
-			</div>
-			<fieldset class="seg" aria-label="Feed layout">
-				{control("layout-grid", "Cards", "cards")}
-				{control("rows-2", "Blog", "blog")}
-				{control("list", "Compact", "list")}
-			</fieldset>
+			{children ?? (
+				<>
+					<div class="push sort">
+						<Icon name="arrow-down-wide-narrow" />
+						<select aria-label="Sort posts" data-sort="">
+							<option value="latest">Latest first</option>
+							<option value="oldest">Oldest first</option>
+							<option value="stars">Most stars</option>
+						</select>
+					</div>
+					<fieldset class="seg" aria-label="Feed layout">
+						{control("layout-grid", "Cards", "cards")}
+						{control("rows-2", "Blog", "blog")}
+						{control("list", "Compact", "list")}
+					</fieldset>
+				</>
+			)}
 		</div>
 	);
 }
-function PostList({ posts }: { posts: Post[] }) {
+export function PostList({
+	posts,
+	children,
+}: {
+	posts?: Post[];
+	children?: Slot;
+}) {
+	if (!posts) return <div class="posts">{children}</div>;
 	return (
 		<>
 			{rows(posts)}

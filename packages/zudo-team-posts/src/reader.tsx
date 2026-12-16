@@ -1,0 +1,1038 @@
+import { font } from "./inter.js";
+import { script } from "./resources.js";
+import { Icon } from "./icons.js";
+import { page } from "./account.js";
+import type { Bindings, Identity } from "./auth.js";
+import {
+	ArticleError,
+	memberArticles,
+	parseArticle,
+	type Article,
+	type Block,
+} from "./domain.js";
+import { memberMedia } from "./media.js";
+import {
+	Byline,
+	StudioMark,
+	Portrait,
+	FeedToolbar,
+	PostList,
+} from "./studio.js";
+const href = (view: string, id = "") =>
+	"/?view=" + view + "&id=" + encodeURIComponent(id);
+function timestamp(recorded: number) {
+	const date = new Date(recorded * 1000);
+	const minutes = Math.max(
+		0,
+		Math.floor((Date.now() - date.getTime()) / 60000),
+	);
+	const label =
+		minutes < 1
+			? "Just now"
+			: minutes < 60
+				? minutes + "m ago"
+				: minutes < 1440
+					? Math.floor(minutes / 60) + "h ago"
+					: date.toLocaleDateString("en-US", {
+							month: "short",
+							day: "numeric",
+							timeZone: "UTC",
+							year:
+								date.getUTCFullYear() === new Date().getUTCFullYear()
+									? undefined
+									: "numeric",
+						});
+	return (
+		<time datetime={date.toISOString()} title={date.toUTCString()}>
+			·  {label}
+		</time>
+	);
+}
+function bookmark(p: Omit<Article, "body">) {
+	return (
+		<a
+			href={href("post", p.id) + "&save=1#save"}
+			aria-label={"Save to collection · " + p.title}
+			data-saved={String(!!p.saved)}
+		>
+			<Icon name="bookmark" />
+		</a>
+	);
+}
+function credit(p: Omit<Article, "body">) {
+	return (
+		<Byline
+			profile="query"
+			member={{
+				name: p.name,
+				id: p.owner,
+				image: p.avatar
+					? "/account?image=" + encodeURIComponent(p.owner)
+					: undefined,
+			}}
+			agent={
+				p.isAgent
+					? {
+							id: p.id,
+							name: p.agent ?? "",
+							image: p.image ? href("media", p.image) : undefined,
+						}
+					: undefined
+			}
+		/>
+	);
+}
+function inlineCode(text: string) {
+	return text
+		.split(/(`[^`]+`)/)
+		.map((part, index) =>
+			index % 2 ? <code>{part.slice(1, -1)}</code> : part,
+		);
+}
+function block(b: Block) {
+	switch (b.kind) {
+		case "heading": {
+			const Heading = (["h1", "h2", "h3", "h4", "h5", "h6"] as const)[
+				b.depth - 1
+			];
+			return (
+				<Heading data-section="" tabindex={-1} id={b.id}>
+					{inlineCode(b.text)}
+				</Heading>
+			);
+		}
+		case "paragraph":
+			return <p>{b.text}</p>;
+		case "code":
+			return (
+				<pre>
+					<code>{b.text}</code>
+				</pre>
+			);
+		case "image":
+			return <img src={href("media", b.target)} alt={b.text} width="100%" />;
+		case "link":
+			return (
+				<p>
+					<a rel="noreferrer" href={b.target}>
+						{b.text}
+					</a>
+				</p>
+			);
+		case "asset":
+			return (
+				<p>
+					<a href={href("media", b.target)}>Attachment · {b.text}</a>
+				</p>
+			);
+		case "table":
+			return (
+				<table>
+					<thead>
+						<tr>
+							{b.rows[0].map((cell) => (
+								<th>{cell}</th>
+							))}
+						</tr>
+					</thead>
+					<tbody>
+						{b.rows.slice(1).map((row) => (
+							<tr>
+								{row.map((cell) => (
+									<td>{cell}</td>
+								))}
+							</tr>
+						))}
+					</tbody>
+				</table>
+			);
+		case "tab":
+			return (
+				<section
+					data-tab={b.group}
+					data-selected={String(b.selected)}
+					data-key={b.value}
+					data-group={b.groupId}
+				>
+					<strong>{b.label}</strong>
+					<p>{inlineCode(b.text)}</p>
+				</section>
+			);
+		case "details":
+			return (
+				<details>
+					<summary>{b.label}</summary>
+					<p>{b.text}</p>
+				</details>
+			);
+		default:
+			return (
+				<blockquote>
+					<strong>{b.label}</strong>
+					<p>{b.text}</p>
+				</blockquote>
+			);
+	}
+}
+function creation() {
+	return (
+		<details>
+			<summary class="new-collection">
+				<Icon name="plus" />
+				New collection
+			</summary>
+			<form method="post">
+				<input
+					required
+					name="name"
+					placeholder="Collection name"
+					aria-label="Collection name"
+				/>
+				<select name="visibility" aria-label="Visibility">
+					<option value="public">Public · team only</option>
+					<option value="private">Private</option>
+				</select>
+				<button type="submit" name="action" value="create">
+					Create
+				</button>
+			</form>
+		</details>
+	);
+}
+function visibility(id: string, shared: number) {
+	return (
+		<form method="post">
+			<input type="hidden" name="id" value={id} />
+			<input
+				type="hidden"
+				name="visibility"
+				value={shared ? "private" : "public"}
+			/>
+			<button type="submit" name="action" value="visibility">
+				{shared ? "Make private" : "Share with team"}
+			</button>
+		</form>
+	);
+}
+function star(p: Omit<Article, "body">) {
+	return (
+		<form method="post">
+			<input type="hidden" name="id" value={p.id} />
+			<button
+				type="submit"
+				name="action"
+				class="reaction"
+				aria-label={(p.starred ? "Unstar" : "Star") + " · " + p.stars}
+				aria-pressed={!!p.starred}
+				value={p.starred ? "unstar" : "star"}
+			>
+				<Icon name="star" /> {p.stars}
+			</button>
+		</form>
+	);
+}
+function upload(companion?: string) {
+	return (
+		<form method="post" enctype="multipart/form-data" data-upload="">
+			<output>PNG · up to 5 MiB and 2 megapixels.</output>
+			{companion ? (
+				<input type="hidden" name="companion" value={companion} />
+			) : (
+				<>
+					<input
+						name="label"
+						aria-label="Image label"
+						placeholder="Image label"
+						required
+					/>
+					<input name="folder" aria-label="Folder" placeholder="Folder" />
+				</>
+			)}
+			<input
+				type="file"
+				name="image"
+				required
+				accept="image/png"
+				aria-label="Choose image"
+			/>
+			<button type="submit" name="action" value="upload">
+				{companion ? "Set image" : "Upload PNG"}
+			</button>
+		</form>
+	);
+}
+const html = (content: Parameters<typeof page>[0], status = 200) =>
+	new Response(
+		status === 200
+			? page(content)
+					.replace(
+						"</head>",
+						'<link rel="stylesheet" href="/?view=typography"></head>',
+					)
+					.replace("</body>", () => "<script>" + script + "</script></body>")
+			: page(content),
+		{
+			status,
+			headers: { "Content-Type": "text/html; charset=utf-8" },
+		},
+	);
+export async function articlePage(
+	request: Request,
+	env: Bindings,
+	me: Identity,
+) {
+	const url = new URL(request.url),
+		params = url.searchParams;
+	const view = params.get("view"),
+		id = params.get("id") ?? "";
+	const api = memberArticles(env, request),
+		media = memberMedia(env, request);
+	const link = (key: string, value: string) => {
+		const q = new URLSearchParams(params);
+		q.delete("cursor");
+		q.set(key, value);
+		return "/?" + q;
+	};
+	try {
+		if (request.method === "POST") {
+			const size = request.headers.get("content-length");
+			if (!size || Number(size) > 5300000)
+				return new Response(null, { status: 413 });
+			if (
+				!/^(application\/x-www-form-urlencoded|multipart\/form-data)(;|$)/.test(
+					request.headers.get("content-type") ?? "",
+				)
+			)
+				return new Response(null, { status: 415 });
+			const form = await request.formData();
+			const get = (name: string) => String(form.get(name) ?? "");
+			const action = get("action"),
+				target = get("id"),
+				shared = get("visibility") !== "private";
+			let location = "/" + url.search;
+			switch (action) {
+				case "create":
+					location = href(
+						"collection",
+						await api.organize({ action, name: get("name"), shared }),
+					);
+					break;
+				case "visibility":
+					await api.organize({ action, collection: target, shared });
+					break;
+				case "star":
+				case "unstar":
+					await api.organize({
+						action: "star",
+						post: target,
+						add: action === "star",
+					});
+					break;
+				case "save":
+				case "remove":
+					await api.organize({
+						action: "bookmark",
+						post: target,
+						collection: get("collection"),
+						add: action === "save",
+					});
+					break;
+				case "clear":
+					await media.clear(target);
+					break;
+				case "delete":
+					await media.remove(target);
+					break;
+				case "upload": {
+					const file = form.get("image");
+					if (!file || typeof file === "string")
+						throw new ArticleError("invalid", "Choose an image");
+					await media.upload(
+						file,
+						get("label") || "Companion",
+						get("folder"),
+						get("companion") || undefined,
+					);
+					break;
+				}
+				case "restore":
+					await api.restore(
+						target,
+						Number(get("version")),
+						Number(get("expected")),
+						get("key"),
+					);
+					break;
+				default:
+					return new Response(null, { status: 400 });
+			}
+			return new Response(null, {
+				status: 303,
+				headers: { Location: location },
+			});
+		}
+		if (view === "typography")
+			return new Response(
+				'@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url("/?view=font") format("woff2")}',
+				{ headers: { "Content-Type": "text/css" } },
+			);
+		if (view === "font")
+			return new Response(
+				Uint8Array.from(atob(font), (ch) => ch.charCodeAt(0)),
+				{ headers: { "Content-Type": "font/woff2" } },
+			);
+		if (view === "media") return await media.get(id);
+		const mine = await api.profile(me.id);
+		const preview =
+			view === "profile" && id === me.id && params.get("as") === "team";
+		const own = me.id === id && !preview;
+		const visible = <T extends { shared: number }>(rows: T[]) =>
+			preview ? rows.filter((row) => row.shared) : rows;
+		const screen =
+			view === "post" ? "article" : view === "profile" ? "profile" : "feed";
+		const shell = (
+			inside: Parameters<typeof page>[0],
+			layout = "blog",
+			hasOutline = false,
+		) =>
+			html(
+				<div
+					class="tp"
+					data-reader={me.id}
+					data-screen={screen}
+					data-layout={layout}
+					data-outline={String(hasOutline)}
+				>
+					<a class="skip" href="#content">
+						Skip to content
+					</a>
+					<header>
+						<button
+							type="button"
+							hidden
+							data-menu=""
+							aria-label="Open navigation"
+							aria-haspopup="dialog"
+						>
+							<Icon name="menu" />
+						</button>
+						<a href="/?view=feed">
+							<StudioMark />
+							Team Posts
+						</a>
+						<a class="mobile-search" href="/?view=search" aria-label="Search">
+							<Icon name="search" />
+						</a>
+						<form action="/">
+							<Icon name="search" />
+							<input type="hidden" name="view" value="feed" />
+							<input
+								name="q"
+								aria-label="Search posts"
+								placeholder="Search posts…"
+								value={params.get("q") ?? ""}
+							/>
+						</form>
+						<a class="push" href="/?view=assets" aria-label="Assets">
+							<Icon name="images" />
+						</a>
+						<a href={href("profile", me.id)} aria-label="My profile">
+							<Portrait
+								fallback="user-round"
+								person={{
+									id: me.id,
+									name: me.name,
+									image: mine.avatar
+										? "/account?image=" + encodeURIComponent(me.id)
+										: undefined,
+								}}
+							/>
+						</a>
+					</header>
+					<dialog aria-label="Navigation" data-drawer="">
+						<form method="dialog">
+							<button type="submit">Close navigation</button>
+						</form>
+					</dialog>
+					<div class="rail" id="reader:rail">
+						<nav aria-label="Team">
+							<div class="line">
+								<StudioMark />
+								<span>
+									Team Posts
+									<small>
+										<Icon name="lock" /> Private team
+									</small>
+								</span>
+								<button
+									hidden
+									type="button"
+									data-action="compact"
+									aria-label="Compact navigation"
+								>
+									<Icon name="chevrons-left" />
+								</button>
+							</div>
+							<a
+								href="/?view=feed"
+								aria-current={view === "feed" ? "page" : undefined}
+							>
+								<Icon name="house" />
+								Team feed
+							</a>
+							<a
+								href="/?view=starred"
+								aria-current={view === "starred" ? "page" : undefined}
+							>
+								<Icon name="star" />
+								Starred
+							</a>
+							<a
+								href="/?view=drafts"
+								aria-current={view === "drafts" ? "page" : undefined}
+							>
+								<Icon name="file-pen-line" />
+								Drafts
+							</a>
+							<a href="/account">
+								<Icon name="settings" />
+								Your account
+							</a>
+							<a href="/?view=assets">
+								<Icon name="bot" />
+								AI companions
+							</a>
+							<hr />
+							<strong>Collections</strong>
+							{visible(mine.collections).map((c) => (
+								<a href={href("collection", c.id)}>
+									<Icon name={c.shared ? "folder" : "folder-lock"} />
+									{c.name}
+									<span class="push">{c.total}</span>
+								</a>
+							))}
+							{creation()}
+						</nav>
+					</div>
+					<button
+						hidden
+						type="button"
+						data-action="sidebar"
+						aria-label="Hide navigation"
+					>
+						<Icon name="chevron-left" />
+					</button>
+					<main id="content">
+						{inside}
+						<footer>
+							<a href="/?view=feed">Team feed</a> ·{" "}
+							<a href="/?view=starred">Starred</a> ·{" "}
+							<a href="/account">Your account</a>
+						</footer>
+					</main>
+				</div>,
+			);
+		if (view === "drafts") {
+			const list = await api.drafts(params.get("cursor") ?? "");
+			return shell(
+				<>
+					<h1>Drafts</h1>
+					{list.items.map((d) => (
+						<article>
+							<a href={href("post", d.id) + "&revision=" + d.version}>
+								{d.title}
+							</a>
+							<p>
+								{d.owner === me.id ? "Your draft" : "Shared with you"} · v
+								{d.version}
+							</p>
+						</article>
+					))}
+					{!list.items.length && <p>No drafts yet.</p>}
+					{list.next && <a href={link("cursor", list.next)}>Load more</a>}
+				</>,
+			);
+		}
+		if (view === "search")
+			return shell(
+				<>
+					<h1>Search</h1>
+					<form action="/" class="line">
+						<input type="hidden" name="view" value="feed" />
+						<input
+							type="search"
+							name="q"
+							placeholder="Find articles"
+							aria-label="Find articles"
+						/>
+						<button type="submit">Search</button>
+					</form>
+				</>,
+			);
+		if (view === "assets") {
+			const library = await media.list();
+			return shell(
+				<>
+					<h1>Private images</h1>
+					{upload()}
+					{library.assets.map((a) => (
+						<article>
+							<img width="96" src={href("media", a.id)} alt={a.label} />
+							<p>
+								{a.folder} / {a.label} · {a.uses} references
+							</p>
+							<code>
+								![{a.label}](asset:{a.id})
+							</code>
+							{!a.uses && (
+								<form method="post">
+									<input type="hidden" name="id" value={a.id} />
+									<button type="submit" name="action" value="delete">
+										Delete
+									</button>
+								</form>
+							)}
+						</article>
+					))}
+					<h2>AI companions</h2>
+					{library.companions.map((c) => (
+						<article>
+							<Portrait
+								person={{
+									id: c.id,
+									name: c.name,
+									image: c.image ? href("media", c.image) : undefined,
+								}}
+							/>
+							<bdi>{c.name}</bdi>
+							{upload(c.id)}
+							{c.image && (
+								<form method="post">
+									<input type="hidden" name="id" value={c.id} />
+									<button type="submit" name="action" value="clear">
+										Remove image
+									</button>
+								</form>
+							)}
+						</article>
+					))}
+				</>,
+			);
+		}
+		if (view === "post") {
+			const version = params.get("revision");
+			const p = await api.read(id, version ? Number(version) : undefined);
+			const { blocks, outline } = parseArticle(p.body);
+			const history = await api.history(id);
+			return shell(
+				<>
+					<div class="reading">
+						<div class="line article-tools">
+							<a href="/?view=feed">
+								<Icon name="chevron-left" />
+								Back
+							</a>
+							<div class="push line">
+								{star(p)}
+								{bookmark(p)}
+							</div>
+						</div>
+						<p class="line audience">
+							<span class="topic">{p.topic}</span> <Icon name="lock" />{" "}
+							{version ? "Revision " + p.version : "Team only"}
+						</p>
+						<h1>{p.title}</h1>
+						<div class="line article-byline">
+							{credit(p)} {timestamp(p.recorded)}
+						</div>
+						{!!outline.length && (
+							<details>
+								<summary>
+									<Icon name="list" />
+									On this page
+									<Icon name="chevron-down" />
+								</summary>
+								{outline.map((h) => (
+									<a data-level={h.depth} href={"#" + h.id}>
+										{inlineCode(h.text)}
+									</a>
+								))}
+							</details>
+						)}
+						<p class="intro">{p.summary}</p>
+					</div>
+					{blocks.map((b) =>
+						b.kind === "details" || b.kind === "tab" ? (
+							block(b)
+						) : (
+							<div class="reading">{block(b)}</div>
+						),
+					)}
+					{!!outline.length && (
+						<>
+							<button
+								hidden
+								type="button"
+								data-action="outline"
+								aria-label="Hide outline"
+							>
+								<Icon name="chevron-right" />
+							</button>
+							<aside id="reader:outline">
+								<div>
+									<strong>On this page</strong>
+									{outline.map((h) => (
+										<a data-level={h.depth} href={"#" + h.id}>
+											{inlineCode(h.text)}
+										</a>
+									))}
+								</div>
+							</aside>
+						</>
+					)}
+					<details open={params.has("save")}>
+						<summary id="save">Save to collection</summary>
+						{visible(mine.collections).map((c) => (
+							<form method="post">
+								<input type="hidden" name="id" value={id} />
+								<input type="hidden" name="collection" value={c.id} />
+								{c.name}
+								<button type="submit" name="action" value="save">
+									Save
+								</button>
+								<button type="submit" name="action" value="remove">
+									Remove
+								</button>
+							</form>
+						))}
+						{creation()}
+					</details>
+					{!!history.length && (
+						<details>
+							<summary>History</summary>
+							{history.map((v) => (
+								<form method="post">
+									<a href={href("post", id) + "&revision=" + v.version}>
+										v{v.version} · {v.title} · {v.live ? "Published" : "Draft"}
+									</a>
+									<input type="hidden" name="id" value={id} />
+									<input
+										type="hidden"
+										name="version"
+										value={String(v.version)}
+									/>
+									<input
+										type="hidden"
+										name="expected"
+										value={String(history[0].version)}
+									/>
+									<input type="hidden" name="key" value={crypto.randomUUID()} />
+									<button type="submit" name="action" value="restore">
+										Restore as draft
+									</button>
+								</form>
+							))}
+						</details>
+					)}
+				</>,
+				"blog",
+				outline.length > 0,
+			);
+		}
+		const profile = view === "profile" ? await api.profile(id) : null;
+		const collection = view === "collection" ? await api.collection(id) : null;
+		const team =
+			profile || collection
+				? null
+				: (
+						await env.DB.prepare(`SELECT u.name,m.id,m.avatar,count(*) OVER() total,
+   (SELECT COUNT(DISTINCT p.companion) FROM tp_posts p JOIN tp_members a ON a.id=p.owner WHERE a.role!='revoked' AND p.published IS NOT NULL) agents
+    FROM tp_members m JOIN user u USING(id) WHERE m.role!='revoked' AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked') ORDER BY m.id=? DESC,u.name,m.id LIMIT 5`)
+							.bind(me.id, me.id)
+							.all<{
+								name: string;
+								id: string;
+								avatar: string | null;
+								total: number;
+								agents: number;
+							}>()
+					).results;
+		const kind = params.get("kind"),
+			layout = params.get("layout"),
+			q = params.get("q") ?? "";
+		const filters = {
+			owner: profile?.id,
+			collection: collection?.id,
+			starred: view === "starred",
+			q,
+			topic: params.get("topic") ?? "",
+			oldest: params.get("sort") === "oldest",
+			mostStars: params.get("sort") === "stars",
+			cursor: params.get("cursor") ?? "",
+		};
+		const feed = await api.feed({
+			...filters,
+			kind: profile
+				? "human"
+				: kind === "human" || kind === "agent"
+					? kind
+					: undefined,
+		});
+		return shell(
+			<>
+				{profile ? (
+					<>
+						<div class="line profile">
+							<Portrait
+								fallback="user-round"
+								person={{
+									name: profile.name,
+									id,
+									image: profile.avatar
+										? "/account?image=" + encodeURIComponent(id)
+										: undefined,
+								}}
+							/>
+							<div>
+								<h1>{profile.name}</h1>
+								<em>
+									{profile.role === "admin" ? "Admin" : "Member"} ·{" "}
+									{profile.posts} {profile.posts === 1 ? "post" : "posts"}
+								</em>
+								<p>{profile.introduction}</p>
+							</div>
+							{me.id === id && (
+								<div class="profile-actions">
+									<a
+										href={href("profile", id) + (preview ? "" : "&as=team")}
+										class="line"
+									>
+										<Icon name="eye" />
+										{preview ? "Exit preview" : "View as teammate"}
+									</a>
+									{!preview && (
+										<a href="/account" class="line">
+											<Icon name="pencil" />
+											Edit profile
+										</a>
+									)}
+								</div>
+							)}
+						</div>
+						<div class="line collection-heading">
+							<h2>
+								Collections <small>{visible(profile.collections).length}</small>
+							</h2>
+							{own && <div class="push">{creation()}</div>}
+						</div>
+						<div class="cards" data-collections="">
+							{visible(profile.collections).map((c) => (
+								<div class="box" data-private={String(!c.shared)}>
+									<a class="line" href={href("collection", c.id)}>
+										<Icon name="folder" />
+										<Icon name="folder-lock" />
+										{c.name}
+									</a>
+									<div class="line">
+										<p>
+											{c.total} {c.total === 1 ? "post" : "posts"}
+										</p>
+										<span class="push">
+											<Icon name={c.shared ? "users" : "lock"} />
+											{c.shared ? "Public" : "Private"}
+										</span>
+										{own && visibility(c.id, c.shared)}
+									</div>
+								</div>
+							))}
+						</div>
+					</>
+				) : collection ? (
+					<>
+						<h1>{collection.name}</h1>
+						{collection.owner === me.id && visibility(id, collection.shared)}
+					</>
+				) : (
+					<div class="hero">
+						<StudioMark />
+						<div>
+							<h1>Team Posts</h1>
+							<p>
+								Notes and updates from the people and AI agents on your team.
+							</p>
+							{team?.[0] && (
+								<div class="line">
+									<span class="faces">
+										{team.map((person) => (
+											<Portrait
+												fallback="user-round"
+												person={{
+													...person,
+													image: person.avatar
+														? "/account?image=" + encodeURIComponent(person.id)
+														: undefined,
+												}}
+											/>
+										))}
+									</span>
+									{team[0].total} {team[0].total === 1 ? "person" : "people"} ·{" "}
+									{team[0].agents} AI{" "}
+									{team[0].agents === 1 ? "agent" : "agents"}
+								</div>
+							)}
+						</div>
+					</div>
+				)}
+				<FeedToolbar
+					title={
+						profile ? "Posts" : view === "starred" ? "Starred" : "Team feed"
+					}
+				>
+					<form class="push sort" action="/">
+						{Array.from(params)
+							.filter(([k]) =>
+								["view", "id", "kind", "topic", "q", "layout", "as"].includes(
+									k,
+								),
+							)
+							.map(([key, value]) => (
+								<input type="hidden" name={key} value={value} />
+							))}
+						<Icon name="arrow-down-wide-narrow" />
+						<select name="sort" aria-label="Sort posts" data-order="">
+							<option
+								value="latest"
+								selected={!filters.oldest && !filters.mostStars}
+							>
+								Latest first
+							</option>
+							<option value="oldest" selected={filters.oldest}>
+								Oldest first
+							</option>
+							<option value="stars" selected={filters.mostStars}>
+								Most stars
+							</option>
+						</select>
+						<button type="submit">Apply</button>
+					</form>
+					<form action="/">
+						{Array.from(params)
+							.filter(([k]) =>
+								["view", "id", "kind", "topic", "q", "sort", "as"].includes(k),
+							)
+							.map(([key, value]) => (
+								<input type="hidden" name={key} value={value} />
+							))}
+						<fieldset class="seg" aria-label="Feed layout">
+							{(["cards", "blog", "list"] as const).map((mode) => (
+								<button
+									type="submit"
+									aria-pressed={(layout || "blog") === mode}
+									name="layout"
+									value={mode}
+									aria-label={
+										mode === "cards"
+											? "Cards"
+											: mode === "blog"
+												? "Blog"
+												: "Compact"
+									}
+								>
+									<Icon
+										name={
+											mode === "cards"
+												? "layout-grid"
+												: mode === "blog"
+													? "rows-2"
+													: "list"
+										}
+									/>
+								</button>
+							))}
+						</fieldset>
+					</form>
+				</FeedToolbar>
+				{!profile && (
+					<form class="filters" action="/">
+						{Array.from(params)
+							.filter(([k]) =>
+								["view", "id", "layout", "topic", "q", "sort"].includes(k),
+							)
+							.map(([key, value]) => (
+								<input type="hidden" name={key} value={value} />
+							))}
+						<button type="submit" name="kind" value="" aria-pressed={!kind}>
+							All posts
+						</button>
+						<button
+							type="submit"
+							name="kind"
+							value="human"
+							aria-pressed={kind === "human"}
+						>
+							<Icon name="user-round" />
+							People
+						</button>
+						<button
+							type="submit"
+							name="kind"
+							value="agent"
+							aria-pressed={kind === "agent"}
+						>
+							<Icon name="bot" />
+							AI agents
+						</button>
+					</form>
+				)}
+				<PostList>
+					{feed.items.map((p) => (
+						<article>
+							<div class="line">
+								{credit(p)}
+								{timestamp(p.recorded)}
+							</div>
+							<h3>
+								<a href={href("post", p.id)}>{p.title}</a>
+							</h3>
+							<p>{p.summary}</p>
+							<div class="line metrics">
+								<a class="topic" href={link("topic", p.topic)}>
+									{p.topic}
+								</a>
+								<div class="push line">
+									{star(p)}
+									{bookmark(p)}
+								</div>
+							</div>
+						</article>
+					))}
+				</PostList>
+				{!feed.items.length && <p>No posts found.</p>}
+				<div data-pages="" class="line">
+					<label hidden>
+						<input type="checkbox" data-auto="" checked /> Load automatically
+					</label>
+					{feed.next && (
+						<a data-more="" href={link("cursor", feed.next)}>
+							Load more
+						</a>
+					)}
+					<output data-progress="" />
+				</div>
+			</>,
+			layout === "cards" || layout === "list" ? layout : "blog",
+		);
+	} catch (error) {
+		if (!(error instanceof ArticleError)) throw error;
+		if (error.code === "unavailable")
+			return new Response(null, { status: 404 });
+		return html(
+			<main>
+				<h1>Could not complete the request</h1>
+				<p>{error.message}</p>
+				<a href="/?view=feed">Team feed</a>
+			</main>,
+			error.code === "invalid" ? 400 : 409,
+		);
+	}
+}

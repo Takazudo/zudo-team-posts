@@ -11,7 +11,7 @@ const catalog = createServer((req, res) => {
 		res.end(
 			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/team.css"><title>Authenticated home</title><body><div class="tp account"><header><span class="line">' +
 				renderToString(StudioMark()) +
-				'Team Posts</span></header><main class="flex"><h1>Welcome, Yuki Mori</h1><nav aria-label="Team"><a href="/account">Your account</a></nav></main></div></body></html>',
+				'Team Posts</span></header><main class="flex"><h1>Welcome, Yuki Mori</h1><nav aria-label="Team"><a href="/account">Your account</a> · <a href="/?view=feed">Team feed</a></nav></main></div></body></html>',
 		);
 		return;
 	}
@@ -34,6 +34,7 @@ const catalog = createServer((req, res) => {
 await new Promise((done) => catalog.listen(0, "127.0.0.1", done));
 const base = "http://127.0.0.1:" + catalog.address().port;
 import assert from "node:assert/strict";
+import { exerciseReading } from "./reading.mjs";
 import { worker, migrate, seed } from "../scripts/local.mjs";
 const mf = await worker(false, ({ email }) =>
 	email === "paused@example.test" ? 503 : 204,
@@ -128,6 +129,7 @@ try {
 	await actual.keyboard.press("Tab");
 	await actual.keyboard.press("Enter");
 	await actual.waitForURL(new URL("/account", url).href);
+	await exerciseReading(mf, context, token);
 	await story.goto(base + "/session-panel-Member.html");
 	await story.keyboard.press("Tab");
 	await story.keyboard.press("Enter");
