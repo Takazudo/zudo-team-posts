@@ -201,6 +201,14 @@ try {
 				await actual.keyboard.press("Enter");
 				const dialog = actual.getByRole("dialog");
 				await dialog.waitFor();
+				if (kind === "invite") {
+					assert.equal(
+						await dialog
+							.getByLabel(field)
+							.evaluate((el) => getComputedStyle(el, "::placeholder").color),
+						colorScheme === "dark" ? "rgb(190, 199, 215)" : "rgb(89, 98, 114)",
+					);
+				}
 				assert.ok(
 					await dialog
 						.getByLabel(field)

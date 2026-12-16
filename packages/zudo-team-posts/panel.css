@@ -1396,6 +1396,10 @@ html:has(.tp.account dialog[open]) {
 	font: 400 15.2px / 22.8px var(--font-sans, Inter, system-ui, sans-serif);
 	cursor: text;
 }
+.tp.account .fields input::placeholder {
+	color: var(--sub);
+	opacity: 1;
+}
 .tp.account .fields select {
 	cursor: pointer;
 }
