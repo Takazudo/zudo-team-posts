@@ -201,7 +201,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		(await (await start("", "//example.org"))()).headers.get("location"),
 		"/",
 	);
-	// Exercise the actual form, CSP, redirect chain, callback and cookie jar
+	// Exercise the actual form, CSP header, callback and cookie jar
 	// in the repository's Chromium job. Only loopback and mocked Google exist.
 	if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
 		const { chromium } = await import("playwright");
@@ -213,9 +213,8 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			const page = await browser.newPage({
 				viewport: { width: 390, height: 844 },
 			});
-			await page.route("**/*", async (route) => {
+			await page.route("https://accounts.google.com/**", async (route) => {
 				const url = new URL(route.request().url());
-				if (url.origin === origin) return route.continue();
 				if (url.origin !== "https://accounts.google.com") return route.abort();
 				params = url.searchParams;
 				const dest =
@@ -231,8 +230,34 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 					body: '<a href="' + dest + '">Continue fixture</a>',
 				});
 			});
-			await page.goto(origin + "/account");
+			// Playwright does not intercept the second URL of a redirect.
+			// Capture the real POST's 303 and post its destination as a link,
+			// so the Google navigation is separately intercepted before DNS.
+			await page.route(origin + "/account", async (route) => {
+				if (route.request().method() !== "POST") return route.continue();
+				const response = await route.fetch({ maxRedirects: 0 });
+				assert.equal(response.status(), 303);
+				const destination = new URL(response.headers().location);
+				assert.equal(destination.origin, "https://accounts.google.com");
+				return route.fulfill({
+					status: 200,
+					headers: { "set-cookie": response.headers()["set-cookie"] },
+					contentType: "text/html",
+					body:
+						'<a href="' +
+						destination.href.replaceAll("&", "&amp;") +
+						'">Open fixture</a>',
+				});
+			});
+			const entry = await page.goto(origin + "/account");
+			assert.match(
+				entry.headers()["content-security-policy"],
+				/form-action 'self' https:\/\/accounts\.google\.com/,
+			);
 			await page.getByRole("button", { name: "Sign in with Google" }).click();
+			await page
+				.getByRole("link", { name: "Open fixture" })
+				.click({ timeout: 8000 });
 			await page
 				.getByRole("link", { name: "Continue fixture" })
 				.click({ timeout: 8000 });
