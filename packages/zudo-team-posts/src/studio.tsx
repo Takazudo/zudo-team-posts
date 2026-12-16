@@ -260,9 +260,9 @@ function FeedToolbar({ title }: { title: string }) {
 			<div class="push sort">
 				<Icon name="arrow-down-wide-narrow" />
 				<select aria-label="Sort posts" data-sort="">
-					<option>Latest first</option>
-					<option>Oldest first</option>
-					<option>Most stars</option>
+					<option value="latest">Latest first</option>
+					<option value="oldest">Oldest first</option>
+					<option value="stars">Most stars</option>
 				</select>
 			</div>
 			<fieldset class="seg" aria-label="Feed layout">
@@ -359,15 +359,18 @@ function article(post: Post) {
 					<span class="topic">{post.topic}</span> · Team only
 				</p>
 				<h1>{post.title}</h1>
-				<div class="line">
+				<div class="line article-byline">
 					<Byline {...post} />
 					<span>· {post.time}</span>
 				</div>
-				<hr />
 
 				{!!sections.length && (
 					<details>
-						<summary>On this page</summary>
+						<summary>
+							<Icon name="list" />
+							On this page
+							<Icon name="chevron-down" />
+						</summary>
 						{outline()}
 					</details>
 				)}

@@ -105,6 +105,24 @@ try {
 		await p.locator("article:visible h3 a").first().getAttribute("href"),
 		"/posts/14",
 	);
+	await p.reload();
+	const sort = p.locator("[data-sort]");
+	const firstPost = () =>
+		p.locator("article:visible h3 a").first().getAttribute("href");
+	assert.equal(await sort.inputValue(), "oldest");
+	assert.equal(await firstPost(), "/posts/24");
+	await p.click("[data-action=next]");
+	assert.equal(await firstPost(), "/posts/14");
+	await sort.selectOption("stars");
+	assert.equal(await firstPost(), "/posts/1");
+	await p.reload();
+	assert.equal(await sort.inputValue(), "stars");
+	await p.click("[data-action=next]");
+	assert.equal(await firstPost(), "/posts/18");
+	await p.evaluate(() => localStorage.setItem("tp.story.sort", "unknown"));
+	await p.reload();
+	assert.equal(await sort.inputValue(), "latest");
+	assert.equal(await firstPost(), "/posts/1");
 	await show("Teammate");
 	assert.doesNotMatch(
 		await p.content(),
@@ -131,8 +149,18 @@ try {
 				() => document.documentElement.scrollWidth - innerWidth,
 			);
 			assert.equal(extra, 0, name + " at " + width);
-			if (name === "Article")
+			if (name === "Article") {
 				assert.equal(await p.locator("aside").isVisible(), width >= 1280);
+				assert.equal(
+					await p.locator(".reading details").isVisible(),
+					width < 1280,
+				);
+				const rect = await p.locator(".reading h1").boundingBox();
+				const body = await p.locator(".reading").boundingBox();
+				assert.equal(rect.width, body.width);
+				if ([1023, 1024, 1025].includes(width))
+					assert.equal(Math.round(rect.height), 49);
+			}
 		}
 	}
 	console.log("sizes pass");

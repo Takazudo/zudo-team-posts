@@ -188,8 +188,21 @@ export function mountTeam(root: HTMLElement, scope: string) {
 			auto || page === 1;
 		required<HTMLButtonElement>("[data-action=next]").disabled = page === last;
 	}
-	if (pages) {
+	function applySort(order: string) {
+		// The original SSR order is newest first, including the tie-breaker for stars.
+		const sorted = [...items];
+		if (order === "oldest") sorted.reverse();
+		if (order === "stars")
+			sorted.sort((a, b) => Number(b.dataset.stars) - Number(a.dataset.stars));
+		posts?.append(...sorted);
+		page = 1;
 		paginate();
+	}
+	if (pages) {
+		const sort = required<HTMLSelectElement>("[data-sort]");
+		const saved = pref("sort");
+		sort.value = saved === "oldest" || saved === "stars" ? saved : "latest";
+		applySort(sort.value);
 		const observer = new IntersectionObserver((entries) => {
 			if (auto && entries[0].isIntersecting) {
 				page++;
@@ -232,17 +245,8 @@ export function mountTeam(root: HTMLElement, scope: string) {
 					el instanceof HTMLInputElement ? String(el.checked) : el.value,
 				);
 			if (el instanceof HTMLSelectElement && el.hasAttribute("data-sort")) {
-				const sorted =
-					el.selectedIndex === 2
-						? [...items].sort(
-								(a, b) => Number(b.dataset.stars) - Number(a.dataset.stars),
-							)
-						: el.selectedIndex === 1
-							? [...items].reverse()
-							: [...items];
-				posts?.append(...sorted);
-				page = 1;
-				paginate();
+				update("sort", el.value);
+				applySort(el.value);
 			}
 			if (el instanceof HTMLInputElement && share) {
 				const text = el.closest("label")?.querySelector("span");

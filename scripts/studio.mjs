@@ -88,7 +88,7 @@ const sections = [
 	"日本語",
 ].map((title, i) => ({
 	title,
-	depth: i % 3 ? 3 : 2,
+	depth: [1, 2, 4, 5].includes(i) ? 3 : 2,
 	text: [
 		"When a pull request changed one page, our preview bot used to send everyone to the home page. This week Moya started linking directly to the first changed route. A reviewer can open the page and see the change before reading the rest of the thread.",
 		"The report lists up to five pages in the order they appear in the navigation. For a change that touches the entire site, the report links to the component catalog and two representative articles.",
@@ -196,7 +196,11 @@ const profilePosts = [
 ];
 export const stories = {
 	Feed: {},
-	Article: { screen: "article" },
+	Article: {
+		screen: "article",
+		posts: [{ ...posts[0], sections: sections.slice(0, 8) }],
+	},
+	RepeatedHeadings: { screen: "article" },
 	Owner: { screen: "profile", posts: profilePosts },
 	Teammate: {
 		screen: "profile",
