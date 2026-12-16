@@ -1,3 +1,4 @@
+import { released } from "./publication.js";
 import { block, inlineCode } from "./blocks.js";
 import { publicSettings } from "./publicview.js";
 import { writingRequest, writingView } from "./writer.js";
@@ -571,6 +572,11 @@ export async function articlePage(
 		if (view === "post") {
 			const version = params.get("revision");
 			const p = await api.read(id, version ? Number(version) : undefined);
+			const release = await env.DB.prepare(
+				"SELECT r.slug FROM " + released + " WHERE p.id=? AND v.version=?",
+			)
+				.bind(id, p.version)
+				.first<{ slug: string }>();
 			const { blocks, outline } = parseArticle(p.body);
 			const history = await api.history(id);
 			return shell(
@@ -588,8 +594,17 @@ export async function articlePage(
 							</div>
 						</div>
 						<p class="line audience">
-							<span class="topic">{p.topic}</span> <Icon name="lock" />{" "}
-							{version ? "Revision " + p.version : "Team only"}
+							<span class="topic">{p.topic}</span>{" "}
+							{release ? (
+								<a href={"/public/articles/" + release.slug}>
+									Public{version ? " · Revision " + p.version : ""}
+								</a>
+							) : (
+								<>
+									<Icon name="lock" />{" "}
+									{version ? "Revision " + p.version : "Team only"}
+								</>
+							)}
 						</p>
 						<h1>{p.title}</h1>
 						<div class="line article-byline">

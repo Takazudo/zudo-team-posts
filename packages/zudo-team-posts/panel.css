@@ -1879,7 +1879,8 @@ html:has(.tp.account dialog[open]) {
 .tp[data-reader] main:has(.notifications) {
 	max-width: calc(1060px + 2 * var(--gutter));
 }
-.tp .notifications.team-settings {
+.tp .notifications.team-settings,
+.tp .notifications.public-settings {
 	max-width: 820px;
 	margin-inline: auto;
 }
@@ -2046,7 +2047,8 @@ html:has(.tp.account dialog[open]) {
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
-.tp .public-settings form .line button {
+.tp .public-settings form .line button.primary {
+	justify-content: center;
 	flex: none;
 	padding: 10px 16px;
 	text-align: center;

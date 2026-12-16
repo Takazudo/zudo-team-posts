@@ -115,6 +115,13 @@ test("only the approved current team revision and its referenced PNG are public"
 	await change("approve", 1, 303, 1);
 	const list = await (await get("/public", 200)).text();
 	const path = list.match(/href="(\/public\/articles\/[a-f0-9]+)"/)[1];
+	const memberPage = async () =>
+		(
+			await fetch(origin + "/?view=post&id=" + id, {
+				headers: { cookie: member },
+			})
+		).text();
+	assert.ok((await memberPage()).includes('href="' + path + '">Public</a>'));
 	const html = await (await get(path, 200)).text();
 	assert.match(html, /日本語/);
 	assert.doesNotMatch(
@@ -139,9 +146,20 @@ test("only the approved current team revision and its referenced PNG are public"
 	await change("revoke", 3, 303, 5);
 	await get(next, 404);
 	await get(latest, 404);
+	assert.match(await memberPage(), /Team only/);
 	await change("approve", 2, 409, 5);
 	await change("approve", 4, 303, 5);
+	const finalPath = (await (await get("/public", 200)).text()).match(
+		/href="(\/public\/articles\/[a-f0-9]+)"/,
+	)[1];
+	assert.notEqual(next, finalPath);
+	await get(next, 404);
+	const finalImage = (await (await get(finalPath, 200)).text()).match(
+		/src="(\/public\/images\/[^"]+)"/,
+	)[1];
 	await change("disable", 5, 303);
+	await get(finalPath, 404);
+	await get(finalImage, 404);
 	await get("/public", 404);
 	await change("enable", 6, 303);
 	assert.match(await (await get("/public", 200)).text(), /No public articles/);
