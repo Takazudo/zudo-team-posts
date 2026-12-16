@@ -2578,3 +2578,138 @@ html.writing-full {
 		padding: 8px;
 	}
 }
+
+.tp.account .member-nav {
+	flex-direction: row;
+	height: auto;
+	padding: 0;
+	overflow: visible;
+	align-items: center;
+	gap: 18px;
+	flex-wrap: wrap;
+	border-bottom: 1px solid var(--rule);
+	margin: 2px 0 16px;
+}
+.tp.account .member-nav a {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	padding: 9px 1px 10px;
+	color: var(--sub);
+	text-decoration: none;
+	position: relative;
+}
+.tp.account .member-nav a[aria-current] {
+	color: var(--key);
+	font-weight: 700;
+}
+.tp.account .member-nav a[aria-current]::after {
+	content: "";
+	position: absolute;
+	inset: auto 0 -1px;
+	height: 2px;
+	border-radius: 2px;
+	background: var(--key);
+}
+.tp.account .inv-tools {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin: 0 0 12px;
+	flex-wrap: wrap;
+}
+.tp.account .inv-tools h3,
+.tp.account .inv-empty h3 {
+	font-size: 1rem;
+	margin: 0;
+}
+.tp.account .inv-tools select {
+	border-color: var(--rule);
+	background: var(--base);
+	color: inherit;
+	min-height: 40px;
+}
+.tp.account #invitations ul {
+	margin: 0;
+	list-style: none;
+}
+.tp.account .inv-item {
+	display: grid;
+	grid-template-columns: minmax(0, 1.35fr) minmax(8em, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+	padding: 14px 0;
+	overflow-wrap: anywhere;
+}
+.tp.account .inv-item + .inv-item {
+	border-top: 1px solid var(--rule);
+}
+.tp.account .inv-item > div > p {
+	margin: 0;
+	font-size: 0.875rem;
+}
+.tp.account .inv-state {
+	font-size: 0.875rem;
+}
+.tp.account .inv-status {
+	font-weight: 700;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.tp.account .inv-status.pending {
+	color: var(--key);
+}
+.tp.account .inv-status.accepted {
+	color: light-dark(#146445, #a8e6c9);
+}
+.tp.account .inv-status.expired {
+	color: light-dark(#80520a, #ffda9b);
+}
+.tp.account .inv-status.cancelled {
+	color: var(--sub);
+}
+.tp.account .inv-actions {
+	display: flex;
+	justify-content: flex-end;
+	align-items: center;
+	gap: 5px;
+	flex-wrap: wrap;
+}
+.tp.account .inv-actions > button {
+	min-height: 40px;
+}
+.tp.account .inv-note {
+	font-size: 0.875rem;
+	line-height: 1.55;
+}
+.tp.account .inv-empty {
+	padding: 20px;
+	text-align: center;
+}
+@media (max-width: 700px) {
+	.tp.account .inv-item {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
+		gap: 6px 8px;
+	}
+	.tp.account .inv-state {
+		text-align: right;
+	}
+	.tp.account .inv-actions {
+		grid-column: 1 / -1;
+		justify-content: flex-start;
+	}
+	.tp.account .inv-actions:empty {
+		display: none;
+	}
+}
+@media (max-width: 350px) {
+	.tp.account .inv-item {
+		display: block;
+	}
+	.tp.account .inv-state {
+		text-align: left;
+		margin-top: 4px;
+	}
+}

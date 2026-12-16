@@ -56,4 +56,4 @@ Run `pnpm build` then `node --test tests/protocol.test.mjs`. Set PROTOCOL_BROWSE
 
 Run `node packages/create-zudo-team-posts/test/consumer.js --browser` to install the packed CLI and runtime through the synthetic registry, repeat the protocol suite against the generated Worker and compare browser captures. Run `node ops/isolated/build.mjs --fixture` to check the synthetic isolated installation.
 
-The ordered ledger is 0001, 0002, 0003, 0005, 0006. Slot 0004 is unused. A populated 0003 host returns 503 from /ready until 0005 and 0006 are installed with their checksums. The 0005 down migration discards connections and pending codes while preserving existing articles.
+The ordered ledger is 0001, 0002, 0003, 0005, 0006, 0007. Slot 0004 is unused. A populated 0003 host returns 503 from /ready until 0005, 0006 and 0007 are installed with their checksums. The 0005 down migration discards connections and pending codes while preserving existing articles.

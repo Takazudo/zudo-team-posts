@@ -1,3 +1,8 @@
+import {
+	InvitationList,
+	invitationPath,
+	type InvitationPage,
+} from "./invitations.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { preferenceHash } from "./writerbundle.js";
 import { StudioMark, Portrait } from "./studio.js";
@@ -10,7 +15,7 @@ export const colors = { pine: "#155c54", blue: "#3564a6", plum: "#883f80" };
 export function page(content: Parameters<typeof renderToString>[0]) {
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	const markup = renderToString(content).replace(
-		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog)" data-operation="(show-modal|close)"/g,
+		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title><link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
@@ -38,6 +43,8 @@ export function home(name: string, accountHref = "/account") {
 	);
 }
 export const errors = {
+	stale:
+		"The invitation changed or is unavailable. Refresh the list and wait at least one minute between sends.",
 	code: "That code is invalid or expired. Request a new sign-in code or ask your administrator to resend the invitation.",
 	lastAdmin:
 		"Keep at least one administrator. Make another member an administrator before changing this role or revoking access.",
@@ -47,9 +54,11 @@ export const errors = {
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
 	invite: "Enter a valid email address of up to 254 characters.",
 	suppressed:
-		"No new invitation was submitted. Check the address and member list. If you just tried, wait one minute before retrying.",
+		"No new invitation was submitted. Check Members and Invitations. For a pending invitation, wait one minute and use Resend.",
+	rejected:
+		"The mail service rejected the invitation before sending. Check Invitations and wait one minute before resending.",
 	delivery:
-		"The invitation could not be confirmed. Wait one minute and try again.",
+		"The invitation could not be confirmed. The code may still work. Check Invitations and wait one minute before resending.",
 };
 export type AccountError = keyof typeof errors;
 export type AccountSubmission =
@@ -62,6 +71,7 @@ export type AccountSubmission =
 			intro: string;
 			avatar: keyof typeof colors | "";
 	  }
+	| { action: "cancel" | "resend"; id: string; expected: string }
 	| { action: "invite"; email: string }
 	| { action: "admin" | "member" | "revoked"; id: string }
 	| { action: "logout" };
@@ -71,6 +81,8 @@ export interface AccountProps {
 	back: string;
 	sent: boolean;
 	invitationAccepted?: boolean;
+	invitationCancelled?: boolean;
+	invitations?: InvitationPage;
 	google?: "available" | "connected";
 	googleError?: boolean;
 	feedback: {
@@ -211,6 +223,8 @@ function account({
 	back,
 	sent,
 	invitationAccepted,
+	invitationCancelled,
+	invitations,
 	google,
 	googleError,
 	feedback,
@@ -239,7 +253,20 @@ function account({
 				)}
 				{feedback && (
 					<p id="feedback" role="alert" tabindex={-1} autofocus>
-						{feedback.message} <a href={feedback.target}>Review form</a>
+						{feedback.message}{" "}
+						<a
+							href={
+								feedback.target === "#members"
+									? (["stale", "suppressed", "delivery", "rejected"].includes(
+											feedback.code,
+										)
+											? invitationPath
+											: "/account") + "#members"
+									: feedback.target
+							}
+						>
+							Review form
+						</a>
 					</p>
 				)}
 				{me ? (
@@ -302,39 +329,66 @@ function account({
 									<h2>Manage members</h2>
 									{editor("invite", me)}
 								</div>
+								<nav class="member-nav" aria-label="Manage members">
+									<a
+										href="/account#members"
+										aria-current={invitations ? undefined : "page"}
+									>
+										<Icon name="users" />
+										Members
+									</a>
+									<a
+										href={invitationPath + "#members"}
+										aria-current={invitations ? "page" : undefined}
+									>
+										<Icon name="mail" />
+										Invitations
+									</a>
+								</nav>
+								{invitationCancelled && (
+									<output>
+										Invitation cancelled. The code no longer works.
+									</output>
+								)}
 								{invitationAccepted && (
 									<output>
 										The mail service accepted the invitation for delivery.
 									</output>
 								)}
-								<div class="box">
-									{members.map((m) => (
-										<form
-											class="line"
-											key={m.id}
-											method="post"
-											action="/account"
-										>
-											<div class="identity">
-												<strong>
-													{m.name} · {m.role}
-												</strong>
-												<em>{m.email}</em>
-											</div>
-											<input type="hidden" name="id" value={m.id} />
-											<button
-												type="submit"
-												name="action"
-												value={m.role === "admin" ? "member" : "admin"}
+								{invitations ? (
+									<InvitationList {...invitations} />
+								) : members.length === 0 ? (
+									<p>Open Members to refresh the roster.</p>
+								) : (
+									<div class="box">
+										{members.map((m) => (
+											<form
+												class="line"
+												key={m.id}
+												method="post"
+												action="/account"
 											>
-												{m.role === "admin" ? "Make member" : "Make admin"}
-											</button>
-											<button type="submit" name="action" value="revoked">
-												Revoke access
-											</button>
-										</form>
-									))}
-								</div>
+												<div class="identity">
+													<strong>
+														{m.name} · {m.role}
+													</strong>
+													<em>{m.email}</em>
+												</div>
+												<input type="hidden" name="id" value={m.id} />
+												<button
+													type="submit"
+													name="action"
+													value={m.role === "admin" ? "member" : "admin"}
+												>
+													{m.role === "admin" ? "Make member" : "Make admin"}
+												</button>
+												<button type="submit" name="action" value="revoked">
+													Revoke access
+												</button>
+											</form>
+										))}
+									</div>
+								)}
 							</section>
 						)}
 					</>

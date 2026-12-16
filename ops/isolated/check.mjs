@@ -211,22 +211,27 @@ if (disabled) {
 	])
 		assert.equal((await send(bad, fake)).status, 400);
 	assert.equal(calls.length, 0);
-	assert.equal(
-		(
-			await send(
-				{},
-				{
-					...bindings,
-					OUTBOUND: {
-						send() {
-							throw Error("offline");
-						},
-					},
+	let attempts = 0;
+	const lost = await send(
+		{},
+		{
+			...bindings,
+			OUTBOUND: {
+				async send() {
+					attempts++;
+					throw Error("lost acknowledgement");
 				},
-			)
-		).status,
-		503,
+			},
+		},
 	);
+	assert.equal(attempts, 1);
+	assert.equal(lost.status, 503);
+	assert.equal(lost.headers.get("X-Team-Posts-Handoff"), "unknown");
+	assert.equal(lost.headers.get("Cache-Control"), "no-store");
+	assert.equal(await lost.text(), "");
+	const rejected = await send({}, bindings);
+	assert.equal(rejected.headers.get("X-Team-Posts-Handoff"), "rejected");
+	assert.equal(await rejected.text(), "");
 }
 const root = `${output("app")}/bundle`;
 const client = {
@@ -294,7 +299,7 @@ try {
 	const installed = await rows();
 	assert.deepEqual(
 		installed.map((row) => row.id),
-		["0001", "0002", "0003", "0005", "0006"],
+		["0001", "0002", "0003", "0005", "0006", "0007"],
 	);
 	assert.equal(
 		installed[2].checksum,

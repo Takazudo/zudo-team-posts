@@ -1,5 +1,30 @@
 // Lucide and Feather. Licenses in the runtime package NOTICE.txt.
 const paths = {
+	mail: (
+		<>
+			<rect x="2" y="4" width="20" height="16" rx="2" />
+			<path d="m2 6 10 7 10-7" />
+		</>
+	),
+	pending: (
+		<>
+			<circle cx="12" cy="12" r="9" />
+			<path d="M12 7v5l3 2" />
+		</>
+	),
+	accepted: (
+		<>
+			<circle cx="12" cy="12" r="9" />
+			<path d="m8 12 3 3 5-6" />
+		</>
+	),
+	expired: <path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4" />,
+	cancelled: (
+		<>
+			<circle cx="12" cy="12" r="9" />
+			<path d="m6 6 12 12" />
+		</>
+	),
 	maximize: <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />,
 	restore: <path d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5" />,
 	save: <path d="M4 3h12l5 5v13H3V3h1M8 3v6h8V3M7 21v-7h10v7" />,

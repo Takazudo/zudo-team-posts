@@ -1,3 +1,4 @@
+import "./invitations.test.mjs";
 import "./google.test.mjs";
 import "./public.test.mjs";
 import "./notifications.test.mjs";
@@ -369,7 +370,11 @@ test("packaged mail failures and suppression are actionable only for administrat
 	status = 204;
 	assert.equal(await generic("admin@example.test"), guest);
 	assert.equal(mf.messages.length, 4);
-	const accepted = await invite();
+	await db.prepare("UPDATE tp_invitations SET issued=issued-61").run();
+	const generation = await db
+		.prepare("SELECT id FROM tp_invitations")
+		.first("id");
+	const accepted = await post(mf, { action: "resend", id: generation }, admin);
 	assert.equal(accepted.status, 303);
 	const target = new URL(accepted.headers.get("location"), await mf.ready);
 	const notice = accepted.headers.get("set-cookie");

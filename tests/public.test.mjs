@@ -64,6 +64,10 @@ test("only the approved current team revision and its referenced PNG are public"
 			{ publish, id, expected, key: crypto.randomUUID() },
 		);
 	await db.batch([
+		...readFileSync(runtime + "/migrations/0007.down.sql", "utf8")
+			.split("\n-- next\n")
+			.map((sql) => db.prepare(sql)),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0007'"),
 		...readFileSync(runtime + "/migrations/0006.down.sql", "utf8")
 			.split("\n-- next\n")
 			.map((sql) => db.prepare(sql)),

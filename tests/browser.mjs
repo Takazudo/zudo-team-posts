@@ -36,9 +36,14 @@ const base = "http://127.0.0.1:" + catalog.address().port;
 import assert from "node:assert/strict";
 import { exerciseReading } from "./reading.mjs";
 import { worker, migrate, seed } from "../scripts/local.mjs";
-const mf = await worker(false, ({ email }) =>
-	email === "paused@example.test" ? 503 : 204,
-);
+const mf = await worker(false, ({ email }) => {
+	if (email === "blocked@example.test")
+		return new Response(null, {
+			status: 400,
+			headers: { "X-Team-Posts-Handoff": "rejected" },
+		});
+	return email === "paused@example.test" ? 503 : 204;
+});
 const browser = await chromium.launch({
 	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 });
@@ -246,6 +251,15 @@ try {
 		assert.equal(await actual.getByLabel("Email").inputValue(), "");
 	}
 	await actual.getByRole("button", { name: "Invite member" }).click();
+	await actual.getByLabel("Email address").fill("blocked@example.test");
+	await actual.getByText("Send invitation").click();
+	await feedback(
+		actual,
+		"invite-rejected",
+		/rejected the invitation before sending/,
+	);
+	assert.ok(!(await actual.content()).includes("blocked@example.test"));
+	await actual.getByRole("button", { name: "Invite member" }).click();
 	await actual.getByLabel("Email address").fill("reader@example.test");
 	await actual.getByText("Send invitation").click();
 	assert.equal(mf.messages.at(-1).email, "reader@example.test");
@@ -287,7 +301,43 @@ try {
 		.locator("#profile > .portrait img")
 		.getAttribute("src");
 	await captureAccount(signIn, "member");
+	// Native dialogs and ordinary POSTs must work in this JavaScript-disabled context.
+	assert.equal(actual.url(), url + "account?section=invitations#members");
+	// The same fragment navigation would keep the pre-redemption document.
 	await actual.reload();
+	await actual.locator(".inv-status.accepted").first().waitFor();
+	await actual
+		.locator(".inv-item")
+		.filter({ hasText: "blocked@example.test" })
+		.getByText("Mail handoff failed")
+		.waitFor();
+	const unconfirmed = actual
+		.locator(".inv-item")
+		.filter({ hasText: "paused@example.test" });
+	await unconfirmed.getByText("Mail handoff unconfirmed").waitFor();
+	await unconfirmed.locator(".inv-status.pending").waitFor();
+	assert.equal(await unconfirmed.getByText("Mail handoff failed").count(), 0);
+	const cancel = unconfirmed.getByRole("button", {
+		name: /Cancel invitation for/,
+	});
+	await cancel.focus();
+	await actual.keyboard.press("Enter");
+	const confirm = actual.getByRole("dialog");
+	await confirm.waitFor();
+	await actual.keyboard.press("Tab");
+	assert.ok(
+		await confirm.evaluate((el) => el.contains(document.activeElement)),
+	);
+	await actual.keyboard.press("Escape");
+	assert.ok(await cancel.evaluate((el) => el === document.activeElement));
+	await cancel.click();
+	await confirm.getByRole("button", { name: "Cancel invitation" }).click();
+	await actual.locator(".inv-status.cancelled").waitFor();
+	await actual.locator('select[name="status"]').selectOption("cancelled");
+	await actual.getByRole("button", { name: "Filter" }).click();
+	await actual.waitForURL(/status=cancelled/);
+	assert.equal(await actual.locator(".inv-item").count(), 1);
+	await actual.getByRole("link", { name: "Members", exact: true }).click();
 	await actual
 		.locator("form")
 		.filter({ hasText: "reader@example.test" })

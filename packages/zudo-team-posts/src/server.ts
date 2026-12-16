@@ -1,3 +1,4 @@
+import { invitations, invitationPath } from "./invitations.js";
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { preferenceHash, writerHash } from "./writerbundle.js";
 export {
@@ -112,9 +113,9 @@ export async function withMember(
 export function documentHtml(name: string) {
 	return page(home(name));
 }
-function invitationNotice(url: URL, maxAge: number) {
+function invitationNotice(url: URL, maxAge: number, state = "accepted") {
 	const secure = url.protocol === "https:" ? "; Secure" : "";
-	return `tp-invitation=accepted; Path=/account; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure}`;
+	return `tp-invitation=${state}; Path=/account; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure}`;
 }
 async function renderAccount(
 	views: Partial<TeamViews>,
@@ -126,8 +127,14 @@ async function renderAccount(
 ) {
 	const url = new URL(request.url);
 	const me = error === "code" ? null : await identity(request, env);
+	const list =
+		me?.role === "admin" &&
+		request.method === "GET" &&
+		url.searchParams.get("section") === "invitations"
+			? await invitations(env.DB, url, me.id)
+			: undefined;
 	const members =
-		me?.role === "admin"
+		me?.role === "admin" && !list && status < 409
 			? (
 					await env.DB.prepare(
 						"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
@@ -138,9 +145,9 @@ async function renderAccount(
 	const render = views.account ?? teamViews.account;
 	const notice =
 		request.method === "GET" &&
-		/(?:^|;\s*)tp-invitation=accepted(?:;|$)/.test(
+		/(?:^|;\s*)tp-invitation=(accepted|cancelled)(?:;|$)/.exec(
 			request.headers.get("Cookie") ?? "",
-		);
+		)?.[1];
 	const response = html(
 		page(
 			render({
@@ -154,7 +161,9 @@ async function renderAccount(
 				members,
 				back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
 				sent: !me && !error && url.searchParams.has("sent"),
-				invitationAccepted: me?.role === "admin" && notice,
+				invitations: list,
+				invitationCancelled: me?.role === "admin" && notice === "cancelled",
+				invitationAccepted: me?.role === "admin" && notice === "accepted",
 				feedback: error
 					? {
 							code: error,
@@ -279,16 +288,58 @@ async function settings(
 						)
 						.bind(intro, avatar || null, me.id),
 				]);
-			} else if (action === "invite") {
-				const email = get("email").toLowerCase();
-				if (!validEmail(email))
+			} else if (
+				action === "cancel" ||
+				action === "resend" ||
+				action === "invite"
+			) {
+				const id = get("id"),
+					expected = get("expected") || "pending";
+				const stale = () => renderAccount(views, request, env, "stale", 409);
+				if (action !== "invite" && !/^[a-f0-9]{32}$/.test(id)) return stale();
+				if (action === "cancel") {
+					const result = await db
+						.prepare(`UPDATE tp_invitations SET cancelled=unixepoch()
+ WHERE id=? AND cancelled IS NULL AND accepted IS NULL AND expires>unixepoch()
+ AND NOT EXISTS(SELECT 1 FROM user WHERE email=tp_invitations.email)
+ AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role='admin')`)
+						.bind(id, me.id)
+						.run();
+					if (!result.meta.changes) return stale();
+					const response = redirect(invitationPath + "#members");
+					response.headers.append(
+						"Set-Cookie",
+						invitationNotice(url, 30, "cancelled"),
+					);
+					return response;
+				}
+				const email =
+					action === "invite"
+						? get("email").toLowerCase()
+						: (
+								await db
+									.prepare("SELECT email FROM tp_invitations WHERE id=?")
+									.bind(id)
+									.first<{ email: string }>()
+							)?.email;
+				if (!email && action === "resend") return stale();
+				if (!email || !validEmail(email))
 					return renderAccount(views, request, env, "invite", 400);
-				const outcome = await issueCode(env, email, me.id);
+				const outcome = await issueCode(
+					env,
+					email,
+					me.id,
+					action === "resend" ? id : undefined,
+					expected,
+				);
 				if (outcome === "failed")
+					return renderAccount(views, request, env, "rejected", 503);
+				if (outcome === "unknown")
 					return renderAccount(views, request, env, "delivery", 503);
+				if (outcome === "suppressed" && action === "resend") return stale();
 				if (outcome === "suppressed")
 					return renderAccount(views, request, env, "suppressed", 409);
-				const accepted = redirect("/account#members");
+				const accepted = redirect(invitationPath + "#members");
 				accepted.headers.append("Set-Cookie", invitationNotice(url, 30));
 				return accepted;
 			} else if (["member", "admin", "revoked"].includes(action)) {
