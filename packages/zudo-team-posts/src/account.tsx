@@ -273,6 +273,7 @@ function account({
 						/>
 						{me.role === "admin" && (
 							<section tabindex={-1} id="members">
+							<a href="/?view=team">Team settings</a>
 								<div class="line">
 									<h2>Manage members</h2>
 									{editor("invite", me)}

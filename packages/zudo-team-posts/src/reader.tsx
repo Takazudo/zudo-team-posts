@@ -1,4 +1,5 @@
 import { writingRequest, writingView } from "./writer.js";
+import { notificationSettings } from "./notificationview.js";
 import { font } from "./inter.js";
 import { script } from "./resources.js";
 import { Icon } from "./icons.js";
@@ -297,7 +298,8 @@ export async function articlePage(
 	try {
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
-		if (request.method === "POST") {
+		const settings = view === "team" || view === "slack";
+		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
 			if (!size || Number(size) > 5300000)
 				return new Response(null, { status: 413 });
@@ -402,7 +404,7 @@ export async function articlePage(
 				<div
 					class="tp"
 					data-reader={me.id}
-					data-screen={screen}
+					data-screen={settings ? "settings" : screen}
 					data-layout={layout}
 					data-outline={String(hasOutline)}
 				>
@@ -501,6 +503,15 @@ export async function articlePage(
 								<Icon name="file-pen-line" />
 								Drafts
 							</a>
+							{me.role === "admin" && (
+								<a
+									href="/?view=team"
+									aria-current={settings ? "page" : undefined}
+								>
+									<Icon name="settings" />
+									Team settings
+								</a>
+							)}
 							{view !== "write" && (
 								<a href="/account">
 									<Icon name="settings" />
@@ -554,6 +565,14 @@ export async function articlePage(
 				</div>,
 			);
 		if (view === "write") return shell(await writingView(api, id, me));
+		if (settings)
+			return await notificationSettings(
+				request,
+				env,
+				me,
+				view === "team",
+				shell,
+			);
 		if (view === "drafts") {
 			const list = await api.drafts(params.get("cursor") ?? "");
 			return shell(

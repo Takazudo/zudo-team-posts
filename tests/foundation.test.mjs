@@ -1,3 +1,4 @@
+import "./notifications.test.mjs";
 import "./articles.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";

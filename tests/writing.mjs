@@ -126,6 +126,16 @@ try {
 	);
 	await account.reload();
 	assert.equal(await toggle.isChecked(), false);
+	// The account link and writer rail both reach admin-only settings.
+	await account.getByRole("link", { name: "Team settings" }).click();
+	await account.waitForURL("**/?view=team");
+	await account.getByRole("link", { name: "New post" }).click();
+	await account.waitForSelector(".cm-content");
+	await account.getByRole("link", { name: "Team settings" }).click();
+	await account.waitForURL("**/?view=team");
+	await account
+		.getByRole("link", { name: "Configure Slack notifications" })
+		.waitFor();
 	await account.close();
 	assert.equal(await page.locator(".cm-editor").count(), 1);
 	await page.emulateMedia({ colorScheme: "light" });
@@ -440,6 +450,7 @@ try {
 	await page.getByText("Invite Editor Two").click();
 	await notice(page, "Editors updated");
 	const second = await open(peer, path);
+	assert.equal(await second.locator('a[href="/?view=team"]').count(), 0);
 	await second.fill("#title", "Peer title");
 	await second.click("#save");
 	await notice(second, "Saved v3");
