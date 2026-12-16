@@ -4,67 +4,144 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { digest, names, verifyBytes } from "./pack.mjs";
 
 export const repo = "Takazudo/zudo-team-posts";
+const repositoryId = 1498986557;
+const workflow = ".github/workflows/rehearse.yml";
+const workflowRef = repo + "/" + workflow + "@refs/heads/main";
+const dispatcher = { id: 128233, login: "Takazudo" };
 export function api(path) {
 	return JSON.parse(
-		execFileSync("gh", ["api", "repos/" + repo + "/" + path], {
-			encoding: "utf8",
-		}),
-	);
-}
-export function gate(env, request = api) {
-	const sha = env.EXPECTED_SHA;
-	assert.match(sha, /^[0-9a-f]{40}$/);
-	assert.equal(env.GITHUB_REPOSITORY, repo);
-	assert.equal(env.GITHUB_REF, "refs/heads/main");
-	assert.equal(env.GITHUB_EVENT_NAME, "workflow_dispatch");
-	assert.equal(env.GITHUB_SHA, sha);
-	const main = request("branches/main");
-	assert.equal(main.commit.sha, sha);
-	assert.equal(main.protected, true, "Owner must protect main before dispatch");
-	const environment = request("environments/" + env.TARGET_ENVIRONMENT);
-	assert.ok(
-		environment.protection_rules.some(
-			(r) =>
-				r.type === "required_reviewers" &&
-				r.reviewers.length &&
-				r.prevent_self_review,
+		execFileSync(
+			"gh",
+			["api", "--hostname", "github.com", "repos/" + repo + "/" + path],
+			{ encoding: "utf8" },
 		),
 	);
-	assert.equal(environment.deployment_branch_policy?.protected_branches, true);
-	const [run] = request(
+}
+function positive(id) {
+	assert.ok(Number.isSafeInteger(id) && id > 0);
+	return id;
+}
+function actor(user) {
+	assert.equal(user.type, "User");
+	assert.equal(user.id, dispatcher.id);
+	assert.equal(user.login, dispatcher.login);
+	return { id: user.id, login: user.login };
+}
+export function source(sha, runId, request, completed) {
+	assert.match(sha, /^[0-9a-f]{40}$/);
+	positive(runId);
+	const main = request("branches/main");
+	assert.equal(main.commit.sha, sha);
+	assert.equal(main.protected, true);
+	const run = request("actions/runs/" + runId);
+	assert.equal(run.id, runId);
+	assert.equal(run.repository.full_name, repo);
+	assert.equal(run.repository.id, repositoryId);
+	assert.equal(run.head_repository.id, repositoryId);
+	assert.equal(run.path, workflow);
+	const active = request("actions/workflows/rehearse.yml");
+	assert.equal(active.path, workflow);
+	assert.equal(active.state, "active");
+	assert.equal(run.workflow_id, positive(active.id));
+	assert.equal(run.event, "workflow_dispatch");
+	assert.equal(run.head_branch, "main");
+	assert.equal(run.head_sha, sha);
+	assert.equal(run.run_attempt, 1, "Reruns require a fresh dispatch");
+	assert.equal(run.status, completed ? "completed" : "in_progress");
+	assert.equal(run.conclusion, completed ? "success" : null);
+	const [ci] = request(
 		"actions/workflows/verify.yml/runs?branch=main&event=push&head_sha=" +
 			sha +
 			"&per_page=1",
 	).workflow_runs;
-	assert.equal(run.head_sha, sha);
-	assert.equal(run.head_branch, "main");
-	assert.equal(run.event, "push");
-	assert.equal(run.conclusion, "success");
-	assert.equal(run.status, "completed");
-	const [job] = request(
-		"actions/runs/" + run.id + "/attempts/" + run.run_attempt + "/jobs",
-	).jobs.filter((j) => j.name === "foundation");
+	assert.equal(ci.repository.id, repositoryId);
+	assert.equal(ci.path, ".github/workflows/verify.yml");
+	assert.equal(ci.head_sha, sha);
+	assert.equal(ci.head_branch, "main");
+	assert.equal(ci.event, "push");
+	assert.equal(ci.conclusion, "success");
+	assert.equal(ci.status, "completed");
+	const jobs = request(
+		"actions/runs/" +
+			positive(ci.id) +
+			"/attempts/" +
+			positive(ci.run_attempt) +
+			"/jobs",
+	).jobs;
+	assert.equal(jobs.length, 1);
+	const [job] = jobs;
+	assert.equal(job.name, "foundation");
 	assert.equal(job.conclusion, "success");
 	assert.ok(
 		job.steps.some(
 			(s) => s.name === "Run pnpm verify" && s.conclusion === "success",
 		),
 	);
-	return run.id + "." + run.run_attempt;
+	return {
+		phase: "rehearsal-only",
+		repository: repo,
+		repositoryId,
+		workflow: workflowRef,
+		workflowId: run.workflow_id,
+		event: run.event,
+		actor: actor(run.actor),
+		triggeringActor: actor(run.triggering_actor),
+		sha,
+		run: run.id,
+		attempt: run.run_attempt,
+		foundation: ci.id + "." + ci.run_attempt,
+	};
 }
-export function checkManifest(dir, env, foundation) {
+export function gate(env, request = api) {
+	assert.equal(env.GITHUB_REPOSITORY, repo);
+	assert.equal(env.GITHUB_REPOSITORY_ID, String(repositoryId));
+	assert.equal(env.GITHUB_REF, "refs/heads/main");
+	assert.equal(env.GITHUB_REF_PROTECTED, "true");
+	assert.equal(env.GITHUB_EVENT_NAME, "workflow_dispatch");
+	assert.equal(env.GITHUB_WORKFLOW_REF, workflowRef);
+	assert.equal(env.GITHUB_WORKFLOW_SHA, env.EXPECTED_SHA);
+	assert.equal(env.GITHUB_SHA, env.EXPECTED_SHA);
+	assert.equal(env.GITHUB_RUN_ATTEMPT, "1");
+	assert.match(env.GITHUB_RUN_ID, /^[1-9]\d*$/);
+	const context = source(
+		env.EXPECTED_SHA,
+		Number(env.GITHUB_RUN_ID),
+		request,
+		false,
+	);
+	assert.equal(env.GITHUB_ACTOR, context.actor.login);
+	assert.equal(env.GITHUB_ACTOR_ID, String(context.actor.id));
+	assert.equal(env.GITHUB_TRIGGERING_ACTOR, context.triggeringActor.login);
+	return context;
+}
+export function evidence(
+	context,
+	artifactId,
+	archiveHash,
+	manifestHash,
+	dir,
+	request = api,
+) {
+	assert.match(archiveHash, /^[0-9a-f]{64}$/);
+	assert.match(manifestHash, /^[0-9a-f]{64}$/);
+	const artifact = request("actions/artifacts/" + positive(artifactId));
+	assert.equal(artifact.id, artifactId);
+	assert.equal(artifact.workflow_run.head_sha, context.sha);
+	assert.equal(artifact.workflow_run.id, context.run);
+	assert.equal(artifact.workflow_run.repository_id, repositoryId);
+	assert.equal(artifact.name, "pair-" + context.run + "-" + context.attempt);
+	assert.equal(artifact.expired, false);
+	assert.ok(Date.parse(artifact.expires_at) > Date.now());
+	assert.equal(artifact.digest, "sha256:" + archiveHash);
 	const content = readFileSync(dir + "/manifest.json");
-	assert.equal(digest(content), env.MANIFEST_SHA256);
+	assert.equal(digest(content), manifestHash);
 	const m = JSON.parse(content);
 	assert.equal(m.repository, repo);
-	assert.equal(m.sha, env.EXPECTED_SHA);
-	assert.equal(
-		m.workflow,
-		repo + "/.github/workflows/rehearse.yml@refs/heads/main",
-	);
-	assert.equal(m.foundation, foundation);
-	assert.equal(m.run, env.CANDIDATE_RUN);
-	assert.equal(m.attempt, env.CANDIDATE_ATTEMPT);
+	assert.equal(m.sha, context.sha);
+	assert.equal(m.workflow, workflowRef);
+	assert.equal(m.foundation, context.foundation);
+	assert.equal(m.run, String(context.run));
+	assert.equal(m.attempt, String(context.attempt));
 	assert.equal(m.tag, "latest");
 	assert.equal(m.registry, "https://registry.npmjs.org/");
 	assert.deepEqual(
@@ -72,47 +149,45 @@ export function checkManifest(dir, env, foundation) {
 		names,
 	);
 	for (const p of m.packages) {
-		assert.match(p.version, /^\d+\.\d+\.\d+$/);
+		assert.equal(p.version, "0.1.0");
 		assert.equal(
 			p.filename,
 			p.name.replace("@", "").replace("/", "-") + "-" + p.version + ".tgz",
 		);
 		verifyBytes(readFileSync(dir + "/" + p.filename), p);
 	}
-	return m;
+	return {
+		...context,
+		artifactId,
+		archiveHash,
+		manifestHash,
+		expires: artifact.expires_at,
+	};
 }
 if (import.meta.main) {
 	const env = process.env;
-	const id = gate(env);
-	if (env.FOUNDATION_RUN) assert.equal(id, env.FOUNDATION_RUN);
-	appendFileSync(env.GITHUB_OUTPUT, "foundation=" + id + "\n");
-	if (process.argv[2] === "receipt") {
-		assert.match(env.FOUNDATION_RUN, /^[1-9]\d*\.[1-9]\d*$/);
-		assert.match(env.CANDIDATE_RUN, /^[1-9]\d*$/);
-		assert.match(env.CANDIDATE_ATTEMPT, /^[1-9]\d*$/);
-		assert.match(env.ARTIFACT_ID, /^[1-9]\d*$/);
-		const artifact = api("actions/artifacts/" + env.ARTIFACT_ID);
-		assert.equal(artifact.workflow_run.head_sha, env.EXPECTED_SHA);
-		assert.equal(artifact.workflow_run.id, Number(env.CANDIDATE_RUN));
-		assert.equal(
-			artifact.name,
-			"pair-" + env.CANDIDATE_RUN + "-" + env.CANDIDATE_ATTEMPT,
+	const context = gate(env);
+	if (process.argv[2] === "start") {
+		appendFileSync(
+			env.GITHUB_OUTPUT,
+			"foundation=" + context.foundation + "\n",
 		);
-		assert.equal(artifact.expired, false);
-		assert.ok(Date.parse(artifact.expires_at) > Date.now());
-		assert.match(artifact.digest, /^sha256:[a-f0-9]{64}$/);
-		const hash = digest(readFileSync("dist/candidate/manifest.json"));
-		checkManifest("dist/candidate", env, id);
+	} else {
+		assert.equal(process.argv[2], "receipt");
+		assert.equal(env.FOUNDATION_RUN, context.foundation);
+		assert.match(env.ARTIFACT_ID, /^[1-9]\d*$/);
+		const record = evidence(
+			context,
+			Number(env.ARTIFACT_ID),
+			env.ARCHIVE_SHA256,
+			env.MANIFEST_SHA256,
+			"dist/candidate",
+		);
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			[
-				"Candidate " + env.EXPECTED_SHA,
-				"Foundation " + id,
-				"Artifact " + artifact.id,
-				artifact.digest,
-				"Expires " + artifact.expires_at,
-				"Manifest SHA-256 " + hash,
-			].join("\n\n") + "\n",
+			"Unapproved rehearsal evidence only\n\n    " +
+				JSON.stringify(record) +
+				"\n",
 		);
 	}
 }

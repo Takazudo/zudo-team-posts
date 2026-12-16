@@ -13,7 +13,6 @@ permissions:
   actions: read
 env:
   EXPECTED_SHA: ${{ inputs.sha || github.event.pull_request.head.sha }}
-  TARGET_ENVIRONMENT: npm-rehearsal
 jobs:
   authorize:
     if: github.event_name == 'workflow_dispatch'
@@ -30,7 +29,7 @@ jobs:
           node-version-file: .node-version
           package-manager-cache: false
       - id: guard
-        run: node scripts/release/gate.mjs
+        run: node scripts/release/gate.mjs start
         env:
           GH_TOKEN: ${{ github.token }}
   pair:
@@ -86,10 +85,10 @@ jobs:
     outputs:
       manifest: ${{ steps.test.outputs.manifest }}
       artifact: ${{ steps.archive.outputs.artifact-id }}
-  attest-rehearsal:
+      archive_digest: ${{ steps.archive.outputs.artifact-digest }}
+  record-evidence:
     needs: [authorize, pair]
     if: github.event_name == 'workflow_dispatch'
-    environment: npm-rehearsal
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -110,6 +109,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FOUNDATION_RUN: ${{ needs.authorize.outputs.foundation }}
           MANIFEST_SHA256: ${{ needs.pair.outputs.manifest }}
+          ARCHIVE_SHA256: ${{ needs.pair.outputs.archive_digest }}
           ARTIFACT_ID: ${{ needs.pair.outputs.artifact }}
-          CANDIDATE_RUN: ${{ github.run_id }}
-          CANDIDATE_ATTEMPT: ${{ github.run_attempt }}
