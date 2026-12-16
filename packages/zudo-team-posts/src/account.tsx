@@ -234,6 +234,7 @@ function account({
 				{me ? (
 					<>
 						<h1>Personal settings</h1>
+						<a href="/connections">Manage connected apps</a>
 						<section
 							tabindex={-1}
 							id="profile"

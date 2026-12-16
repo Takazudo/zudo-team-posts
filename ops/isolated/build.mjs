@@ -8,7 +8,10 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { resolve } from "node:path";
-import { routeSource } from "../../packages/zudo-team-posts/dist/routes.js";
+import {
+	protocolSource,
+	routeSource,
+} from "../../packages/zudo-team-posts/dist/routes.js";
 import { validate, fixture, firstInstall } from "./target.mjs";
 
 const input = process.argv[2];
@@ -77,6 +80,7 @@ for (const [kind, values] of Object.entries({
 			`${cwd}/node_modules/@takazudo/zudo-team-posts`,
 			"dir",
 		);
+		writeFileSync(`${cwd}/protocol.tsx`, protocolSource);
 		mkdirSync(`${cwd}/pages`);
 		mkdirSync(`${cwd}/public`);
 		for (const route of ["home", "account", "ready"])

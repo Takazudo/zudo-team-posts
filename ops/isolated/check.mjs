@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -200,6 +200,11 @@ if (disabled) {
 	);
 }
 const root = `${output("app")}/bundle`;
+const client = {
+	id: "notes",
+	redirect: "https://client.example.test/callback",
+	scopes: ["read"],
+};
 const mf = new Miniflare(
 	convertV4MiniflareOptions({
 		host: "127.0.0.1",
@@ -220,6 +225,7 @@ const mf = new Miniflare(
 		},
 		bindings: {
 			BETTER_AUTH_URL: fixture.origin,
+			AGENT_CLIENTS: JSON.stringify([client]),
 			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
 			...(disabled ? {} : { BOOTSTRAP_EMAIL: fixture.recipient }),
 		},
@@ -253,7 +259,7 @@ try {
 	const installed = await rows();
 	assert.deepEqual(
 		installed.map((row) => row.id),
-		["0001", "0002", "0003"],
+		["0001", "0002", "0003", "0005"],
 	);
 	assert.equal(
 		installed[2].checksum,
@@ -318,7 +324,84 @@ try {
 			await (await get("/account", headers)).text(),
 			/Manage members/,
 		);
-		// Roll back only the article step in this disposable populated installation.
+		assert.match(
+			await (await get("/account", headers)).text(),
+			/href="\/connections"/,
+		);
+		assert.equal((await get("/connections", headers)).status, 200);
+		assert.equal(
+			(await get("/.well-known/oauth-authorization-server")).status,
+			200,
+		);
+		assert.equal((await get("/api/v1/search")).status, 401);
+		assert.equal((await get("/api/mcp")).status, 405);
+		for (const path of ["/api/mcp", "/api/v1"]) {
+			const verifier = randomBytes(40).toString("base64url");
+			const params = {
+				client_id: client.id,
+				redirect_uri: client.redirect,
+				resource: fixture.origin + path,
+			};
+			const consent =
+				"/oauth/authorize?" +
+				new URLSearchParams({
+					...params,
+					response_type: "code",
+					state: "synthetic",
+					scope: "read",
+					code_challenge: createHash("sha256")
+						.update(verifier)
+						.digest("base64url"),
+					code_challenge_method: "S256",
+				});
+			const sendForm = (route, data, extra = {}) =>
+				mf.dispatchFetch(fixture.origin + route, {
+					method: "POST",
+					headers: {
+						"Content-Type": "application/x-www-form-urlencoded",
+						...extra,
+					},
+					body: new URLSearchParams(data).toString(),
+					redirect: "manual",
+				});
+			const approved = await sendForm(
+				consent,
+				{ decision: "allow", read: "yes" },
+				{ ...headers, Origin: fixture.origin },
+			);
+			assert.equal(approved.status, 200);
+			const link = (await approved.text()).match(/href="(https:[^"]+)"/)[1];
+			const code = new URL(link.replaceAll("&amp;", "&")).searchParams.get(
+				"code",
+			);
+			const token = await sendForm("/oauth/token", {
+				...params,
+				code,
+				code_verifier: verifier,
+				grant_type: "authorization_code",
+			});
+			assert.equal(token.status, 200);
+			const auth = {
+				Authorization: "Bearer " + (await token.json()).access_token,
+			};
+			if (path === "/api/mcp") {
+				const res = await mf.dispatchFetch(params.resource, {
+					method: "POST",
+					headers: { ...auth, "Content-Type": "application/json" },
+					body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+				});
+				assert.equal(res.status, 200);
+				assert.deepEqual(
+					(await res.json()).result.tools.map((t) => t.name),
+					["search", "fetch"],
+				);
+			} else
+				assert.deepEqual(
+					(await (await get(path + "/search", auth)).json()).items,
+					[],
+				);
+		}
+		// Upgrade a populated 0003 installation before checking the older article rollback.
 		await db
 			.prepare(
 				"INSERT INTO tp_posts(id,owner,client) SELECT 'fixture',id,'web' FROM tp_members LIMIT 1",
@@ -329,6 +412,14 @@ try {
 		const current = await history();
 		assert.deepEqual(current.apply, []);
 		assert.equal(await posts(), 1);
+		const articles = installed.slice(0, 3);
+		await batch(current.rollback.slice(0, -plan(articles).rollback.length));
+		assert.deepEqual(await rows(), articles);
+		assert.equal((await get("/ready")).status, 503);
+		await batch((await history()).apply);
+		assert.deepEqual(await rows(), installed);
+		assert.equal(await posts(), 1);
+		assert.equal((await get("/ready")).status, 204);
 		const previous = installed.slice(0, 2);
 		const priorRollback = plan(previous).rollback;
 		assert.deepEqual(

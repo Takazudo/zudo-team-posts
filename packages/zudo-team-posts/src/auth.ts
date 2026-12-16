@@ -1,3 +1,4 @@
+import { validRegistry } from "./registry.js";
 import { betterAuth } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -25,6 +26,7 @@ export interface Bindings {
 	BETTER_AUTH_URL: string;
 	BETTER_AUTH_SECRET: string;
 	BOOTSTRAP_EMAIL?: string;
+	AGENT_CLIENTS?: string;
 	MAIL: { fetch(request: Request): Promise<Response> };
 }
 export interface Identity {
@@ -56,6 +58,7 @@ export async function ready(request: Request, env: Bindings) {
 	if (
 		!sameOrigin(request, env) ||
 		!hasSecret(env) ||
+		!validRegistry(JSON.parse(env.AGENT_CLIENTS ?? "[]")) ||
 		typeof env.MAIL?.fetch !== "function"
 	)
 		return false;
@@ -64,7 +67,9 @@ export async function ready(request: Request, env: Bindings) {
  EXISTS(SELECT 1 FROM tp_members WHERE role='admin') hasAdmin
  WHERE EXISTS(SELECT 1 FROM tp_migrations WHERE id='0001' AND checksum='ea7d04fd4e7cf624cb7ac3e059b74834d3e460daccc3c6e0ce8968af52ed516c') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0002' AND checksum='f1b4ebf95c8571c486cb6290262c64b50c11d908c88b631c7fee1fba95b187b7') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0003' AND checksum='0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_posts')`).first<{
+ EXISTS(SELECT 1 FROM tp_migrations WHERE id='0003' AND checksum='0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_posts') AND
+ EXISTS(SELECT 1 FROM tp_migrations WHERE id='0005' AND checksum='9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62') AND
+ EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_connections')`).first<{
 			enrolled: number;
 			hasAdmin: number;
 		}>();
