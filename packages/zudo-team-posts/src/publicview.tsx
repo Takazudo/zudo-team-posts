@@ -78,7 +78,7 @@ export async function publicSettings(
 				<button type="submit" class="primary" name="action" value={action}>
 					{label}
 				</button>
-				<a href={revision ? settings : "/?view=team"}>Cancel</a>
+				{notice && <a href={revision ? settings : "/?view=team"}>Cancel</a>}
 			</div>
 		</form>
 	);
@@ -95,7 +95,7 @@ export async function publicSettings(
 			.first<Post & { version: number; seq: number }>();
 		if (!post) return error(409);
 		return shell(
-			<div class="notifications">
+			<div class="notifications public-settings">
 				<a href={settings}>Public reading</a>
 				<h1>Review version {post.version}</h1>
 				<p>
@@ -129,7 +129,7 @@ export async function publicSettings(
 			).results
 		: [];
 	return shell(
-		<div class="notifications team-settings">
+		<div class="notifications public-settings">
 			<a href="/?view=team">Team settings</a>
 			<h1>Public reading</h1>
 			<section class="box">

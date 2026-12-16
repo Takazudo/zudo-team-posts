@@ -284,21 +284,13 @@ try {
 	);
 	await run("node", ["verify.mjs"], app);
 	env.PROTOCOL_GENERATED = "1";
-	console.log(
-		await run(
-			"node",
-			[
-				"--test",
-				fileURLToPath(
-					new URL("../../../tests/protocol.test.mjs", import.meta.url),
-				),
-				fileURLToPath(
-					new URL("../../../tests/public.test.mjs", import.meta.url),
-				),
-			],
-			app,
-		),
-	);
+	// Generated workers persist their D1 state in the same installation.
+	for (const suite of ["protocol", "public"]) {
+		await run("npm", ["run", "db:rollback:local"], app);
+		await run("npm", ["run", "db:migrate:local"], app);
+		const test = new URL(`../../../tests/${suite}.test.mjs`, import.meta.url);
+		console.log(await run("node", ["--test", fileURLToPath(test)], app));
+	}
 	if (process.argv.includes("--browser")) {
 		await run("npm", ["run", "db:rollback:local"], app);
 		await run("npm", ["run", "db:migrate:local"], app);
