@@ -1,5 +1,7 @@
 # Run a private example locally
 
+For a separate hosted QA installation, follow [Cloudflare setup](cloudflare.md). The local example below must not be deployed.
+
 Use Linux x64, Node 26.15.0 and pnpm 10.32.1. From a clean checkout run the following commands. No Cloudflare account, credentials, mail server or Slack workspace is needed.
 
 ```sh
