@@ -227,7 +227,7 @@ function navigation(s: Studio) {
 					link(
 						"settings",
 						"Team settings",
-						"/settings",
+						"/?view=team",
 						s.screen === "settings",
 					)}
 			</div>

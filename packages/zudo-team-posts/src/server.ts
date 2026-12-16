@@ -1,4 +1,3 @@
-import { notificationSettings } from "./notificationview.js";
 export {
 	simulateNext,
 	FakeNotifications,
@@ -296,13 +295,10 @@ export async function handle(
 		if (route === "account") return await settings(request, env, views);
 		if (route !== "home") return reply(404);
 		const view = new URL(request.url).searchParams.get("view");
-		if (view === "team" || view === "slack")
-			return withMember(request, env, "admin", (me) =>
-				notificationSettings(request, env, me, view === "team"),
-			);
-		if (new URL(request.url).searchParams.has("view")) {
+		if (view !== null) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
-			const result = await withMember(request, env, "member", (me) =>
+			const required = view === "team" || view === "slack" ? "admin" : "member";
+			const result = await withMember(request, env, required, (me) =>
 				articlePage(request, env, me),
 			);
 			if (

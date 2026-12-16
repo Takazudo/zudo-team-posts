@@ -1,3 +1,4 @@
+import { Icon } from "./icons.js";
 import { page } from "./account.js";
 import type { Bindings, Identity } from "./auth.js";
 import { StudioMark } from "./studio.js";
@@ -27,6 +28,13 @@ const authors = {
 	human: "People only",
 	agent: "AI agents only",
 };
+function historyStatus(value: string) {
+	return /^(?:pending|sending|unknown|suppressed|rejected|exhausted|simulated:\d{1,12}\.\d{6})$/.test(
+		value,
+	)
+		? value
+		: "unknown";
+}
 const reject = (status: number) =>
 	new Response(
 		page(
@@ -49,7 +57,9 @@ export async function notificationSettings(
 	env: Bindings,
 	me: Identity,
 	team: boolean,
+	shell: (content: Parameters<typeof page>[0]) => Response,
 ) {
+	if (me.role !== "admin") return reject(403);
 	const db = env.DB;
 	const current =
 		(await db
@@ -79,12 +89,17 @@ export async function notificationSettings(
 					"destination",
 					"excerpt",
 					"ack",
+					"enabled",
 				].includes(key) ||
 				form.getAll(key).length !== 1
 			)
 				return reject(400);
 		if (form.get("version") !== String(current.version)) return reject(409);
-		const action = form.get("action");
+		const intent = form.get("action");
+		if (form.has("enabled") && form.get("enabled") !== "yes")
+			return reject(400);
+		const action =
+			intent === "save" ? (form.has("enabled") ? "enable" : "disable") : intent;
 		if (action === "disable") draft = { ...initial, version: current.version };
 		else {
 			const destination = form.get("destination") ?? "",
@@ -106,7 +121,7 @@ export async function notificationSettings(
 				destination,
 				authors: filter as Policy["authors"],
 				excerpt: size === "80" ? 80 : 180,
-				enabled: 1,
+				enabled: action === "preview" && !form.has("enabled") ? 0 : 1,
 			};
 		}
 		if (action !== "preview") {
@@ -138,9 +153,15 @@ export async function notificationSettings(
 		: (
 				await db
 					.prepare(
-						"SELECT revision,status,attempts FROM tp_outbox ORDER BY revision DESC LIMIT 20",
+						"SELECT revision,status,attempts,destination,retry_at FROM tp_outbox ORDER BY revision DESC LIMIT 20",
 					)
-					.all<{ revision: number; status: string; attempts: number }>()
+					.all<{
+						destination: string;
+						retry_at: number | null;
+						revision: number;
+						status: string;
+						attempts: number;
+					}>()
 			).results;
 	const state = current.enabled ? "Simulation enabled" : "Off";
 	const [title, byline, excerpt] = notificationPreview(
@@ -155,179 +176,209 @@ export async function notificationSettings(
 		},
 		draft.excerpt,
 	).split("\n");
-	const content = (
-		<div class="tp account notifications">
-			<header>
-				<a class="line" href="/">
-					<StudioMark /> Team Posts
-				</a>
-			</header>
-			<main>
-				<a href={team ? "/account" : "/?view=team"}>
-					‹ {team ? "Account" : "Team settings"}
-				</a>
-				{team ? (
-					<>
-						<h1>Team settings</h1>
-						<div class="box">
-							<a class="line" href="/account#members">
-								Manage members
-							</a>
-							<a class="line" href="/?view=slack">
-								<SlackMark /> Slack notifications{" "}
-								<span class="push">{state}</span>
-							</a>
+	if (team)
+		return shell(
+			<div class="notifications team-settings">
+				<h1>Team settings</h1>
+				<p>Team Posts · One private team</p>
+				<section class="box">
+					<div class="line">
+						<div>
+							<strong>Members</strong>
+							<em>Manage team members and invitations.</em>
 						</div>
-					</>
-				) : (
-					<>
-						<h1>
-							<SlackMark /> Slack notifications
-						</h1>
-						<p>
-							<strong>Local simulation only.</strong> No messages go to Slack.
-						</p>
-						<p>
-							Only the first publication qualifies. Drafts and updates trigger
-							no notification.
-						</p>
-						{local ? (
-							<form action="/?view=slack" method="post">
-								<div class="controls">
-									<input
-										type="hidden"
-										name="version"
-										value={String(current.version)}
-									/>
-									<div class="box">
-										<div class="line">
-											<strong>Notify Slack</strong>
-											<span>{state}</span>
-										</div>
-										<label class="line">
-											Private channel
-											<select class="push" name="destination">
-												{Array.from(channels, ([id, label]) => (
-													<option
-														key={id}
-														value={id}
-														selected={draft.destination === id}
-													>
-														{label}
-													</option>
-												))}
-											</select>
-										</label>
-										<label class="line">
-											Include
-											<select class="push" name="authors">
-												{Object.entries(authors).map(([id, label]) => (
-													<option
-														key={id}
-														value={id}
-														selected={draft.authors === id}
-													>
-														{label}
-													</option>
-												))}
-											</select>
-										</label>
-										<label class="line">
-											Excerpt
-											<select class="push" name="excerpt">
-												{[80, 180].map((size) => (
-													<option
-														key={size}
-														value={String(size)}
-														selected={draft.excerpt === size}
-													>
-														{size} characters
-													</option>
-												))}
-											</select>
-										</label>
-									</div>
-									<button type="submit" name="action" value="preview">
-										Refresh preview
-									</button>
-									<section>
-										<p id="warning">
-											In a live channel, everyone can read the excerpt even
-											without a Team Posts account. Disabling or changing
-											settings cancels pending summaries.
-										</p>
-										<label>
-											<input
-												type="checkbox"
-												name="ack"
-												value="yes"
-												aria-describedby="warning"
-											/>{" "}
-											I understand who could see the excerpt.
-										</label>
-										<p>
-											<button
-												type="submit"
-												class="primary"
-												name="action"
-												value="enable"
-											>
-												{current.enabled
-													? "Save simulation"
-													: "Enable simulation"}
-											</button>{" "}
-											{!!current.enabled && (
-												<button type="submit" name="action" value="disable">
-													Disable
-												</button>
-											)}
-										</p>
-									</section>
-								</div>
-								<div class="samples">
-									<section class="box">
-										<h2 class="line">
-											<SlackMark /> Message preview{" "}
-											<small class="push">SAMPLE</small>
-										</h2>
-										<strong>{channels.get(draft.destination)}</strong>
-										<div class="line">
-											<StudioMark />
-											<strong>Team Posts</strong> APP
-										</div>
-										<p>{byline} published a post</p>
-										<strong>{title}</strong>
-										<p>{excerpt}</p>
-										<a href="/?view=feed">Open team feed</a> · Sign-in required
-									</section>
-									<section>
-										<h2>Simulation history</h2>
-										{history.length ? (
-											<ol>
-												{history.map((row) => (
-													<li key={row.revision}>
-														Revision {row.revision} · {row.status} · Attempts{" "}
-														{row.attempts}
-													</li>
-												))}
-											</ol>
-										) : (
-											<p>No first publications queued yet.</p>
-										)}
-									</section>
-								</div>
-							</form>
-						) : (
-							<p>
-								Simulation controls are available only on the local test host.
+						<a class="push" href="/account#members">
+							<Icon name="users" /> Members
+						</a>
+					</div>
+					<div class="line">
+						<div>
+							<strong>
+								<SlackMark /> Slack notifications
+							</strong>
+							<em>Share a summary when a new post goes live.</em>
+						</div>
+						<a
+							class="push"
+							aria-label="Configure Slack notifications"
+							href="/?view=slack"
+						>
+							{current.enabled ? "Simulation enabled" : "Configure"}{" "}
+							<Icon name="chevron-right" />
+						</a>
+					</div>
+				</section>
+				<h2>Connected agents</h2>
+				<section class="box">
+					<div class="line">
+						<div>
+							<strong>
+								<Icon name="bot" /> Agent connections
+							</strong>
+							<em>Connection management is unavailable in this preview.</em>
+						</div>
+						<button type="button" class="push" disabled>
+							Manage
+						</button>
+					</div>
+				</section>
+			</div>,
+		);
+	return shell(
+		<div class="notifications">
+			<a href="/?view=team">‹ Team settings</a>
+			<h1>Slack notifications</h1>
+			<p>Send a short summary when a post is first published.</p>
+			{local ? (
+				<form action="/?view=slack" method="post">
+					<div class="controls">
+						<input
+							type="hidden"
+							name="version"
+							value={String(current.version)}
+						/>
+						<div class="box">
+							<label class="line">
+								<span>
+									<strong>Notify Slack</strong>
+									<em>New posts only. Edits and drafts stay quiet.</em>
+								</span>
+								<input
+									class="notify-switch"
+									type="checkbox"
+									aria-label="Notify Slack"
+									name="enabled"
+									value="yes"
+									checked={!!draft.enabled}
+								/>
+							</label>
+							<label class="line">
+								Private channel
+								<select name="destination">
+									{Array.from(channels, ([id, label]) => (
+										<option
+											key={id}
+											value={id}
+											selected={draft.destination === id}
+										>
+											{label}
+										</option>
+									))}
+								</select>
+							</label>
+							<label class="line">
+								Include
+								<select name="authors">
+									{Object.entries(authors).map(([id, label]) => (
+										<option key={id} value={id} selected={draft.authors === id}>
+											{label}
+										</option>
+									))}
+								</select>
+							</label>
+							<label class="line">
+								Summary length
+								<select name="excerpt">
+									{[80, 180].map((size) => (
+										<option
+											key={size}
+											value={String(size)}
+											selected={draft.excerpt === size}
+										>
+											Up to {size} characters
+										</option>
+									))}
+								</select>
+							</label>
+							<em>Use the author’s summary, or an excerpt if it’s blank.</em>
+						</div>
+						<section class="notice">
+							<strong>Local simulation only. No messages go to Slack.</strong>
+							<p id="warning">
+								Everyone in a live channel could read the excerpt without a Team
+								Posts account. Changing settings cancels pending summaries.
 							</p>
-						)}
-					</>
-				)}
-			</main>
-		</div>
+							<label>
+								<input
+									type="checkbox"
+									name="ack"
+									value="yes"
+									aria-describedby="warning"
+								/>{" "}
+								I understand who could see the excerpt.
+							</label>
+						</section>
+						<div class="line">
+							<small>
+								<output>{state}</output>
+							</small>
+							<button type="submit" name="action" value="preview">
+								Refresh preview
+							</button>
+							<button type="submit" class="primary" name="action" value="save">
+								Save settings
+							</button>
+						</div>
+					</div>
+					<div class="samples">
+						<section class="box">
+							<h2 class="line">
+								<SlackMark /> Message preview <small>SAMPLE</small>
+							</h2>
+							<strong>{channels.get(draft.destination)}</strong>
+							<div class="message">
+								<StudioMark />
+								<div>
+									<strong>Team Posts</strong> <small>APP</small>
+									<p>{byline} published a post</p>
+									<strong>{title}</strong>
+									<p>{excerpt}</p>
+									<a href="/?view=feed">Open team feed</a>
+								</div>
+							</div>
+							<em>
+								<Icon name="lock" /> Everyone in the channel can read this
+								summary. Sign in to open the post.
+							</em>
+						</section>
+						<section class="box">
+							<h2>Simulated deliveries</h2>
+							{history.length ? (
+								history.map((row) => (
+									<div class="delivery" key={row.revision}>
+										<strong>
+											{channels.get(row.destination) ?? "Removed destination"}
+										</strong>
+										<p>
+											Revision {row.revision} · {historyStatus(row.status)} ·
+											Attempts {row.attempts}
+										</p>
+										{row.status === "pending" && row.retry_at !== null && (
+											<em>
+												Next retry ·{" "}
+												{new Date(row.retry_at * 1000)
+													.toISOString()
+													.replace("T", " ")
+													.replace(".000Z", " UTC")}
+											</em>
+										)}
+										{historyStatus(row.status) === "unknown" && (
+											<em>Reconcile before retrying.</em>
+										)}
+									</div>
+								))
+							) : (
+								<p>
+									No first publications queued yet. Enable the simulation, then
+									publish a test post.
+								</p>
+							)}
+						</section>
+					</div>
+				</form>
+			) : (
+				<p>Simulation controls are available only on the local test host.</p>
+			)}
+		</div>,
 	);
-	return new Response(page(content), {
-		headers: { "Content-Type": "text/html; charset=utf-8" },
-	});
 }

@@ -31,7 +31,7 @@ try {
 	page.setDefaultTimeout(4000);
 	await page.goto(url + "account");
 	await page.getByText("Team settings").click();
-	await page.getByText("Slack notifications").click();
+
 	const ref = process.env.S1_REFERENCE
 		? await browser.newPage({ locale: "en-US", reducedMotion: "reduce" })
 		: null;
@@ -44,50 +44,83 @@ try {
 			}),
 		);
 		await ref.goto("http://127.0.0.1/reference");
-		for (const a of ["settings", "slack"])
-			await ref
-				.locator('[data-a="' + a + '"]')
-				.first()
-				.evaluate((el) => el.click());
+		await ref
+			.locator('[data-a="settings"]')
+			.first()
+			.evaluate((el) => el.click());
 	}
-	for (const colorScheme of ["light", "dark"])
-		for (const width of [
-			360, 390, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
-		]) {
-			for (const target of [page, ref].filter(Boolean)) {
-				await target.emulateMedia({ colorScheme });
-				await target.setViewportSize({ width, height: 900 });
-				await target.evaluate(async () => {
-					await document.fonts.ready;
-					window.scrollTo(0, 0);
-				});
-				await target.screenshot({
-					path: `dist/evidence/s1-${target === page ? "actual" : "reference"}-${width}-${colorScheme}.png`,
-					fullPage: true,
-				});
-				if (target === page)
-					assert.ok(
-						await page.evaluate(
-							() =>
-								document.documentElement.scrollWidth <= innerWidth &&
-								Array.from(document.querySelectorAll("select,button")).every(
-									(el) => el.getBoundingClientRect().right <= innerWidth,
-								),
-						),
-					);
-			}
+	for (const screen of ["team", "slack"]) {
+		if (screen === "slack") {
+			await page
+				.getByRole("link", { name: "Configure Slack notifications" })
+				.press("Enter");
+			await page.waitForURL("**/?view=slack");
+			if (ref)
+				await ref
+					.locator('[data-a="slack"]')
+					.first()
+					.evaluate((el) => el.click());
 		}
+		for (const colorScheme of ["light", "dark"])
+			for (const width of [
+				360, 390, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
+			]) {
+				for (const target of [page, ref].filter(Boolean)) {
+					await target.emulateMedia({ colorScheme });
+					await target.setViewportSize({ width, height: 900 });
+					await target.evaluate(async () => {
+						await document.fonts.ready;
+						window.scrollTo(0, 0);
+					});
+					await target.screenshot({
+						path: `dist/evidence/s1-${screen}-${target === page ? "actual" : "reference"}-${width}-${colorScheme}.png`,
+						fullPage: true,
+					});
+					if (target === page)
+						assert.ok(
+							await page.evaluate(
+								() =>
+									document.documentElement.scrollWidth <= innerWidth &&
+									Array.from(
+										document.querySelectorAll(
+											".notifications select,.notifications button,.notifications a",
+										),
+									).every(
+										(el) => el.getBoundingClientRect().right <= innerWidth,
+									),
+							),
+						);
+				}
+			}
+	}
+	await page.setViewportSize({ width: 390, height: 900 });
+	const menu = page.getByRole("button", { name: "Open navigation" });
+	await menu.press("Enter");
+	await page
+		.getByRole("dialog")
+		.getByRole("link", { name: "Team settings" })
+		.waitFor();
+	await page.screenshot({ path: "dist/evidence/s1-drawer.png" });
+	await page.keyboard.press("Escape");
+	await page.waitForFunction(() =>
+		document.activeElement?.hasAttribute("data-menu"),
+	);
+	const toggle = page.locator("[name=enabled]");
+	assert.equal(await toggle.isChecked(), false);
+	await toggle.press("Space");
+	assert.equal(await toggle.isChecked(), true);
 	await page.selectOption("[name=excerpt]", "80");
 	await page.selectOption("[name=authors]", "human");
 	await page.getByText("Refresh preview").press("Enter");
 	await page.waitForLoadState("load");
 	assert.equal(await page.inputValue("[name=excerpt]"), "80");
-	await page.getByText("Enable simulation").click();
+	await page.getByText("Save settings").click();
 	await page.getByRole("alert").waitFor();
 	await page.screenshot({ path: "dist/evidence/s1-error.png", fullPage: true });
 	await page.getByText("Reload settings").click();
+	await toggle.check();
 	await page.check("[name=ack]");
-	await page.getByText("Enable simulation").click();
+	await page.getByText("Save settings").click();
 	await page.getByText("Simulation enabled").waitFor();
 	const env = await mf.getBindings();
 	const api = memberArticles(
@@ -102,7 +135,28 @@ try {
 		{ expected: 0, key: "preview", publish: true },
 	);
 	await simulateNext(env, new FakeNotifications([{ outcome: "unknown" }]));
+	await api.save(
+		{ title: "Second", body: "Retry" },
+		{ expected: 0, key: "retry", publish: true },
+	);
+	await simulateNext(
+		env,
+		new FakeNotifications([{ outcome: "retry", afterSeconds: 600 }]),
+	);
 	await page.reload();
+	await page.getByText(/Next retry .* UTC/).waitFor();
+	await page.selectOption("[name=destination]", "fixture-updates");
+	await page.check("[name=ack]");
+	await page.getByText("Save settings").click();
+	await page.waitForLoadState("load");
+	assert.equal(await page.inputValue("[name=destination]"), "fixture-updates");
+	assert.equal(
+		await page
+			.locator(".delivery")
+			.getByText("#team-posts (simulation)")
+			.count(),
+		2,
+	);
 	await page.getByText(/Revision .*unknown/).waitFor();
 	for (const width of [360, 1440])
 		for (const colorScheme of ["light", "dark"]) {
@@ -113,7 +167,8 @@ try {
 				fullPage: true,
 			});
 		}
-	await page.getByText("Disable", { exact: true }).click();
+	await toggle.uncheck();
+	await page.getByText("Save settings").click();
 	await page.getByText("Off", { exact: true }).waitFor();
 } finally {
 	await browser.close();

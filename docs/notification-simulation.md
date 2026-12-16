@@ -21,4 +21,4 @@ P1 migration 0003 already supplies the policy version, frozen event and unique p
 | simulated plus timestamp | Compare with the scripted receipt. This records no real delivery. |
 | rejected, exhausted or suppressed | Keep terminal. Review the fixture policy, membership and scripted response before starting a separate scenario. |
 
-Disable the simulation at the end. Share only redacted status counts and synthetic test evidence. Live configuration, operator approval and any delivery verification are separate work.
+To disable the simulation, turn off Notify Slack and save. History retains the original synthetic channel label. Pending retries display their scheduled time in UTC. Removed destinations display a generic label. Share only redacted status counts and synthetic test evidence. Live configuration, operator approval and any delivery verification are separate work.
