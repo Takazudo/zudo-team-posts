@@ -11,7 +11,7 @@ pnpm dev
 
 Open the printed loopback address. Sign in as `admin@example.test` and enter the one-time code from the local terminal. The first verified account becomes the administrator. Visit `/account` to edit the profile, invite another synthetic `@example.test` member, change roles or sign out. Use a second browser profile to accept an invitation. Mail stays in memory. Only synthetic addresses at this domain print codes. Keep terminal output private. Restarting the local server rotates its temporary signing secret.
 
-Open `/ready` for a bodyless 204 after migration. A missing schema or unavailable binding yields 503. Stop the server before changing the local database. Run `pnpm db:rollback:local` to erase all local members, sessions, codes and audit history, then `pnpm db:migrate:local` to recreate the schema. The server and these commands use the same ignored `.local/state` directory. Tests use temporary storage.
+Open `/ready` on the canonical origin. A bodyless 204 requires the migrated schema, private storage, a signing secret, the mail binding and a valid bootstrap address before enrollment or an active administrator afterward. Missing configuration gives a bodyless 503. Readiness never sends mail. It cannot verify remote delivery. Stop the server before changing the local database. Run `pnpm db:rollback:local` to erase all local members, sessions, codes and audit history, then `pnpm db:migrate:local` to recreate the schema. The server and these commands use the same ignored `.local/state` directory. Tests use temporary storage.
 
 ## Verify the package
 
@@ -23,7 +23,7 @@ pnpm verify
 The Linux job runs lint, runtime compilation, route drift checks, example and adapter packaging, host type checking, specs, catalog, unit and workerd tests, the CSS and public asset audit, a fresh npm consumer, the Cloudflare dry run and Chromium. For an installed Chromium set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. On managed workstations run the suite through the shared heavy test guard.
 
 - `pnpm run docs` builds the zudo-doc navigation and installation page under `dist/docs`.
-- `pnpm catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. This fixture panel has no product screen equivalent. Its story defines the expected appearance. The Worker must match in both modes, without clipping, with a keyboard-accessible disclosure.
+- `pnpm catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. The diagnostic disclosure stays in the catalog. The authenticated home has a keyboard-accessible account link. Browser tests compare its normal and focused states against a separate fixture in both modes.
 - `pnpm boundary` permits only the route manifest and compiled stylesheet as public assets. It installs a runtime tarball with its public peer in a temporary project outside the checkout and loads the exports there.
 - `pnpm dry-run` reads only the prebuilt preview with the Cloudflare CLI. The example has no deployment workflow or target IDs. Never provision the example or expose its session mechanism to a real team.
 

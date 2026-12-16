@@ -43,9 +43,41 @@ export function sameOrigin(request: Request, env: Bindings) {
 		(request.method === "GET" || request.headers.get("Origin") === url.origin)
 	);
 }
+export function validEmail(value: string) {
+	return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+function hasSecret(env: Bindings) {
+	return (
+		typeof env.BETTER_AUTH_SECRET === "string" &&
+		env.BETTER_AUTH_SECRET.trim().length >= 32
+	);
+}
+export async function ready(request: Request, env: Bindings) {
+	if (
+		!sameOrigin(request, env) ||
+		!hasSecret(env) ||
+		typeof env.MAIL?.fetch !== "function"
+	)
+		return false;
+	const row =
+		await env.DB.prepare(`SELECT EXISTS(SELECT 1 FROM tp_installation WHERE singleton=1) enrolled,
+ EXISTS(SELECT 1 FROM tp_members WHERE role='admin') hasAdmin
+ FROM tp_migrations WHERE id='0002'`).first<{
+			enrolled: number;
+			hasAdmin: number;
+		}>();
+	if (
+		!row ||
+		!(row.enrolled
+			? row.hasAdmin
+			: validEmail(env.BOOTSTRAP_EMAIL?.trim() ?? ""))
+	)
+		return false;
+	await env.MEDIA.head("readiness");
+	return true;
+}
 export function auth(env: Bindings, verifiedEmail?: string) {
-	if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32)
-		throw Error("Missing configuration");
+	if (!hasSecret(env)) throw Error("Missing configuration");
 	return betterAuth({
 		database: env.DB,
 		baseURL: env.BETTER_AUTH_URL,
@@ -97,7 +129,7 @@ const hash = async (value: string) =>
 		(n) => n.toString(16).padStart(2, "0"),
 	).join("");
 export async function issueCode(env: Bindings, email: string, issuer?: string) {
-	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return;
+	if (!validEmail(email)) return;
 	const code = crypto.randomUUID().replaceAll("-", "");
 	const digest = await hash(code);
 	const kind = issuer

@@ -1,11 +1,18 @@
-import { TeamPanel } from "./index.js";
-import { account, colors, page, type MemberRow } from "./account.js";
+import {
+	account,
+	colors,
+	home,
+	type AccountError,
+	type MemberRow,
+} from "./account.js";
 import {
 	auth,
 	identity,
 	issueCode,
 	redeem,
 	sameOrigin,
+	ready,
+	validEmail,
 	type Bindings,
 	type Identity,
 } from "./auth.js";
@@ -23,8 +30,9 @@ const headers = {
 		"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 };
 const reply = (status: number) => new Response(null, { status, headers });
-const html = (body: string) =>
+const html = (body: string, status = 200) =>
 	new Response(body, {
+		status,
 		headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
 	});
 function redirect(location: string, source?: Response) {
@@ -80,7 +88,35 @@ export async function withMember(
 	}
 }
 export function documentHtml(name: string) {
-	return page(TeamPanel({ name }));
+	return home(name);
+}
+async function renderAccount(
+	request: Request,
+	env: Bindings,
+	error?: AccountError,
+	status = 200,
+) {
+	const url = new URL(request.url);
+	const me = await identity(request, env);
+	const members =
+		me?.role === "admin"
+			? (
+					await env.DB.prepare(
+						"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
+					).all<MemberRow>()
+				).results
+			: [];
+
+	return html(
+		account(
+			me,
+			members,
+			safeReturn(url.searchParams.get("back") ?? "/"),
+			url.searchParams.has("sent"),
+			error,
+		),
+		status,
+	);
 }
 async function settings(request: Request, env: Bindings) {
 	const url = new URL(request.url);
@@ -100,23 +136,7 @@ async function settings(request: Request, env: Bindings) {
 		});
 	}
 	if (request.method === "GET") {
-		const me = await identity(request, env);
-		const members =
-			me?.role === "admin"
-				? (
-						await env.DB.prepare(
-							"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
-						).all<MemberRow>()
-					).results
-				: [];
-		return html(
-			account(
-				me,
-				members,
-				safeReturn(url.searchParams.get("back") ?? "/"),
-				url.searchParams.has("sent"),
-			),
-		);
+		return renderAccount(request, env);
 	}
 	if (request.method !== "POST") return reply(405);
 	if (
@@ -139,7 +159,9 @@ async function settings(request: Request, env: Bindings) {
 	}
 	if (action === "verify") {
 		const session = await redeem(env, get("code"));
-		return session?.ok ? redirect(back, session) : reply(400);
+		return session?.ok
+			? redirect(back, session)
+			: html(account(null, [], back, false, "code"), 400);
 	}
 	if (action === "logout")
 		return redirect(
@@ -165,7 +187,7 @@ async function settings(request: Request, env: Bindings) {
 					intro.length > 400 ||
 					(avatar && !Object.hasOwn(colors, avatar))
 				)
-					return reply(400);
+					return renderAccount(request, env, "profile", 400);
 				await db.batch([
 					db
 						.prepare(
@@ -179,7 +201,14 @@ async function settings(request: Request, env: Bindings) {
 						.bind(intro, avatar || null, me.id),
 				]);
 			} else if (action === "invite") {
-				await issueCode(env, get("email").toLowerCase(), me.id);
+				const email = get("email").toLowerCase();
+				if (!validEmail(email))
+					return renderAccount(request, env, "invite", 400);
+				try {
+					await issueCode(env, email, me.id);
+				} catch {
+					return renderAccount(request, env, "delivery", 503);
+				}
 			} else if (["member", "admin", "revoked"].includes(action)) {
 				try {
 					const change = await db
@@ -187,9 +216,11 @@ async function settings(request: Request, env: Bindings) {
  AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role='admin')`)
 						.bind(action, me.id, get("id"), me.id)
 						.run();
-					if (!change.meta.changes) return reply(409);
+					if (!change.meta.changes)
+						return renderAccount(request, env, "changed", 409);
 				} catch (error) {
-					if (String(error).includes("last admin")) return reply(409);
+					if (String(error).includes("last admin"))
+						return renderAccount(request, env, "lastAdmin", 409);
 					throw error;
 				}
 			} else return reply(400);
@@ -205,11 +236,7 @@ export async function handle(
 	try {
 		if (route === "ready") {
 			if (request.method !== "GET") return reply(405);
-			const row = await env.DB.prepare(
-				"SELECT id FROM tp_migrations WHERE id='0002'",
-			).first();
-			await env.MEDIA.head("readiness");
-			return reply(row ? 204 : 503);
+			return reply((await ready(request, env)) ? 204 : 503);
 		}
 		if (!sameOrigin(request, env)) return reply(403);
 		if (route === "account") return await settings(request, env);

@@ -7,18 +7,59 @@ export const colors = { pine: "#155c54", blue: "#3564a6", plum: "#883f80" };
 export function page(content: Parameters<typeof renderToString>[0]) {
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title><link rel="stylesheet" href="/team.css"></head><body>${renderToString(content)}</body></html>`;
 }
+export function home(name: string) {
+	return page(
+		<main class="flex">
+			<p>Team Posts</p>
+			<h1>Welcome, {name}</h1>
+			<nav aria-label="Team">
+				<a href="/account">Your account</a>
+			</nav>
+		</main>,
+	);
+}
+export const errors = {
+	code: "That code is invalid or expired. Request a new sign-in code or ask your administrator to resend the invitation.",
+	lastAdmin:
+		"Keep at least one administrator. Make another member an administrator before changing this role or revoking access.",
+	changed:
+		"Membership has changed. Review the current list before trying again.",
+	profile:
+		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
+	invite: "Enter a valid email address of up to 254 characters.",
+	delivery:
+		"The invitation could not be delivered. Wait one minute and try again.",
+};
+export type AccountError = keyof typeof errors;
 export function account(
 	me: Identity | null,
 	members: MemberRow[],
 	back: string,
 	sent: boolean,
+	error?: AccountError,
 ) {
 	return page(
 		<main class="flex">
 			<p>Team Posts</p>
+			{error && (
+				<p id="feedback" role="alert" tabindex={-1} autofocus>
+					{errors[error]}{" "}
+					<a
+						href={
+							error === "code"
+								? "#code"
+								: error === "profile"
+									? "#profile"
+									: "#members"
+						}
+					>
+						Review form
+					</a>
+				</p>
+			)}
 			{me ? (
 				<section>
-					<h1>Your profile</h1>
+					<h1 id="profile">Your profile</h1>
 					<a href="/">Home</a>
 					{me.avatar && (
 						<img
@@ -62,7 +103,7 @@ export function account(
 					</form>
 					{me.role === "admin" && (
 						<section>
-							<h2>Manage members</h2>
+							<h2 id="members">Manage members</h2>
 							<form method="post" action="/account">
 								<p>
 									<label>
@@ -121,7 +162,12 @@ export function account(
 						<p>
 							<label>
 								Sign-in or invitation code{" "}
-								<input name="code" required autocomplete="one-time-code" />
+								<input
+									id="code"
+									name="code"
+									required
+									autocomplete="one-time-code"
+								/>
 							</label>
 						</p>
 						<button type="submit" name="action" value="verify">

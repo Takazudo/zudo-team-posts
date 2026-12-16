@@ -4,6 +4,13 @@ import { resolve } from "node:path";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 const catalog = createServer((req, res) => {
+	if (req.url === "/authenticated-home.html") {
+		res.setHeader("content-type", "text/html");
+		res.end(
+			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/team.css"><title>Authenticated home</title><body><main class="flex"><p>Team Posts</p><h1>Welcome, Yuki Mori</h1><nav aria-label="Team"><a href="/account">Your account</a></nav></main></body></html>',
+		);
+		return;
+	}
 	if (
 		![
 			"/team.css",
@@ -48,7 +55,7 @@ try {
 	const actual = await context.newPage();
 	const story = await context.newPage();
 	await actual.goto(url);
-	await story.goto(base + "/session-panel-Member.html");
+	await story.goto(base + "/authenticated-home.html");
 	mkdirSync("dist/evidence", { recursive: true });
 	for (const colorScheme of ["light", "dark"]) {
 		for (const width of [
@@ -86,24 +93,22 @@ try {
 			);
 			for (const page of [actual, story]) {
 				await page.keyboard.press("Tab");
-				assert.equal(await page.locator("summary:focus-visible").count(), 1);
-				await page.keyboard.press("Enter");
-				assert.equal(await page.locator("details[open]").count(), 1);
-				assert.ok(
-					await page.getByText("Private team · Local preview").isVisible(),
+				assert.equal(
+					await page.locator('a[href="/account"]:focus-visible').count(),
+					1,
+				);
+				assert.equal(
+					await page.getByText("Private team · Local preview").count(),
+					0,
 				);
 			}
 			assert.ok(
-				(await capture(actual, "worker-open")).equals(
-					await capture(story, "story-open"),
+				(await capture(actual, "worker-focused")).equals(
+					await capture(story, "story-focused"),
 				),
-				tag + " open",
+				tag + " focus",
 			);
-			for (const page of [actual, story]) {
-				await page.locator("summary").click();
-				assert.equal(await page.locator("details[open]").count(), 0);
-				await page.reload();
-			}
+			for (const page of [actual, story]) await page.reload();
 			console.log(tag, "matched");
 		}
 	}
@@ -114,7 +119,15 @@ try {
 	const signIn = await guest.newPage();
 	await signIn.goto(url);
 	assert.equal(await signIn.locator("h1").innerText(), "Sign in");
-	await actual.goto(new URL("/account", url).href);
+	await actual.keyboard.press("Tab");
+	await actual.keyboard.press("Enter");
+	await actual.waitForURL(new URL("/account", url).href);
+	await story.goto(base + "/session-panel-Member.html");
+	await story.keyboard.press("Tab");
+	await story.keyboard.press("Enter");
+	assert.ok(await story.getByText("Private team · Local preview").isVisible());
+	await story.locator("summary").click();
+	assert.equal(await story.locator("details[open]").count(), 0);
 	const captureAccount = async (page, kind) => {
 		for (const colorScheme of ["light", "dark"])
 			for (const width of [
@@ -145,6 +158,30 @@ try {
 	};
 	await captureAccount(signIn, "signin");
 	await captureAccount(actual, "admin");
+	const feedback = async (page, kind, text) => {
+		const alert = page.getByRole("alert");
+		await alert.waitFor();
+		await page.waitForSelector("#feedback:focus");
+		assert.match(await alert.innerText(), text);
+		await page.screenshot({
+			path: "dist/evidence/" + kind + ".png",
+			fullPage: true,
+		});
+	};
+	await signIn
+		.getByLabel("Sign-in or invitation code")
+		.fill("invalid-synthetic-code");
+	await signIn.getByText("Continue").click();
+	await feedback(signIn, "invalid-code", /Request a new sign-in code/);
+	assert.equal(
+		await signIn.getByLabel("Sign-in or invitation code").inputValue(),
+		"",
+	);
+	await signIn.keyboard.press("Tab");
+	await signIn.keyboard.press("Enter");
+	await signIn.waitForSelector("#code:focus");
+	await actual.getByText("Make member").click();
+	await feedback(actual, "last-admin", /Make another member an administrator/);
 	await actual.getByLabel("Email").fill("reader@example.test");
 	await actual.getByText("Invite member").click();
 	assert.equal(mf.messages.at(-1).email, "reader@example.test");
@@ -153,7 +190,7 @@ try {
 		.fill(mf.messages.at(-1).code);
 	await signIn.keyboard.press("Enter");
 	await signIn.waitForURL(url);
-	await signIn.goto(new URL("/account", url).href);
+	await signIn.getByText("Your account").click();
 	assert.equal(await signIn.getByText("Manage members").count(), 0);
 	await signIn.getByLabel("Display name").fill("読者");
 	await signIn.getByLabel("Introduction").fill("Synthetic introduction");

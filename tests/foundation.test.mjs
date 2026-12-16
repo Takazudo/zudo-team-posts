@@ -51,12 +51,44 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	await migrate(db);
 	await migrate(db);
 	assert.equal(await request("/ready", 204), "");
+	const bindings = await mf.getBindings();
+	const readiness = async (overrides, expected) => {
+		const res = await handle(
+			new Request(new URL("/ready", url)),
+			{ ...bindings, ...overrides },
+			"ready",
+		);
+		assert.equal(res.status, expected);
+		assert.equal(await res.text(), "");
+		assert.equal(res.headers.get("Cache-Control"), "private, no-store");
+	};
+	const missing = [
+		{ MAIL: undefined },
+		{ MAIL: {} },
+		{ BETTER_AUTH_SECRET: undefined },
+		{ BETTER_AUTH_SECRET: "short" },
+		{ BETTER_AUTH_URL: undefined },
+		{ BETTER_AUTH_URL: "https://other.example.test" },
+	];
+	for (const variant of [
+		...missing,
+		{ BOOTSTRAP_EMAIL: undefined },
+		{ BOOTSTRAP_EMAIL: "invalid" },
+	])
+		await readiness(variant, 503);
+	assert.equal(mf.messages.length, 0);
+
 	assert.deepEqual(JSON.parse(await request("/", 401)), {
 		error: "unauthorized",
 	});
 	await request("/draft.txt", 404);
 	const token = await seed(mf, "Yuki Mori");
+	await readiness({ BOOTSTRAP_EMAIL: undefined }, 204);
+	for (const variant of missing) await readiness(variant, 503);
+	assert.equal(mf.messages.length, 1);
 	const html = await request("/", 200, token);
+	assert.match(html, /href="\/account"/);
+	assert.doesNotMatch(html, /Session details|Local preview/);
 	assert.match(html, /<h1>Welcome, Yuki Mori<\/h1>/);
 	assert.doesNotMatch(html, /<script/);
 	assert.match(await request("/team.css", 200), /\.flex\s*\{/);
@@ -138,7 +170,14 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 	);
 	await status(send("invite", { email: "expired@example.test" }, admin), 303);
 	await db.prepare("UPDATE tp_codes SET expires=0").run();
-	await status(send("verify", { code: mf.messages.at(-1).code }), 400);
+	const expired = await status(
+		send("verify", { code: mf.messages.at(-1).code }),
+		400,
+	);
+	const feedback = await expired.text();
+	assert.match(feedback, /invalid or expired/);
+	assert.doesNotMatch(feedback, /example.test|Yuki Mori|Manage members/);
+	assert.ok(!feedback.includes(mf.messages.at(-1).code));
 	const memberEmail = "member@example.test";
 	await status(send("invite", { email: memberEmail }, admin), 303);
 	const member = await race();
@@ -182,7 +221,7 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 		).n,
 		1,
 	);
-	await status(
+	const conflict = await status(
 		send(
 			"revoked",
 			{ id: remaining === admin ? adminId : memberId },
@@ -190,6 +229,7 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 		),
 		409,
 	);
+	assert.match(await conflict.text(), /Make another member an administrator/);
 	await status(send("logout", {}, remaining), 303);
 	await status(get("/", remaining), 401);
 	const activeEmail = remaining === admin ? adminEmail : memberEmail;
