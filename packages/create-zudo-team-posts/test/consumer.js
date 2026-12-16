@@ -167,6 +167,7 @@ try {
 		lock.packages["node_modules/" + runtime].integrity,
 		packages.get(runtime).integrity,
 	);
+	await run("npm", ["ci"], app);
 	for (const task of [
 		"setup:local",
 		"setup:local",
@@ -181,30 +182,59 @@ try {
 	writeFileSync(
 		join(app, "verify.mjs"),
 		`
- import {worker,migrate,seed,applyStep} from "./local.mjs";
+ import {worker,migrate} from "./local.mjs";
  import assert from "node:assert/strict";
- const mf=worker(true);
+ const mf=await worker();
  try{
  const db=await mf.getD1Database("DB");
  const guest=await fetch(new URL("/",await mf.ready));
  assert.equal(guest.status,401);
  assert.match(guest.headers.get("cache-control"),/private, no-store/);
- assert.equal(await guest.text(),"");
+
  assert.equal((await fetch(new URL("/ready",await mf.ready))).status,204);
- const token=await seed(db,"Test");
- const member=await fetch(new URL("/",await mf.ready),{headers:{Cookie:"preview="+token}});
- assert.equal(member.status,200);
- assert.match(await member.text(),/Welcome, Test/);
- await db.prepare("INSERT INTO preview_sessions VALUES ('fixture','Test',0)").run();
- const fixture=["0002","CREATE TABLE upgrade_probe (id INTEGER PRIMARY KEY)","DROP TABLE upgrade_probe"];
- await applyStep(db,...fixture);
- await applyStep(db,...fixture);
- assert.equal((await db.prepare("SELECT count(*) AS n FROM tp_migrations").first()).n,2);
- await assert.rejects(applyStep(db,"0003","INSERT INTO missing VALUES (1)","DELETE FROM missing"));
- assert.equal(await db.prepare("SELECT id FROM tp_migrations WHERE id='0003'").first(),null);
- await applyStep(db,...fixture,true);
+ const url=await mf.ready;
+ const post=(fields,cookie="")=>fetch(new URL("/account",url),{method:"POST",headers:{Origin:url.origin,Cookie:cookie},body:new URLSearchParams(fields),redirect:"manual"});
+ const get=(path,cookie="")=>fetch(new URL(path,url),{headers:{Accept:"text/html",Cookie:cookie},redirect:"manual"});
+ const redirect=await get("/");
+ assert.equal(redirect.status,303);
+ assert.match(redirect.headers.get("location"),/^[/]account/);
+ assert.equal((await get("/account")).status,200);
+ async function login(email,admin=""){
+ const count=mf.messages.length;
+ assert.equal((await post({action:admin?"invite":"request",email},admin)).status,303);
+ assert.equal(mf.messages.length,count+1);
+ const message=mf.messages.at(-1);
+ assert.equal(message.email,email);
+ const verify=await post({action:"verify",code:message.code});
+ assert.equal(verify.status,303);
+ const cookie=verify.headers.get("set-cookie").split(";")[0];
+ assert.equal((await post({action:"verify",code:message.code})).status,400);
+ return cookie;
+ }
+ const admin=await login("admin@example.test");
+ const member=await login("member@example.test",admin);
+ assert.equal((await post({action:"invite",email:"other@example.test"},member)).status,403);
+ assert.equal((await post({action:"profile",name:"Test"},member)).status,303);
+ const home=await get("/",member);
+ assert.equal(home.status,200);
+ assert.match(await home.text(),/Welcome, Test/);
+ assert.equal((await get("/account",member)).status,200);
+ const ids=async()=> (await db.prepare("SELECT id FROM tp_migrations ORDER BY id").all()).results.map(x=>x.id);
+ assert.deepEqual(await ids(),["0001","0002"]);
+ await db.batch([db.prepare("CREATE TABLE upgrade_probe(id INTEGER PRIMARY KEY)"),db.prepare("INSERT INTO tp_migrations VALUES ('probe_v1','fixture')")]);
  await migrate(db);
- assert.equal((await db.prepare("SELECT name FROM preview_sessions WHERE token='fixture'").first()).name,"Test");
+ assert.deepEqual(await ids(),["0001","0002","probe_v1"]);
+ assert.equal((await get("/",member)).status,200);
+ await assert.rejects(db.batch([db.prepare("INSERT INTO tp_migrations VALUES ('failed_probe','fixture')"),db.prepare("INSERT INTO missing VALUES (1)")]));
+ assert.deepEqual(await ids(),["0001","0002","probe_v1"]);
+ await db.batch([db.prepare("DROP TABLE upgrade_probe"),db.prepare("DELETE FROM tp_migrations WHERE id='probe_v1'")]);
+ await migrate(db,true);
+ await migrate(db,true);
+ assert.deepEqual(await ids(),[]);
+ await migrate(db);
+ await migrate(db);
+ assert.deepEqual(await ids(),["0001","0002"]);
+ assert.equal((await get("/",member)).status,303);
  await db.prepare("UPDATE tp_migrations SET checksum='tampered'").run();
  await assert.rejects(migrate(db),/checksum/);
  }finally{await mf.dispose()}
