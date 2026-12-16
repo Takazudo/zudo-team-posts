@@ -288,7 +288,9 @@ try {
 		.getAttribute("src");
 	await captureAccount(signIn, "member");
 	// Native dialogs and ordinary POSTs must work in this JavaScript-disabled context.
-	await actual.goto(url + "account?section=invitations#members");
+	assert.equal(actual.url(), url + "account?section=invitations#members");
+	// The same fragment navigation would keep the pre-redemption document.
+	await actual.reload();
 	await actual.locator(".inv-status.accepted").first().waitFor();
 	const rejected = actual
 		.locator(".inv-item")
