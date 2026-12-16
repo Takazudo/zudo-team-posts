@@ -287,7 +287,34 @@ try {
 		.locator("#profile > .portrait img")
 		.getAttribute("src");
 	await captureAccount(signIn, "member");
-	await actual.reload();
+	// Native dialogs and ordinary POSTs must work in this JavaScript-disabled context.
+	await actual.goto(url + "account?section=invitations#members");
+	await actual.locator(".inv-status.accepted").first().waitFor();
+	const rejected = actual
+		.locator(".inv-item")
+		.filter({ hasText: "paused@example.test" });
+	await rejected.getByText("Mail handoff failed").waitFor();
+	const cancel = rejected.getByRole("button", {
+		name: /Cancel invitation for/,
+	});
+	await cancel.focus();
+	await actual.keyboard.press("Enter");
+	const confirm = actual.getByRole("dialog");
+	await confirm.waitFor();
+	await actual.keyboard.press("Tab");
+	assert.ok(
+		await confirm.evaluate((el) => el.contains(document.activeElement)),
+	);
+	await actual.keyboard.press("Escape");
+	assert.ok(await cancel.evaluate((el) => el === document.activeElement));
+	await cancel.click();
+	await confirm.getByRole("button", { name: "Cancel invitation" }).click();
+	await actual.locator(".inv-status.cancelled").waitFor();
+	await actual.locator('select[name="status"]').selectOption("cancelled");
+	await actual.getByRole("button", { name: "Filter" }).click();
+	await actual.waitForURL(/status=cancelled/);
+	assert.equal(await actual.locator(".inv-item").count(), 1);
+	await actual.getByRole("link", { name: "Members", exact: true }).click();
 	await actual
 		.locator("form")
 		.filter({ hasText: "reader@example.test" })

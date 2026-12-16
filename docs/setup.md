@@ -63,7 +63,7 @@ The browser entry exports TeamPanel. Use `/server` for request handling, `/route
 
 Register the literal `routeSource("account")` wrapper alongside home and ready. Use `withMember(request, env, "member" | "admin", async identity => response)` from `@takazudo/zudo-team-posts/server` **before** private reads, rendering or object access. `Identity` supplies id, current role, name, introduction and optional avatar key. Admin includes member access. Check resource ownership in each domain query and repeat permissions inside mutations. The example has no generic Better Auth endpoint or sign-up route.
 
-Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0006 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
+Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0007 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
 
 For an isolated installation, M1 supplies the following additional Worker bindings through the host. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
 
@@ -93,7 +93,7 @@ Only `openid` and `email` are requested. Sign-in checks both the previously conn
 The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `AccountProps`, `AccountSubmission` and `Identity` as types from `@takazudo/zudo-team-posts/server`. Supply either or both renderers in `Partial<TeamViews>`. Each returns a synchronous zudo-react node. The server wraps it in the private HTML document and owns authentication, POST handling, redirects and response headers.
 
 - `home({ viewer, accountHref })` runs only for an active member. Link to `accountHref` for account settings.
-- `account({ viewer, members, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for invitations. A future `/personal/edit` alias should redirect to the profile anchor.
+- `account({ viewer, members, invitations, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for the roster. Use `/account?section=invitations#members` for invitation status. A future `/personal/edit` alias should redirect to the profile anchor.
 - Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests.
 
 Submit same-origin, URL-encoded forms with an `action` field. Successful writes redirect with HTTP 303. Validation errors return 400, membership conflicts 409 and delivery failures 503. The public request action always returns the same redirect.
@@ -106,6 +106,7 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | verify | code and optional back. All invalid, expired or consumed codes receive the same feedback. |
 | profile | name trimmed to 1–80 characters, intro up to 400, avatar empty or pine, blue or plum. Applies only to the viewer. |
 | invite | Admin only. One valid email up to 254 characters. New accounts enter as members. |
+| resend, cancel | Admin only. Confirm the opaque invitation id and expected status. A stale generation or an expired cancellation returns 409. |
 | admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
 | logout | No other fields. Returns to sign-in. |
 
@@ -123,8 +124,14 @@ Compile the shell styles into the existing same-origin `/team.css`. Use classes,
 
 ## Optional guest reader
 
-Apply the complete [migration sequence](article-contract.md) through 0006 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.
+Apply the complete [migration sequence](article-contract.md) through 0007 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.
 
 Use the canonical origin and primary D1 reads for every request. Bypass host, CDN and service-worker caches on these paths, including redirects and errors. Preserve private, no-store and CSP headers. Never map an R2 bucket to a public origin or publish static copies. Each image URL requires an active release and its exact reference. Do not rewrite an unavailable URL to another article.
 
 An administrator opens Team settings → Public reading, acknowledges the empty list and enables it. Review one published version including all attachments, confirm disclosure and choose Make public. Verify the list, article and image signed out. Revoke access and fetch those URLs again. They should return 404. Turning off public reading also hides the list and clears every approval. Use synthetic data in a disposable local host for this rehearsal.
+
+### Admin invitation lifecycle
+
+From Manage members, open Invitations to filter the latest invitation per address. Pending codes expire after 15 minutes. Resend issues a new code and invalidates every other outstanding invitation for the address. Cancel removes outstanding codes immediately. Wait 60 seconds between sends, including after cancellation or a failed handoff. An uncertain handoff may still result in a usable code. Check the current status before explicitly resending. The service never retries automatically. Provider acceptance does not confirm inbox delivery. Only redemption and enrollment mark an invitation Accepted. New users enter as members.
+
+Migration 0007 (combined up/down SHA-256 `80822ae95406bd41e6c884db49a832b4161f844a18a3921240635ece0f03bf96`) projects existing invitation codes into one row per recipient. Historic handoff is unknown. Overlapping old codes keep their own deadlines until one is redeemed or the group is replaced or cancelled. Status rows disappear after 30 days from issuance and are pruned on the next invitation. The separate authentication ledger and membership audit are unchanged. Stop writers before reversing 0007. Its down migration discards status and handoff metadata, preserves live codes and cannot restore deleted codes. Reapplying starts historical handoff at unknown again. Do not restore an older database snapshot over current cancellation state.

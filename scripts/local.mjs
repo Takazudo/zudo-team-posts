@@ -55,7 +55,7 @@ export async function worker(
 					return new Response(null, { status: 400 });
 				messages.push(message);
 				if (persist) console.log("Local code for", message.email, message.code);
-				return new Response(null, { status: mailStatus(message) });
+				return new Response(null, { status: await mailStatus(message) });
 			},
 		},
 		compatibilityDate: config.compatibilityDate,
@@ -77,7 +77,7 @@ export async function worker(
 	return Object.assign(new Miniflare(opts), { messages });
 }
 export async function migrate(db, down = false) {
-	const ids = ["0001", "0002", "0003", "0005", "0006"];
+	const ids = ["0001", "0002", "0003", "0005", "0006", "0007"];
 	const statements = [];
 	await db
 		.prepare(

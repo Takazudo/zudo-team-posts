@@ -70,6 +70,7 @@ export async function ready(request: Request, env: Bindings) {
  WHERE EXISTS(SELECT 1 FROM tp_migrations WHERE id='0001' AND checksum='ea7d04fd4e7cf624cb7ac3e059b74834d3e460daccc3c6e0ce8968af52ed516c') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0002' AND checksum='f1b4ebf95c8571c486cb6290262c64b50c11d908c88b631c7fee1fba95b187b7') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0003' AND checksum='0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_posts') AND
+ EXISTS(SELECT 1 FROM tp_migrations WHERE id='0007' AND checksum='80822ae95406bd41e6c884db49a832b4161f844a18a3921240635ece0f03bf96') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_invitations') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0006' AND checksum='6fb1af09fdac80b859c7eba6874bf665504d108b641bfed0609abf868456763a') AND
  EXISTS(SELECT 1 FROM tp_public_site WHERE singleton=1) AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0005' AND checksum='9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62') AND
@@ -149,6 +150,8 @@ export async function issueCode(
 	env: Bindings,
 	email: string,
 	issuer?: string,
+	generation?: string,
+	expected = "pending",
 ): Promise<IssuanceOutcome> {
 	if (!validEmail(email)) return "suppressed";
 	try {
@@ -164,16 +167,21 @@ export async function issueCode(
  SELECT ?1,?2,
  CASE WHEN ?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation) THEN 'bootstrap'
       WHEN ?4 IS NULL THEN 'login' ELSE 'invite' END,?4,unixepoch()+900
- WHERE NOT EXISTS(SELECT 1 FROM tp_codes WHERE email=?2 AND expires>unixepoch()+840 AND consumed IS NULL)
+ WHERE (?4 IS NOT NULL OR NOT EXISTS(SELECT 1 FROM tp_codes WHERE email=?2 AND expires>unixepoch()+840 AND consumed IS NULL))
  AND (
    (?4 IS NULL AND (
      (?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation))
      OR EXISTS(SELECT 1 FROM user JOIN tp_members USING(id) WHERE email=?2 AND role!='revoked')
    ))
    OR (EXISTS(SELECT 1 FROM tp_members WHERE id=?4 AND role='admin')
-       AND NOT EXISTS(SELECT 1 FROM user WHERE email=?2))
+       AND NOT EXISTS(SELECT 1 FROM user WHERE email=?2)
+       AND NOT EXISTS(SELECT 1 FROM tp_invitations WHERE email=?2 AND issued>unixepoch()-60)
+       AND ((?5 IS NULL AND NOT EXISTS(SELECT 1 FROM tp_invitations WHERE email=?2
+               AND cancelled IS NULL AND accepted IS NULL AND expires>unixepoch()))
+         OR EXISTS(SELECT 1 FROM tp_invitations WHERE email=?2 AND id=?5 AND accepted IS NULL
+               AND CASE WHEN cancelled IS NOT NULL THEN 'cancelled' WHEN expires<=unixepoch() THEN 'expired' ELSE 'pending' END=?6)))
  )`)
-			.bind(digest, email, kind, issuer ?? null)
+			.bind(digest, email, kind, issuer ?? null, generation ?? null, expected)
 			.run();
 		if (!issued.meta.changes) return "suppressed";
 		const response = await env.MAIL.fetch(
@@ -183,7 +191,18 @@ export async function issueCode(
 				body: JSON.stringify({ email, code, origin: env.BETTER_AUTH_URL }),
 			}),
 		);
-		return response.ok ? "accepted" : "failed";
+		const outcome = response.ok ? "accepted" : "failed";
+		// A late provider reply belongs only to the code we actually sent.
+		if (issuer) {
+			const receipt =
+				await env.DB.prepare(`UPDATE tp_invitations SET handoff=? WHERE email=?
+ AND EXISTS(SELECT 1 FROM tp_codes WHERE digest=? AND kind='invite' AND email=tp_invitations.email)
+ AND cancelled IS NULL`)
+					.bind(outcome, email, digest)
+					.run();
+			if (!receipt.meta.changes) return "failed";
+		}
+		return outcome;
 	} catch {
 		return "failed";
 	}
