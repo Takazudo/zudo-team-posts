@@ -292,6 +292,9 @@ try {
 				fileURLToPath(
 					new URL("../../../tests/protocol.test.mjs", import.meta.url),
 				),
+				fileURLToPath(
+					new URL("../../../tests/public.test.mjs", import.meta.url),
+				),
 			],
 			app,
 		),

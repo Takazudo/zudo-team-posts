@@ -230,7 +230,7 @@ export async function guest(request: Request, env: Bindings) {
 						rows.map((p) => (
 							<section class="box">
 								<h2>
-									<a href={article(p.slug!)}>{p.title}</a>
+									<a href={article(p.slug ?? "")}>{p.title}</a>
 								</h2>
 								<p>{p.summary}</p>
 							</section>

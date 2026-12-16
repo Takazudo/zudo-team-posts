@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { migrate, worker, post, seed } from "../scripts/local.mjs";
+
+test("only the approved current team revision and its referenced PNG are public", async (t) => {
+	const generated = process.env.PROTOCOL_GENERATED === "1";
+	const host = generated
+		? await import(resolve("local.mjs"))
+		: { worker, migrate };
+	const runtime = generated
+		? resolve("node_modules/@takazudo/zudo-team-posts")
+		: resolve("packages/zudo-team-posts");
+	const { memberArticles, memberMedia } = await import(
+		runtime + "/dist/server.js"
+	);
+	const mf = await host.worker(false);
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await host.migrate(db);
+	const { origin } = await mf.ready;
+	const admin = await seed(mf, "Synthetic Admin");
+	await post(mf, { action: "invite", email: "member@example.test" }, admin);
+	const member = (
+		await post(mf, { action: "verify", code: mf.messages.at(-1).code })
+	).headers
+		.get("set-cookie")
+		.split(";")[0];
+	const request = new Request(origin, {
+		method: "POST",
+		headers: { origin, cookie: admin },
+	});
+	const env = await mf.getBindings();
+	const api = memberArticles(env, request),
+		media = memberMedia(env, request);
+	const upload = () =>
+		media.upload(
+			new File(
+				[
+					readFileSync(
+						new URL(
+							"../scripts/studio/zudo-team-posts-slack.png",
+							import.meta.url,
+						),
+					),
+				],
+				"fixture.png",
+				{ type: "image/png" },
+			),
+			"Private label",
+			"Hidden folder",
+		);
+	const image = await upload(),
+		other = await upload();
+	const save = (title, publish = true, id, expected = 0) =>
+		api.save(
+			{
+				title,
+				topic: "Studio",
+				summary: "Updates",
+				body: "日本語\n![Studio](asset:" + image + ")",
+			},
+			{ publish, id, expected, key: crypto.randomUUID() },
+		);
+	await db.batch([
+		...readFileSync(runtime + "/migrations/0006.down.sql", "utf8")
+			.split("\n-- next\n")
+			.map((sql) => db.prepare(sql)),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0006'"),
+	]);
+	const { id } = await save("Studio journal");
+	await save("Hidden draft", false);
+	await save("Internal article");
+	await host.migrate(db);
+	await host.migrate(db);
+	const get = async (path, status) => {
+		for (const method of ["HEAD", "GET"]) {
+			const res = await fetch(origin + path, { method, redirect: "manual" });
+			assert.equal(res.status, status, method + " " + path);
+			assert.equal(res.headers.get("cache-control"), "private, no-store");
+			if (method === "HEAD" || status !== 200)
+				assert.equal(await res.text(), "");
+			else return res;
+		}
+	};
+	const change = async (
+		action,
+		generation,
+		status,
+		revision,
+		cookie = admin,
+		source = origin,
+		ack = "yes",
+	) => {
+		const body = new URLSearchParams({ action, generation, ack });
+		if (revision) body.set("revision", revision);
+		const res = await fetch(origin + "/?view=public", {
+			method: "POST",
+			redirect: "manual",
+			headers: { cookie, origin: source },
+			body,
+		});
+		assert.equal(res.status, status, action + " " + generation);
+	};
+	await get("/public", 404);
+	await change("enable", 0, 401, null, "");
+	await change("enable", 0, 403, null, member);
+	await change("enable", 0, 403, null, admin, "https://other.example.test");
+	await change("enable", 0, 400, null, admin, origin, "");
+	await change("approve", 0, 409, 1);
+	await change("enable", 0, 303);
+	assert.match(await (await get("/public", 200)).text(), /No public articles/);
+	await change("approve", 1, 409, 2);
+	await change("approve", 1, 303, 1);
+	const list = await (await get("/public", 200)).text();
+	const path = list.match(/href="(\/public\/articles\/[a-f0-9]+)"/)[1];
+	const html = await (await get(path, 200)).text();
+	assert.match(html, /日本語/);
+	assert.doesNotMatch(
+		html + list,
+		/Internal article|Hidden draft|Synthetic Admin|example.test|Private label|Hidden folder|view=|<script|data-reader/,
+	);
+	const src = html.match(/src="(\/public\/images\/[^"]+)"/)[1];
+	assert.equal((await get(src, 200)).headers.get("content-type"), "image/png");
+	await get(src.replace(image, other), 404);
+	await save("Later draft", false, id, 1);
+	await get(path, 200);
+	await save("Replacement", true, id, 2);
+	await get(path, 404);
+	await get(src, 404);
+	await change("approve", 2, 409, 1);
+	await change("approve", 2, 303, 5);
+	const again = await (await get("/public", 200)).text();
+	const next = again.match(/href="(\/public\/articles\/[a-f0-9]+)"/)[1];
+	const latest = (await (await get(next, 200)).text()).match(
+		/src="(\/public\/images\/[^"]+)"/,
+	)[1];
+	await change("revoke", 3, 303, 5);
+	await get(next, 404);
+	await get(latest, 404);
+	await change("approve", 2, 409, 5);
+	await change("approve", 4, 303, 5);
+	await change("disable", 5, 303);
+	await get("/public", 404);
+	await change("enable", 6, 303);
+	assert.match(await (await get("/public", 200)).text(), /No public articles/);
+	assert.equal(
+		await db.prepare("SELECT count(*) n FROM tp_public_log").first("n"),
+		7,
+	);
+	assert.equal(
+		await db.prepare("SELECT count(*) n FROM tp_outbox").first("n"),
+		0,
+	);
+});
