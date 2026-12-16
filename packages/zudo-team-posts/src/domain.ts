@@ -437,12 +437,14 @@ function service(
 	async function profile(id: string) {
 		const { member } = await actor("personal");
 		const person = await sql(
-			"SELECT id,name,introduction,avatar FROM tp_members JOIN user USING(id) WHERE role!='revoked' AND id=?",
+			"SELECT id,name,introduction,avatar,role,(SELECT count(*) FROM tp_posts WHERE owner=tp_members.id AND published IS NOT NULL AND client='') posts FROM tp_members JOIN user USING(id) WHERE role!='revoked' AND id=?",
 			id,
 		).first<{
 			id: string;
 			name: string;
 			introduction: string;
+			posts: number;
+			role: "member" | "admin";
 			avatar: string | null;
 		}>();
 		if (!person) deny();

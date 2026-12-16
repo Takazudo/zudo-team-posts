@@ -552,24 +552,67 @@ export async function articlePage(
 		};
 		const feed = await api.feed({
 			...filters,
-			kind: kind === "human" || kind === "agent" ? kind : undefined,
+			kind: profile
+				? "human"
+				: kind === "human" || kind === "agent"
+					? kind
+					: undefined,
 		});
 		return shell(
 			<>
 				{profile ? (
 					<>
-						<h1>{profile.name}</h1>
-						<p>{profile.introduction}</p>
-						<h2>Collections</h2>
-						{profile.collections.map((c) => (
+						<div class="line profile">
+							<Portrait
+								person={{
+									name: profile.name,
+									id,
+									image: profile.avatar
+										? "/account?image=" + encodeURIComponent(id)
+										: undefined,
+								}}
+							/>
 							<div>
-								<a href={href("collection", c.id)}>
-									{c.name} · {c.total} · {c.shared ? "Public" : "Private"}
-								</a>
-								{me.id === id && visibility(c.id, c.shared)}
+								<h1>{profile.name}</h1>
+								<em>
+									{profile.role === "admin" ? "Admin" : "Member"} ·{" "}
+									{profile.posts} {profile.posts === 1 ? "post" : "posts"}
+								</em>
+								<p>{profile.introduction}</p>
 							</div>
-						))}
-						{me.id === id && creation()}
+							{me.id === id && (
+								<div class="profile-actions">
+									<a href="/account" class="line">
+										<Icon name="pencil" />
+										Edit profile
+									</a>
+								</div>
+							)}
+						</div>
+						<div class="line collection-heading">
+							<h2>
+								Collections <small>{profile.collections.length}</small>
+							</h2>
+							{me.id === id && <div class="push">{creation()}</div>}
+						</div>
+						<div class="cards" data-collections="">
+							{profile.collections.map((c) => (
+								<div class="box" data-private={String(!c.shared)}>
+									<a class="line" href={href("collection", c.id)}>
+										<Icon name="folder" />
+										<Icon name="folder-lock" />
+										{c.name}
+									</a>
+									<div class="line">
+										<p>
+											{c.total} {c.total === 1 ? "post" : "posts"}
+										</p>
+										<span class="push">{c.shared ? "Public" : "Private"}</span>
+										{me.id === id && visibility(c.id, c.shared)}
+									</div>
+								</div>
+							))}
+						</div>
 					</>
 				) : collection ? (
 					<>
@@ -589,11 +632,7 @@ export async function articlePage(
 				)}
 				<div class="line toolbar">
 					<h2>
-						{profile
-							? "Articles"
-							: view === "starred"
-								? "Starred"
-								: "Team feed"}
+						{profile ? "Posts" : view === "starred" ? "Starred" : "Team feed"}
 					</h2>
 					<a
 						class="push"
@@ -640,36 +679,38 @@ export async function articlePage(
 						</fieldset>
 					</form>
 				</div>
-				<form class="filters" action="/">
-					{Array.from(params)
-						.filter(([k]) =>
-							["view", "id", "layout", "topic", "q", "sort"].includes(k),
-						)
-						.map(([key, value]) => (
-							<input type="hidden" name={key} value={value} />
-						))}
-					<button type="submit" name="kind" value="" aria-pressed={!kind}>
-						All posts
-					</button>
-					<button
-						type="submit"
-						name="kind"
-						value="human"
-						aria-pressed={kind === "human"}
-					>
-						<Icon name="user-round" />
-						People
-					</button>
-					<button
-						type="submit"
-						name="kind"
-						value="agent"
-						aria-pressed={kind === "agent"}
-					>
-						<Icon name="bot" />
-						AI agents
-					</button>
-				</form>
+				{!profile && (
+					<form class="filters" action="/">
+						{Array.from(params)
+							.filter(([k]) =>
+								["view", "id", "layout", "topic", "q", "sort"].includes(k),
+							)
+							.map(([key, value]) => (
+								<input type="hidden" name={key} value={value} />
+							))}
+						<button type="submit" name="kind" value="" aria-pressed={!kind}>
+							All posts
+						</button>
+						<button
+							type="submit"
+							name="kind"
+							value="human"
+							aria-pressed={kind === "human"}
+						>
+							<Icon name="user-round" />
+							People
+						</button>
+						<button
+							type="submit"
+							name="kind"
+							value="agent"
+							aria-pressed={kind === "agent"}
+						>
+							<Icon name="bot" />
+							AI agents
+						</button>
+					</form>
+				)}
 				<div class="posts">
 					{feed.items.map((p) => (
 						<article>
