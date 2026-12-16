@@ -2,14 +2,30 @@ import assert from "node:assert/strict";
 import { createPublicKey, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { digest } from "./pack.mjs";
-import { api, evidence, source } from "./gate.mjs";
+import { api, evidence, source, owner, repo, repositoryId } from "./gate.mjs";
 
 // Only an independently reviewed policy change can enroll a reviewer.
 // Never take this key, identity or a bypass flag from workflow inputs.
 const enrolledReviewer = null;
 
 export function checkProtection(request = api) {
-	const protection = request("branches/main/protection");
+	const repository = request("");
+	assert.equal(
+		repository.permissions?.pull,
+		true,
+		"Authenticated repository evidence required",
+	);
+	assert.equal(repository.id, repositoryId);
+	assert.equal(repository.full_name, repo);
+	assert.equal(repository.owner.type, "User");
+	assert.equal(repository.owner.id, owner.id);
+	assert.equal(repository.owner.login, owner.login);
+	const path = "branches/main/protection";
+	const protection = request(path);
+	assert.equal(
+		protection.url,
+		"https://api.github.com/repos/" + repo + "/" + path,
+	);
 	assert.equal(protection.enforce_admins.enabled, true);
 	const rules = protection.required_pull_request_reviews;
 	assert.ok(
@@ -17,8 +33,13 @@ export function checkProtection(request = api) {
 			rules.required_approving_review_count > 0,
 	);
 	assert.equal(rules.dismiss_stale_reviews, true);
-	for (const group of ["users", "teams", "apps"])
-		assert.deepEqual(rules.bypass_pull_request_allowances[group], []);
+	// GitHub permits bypass actors only on organization-owned repositories.
+	if (Object.hasOwn(rules, "bypass_pull_request_allowances"))
+		assert.deepEqual(rules.bypass_pull_request_allowances, {
+			users: [],
+			teams: [],
+			apps: [],
+		});
 }
 
 export function checkReviewer(reviewer, request = api) {
