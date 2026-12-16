@@ -73,6 +73,13 @@ try {
 	await p.click("[data-pack=classic]");
 	await p.keyboard.press("Escape");
 	await show("Owner");
+	await p.click("[data-action=preview]");
+	assert.equal(await p.locator("[data-collections] .box:visible").count(), 2);
+	assert.equal(await p.locator("[data-action=create]").isVisible(), false);
+	await p.click("[data-action=preview]");
+	await p.click("[data-action=list]");
+	assert.equal(await p.locator(".tp").getAttribute("data-layout"), "list");
+	await p.click("[data-action=blog]");
 	await p.click("[data-action=create]");
 	await p.fill("[data-create] input[name=name]", "工程 <draft>");
 	await p.click("[data-create] button[type=submit]");

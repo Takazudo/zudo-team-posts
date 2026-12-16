@@ -156,7 +156,7 @@ export function mountTeam(root: HTMLElement, scope: string) {
 		items = all(".posts article");
 	let filter = "all",
 		page = 1;
-	const auto = pref("auto") === "true";
+	let auto = pref("auto") === "true";
 	const pages = one("[data-pages]");
 	function paginate() {
 		if (!pages) return;
@@ -170,7 +170,20 @@ export function mountTeam(root: HTMLElement, scope: string) {
 			item.hidden = i < 0 || i >= page * 10 || (!auto && i < (page - 1) * 10);
 		}
 		required("[data-empty]").hidden = !!matches.length;
-		pages.hidden = last === 1;
+		pages.hidden = !matches.length;
+		required("[data-range]").textContent =
+			(auto ? 1 : (page - 1) * 10 + 1) +
+			"–" +
+			Math.min(page * 10, matches.length) +
+			" of " +
+			matches.length +
+			" posts";
+		required("[data-action=loading] span").textContent = auto
+			? "Auto-load"
+			: "Pagination";
+		required("[data-action=prev]").hidden = auto || last === 1;
+		required("[data-action=next]").hidden =
+			last === 1 || (auto && page === last);
 		required<HTMLButtonElement>("[data-action=prev]").disabled =
 			auto || page === 1;
 		required<HTMLButtonElement>("[data-action=next]").disabled = page === last;
@@ -234,6 +247,8 @@ export function mountTeam(root: HTMLElement, scope: string) {
 			if (el instanceof HTMLInputElement && share) {
 				const text = el.closest("label")?.querySelector("span");
 				if (text) text.textContent = el.checked ? "Public" : "Private";
+				const card = el.closest<HTMLElement>("[data-private]");
+				if (card) card.dataset.private = String(!el.checked);
 			}
 			if (el instanceof HTMLInputElement && (icon || share)) {
 				const file = el.files?.[0];
@@ -314,6 +329,26 @@ export function mountTeam(root: HTMLElement, scope: string) {
 				el.closest("details")?.removeAttribute("open");
 			const anchor = position();
 			switch (action) {
+				case "loading":
+					auto = !auto;
+					update("auto", String(auto));
+					paginate();
+					break;
+				case "preview": {
+					const viewing = root.classList.toggle("as-teammate");
+					el.setAttribute("aria-pressed", String(viewing));
+					required("[data-action=preview] span").textContent = viewing
+						? "Exit preview"
+						: "View as teammate";
+					const cards = Array.from(required("[data-collections]").children);
+					for (const card of cards)
+						if (card instanceof HTMLElement)
+							card.hidden = viewing && card.dataset.private === "true";
+					required("[data-total]").textContent = String(
+						cards.filter((card) => !card.hasAttribute("hidden")).length,
+					);
+					break;
+				}
 				case "edit":
 					required<HTMLDialogElement>("[data-edit]").showModal();
 					break;
@@ -380,6 +415,7 @@ export function mountTeam(root: HTMLElement, scope: string) {
 			} else {
 				const box = document.createElement("div");
 				box.className = "box";
+				box.dataset.private = String(!visible);
 				const title = document.createElement("strong");
 				title.textContent = name;
 				const description = document.createElement("p");
@@ -399,6 +435,30 @@ export function mountTeam(root: HTMLElement, scope: string) {
 					detail: { editor: form.dataset.editor, name, bio, visible },
 				}),
 			);
+		},
+		{ signal },
+	);
+	document.addEventListener(
+		"keydown",
+		(e) => {
+			if (
+				!e.defaultPrevented &&
+				(e.ctrlKey || e.metaKey) &&
+				e.key.toLowerCase() === "k" &&
+				!e.altKey &&
+				!e.shiftKey &&
+				!document.querySelector("dialog:modal") &&
+				!(
+					e.target instanceof Element &&
+					e.target.closest("input,textarea,select,[contenteditable]")
+				)
+			) {
+				const search = one<HTMLInputElement>("header input");
+				if (search?.offsetWidth) {
+					e.preventDefault();
+					search.focus();
+				}
+			}
 		},
 		{ signal },
 	);

@@ -253,6 +253,49 @@ function rows(posts: Post[]) {
 		</div>
 	);
 }
+function FeedToolbar({ title }: { title: string }) {
+	return (
+		<div class="line toolbar">
+			<h2>{title}</h2>
+			<div class="push sort">
+				<Icon name="arrow-down-wide-narrow" />
+				<select aria-label="Sort posts" data-sort="">
+					<option>Latest first</option>
+					<option>Oldest first</option>
+					<option>Most stars</option>
+				</select>
+			</div>
+			<fieldset class="seg" aria-label="Feed layout">
+				{control("layout-grid", "Cards", "cards")}
+				{control("rows-2", "Blog", "blog")}
+				{control("list", "Compact", "list")}
+			</fieldset>
+		</div>
+	);
+}
+function PostList({ posts }: { posts: Post[] }) {
+	return (
+		<>
+			{rows(posts)}
+			<p data-empty="" hidden={!!posts.length}>
+				No posts yet.
+			</p>
+			<div class="line" data-pages="">
+				<span data-range="" />
+				<button type="button" data-action="prev">
+					Previous
+				</button>
+				<button type="button" data-action="next">
+					Next
+				</button>
+				<button class="push" type="button" data-action="loading">
+					<Icon name="sliders-horizontal" />
+					<span>Pagination</span>
+				</button>
+			</div>
+		</>
+	);
+}
 function feed(s: Studio) {
 	return (
 		<>
@@ -269,22 +312,7 @@ function feed(s: Studio) {
 					</div>
 				</div>
 			</div>
-			<div class="line">
-				<h2>Team feed</h2>
-				<div class="push sort">
-					<Icon name="list" />
-					<select aria-label="Sort posts" data-sort="">
-						<option>Latest first</option>
-						<option>Oldest first</option>
-						<option>Most stars</option>
-					</select>
-				</div>
-				<div class="seg">
-					{control("layout-grid", "Cards", "cards")}
-					{control("rows-2", "Blog", "blog")}
-					{control("list", "Compact", "list")}
-				</div>
-			</div>
+			<FeedToolbar title="Team feed" />
 			<div class="filters">
 				{["All posts", "People", "AI agents"].map((name, i) => (
 					<button
@@ -298,18 +326,7 @@ function feed(s: Studio) {
 					</button>
 				))}
 			</div>
-			{rows(s.posts)}
-			<p data-empty="" hidden={!!s.posts.length}>
-				No posts yet.
-			</p>
-			<div class="line" data-pages="">
-				<button type="button" data-action="prev">
-					Previous
-				</button>
-				<button type="button" data-action="next">
-					Next
-				</button>
-			</div>
+			<PostList posts={s.posts} />
 		</>
 	);
 }
@@ -325,10 +342,18 @@ function article(post: Post) {
 	return (
 		<>
 			<div class="reading">
-				<div class="line">
-					<a href="/">‹ Back</a>
+				<div class="line article-tools">
+					<a href="/">
+						<Icon name="chevron-left" />
+						Back
+					</a>
 					<Reactions post={post} />
-					{post.canEdit && <a href={"/posts/" + id(post.id) + "/edit"}>Edit</a>}
+					{post.canEdit && (
+						<a href={"/posts/" + id(post.id) + "/edit"}>
+							<Icon name="pencil" />
+							Edit
+						</a>
+					)}
 				</div>
 				<p>
 					<span class="topic">{post.topic}</span> · Team only
@@ -375,6 +400,7 @@ function editProfile(s: Studio) {
 	return (
 		<>
 			<button class="push" type="button" data-action="edit">
+				<Icon name="pencil" />
 				Edit profile
 			</button>
 			<dialog data-edit="" aria-label="Edit profile">
@@ -419,10 +445,17 @@ function profile(s: Studio) {
 					</em>
 					<p data-bio="">{p.bio}</p>
 				</div>
-				{own && editProfile(s)}
+				{own && (
+					<div class="profile-actions">
+						<button type="button" data-action="preview" aria-pressed="false">
+							<Icon name="eye" />
+							<span>View as teammate</span>
+						</button>
+						{editProfile(s)}
+					</div>
+				)}
 			</div>
-			<hr />
-			<div class="line">
+			<div class="line collection-heading">
 				<h2>
 					Collections <small data-total="">{collections(s).length}</small>
 				</h2>
@@ -456,17 +489,26 @@ function profile(s: Studio) {
 			)}
 			<div class="cards" data-collections="">
 				{collections(s).map((c) => (
-					<div class="box">
+					<div class="box" data-private={String(!c.shared)}>
 						<a class="line" href={"/collections/" + id(c.id)}>
-							<Icon name={c.shared ? "folder" : "folder-lock"} />
+							<Icon name="folder" />
+							<Icon name="folder-lock" />
 							{c.name}
 						</a>
 						<div class="line">
 							<p>{c.count} posts</p>
 							{own ? (
-								<label class="push">
-									<input type="checkbox" data-share={c.id} checked={c.shared} />
+								<label class="push visibility">
+									<input
+										type="checkbox"
+										aria-label={"Team visibility of " + c.name}
+										data-share={c.id}
+										checked={c.shared}
+									/>
+									<Icon name="lock" />
+									<Icon name="users" />
 									<span>{c.shared ? "Public" : "Private"}</span>
+									<Icon name="chevron-down" />
 								</label>
 							) : (
 								"Public"
@@ -475,8 +517,8 @@ function profile(s: Studio) {
 					</div>
 				))}
 			</div>
-			<h2>Posts</h2>
-			{rows(s.posts)}
+			<FeedToolbar title="Posts" />
+			<PostList posts={s.posts} />
 		</>
 	);
 }
@@ -604,18 +646,22 @@ export function TeamShell(s: Studio) {
 					<Icon name="search" />
 				</a>
 				<form action="/search">
+					<Icon name="search" />
 					<input
 						name="q"
 						aria-label="Search posts"
 						placeholder="Search posts…"
 					/>
+					<kbd>⌘ K</kbd>
 				</form>
 				{control("palette", "Appearance", "appearance")}
 				<a aria-label="New post" class="primary" href="/new">
-					＋<span>New post</span>
+					<Icon name="plus" />
+					<span>New post</span>
 				</a>
 				<a href="/personal" aria-label="Personal settings">
 					<Portrait person={s.viewer} />
+					<Icon name="chevron-down" />
 				</a>
 			</header>
 			<div class="rail">{navigation(s)}</div>
