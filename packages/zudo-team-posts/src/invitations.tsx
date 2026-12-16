@@ -156,7 +156,7 @@ export function InvitationList({ rows, status, more, page }: InvitationPage) {
 										? "Provider accepted"
 										: row.handoff === "failed"
 											? "Mail handoff failed"
-											: "Mail handoff unknown"}
+											: "Mail handoff unconfirmed"}
 								</p>
 								{!!row.retry && row.status !== "accepted" && (
 									<p>Can resend at {time(row.issued + 60)}</p>

@@ -55,7 +55,10 @@ export async function worker(
 					return new Response(null, { status: 400 });
 				messages.push(message);
 				if (persist) console.log("Local code for", message.email, message.code);
-				return new Response(null, { status: await mailStatus(message) });
+				const reply = await mailStatus(message);
+				return reply instanceof Response
+					? reply
+					: new Response(null, { status: reply });
 			},
 		},
 		compatibilityDate: config.compatibilityDate,

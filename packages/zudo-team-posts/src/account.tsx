@@ -55,6 +55,8 @@ export const errors = {
 	invite: "Enter a valid email address of up to 254 characters.",
 	suppressed:
 		"No new invitation was submitted. Check Members and Invitations. For a pending invitation, wait one minute and use Resend.",
+	rejected:
+		"The mail service rejected the invitation before sending. Check Invitations and wait one minute before resending.",
 	delivery:
 		"The invitation could not be confirmed. The code may still work. Check Invitations and wait one minute before resending.",
 };
@@ -255,7 +257,9 @@ function account({
 						<a
 							href={
 								feedback.target === "#members"
-									? (["stale", "suppressed", "delivery"].includes(feedback.code)
+									? (["stale", "suppressed", "delivery", "rejected"].includes(
+											feedback.code,
+										)
 											? invitationPath
 											: "/account") + "#members"
 									: feedback.target

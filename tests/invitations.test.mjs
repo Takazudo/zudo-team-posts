@@ -1,3 +1,4 @@
+import adapter from "../ops/isolated/mail/worker.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -170,7 +171,11 @@ test("late provider acceptance cannot change the next handoff", async (t) => {
 		t,
 		({ email }) => {
 			if (email === "admin@example.test") return 204;
-			if (!first) return 503;
+			if (!first)
+				return new Response(null, {
+					status: 503,
+					headers: { "X-Team-Posts-Handoff": "rejected" },
+				});
 			first = false;
 			started.resolve();
 			return release.promise;
@@ -288,4 +293,97 @@ test("readiness rejects missing lifecycle triggers and checksum drift", async (t
 	assert.equal(await ready(), 204);
 	await sql("DROP TRIGGER tp_invite_cancel").run();
 	assert.equal(await ready(), 503);
+});
+
+test("isolated adapter losing acknowledgement keeps a pending invitation usable exactly once", async (t) => {
+	const attempts = [];
+	const { invite, latest, get, send, sql, email, mf } = await fixture(
+		t,
+		(message) => {
+			if (message.email === "admin@example.test") return 204;
+			return adapter.fetch(
+				new Request("https://mail.internal/code", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(message),
+				}),
+				{
+					APP_ORIGIN: message.origin,
+					FROM: "sender@example.test",
+					TO: "min@example.test",
+					OUTBOUND: {
+						async send(mail) {
+							attempts.push(mail);
+							throw Error("lost acknowledgement");
+						},
+					},
+				},
+			);
+		},
+	);
+	const response = await invite();
+	assert.equal(response.status, 503);
+	const code = mf.messages.at(-1).code;
+	assert.equal(attempts.length, 1);
+	assert.ok(attempts[0].text.includes(code));
+	const body = await response.text();
+	assert.match(body, /could not be confirmed/);
+	assert.ok(!body.includes(email) && !body.includes(code));
+	assert.equal(response.headers.get("set-cookie"), null);
+	assert.equal(response.headers.get("location"), null);
+	const row = await latest();
+	assert.equal(row.handoff, "unknown");
+	assert.equal(row.accepted, null);
+	const listing = await get();
+	assert.match(listing, /Mail handoff unconfirmed/);
+	assert.match(listing, /inv-status pending/);
+	assert.doesNotMatch(listing, /Mail handoff failed|Provider accepted/);
+	assert.ok(!listing.includes(code));
+	assert.doesNotMatch(await get(""), /Mail handoff|min@example/);
+	assert.equal((await invite()).status, 409);
+	assert.equal((await send("resend", { id: row.id })).status, 409);
+	assert.equal((await send("request", { email }, "")).status, 303);
+	assert.equal(attempts.length, 1);
+	assert.equal(
+		await sql("SELECT count(*) FROM tp_members").first("count(*)"),
+		1,
+	);
+	assert.equal((await send("verify", { code }, "")).status, 303);
+	assert.equal((await send("verify", { code }, "")).status, 400);
+	assert.equal((await latest()).handoff, "unknown");
+	assert.match(await get(), /inv-status accepted/);
+	assert.equal(attempts.length, 1);
+});
+
+test("isolated adapter rejects outside its recipient boundary before sending", async (t) => {
+	let calls = 0;
+	const { invite, latest, get } = await fixture(t, (message) =>
+		message.email === "admin@example.test"
+			? 204
+			: adapter.fetch(
+					new Request("https://mail.internal/code", {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify(message),
+					}),
+					{
+						APP_ORIGIN: message.origin,
+						FROM: "sender@example.test",
+						TO: "other@example.test",
+						OUTBOUND: {
+							async send() {
+								calls++;
+							},
+						},
+					},
+				),
+	);
+	const failure = await invite();
+	assert.equal(failure.status, 503);
+	const body = await failure.text();
+	assert.match(body, /rejected the invitation before sending/);
+	assert.doesNotMatch(body, /min@example.test/);
+	assert.equal(calls, 0);
+	assert.equal((await latest()).handoff, "failed");
+	assert.match(await get(), /Mail handoff failed/);
 });

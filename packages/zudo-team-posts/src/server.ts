@@ -333,6 +333,8 @@ async function settings(
 					expected,
 				);
 				if (outcome === "failed")
+					return renderAccount(views, request, env, "rejected", 503);
+				if (outcome === "unknown")
 					return renderAccount(views, request, env, "delivery", 503);
 				if (outcome === "suppressed" && action === "resend") return stale();
 				if (outcome === "suppressed")

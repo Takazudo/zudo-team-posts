@@ -146,7 +146,7 @@ const hash = async (value: string) =>
 		),
 		(n) => n.toString(16).padStart(2, "0"),
 	).join("");
-export type IssuanceOutcome = "accepted" | "suppressed" | "failed";
+export type IssuanceOutcome = "accepted" | "suppressed" | "failed" | "unknown";
 export async function issueCode(
 	env: Bindings,
 	email: string,
@@ -192,7 +192,16 @@ export async function issueCode(
 				body: JSON.stringify({ email, code, origin: env.BETTER_AUTH_URL }),
 			}),
 		);
-		const outcome = response.ok ? "accepted" : "failed";
+		// An unmarked transport error is not proof that the provider rejected the send.
+		const handoff = response.headers.get("X-Team-Posts-Handoff");
+		const outcome =
+			response.ok && (handoff === null || handoff === "accepted")
+				? "accepted"
+				: !response.ok && handoff === "rejected"
+					? "failed"
+					: "unknown";
+		// New generations already start unknown. Never retry an ambiguous send.
+		if (outcome === "unknown") return outcome;
 		// A late provider reply belongs only to the code we actually sent.
 		if (issuer) {
 			const receipt =
@@ -201,11 +210,11 @@ export async function issueCode(
  AND cancelled IS NULL`)
 					.bind(outcome, email, digest)
 					.run();
-			if (!receipt.meta.changes) return "failed";
+			if (!receipt.meta.changes) return "unknown";
 		}
 		return outcome;
 	} catch {
-		return "failed";
+		return "unknown";
 	}
 }
 export async function redeem(env: Bindings, code: string) {
