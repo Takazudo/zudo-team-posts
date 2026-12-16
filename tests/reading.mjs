@@ -27,6 +27,21 @@ export async function exerciseReading(mf, context, cookie) {
 			await page.evaluate(() => document.documentElement.scrollWidth),
 			width,
 		);
+		const sizes = await page.evaluate(() =>
+			[".hero h1", ".posts h3"].map((selector) =>
+				parseFloat(getComputedStyle(document.querySelector(selector)).fontSize),
+			),
+		);
+		const hero =
+			width <= 740
+				? 29.6
+				: width < 1024
+					? 32
+					: Math.min(52, Math.max(36.8, width * 0.0355));
+		const title =
+			width <= 740 ? 18.72 : Math.min(23.84, Math.max(19.2, width * 0.0167));
+		assert.ok(Math.abs(sizes[0] - hero) < 0.01, "Hero type at " + width);
+		assert.ok(Math.abs(sizes[1] - title) < 0.01, "Blog type at " + width);
 	}
 	await page.getByRole("button", { name: "Cards", exact: true }).click();
 	await page.locator('[data-layout="cards"] article').waitFor();
