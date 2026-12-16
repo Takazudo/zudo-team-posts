@@ -1440,6 +1440,7 @@ html:has(.tp.account dialog[open]) {
 	--reader-display: clamp(2.3rem, 3.55vw, 3.25rem);
 	--reader-title: clamp(1.2rem, 1.67vw, 1.49rem);
 	--reader-section: 1.48rem;
+	--reader-intro: 1.18rem;
 	--reader-toolbar: 1.54rem;
 	--reader-name: 0.875rem;
 	--notice: var(--zd-info, light-dark(#6d42b9, #cab3ff));
@@ -1659,6 +1660,8 @@ html:has(.tp.account dialog[open]) {
 	color: var(--sub);
 }
 .tp[data-reader] .reading .intro {
+	font-size: var(--reader-intro);
+	line-height: 1.64;
 	color: var(--sub);
 	margin-top: 20px;
 }

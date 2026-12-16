@@ -31,7 +31,7 @@ test("shared article syntax creates a text-only AST and stable heading anchors",
 	);
 	assert.deepEqual(
 		parsed.outline.map((x) => x.id),
-		["japanese", "japanese-2"],
+		["japanese", "japanese-1"],
 	);
 	assert.deepEqual(parsed.assets, ["icon"]);
 	assert.equal(parsed.blocks.at(-1).kind, "tab");
@@ -303,7 +303,7 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	assert.equal((await peer.feed({ collection })).items.length, 0);
 	await assert.rejects(a.feed({ collection }), { code: "unavailable" });
 	await get("post&id=" + first.id, "", 401);
-	assert.match(await get("post&id=" + first.id, other), /japanese-2/);
+	assert.match(await get("post&id=" + first.id, other), /japanese-1/);
 	for (let n = 0; n < 9; n++) await api.save(article, fresh());
 	await db
 		.prepare("UPDATE tp_notification_policy SET authors='human',version=2")
@@ -442,4 +442,41 @@ test("cloud authored tabs and hierarchical anchors v1", () => {
 		).outline.map((h) => h.id),
 		["alpha", "alpha-child", "beta", "beta-child", "beta-日本語"],
 	);
+});
+
+test("cloud heading IDs inherit resolved parents across duplicates and skipped levels", () => {
+	const ids = (source) => parseArticle(source).outline.map((h) => h.id);
+	assert.deepEqual(
+		ids(
+			"## Alpha\n### Child\n## Alpha\n### Other\n#### A_B\n#### A_B\n##### End\n## A_B",
+		),
+		[
+			"alpha",
+			"alpha-child",
+			"alpha-1",
+			"alpha-1-other",
+			"alpha-1-other-a_b",
+			"alpha-1-other-a_b-1",
+			"alpha-1-other-a_b-1-end",
+			"a_b",
+		],
+	);
+	assert.deepEqual(
+		ids("## Alpha\n#### Deep\n### Child\n### Child\n#### Sub\n## Alpha"),
+		[
+			"alpha",
+			"alpha-deep",
+			"alpha-child",
+			"alpha-child-1",
+			"alpha-child-1-sub",
+			"alpha-1",
+		],
+	);
+	assert.deepEqual(ids("## Content\n## Save\n## Alpha-1\n## Alpha\n## Alpha"), [
+		"content-1",
+		"save-1",
+		"alpha-1",
+		"alpha",
+		"alpha-2",
+	]);
 });

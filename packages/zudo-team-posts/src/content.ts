@@ -161,14 +161,16 @@ export function parseArticle(source: string) {
 				text
 					.normalize("NFC")
 					.toLowerCase()
-					.replace(/[^\p{Letter}\p{Number}]+/gu, "-")
+					.replace(/[^\p{Letter}\p{Number}_-]+/gu, "-")
 					.replace(/^-|-$/g, "") || "section";
-			const base = [...parents.filter(Boolean), slug].join("-");
-			parents.push(slug);
+			// Each ancestor already includes its resolved path and duplicate suffix.
+			const parent = parents.filter(Boolean).at(-1);
+			const base = parent ? parent + "-" + slug : slug;
 			let id = base,
-				n = 2;
+				n = 1;
 			while (ids.has(id)) id = base + "-" + n++;
 			ids.add(id);
+			parents.push(id);
 			blocks.push({ kind: "heading", depth: heading[1].length, id, text });
 			continue;
 		}

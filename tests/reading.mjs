@@ -207,6 +207,8 @@ async function exercisePanels(page, articles, url) {
 	const item = await articles.save(
 		{
 			title: "Outline test",
+			summary:
+				"A roundup of the fixes, experiments, and open questions from our latest sprint.",
 			topic: "Read",
 			body: [
 				"## Alpha",
@@ -223,6 +225,23 @@ async function exercisePanels(page, articles, url) {
 		{ expected: 0, key: "outline", publish: true },
 	);
 	await page.goto(url.href + "?view=post&id=" + item.id);
+	const intro = page.locator(".reading .intro");
+	await page.evaluate(() => document.fonts.ready);
+	assert.equal(
+		await intro.evaluate((el) => getComputedStyle(el).fontSize),
+		"16.5px",
+	);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	const metrics = await intro.evaluate((el) => {
+		const style = getComputedStyle(el);
+		return [
+			parseFloat(style.fontSize),
+			Math.round(parseFloat(style.lineHeight)),
+			el.offsetHeight,
+		];
+	});
+	assert.deepEqual(metrics, [18.88, 31, 62]);
+	await page.setViewportSize({ width: 390, height: 780 });
 	await page
 		.getByText("On this page", { exact: true })
 		.filter({ visible: true })
