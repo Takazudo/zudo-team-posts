@@ -1,0 +1,85 @@
+name: Promote an approved package
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        type: choice
+        options: [runtime, initializer]
+        required: true
+      sha:
+        type: string
+        required: true
+      rehearsal_run:
+        type: string
+        required: true
+      rehearsal_attempt:
+        type: string
+        required: true
+      artifact_id:
+        type: string
+        required: true
+      archive_sha256:
+        type: string
+        required: true
+      manifest_sha256:
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: team-posts-promotion
+  cancel-in-progress: false
+env:
+  TARGET_ENVIRONMENT: npm-publish
+  EXPECTED_SHA: ${{ inputs.sha }}
+  CANDIDATE_RUN: ${{ inputs.rehearsal_run }}
+  CANDIDATE_ATTEMPT: ${{ inputs.rehearsal_attempt }}
+  ARTIFACT_ID: ${{ inputs.artifact_id }}
+  ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+  MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+  PHASE: ${{ inputs.phase }}
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: node scripts/release/promote.mjs validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+  publish:
+    needs: validate
+    environment: npm-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          artifact-ids: ${{ inputs.artifact_id }}
+          merge-multiple: true
+          path: dist/candidate
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.rehearsal_run }}
+      - run: node scripts/release/promote.mjs publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVAL: ${{ vars.APPROVED_PAIR }}

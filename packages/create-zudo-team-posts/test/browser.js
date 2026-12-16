@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
@@ -109,9 +110,20 @@ async function capture(browser, mf) {
 		]);
 		for (const colorScheme of ["light", "dark"]) {
 			await page.emulateMedia({ colorScheme });
-			for (const width of [360, 768, 1440]) {
+			for (const width of [
+				360, 390, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
+			]) {
 				await page.setViewportSize({ width, height: 800 });
 				await page.goto(url);
+				assert.ok(
+					await page
+						.locator("h1")
+						.evaluate(
+							(el) =>
+								el.getBoundingClientRect().width > 0 &&
+								parseFloat(getComputedStyle(el).fontSize) > 0,
+						),
+				);
 				await page.keyboard.press("Tab");
 				await page.waitForSelector('a[href="/account"]:focus-visible');
 				await snap();
@@ -188,17 +200,14 @@ export async function compareHosts(app) {
 			assert.equal(frames.length, expected.length);
 			const comparator = await browser.newPage();
 			for (const [index, frame] of frames.entries()) {
+				const dir = join(cwd, "dist/evidence");
+				mkdirSync(dir, { recursive: true });
+				writeFileSync(
+					join(dir, "reference-" + index + ".png"),
+					expected[index],
+				);
+				writeFileSync(join(dir, "generated-" + index + ".png"), frame);
 				if (await matches(comparator, frame, expected[index])) continue;
-				{
-					const { writeFileSync, mkdirSync } = await import("node:fs");
-					const dir = join(cwd, "dist/evidence");
-					mkdirSync(dir, { recursive: true });
-					writeFileSync(
-						join(dir, "reference-" + index + ".png"),
-						expected[index],
-					);
-					writeFileSync(join(dir, "generated-" + index + ".png"), frame);
-				}
 				assert.fail("Frame " + index + " differs");
 			}
 			console.log(frames.length, "matching browser captures");

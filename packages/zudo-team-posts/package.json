@@ -6,6 +6,7 @@
 		"access": "public"
 	},
 	"files": [
+		"CHANGELOG.md",
 		"dist",
 		"migrations",
 		"panel.css"

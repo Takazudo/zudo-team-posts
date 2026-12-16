@@ -1,3 +1,9 @@
+import {
+	packPair,
+	verifyBytes,
+	names,
+} from "../../../scripts/release/pack.mjs";
+import { copyFileSync, cpSync, renameSync, appendFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import {
@@ -9,7 +15,7 @@ import {
 	existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { once } from "node:events";
@@ -17,6 +23,10 @@ import { fileURLToPath } from "node:url";
 
 const root = mkdtempSync(join(tmpdir(), "team consumer "));
 const app = join(root, "my-team");
+const candidate = process.argv.includes("--candidate")
+	? resolve("dist/candidate")
+	: null;
+assert.ok(!root.startsWith(process.cwd() + "/"));
 const registry = createServer();
 registry.listen(0, "127.0.0.1");
 await once(registry, "listening");
@@ -49,13 +59,14 @@ async function run(cmd, args, cwd = root) {
 	const { stdout } = await promisify(execFile)(cmd, args, {
 		cwd,
 		env,
-		timeout: 240000,
+		timeout: 480000,
 		maxBuffer: 4000000,
 	});
 	return stdout;
 }
 const packages = new Map();
 const hits = new Set();
+let writes = 0;
 registry.on("request", (req, res) => {
 	let name;
 	try {
@@ -67,6 +78,7 @@ registry.on("request", (req, res) => {
 	const key = name.split("/-/")[0];
 	const pack = packages.get(key);
 	if (req.method !== "GET") {
+		writes++;
 		res.writeHead(405).end();
 		return;
 	}
@@ -110,24 +122,26 @@ registry.on("request", (req, res) => {
 	);
 });
 try {
-	for (const dir of ["../", "../../zudo-team-posts/"]) {
-		const source = fileURLToPath(new URL(dir, import.meta.url));
-		const [pack] = JSON.parse(
-			await run("npm", ["pack", source, "--ignore-scripts", "--json"]),
-		);
-		pack.manifest = JSON.parse(
-			await run("tar", ["-xOf", pack.filename, "package/package.json"]),
-		);
-		assert.doesNotMatch(JSON.stringify(pack.manifest), /workspace:|file:/);
-		for (const { path } of pack.files)
-			assert.doesNotMatch(
-				path,
-				/(^|\/)(\.env|\.dev\.vars|\.npmrc|node_modules|\.local|\.git)(\/|$)/,
-			);
-		console.log(
-			pack.integrity,
-			pack.files.map((x) => x.path),
-		);
+	const pair = candidate
+		? JSON.parse(readFileSync(join(candidate, "manifest.json"))).packages
+		: packPair(root);
+	assert.deepEqual(
+		pair.map((p) => p.name),
+		names,
+	);
+	for (const pack of pair) {
+		if (candidate)
+			copyFileSync(join(candidate, pack.filename), join(root, pack.filename));
+		verifyBytes(readFileSync(join(root, pack.filename)), pack);
+		// The read-only registry must not see even an attempted PUT.
+		await run("npm", [
+			"publish",
+			"./" + pack.filename,
+			"--dry-run",
+			"--ignore-scripts",
+			"--access=public",
+			"--registry=" + url,
+		]);
 		packages.set(pack.name, pack);
 	}
 	env.npm_config_cache = join(root, "consumer-cache");
@@ -167,7 +181,29 @@ try {
 		lock.packages["node_modules/" + runtime].integrity,
 		packages.get(runtime).integrity,
 	);
+	assert.equal(
+		lock.packages[""].dependencies[runtime],
+		packages.get(runtime).version,
+	);
 	await run("npm", ["ci"], app);
+	appendFileSync(
+		join(app, "app.css"),
+		"\n:root { --brand-test: synthetic; }\n",
+	);
+	await run(
+		"node",
+		[
+			"--input-type=module",
+			"-e",
+			`
+ import {TeamPanel} from '@takazudo/zudo-team-posts';
+ import {handle,handleProtocol} from '@takazudo/zudo-team-posts/server';
+ import {routeSource} from '@takazudo/zudo-team-posts/routes';
+ if(!TeamPanel({name:"Test"})||typeof handle!=="function"||typeof handleProtocol!=="function"||!routeSource("home").includes("prerender = false"))throw Error("Invalid runtime");
+ `,
+		],
+		app,
+	);
 	for (const task of [
 		"setup:local",
 		"setup:local",
@@ -178,6 +214,10 @@ try {
 		"build",
 	])
 		await run("npm", ["run", task], app);
+	assert.match(
+		readFileSync(join(app, "public/team.css"), "utf8"),
+		/--brand-test: synthetic/,
+	);
 	assert.equal(statSync(join(app, ".dev.vars")).mode & 0o777, 0o600);
 	writeFileSync(
 		join(app, "verify.mjs"),
@@ -279,10 +319,31 @@ try {
  await db.prepare("UPDATE tp_migrations SET checksum='tampered' WHERE id='0002'").run();
  await assert.rejects(migrate(db),/checksum/);
  await db.prepare("UPDATE tp_migrations SET checksum=? WHERE id='0002'").bind(checksum).run();
+ await db.batch([db.prepare("CREATE TABLE backup_probe(value TEXT)"),db.prepare("INSERT INTO backup_probe VALUES ('synthetic')")]);
  }finally{await mf.dispose()}
  `,
 	);
 	await run("node", ["verify.mjs"], app);
+	const state = join(app, ".local/state");
+	cpSync(state, join(root, "backup"), { recursive: true });
+	await run("npm", ["run", "db:rollback:local"], app);
+	renameSync(state, join(root, "rolled-back"));
+	renameSync(join(root, "backup"), state);
+	await run("npm", ["run", "db:migrate:local"], app);
+	writeFileSync(
+		join(app, "restore.mjs"),
+		`
+ import {worker} from "./local.mjs";
+ const mf=await worker();
+ try{
+ const db=await mf.getD1Database("DB");
+ if((await db.prepare("SELECT count(*) AS n FROM tp_migrations").first("n"))!==5)throw Error("restore");
+ if((await db.prepare("SELECT value FROM backup_probe").first("value"))!=="synthetic")throw Error("missing restored data");
+ await db.prepare("DROP TABLE backup_probe").run();
+ }finally{await mf.dispose()}
+ `,
+	);
+	await run("node", ["restore.mjs"], app);
 	env.PROTOCOL_GENERATED = "1";
 	// Generated workers persist their D1 state in the same installation.
 	for (const suite of ["protocol", "public"]) {
@@ -297,7 +358,8 @@ try {
 		const { compareHosts } = await import("./browser.js");
 		await compareHosts(app);
 	}
-	console.log("External consumer passed");
+	assert.equal(writes, 0);
+	console.log("External consumer passed, zero registry writes");
 } finally {
 	registry.close();
 	rmSync(root, { recursive: true, force: true });

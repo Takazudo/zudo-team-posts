@@ -11,6 +11,7 @@
 	},
 	"exports": "./index.js",
 	"files": [
+		"CHANGELOG.md",
 		"bin",
 		"index.js",
 		"template"
