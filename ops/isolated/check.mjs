@@ -7,6 +7,29 @@ import { fixture, validate, firstInstall } from "./target.mjs";
 import { plan, ledger } from "./ledger.mjs";
 
 const disabled = process.argv[3] === "--fixture-qa";
+const google = process.argv[3] === "--fixture-google";
+assert.equal(validate(fixture, true).googleSignIn, false);
+assert.equal(
+	validate({ ...fixture, googleSignIn: false }, true).googleSignIn,
+	false,
+);
+assert.equal(
+	validate({ ...fixture, googleSignIn: true }, true).googleSignIn,
+	true,
+);
+assert.throws(() => validate({ ...firstInstall, googleSignIn: true }, true));
+for (const value of [
+	null,
+	1,
+	"true",
+	["GOOGLE_CLIENT_ID"],
+	{ GOOGLE_CLIENT_ID: "fixture" },
+])
+	assert.throws(() => validate({ ...fixture, googleSignIn: value }, true));
+for (const field of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"])
+	assert.throws(() =>
+		validate({ ...fixture, [field]: "never-in-inventory" }, true),
+	);
 for (const shape of [fixture, firstInstall]) {
 	for (const production of [fixture.production, firstInstall.production])
 		validate({ ...shape, production }, true);
@@ -84,6 +107,12 @@ assert.deepEqual(app.env, {
 	BETTER_AUTH_URL: { type: "text", value: fixture.origin },
 	...(disabled ? {} : { BOOTSTRAP_EMAIL: { type: "secret" } }),
 	BETTER_AUTH_SECRET: { type: "secret" },
+	...(google
+		? {
+				GOOGLE_CLIENT_ID: { type: "secret" },
+				GOOGLE_CLIENT_SECRET: { type: "secret" },
+			}
+		: {}),
 });
 const directory = `${output("app")}/assets`;
 assert.deepEqual(readdirSync(directory, { recursive: true }).sort(), [
@@ -225,6 +254,12 @@ const mf = new Miniflare(
 		},
 		bindings: {
 			BETTER_AUTH_URL: fixture.origin,
+			...(google
+				? {
+						GOOGLE_CLIENT_ID: "fixture.apps.googleusercontent.com",
+						GOOGLE_CLIENT_SECRET: "synthetic-test-only",
+					}
+				: {}),
 			AGENT_CLIENTS: JSON.stringify([client]),
 			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
 			...(disabled ? {} : { BOOTSTRAP_EMAIL: fixture.recipient }),
@@ -266,6 +301,24 @@ try {
 		"0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463",
 	);
 	assert.throws(() => plan([{ id: "0001", checksum: "changed" }]));
+	const accountPage = await get("/account");
+	assert.equal(accountPage.status, 200);
+	assert.equal(
+		(await accountPage.text()).includes("Sign in with Google"),
+		google,
+	);
+	const launch = await post({ action: "google", back: "/" });
+	assert.equal(launch.status, google ? 303 : 404);
+	if (google) {
+		const authorization = new URL(launch.headers.get("location"));
+		assert.equal(authorization.origin, "https://accounts.google.com");
+		assert.equal(
+			authorization.searchParams.get("redirect_uri"),
+			fixture.origin + "/api/auth/callback/google",
+		);
+		assert.ok(launch.headers.getSetCookie().length);
+	}
+
 	if (disabled) {
 		const denial = async (path, status, accept) => {
 			const res = await get(path, { accept });

@@ -71,7 +71,12 @@ function disjoint(p, resources) {
 		)
 	);
 }
-export function validate(t, synthetic = false) {
+export function validate(input, synthetic = false) {
+	if (!input || typeof input !== "object" || Array.isArray(input))
+		throw Error("Incomplete isolated inventory");
+	const { googleSignIn = false, ...t } = input;
+	if (typeof googleSignIn !== "boolean")
+		throw Error("googleSignIn must be true or false");
 	const disabled = exact(t, firstInstall);
 	const {
 		app,
@@ -87,6 +92,7 @@ export function validate(t, synthetic = false) {
 	const names = [app, mail, bucket];
 	const envelope = disabled ? [] : [sender, recipient];
 	if (
+		(googleSignIn && disabled) ||
 		(disabled
 			? t.mailMode !== "disabled" || bootstrap !== false
 			: !exact(t, fixture) ||
@@ -109,5 +115,5 @@ export function validate(t, synthetic = false) {
 				[origin, ...envelope].some((x) => x.endsWith(".test"))))
 	)
 		throw Error("Incomplete or overlapping isolated inventory");
-	return t;
+	return { ...t, googleSignIn };
 }

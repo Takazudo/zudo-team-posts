@@ -148,7 +148,7 @@ async function flow(request: Request, env: Configured, start?: Start) {
 					await env.DB.prepare(`INSERT INTO account(id,userId,providerId,accountId,createdAt,updatedAt)
     SELECT ?1,u.id,'google',?2,datetime('now'),datetime('now')
     FROM user u JOIN tp_members m USING(id) JOIN session s ON s.userId=u.id
-    WHERE u.id=?3 AND u.email=?4 AND u.emailVerified=1 AND m.role IN ('admin','member') AND s.id=?5
+    WHERE u.id=?3 AND u.email=?4 AND u.emailVerified=1 AND m.role IN ('admin','member') AND s.id=?5 AND julianday(s.expiresAt)>julianday('now')
     AND NOT EXISTS(SELECT 1 FROM account WHERE providerId='google' AND (accountId=?2 OR userId=?3))`)
 						.bind(
 							crypto.randomUUID(),

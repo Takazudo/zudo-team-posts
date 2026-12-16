@@ -43,6 +43,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		alg: "RS256",
 		use: "sig",
 	};
+	let expireWhileExchanging;
 	let params,
 		claims = {},
 		exchanges = 0;
@@ -61,6 +62,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			if (url.href !== "https://oauth2.googleapis.com/token")
 				return new Response(null, { status: 404 });
 			exchanges++;
+			await expireWhileExchanging?.();
 			const form = new URLSearchParams(await request.text());
 			assert.equal(form.get("redirect_uri"), origin + callback);
 			assert.equal(form.get("client_id"), client);
@@ -292,9 +294,41 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 	claims = { email: "peer@example.test" };
 	await denied(await start(invited)); // the Google subject is already linked
 	claims = { email: "peer@example.test", sub: "654321" };
-	const interrupted = await start(invited);
-	await post(mf, { action: "logout" }, invited);
+	// The session is valid at the start and at callback entry. Model its
+	// ordinary deadline passing while the mocked provider exchanges the code.
+	const peerId = await db
+		.prepare("SELECT id FROM user WHERE email='peer@example.test'")
+		.first("id");
+	const expiring = await start(invited);
+	expireWhileExchanging = async () => {
+		await db
+			.prepare(
+				"UPDATE session SET expiresAt=datetime('now','-1 second') WHERE userId=?",
+			)
+			.bind(peerId)
+			.run();
+	};
+	await denied(expiring);
+	expireWhileExchanging = undefined;
+	assert.equal(
+		await db
+			.prepare("SELECT COUNT(*) AS n FROM account WHERE userId=?")
+			.bind(peerId)
+			.first("n"),
+		0,
+	);
+	assert.equal((await get("/", admin)).status, 200);
+	await post(mf, { action: "request", email: "peer@example.test" });
+	const refreshed = cookie(
+		await post(mf, { action: "verify", code: mf.messages.at(-1).code }),
+	);
+	const interrupted = await start(refreshed);
+	await post(mf, { action: "logout" }, refreshed);
 	await denied(interrupted);
+	// The email code route limits reissuance; age the synthetic consumed code.
+	await db
+		.prepare("UPDATE tp_codes SET expires=0 WHERE email='peer@example.test'")
+		.run();
 	await post(mf, { action: "request", email: "peer@example.test" });
 	const peer = cookie(
 		await post(mf, { action: "verify", code: mf.messages.at(-1).code }),
