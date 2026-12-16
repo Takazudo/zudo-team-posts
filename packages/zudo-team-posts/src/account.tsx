@@ -353,6 +353,8 @@ function account({
 								)}
 								{invitations ? (
 									<InvitationList {...invitations} />
+								) : members.length === 0 ? (
+									<p>Open Members to refresh the roster.</p>
 								) : (
 									<div class="box">
 										{members.map((m) => (

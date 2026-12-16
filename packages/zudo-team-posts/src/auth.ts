@@ -71,6 +71,7 @@ export async function ready(request: Request, env: Bindings) {
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0002' AND checksum='f1b4ebf95c8571c486cb6290262c64b50c11d908c88b631c7fee1fba95b187b7') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0003' AND checksum='0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_posts') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0007' AND checksum='80822ae95406bd41e6c884db49a832b4161f844a18a3921240635ece0f03bf96') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_invitations') AND
+ (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_invite_issue','tp_invite_join','tp_invite_cancel'))=3 AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0006' AND checksum='6fb1af09fdac80b859c7eba6874bf665504d108b641bfed0609abf868456763a') AND
  EXISTS(SELECT 1 FROM tp_public_site WHERE singleton=1) AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0005' AND checksum='9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62') AND

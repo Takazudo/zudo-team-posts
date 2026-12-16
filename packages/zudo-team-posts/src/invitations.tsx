@@ -45,9 +45,16 @@ export async function invitations(db: Bindings["DB"], url: URL, admin: string) {
 	};
 }
 export type InvitationPage = Awaited<ReturnType<typeof invitations>>;
-const time = (seconds: number) =>
-	new Date(seconds * 1000).toISOString().slice(0, 16).replace("T", " ") +
-	" UTC";
+function time(seconds: number) {
+	const date = new Date(seconds * 1000);
+	const iso = date.toISOString();
+	const today = iso.slice(0, 10) === new Date().toISOString().slice(0, 10);
+	return (
+		<time datetime={iso} title={date.toUTCString()}>
+			{iso.slice(today ? 11 : 0, 16).replace("T", " ")}
+		</time>
+	);
+}
 function control(row: Invitation, action: "cancel" | "resend") {
 	const cancel = action === "cancel";
 	const title = cancel
@@ -122,18 +129,16 @@ export function InvitationList({ rows, status, more, page }: InvitationPage) {
 				</h3>
 				<form method="get" action="/account#members" class="line">
 					<input type="hidden" name="section" value="invitations" />
-					<label>
-						Status{" "}
-						<select name="status">
-							{Object.entries({ all: "All statuses", ...labels }).map(
-								([key, text]) => (
-									<option key={key} value={key} selected={status === key}>
-										{text}
-									</option>
-								),
-							)}
-						</select>
-					</label>
+					<select name="status" aria-label="Invitation status">
+						{Object.entries({ all: "All statuses", ...labels }).map(
+							([key, text]) => (
+								<option key={key} value={key} selected={status === key}>
+									{text}
+								</option>
+							),
+						)}
+					</select>
+
 					<button type="submit">Filter</button>
 				</form>
 			</div>
@@ -148,7 +153,7 @@ export function InvitationList({ rows, status, more, page }: InvitationPage) {
 								</p>
 								<p>
 									{row.handoff === "accepted"
-										? "Accepted by mail provider"
+										? "Provider accepted"
 										: row.handoff === "failed"
 											? "Mail handoff failed"
 											: "Mail handoff unknown"}
@@ -198,9 +203,9 @@ export function InvitationList({ rows, status, more, page }: InvitationPage) {
 				</div>
 			)}
 			<p class="inv-note">
-				Codes expire after 15 minutes. Accepted means the person joined. Mail
-				provider acceptance does not confirm receipt. Only the latest invitation
-				per address from the past 30 days is shown.
+				Times are UTC. Codes expire after 15 minutes. Accepted means the person
+				joined. Mail provider acceptance does not confirm receipt. Only the
+				latest invitation per address from the past 30 days is shown.
 			</p>
 		</div>
 	);

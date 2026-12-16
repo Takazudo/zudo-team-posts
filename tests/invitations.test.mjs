@@ -271,3 +271,21 @@ test("demotion fences the issuer, other admins can replace unusable codes", asyn
 		303,
 	);
 });
+
+test("readiness rejects missing lifecycle triggers and checksum drift", async (t) => {
+	const { mf, sql } = await fixture(t);
+	const ready = async () =>
+		(await fetch(new URL("/ready", await mf.ready))).status;
+	assert.equal(await ready(), 204);
+	const checksum = await sql(
+		"SELECT checksum FROM tp_migrations WHERE id='0007'",
+	).first("checksum");
+	await sql("UPDATE tp_migrations SET checksum='wrong' WHERE id='0007'").run();
+	assert.equal(await ready(), 503);
+	await sql("UPDATE tp_migrations SET checksum=? WHERE id='0007'")
+		.bind(checksum)
+		.run();
+	assert.equal(await ready(), 204);
+	await sql("DROP TRIGGER tp_invite_cancel").run();
+	assert.equal(await ready(), 503);
+});
