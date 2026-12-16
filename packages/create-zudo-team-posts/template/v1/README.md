@@ -34,3 +34,7 @@ Use a separate registration for each approved integration. See the [protocol gui
 This project supplies local placeholders for DB, MEDIA and ASSETS. Isolated staging must use its own database, storage, origins and access controls with a dedicated signing secret, canonical URL, controlled bootstrap and private MAIL service. Production requires a separate review, resources, secrets and operator approval. Never copy local configuration, cookies or data to either environment. No deployment script is included.
 
 Public reading starts off. Keep migration 0006 and the runtime routes plugin together. Serve /public, /public/articles/[slug] and /public/images/[slug]/[asset] dynamically with fresh D1 reads on GET and HEAD. Preserve no-store, bypass shared caches, keep R2 private and leave member guards in place. In Team settings, an admin can enable an empty list and then review each published version and its images. Changes to a team publication require new approval. Turning off public reading clears all approvals.
+
+## Template attribution
+
+Keep TEMPLATE-LICENSE.txt with substantial copies of the original template. Your project stays private. Choose terms for your own work separately. Preserve the runtime and dependency notices when redistributing their code or assets.

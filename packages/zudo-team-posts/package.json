@@ -9,7 +9,8 @@
 		"CHANGELOG.md",
 		"dist",
 		"migrations",
-		"panel.css"
+		"panel.css",
+		"NOTICE.txt"
 	],
 	"exports": {
 		".": "./dist/index.js",
@@ -25,7 +26,7 @@
 		"better-auth": "1.7.30"
 	},
 	"description": "Team Posts SSR runtime, member authorization and schema migrations for Cloudflare Workers.",
-	"license": "UNLICENSED",
+	"license": "MIT",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/Takazudo/zudo-team-posts.git",

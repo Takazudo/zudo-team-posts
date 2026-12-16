@@ -1,6 +1,6 @@
 # create-zudo-team-posts
 
-Private development candidate for Linux x64 and Node 26.15.0. Version 0.1.0 generates a single-team preview pinned to @takazudo/zudo-team-posts 0.1.0. Neither artifact is released by this workflow. Distribution licensing remains undecided.
+Private development candidate for Linux x64 and Node 26.15.0. Version 0.1.0 generates a single-team preview pinned to @takazudo/zudo-team-posts 0.1.0. Neither artifact is released by this workflow. The original initializer and bundled template are MIT licensed. Retain LICENSE with the package and TEMPLATE-LICENSE.txt with copied template code. Generated projects remain private and choose their own license for user contributions. Dependencies and third-party assets retain their own terms.
 
 With the candidate pair available in an isolated registry, run one of these commands.
 

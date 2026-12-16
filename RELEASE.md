@@ -1,6 +1,8 @@
 # Distribution is on hold
 
-The first test pair is `@takazudo/zudo-team-posts@0.1.0` followed by `create-zudo-team-posts@0.1.0`. The initializer pins that runtime exactly. Both packages remain UNLICENSED. Owner review must resolve distribution rights, contributor permissions, Inter OFL and embedded editor notices, dependency licenses, package names and version availability before release. Update both licenses, READMEs, changelogs and manifests through review, then repeat the entire rehearsal. A 404 does not establish ownership.
+The first test pair is `@takazudo/zudo-team-posts@0.1.0` followed by `create-zudo-team-posts@0.1.0`. The initializer pins that runtime exactly. The MIT grant covers original code in these two packages, including the initializer template. It does not extend to the workspace, operator material, user contributions, branding or third-party assets. The package history identifies Takeshi Takatsudo as the author in 2026. Preserve the template notice in generated projects. Their private manifests make no license selection.
+
+The runtime includes NOTICE.txt with Lucide ISC and Feather MIT attribution and the Inter SIL OFL 1.1 text. Keep the font under OFL and never sell it separately. The editor bundle retains its own notices including MIT and the BSD 3-Clause conditions for diff. Preserve these notices and disclaimers in redistributed copies and avoid implied endorsement. The pack check compares both MIT notices with the reviewed digest and verifies the packaged asset notices. Separately installed dependencies retain their own terms. Before public release confirm asset rights, contributor authority, dependency obligations and name and version eligibility. License selection alone gives no release authority.
 
 ## Rehearse without publication
 
