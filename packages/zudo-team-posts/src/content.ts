@@ -65,12 +65,12 @@ export function parseArticle(source: string) {
 			continue;
 		}
 		const box = line.match(
-			/^<(Note|Tip|Info|Warning|details|tab)(?: label="([^"<>]+)")?>$/,
+			/^<(Note|Tip|Info|Warning|Details|TabItem)(?: (?:label|title)="([^"<>]+)")?>$/,
 		);
 		if (box) {
 			const [, tag, label] = box;
 			check(
-				(tag === "tab") === tabs && (tag !== "tab" || label),
+				(tag === "TabItem") === tabs && (tag !== "TabItem" || label),
 				"Use labelled tab blocks inside Tabs",
 			);
 			const text = [];
@@ -78,7 +78,12 @@ export function parseArticle(source: string) {
 				text.push(plain(lines[i]));
 			check(i < lines.length, "Close " + tag);
 			blocks.push({
-				kind: tag as "Note" | "Tip" | "Info" | "Warning" | "details" | "tab",
+				kind:
+					tag === "Details"
+						? "details"
+						: tag === "TabItem"
+							? "tab"
+							: (tag as "Note" | "Tip" | "Info" | "Warning"),
 				text: text.join("\n"),
 				label: label ?? tag,
 			});

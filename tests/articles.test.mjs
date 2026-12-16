@@ -1,3 +1,8 @@
+import {
+	ADMONITION_COMPONENTS,
+	DETAILS_COMPONENT,
+	TAB_ITEM_COMPONENT,
+} from "@takazudo/zudo-doc/mdx-components/vocabulary";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
@@ -22,13 +27,34 @@ const article = {
 test("shared article syntax creates a text-only AST and stable heading anchors", () => {
 	const parsed = parseArticle(
 		article.body +
-			'\n|a|b|\n|---|---|\n|c|d|\n[Docs](https://example.test)\n![Image](asset:icon)\n[Card](asset:icon)\n<Tabs>\n<tab label="One">\nText\n</tab>\n</Tabs>',
+			'\n|a|b|\n|---|---|\n|c|d|\n[Docs](https://example.test)\n![Image](asset:icon)\n[Card](asset:icon)\n<Tabs>\n<TabItem label="One">\nText\n</TabItem>\n</Tabs>',
 	);
 	assert.deepEqual(
 		parsed.outline.map((x) => x.id),
 		["japanese", "japanese-2"],
 	);
 	assert.deepEqual(parsed.assets, ["icon"]);
+	assert.equal(parsed.blocks.at(-1).kind, "tab");
+	for (const name of ["Note", "Tip", "Info", "Warning"]) {
+		assert.ok(ADMONITION_COMPONENTS.has(name));
+		assert.equal(
+			parseArticle(`<${name}>Short text</${name}>`).blocks[0].kind,
+			name,
+		);
+	}
+	assert.equal(
+		parseArticle(
+			`<${DETAILS_COMPONENT} title="Summary">\nMore\n</${DETAILS_COMPONENT}>`,
+		).blocks[0].kind,
+		"details",
+	);
+	assert.equal(
+		parseArticle(
+			`<Tabs>\n<${TAB_ITEM_COMPONENT} label="Read">\nMore\n</${TAB_ITEM_COMPONENT}>\n</Tabs>`,
+		).blocks[0].label,
+		"Read",
+	);
+
 	for (const source of [
 		"<Unsupported>",
 		"{expression}",
