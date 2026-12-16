@@ -1,5 +1,7 @@
 # Run a private example locally
 
+For a separate hosted QA installation, follow [Cloudflare setup](cloudflare.md). The local example below must not be deployed.
+
 Use Linux x64, Node 26.15.0 and pnpm 10.32.1. From a clean checkout run the following commands. No Cloudflare account, credentials, mail server or Slack workspace is needed.
 
 ```sh
@@ -61,7 +63,7 @@ The browser entry exports TeamPanel. Use `/server` for request handling, `/route
 
 Register the literal `routeSource("account")` wrapper alongside home and ready. Use `withMember(request, env, "member" | "admin", async identity => response)` from `@takazudo/zudo-team-posts/server` **before** private reads, rendering or object access. `Identity` supplies id, current role, name, introduction and optional avatar key. Admin includes member access. Check resource ownership in each domain query and repeat permissions inside mutations. The example has no generic Better Auth endpoint or sign-up route.
 
-Apply immutable 0001 then 0002 with their ledger records. The SQL delimiter is a line containing `-- next`. Keep triggers intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
+Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0006 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
 
 For an isolated installation, M1 supplies the following additional Worker bindings through the host. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
 
