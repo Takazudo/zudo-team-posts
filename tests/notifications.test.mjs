@@ -257,6 +257,14 @@ test("admin policy, first revision, lease fencing and simulated outcomes", async
 	const retry = await db
 		.prepare("SELECT retry_at FROM tp_outbox WHERE status='pending'")
 		.first("retry_at");
+	assert.ok(
+		(await (await call(admin)).text()).includes(
+			new Date(retry * 1000)
+				.toISOString()
+				.replace("T", " ")
+				.replace(".000Z", " UTC"),
+		),
+	);
 	await save({ destination: "fixture-updates" });
 	const history = await call(admin);
 	assert.equal(history.headers.get("cache-control"), "private, no-store");
@@ -268,14 +276,8 @@ test("admin policy, first revision, lease fencing and simulated outcomes", async
 		html,
 		/class="delivery"[^>]*>\s*<strong>#team-posts \(simulation\)/,
 	);
-	assert.ok(
-		html.includes(
-			new Date(retry * 1000)
-				.toISOString()
-				.replace("T", " ")
-				.replace(".000Z", " UTC"),
-		),
-	);
+	assert.doesNotMatch(html, /Next retry/);
+	assert.match(html, /Reconcile before retrying/);
 	const team = new URL("/?view=team", url);
 	assert.equal((await fetch(team, { headers: { cookie: peer } })).status, 401);
 	assert.equal((await fetch(team, { headers: { cookie: admin } })).status, 200);

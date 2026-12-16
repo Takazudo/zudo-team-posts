@@ -153,8 +153,12 @@ export async function notificationSettings(
 		: (
 				await db
 					.prepare(
-						"SELECT revision,status,attempts,destination,retry_at FROM tp_outbox ORDER BY revision DESC LIMIT 20",
+						`SELECT revision,attempts,destination,retry_at,
+ CASE WHEN status='pending' AND (policy_version<>? OR destination<>? OR ?=0)
+ THEN 'suppressed' ELSE status END AS status
+ FROM tp_outbox ORDER BY revision DESC LIMIT 20`,
 					)
+					.bind(current.version, current.destination, current.enabled)
 					.all<{
 						destination: string;
 						retry_at: number | null;

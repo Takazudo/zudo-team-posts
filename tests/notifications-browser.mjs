@@ -145,6 +145,18 @@ try {
 	);
 	await page.reload();
 	await page.getByText(/Next retry .* UTC/).waitFor();
+	async function captureHistory(state) {
+		for (const width of [360, 1440])
+			for (const colorScheme of ["light", "dark"]) {
+				await page.emulateMedia({ colorScheme });
+				await page.setViewportSize({ width, height: 900 });
+				await page.screenshot({
+					path: `dist/evidence/s1-${state}-${width}-${colorScheme}.png`,
+					fullPage: true,
+				});
+			}
+	}
+	await captureHistory("retry");
 	await page.selectOption("[name=destination]", "fixture-updates");
 	await page.check("[name=ack]");
 	await page.getByText("Save settings").click();
@@ -158,15 +170,10 @@ try {
 		2,
 	);
 	await page.getByText(/Revision .*unknown/).waitFor();
-	for (const width of [360, 1440])
-		for (const colorScheme of ["light", "dark"]) {
-			await page.emulateMedia({ colorScheme });
-			await page.setViewportSize({ width, height: 900 });
-			await page.screenshot({
-				path: `dist/evidence/s1-history-${width}-${colorScheme}.png`,
-				fullPage: true,
-			});
-		}
+	assert.equal(await page.getByText(/Next retry/).count(), 0);
+	await page.getByText(/Revision .*suppressed/).waitFor();
+	await page.getByText(/Reconcile before retrying/).waitFor();
+	await captureHistory("history");
 	await toggle.uncheck();
 	await page.getByText("Save settings").click();
 	await page.getByText("Off", { exact: true }).waitFor();
