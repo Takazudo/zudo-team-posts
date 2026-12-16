@@ -2,6 +2,9 @@ import {
 	account,
 	colors,
 	home,
+	errors,
+	page,
+	type TeamViews,
 	type AccountError,
 	type MemberRow,
 } from "./account.js";
@@ -17,6 +20,13 @@ import {
 	type Identity,
 } from "./auth.js";
 export type { Bindings, Identity };
+export type {
+	TeamViews,
+	AccountProps,
+	AccountSubmission,
+	AccountError,
+	MemberRow,
+} from "./account.js";
 export interface Delivery {
 	mail(text: string): Promise<void>;
 	slack(text: string): Promise<void>;
@@ -91,13 +101,15 @@ export function documentHtml(name: string) {
 	return home(name);
 }
 async function renderAccount(
+	views: Partial<TeamViews>,
 	request: Request,
 	env: Bindings,
 	error?: AccountError,
 	status = 200,
+	returnPath?: string,
 ) {
 	const url = new URL(request.url);
-	const me = await identity(request, env);
+	const me = error === "code" ? null : await identity(request, env);
 	const members =
 		me?.role === "admin"
 			? (
@@ -107,18 +119,36 @@ async function renderAccount(
 				).results
 			: [];
 
+	const render = views.account ?? account;
 	return html(
-		account(
-			me,
-			members,
-			safeReturn(url.searchParams.get("back") ?? "/"),
-			url.searchParams.has("sent"),
-			error,
+		page(
+			render({
+				viewer: me,
+				members,
+				back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
+				sent: !me && !error && url.searchParams.has("sent"),
+				feedback: error
+					? {
+							code: error,
+							message: errors[error],
+							target:
+								error === "code"
+									? "#code"
+									: error === "profile"
+										? "#profile"
+										: "#members",
+						}
+					: null,
+			}),
 		),
 		status,
 	);
 }
-async function settings(request: Request, env: Bindings) {
+async function settings(
+	request: Request,
+	env: Bindings,
+	views: Partial<TeamViews>,
+) {
 	const url = new URL(request.url);
 	if (url.searchParams.has("image")) {
 		if (request.method !== "GET") return reply(405);
@@ -136,7 +166,7 @@ async function settings(request: Request, env: Bindings) {
 		});
 	}
 	if (request.method === "GET") {
-		return renderAccount(request, env);
+		return renderAccount(views, request, env);
 	}
 	if (request.method !== "POST") return reply(405);
 	if (
@@ -161,7 +191,7 @@ async function settings(request: Request, env: Bindings) {
 		const session = await redeem(env, get("code"));
 		return session?.ok
 			? redirect(back, session)
-			: html(account(null, [], back, false, "code"), 400);
+			: renderAccount(views, request, env, "code", 400, back);
 	}
 	if (action === "logout")
 		return redirect(
@@ -187,7 +217,7 @@ async function settings(request: Request, env: Bindings) {
 					intro.length > 400 ||
 					(avatar && !Object.hasOwn(colors, avatar))
 				)
-					return renderAccount(request, env, "profile", 400);
+					return renderAccount(views, request, env, "profile", 400);
 				await db.batch([
 					db
 						.prepare(
@@ -203,11 +233,11 @@ async function settings(request: Request, env: Bindings) {
 			} else if (action === "invite") {
 				const email = get("email").toLowerCase();
 				if (!validEmail(email))
-					return renderAccount(request, env, "invite", 400);
+					return renderAccount(views, request, env, "invite", 400);
 				try {
 					await issueCode(env, email, me.id);
 				} catch {
-					return renderAccount(request, env, "delivery", 503);
+					return renderAccount(views, request, env, "delivery", 503);
 				}
 			} else if (["member", "admin", "revoked"].includes(action)) {
 				try {
@@ -217,10 +247,10 @@ async function settings(request: Request, env: Bindings) {
 						.bind(action, me.id, get("id"), me.id)
 						.run();
 					if (!change.meta.changes)
-						return renderAccount(request, env, "changed", 409);
+						return renderAccount(views, request, env, "changed", 409);
 				} catch (error) {
 					if (String(error).includes("last admin"))
-						return renderAccount(request, env, "lastAdmin", 409);
+						return renderAccount(views, request, env, "lastAdmin", 409);
 					throw error;
 				}
 			} else return reply(400);
@@ -232,6 +262,7 @@ export async function handle(
 	request: Request,
 	env: Bindings,
 	route: "home" | "ready" | "account",
+	views: Partial<TeamViews> = {},
 ) {
 	try {
 		if (route === "ready") {
@@ -239,11 +270,15 @@ export async function handle(
 			return reply((await ready(request, env)) ? 204 : 503);
 		}
 		if (!sameOrigin(request, env)) return reply(403);
-		if (route === "account") return await settings(request, env);
+		if (route === "account") return await settings(request, env, views);
 		if (route !== "home") return reply(404);
 		if (request.method !== "GET") return reply(405);
 		return withMember(request, env, "member", async (me) =>
-			html(documentHtml(me.name)),
+			html(
+				views.home
+					? page(views.home({ viewer: me, accountHref: "/account" }))
+					: documentHtml(me.name),
+			),
 		);
 	} catch {
 		return reply(503);

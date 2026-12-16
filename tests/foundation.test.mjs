@@ -182,6 +182,50 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 	await status(send("invite", { email: memberEmail }, admin), 303);
 	const member = await race();
 	const memberId = await lookup(memberEmail);
+	const env = await mf.getBindings();
+	const viewsSeen = [];
+	const capture = (props) => {
+		viewsSeen.push(props);
+		return "Rendered account";
+	};
+	const render = (route, cookie = "", form) =>
+		handle(
+			new Request(new URL(route === "home" ? "/" : "/account", url), {
+				headers: { Cookie: cookie, Origin: url.origin },
+				method: form ? "POST" : "GET",
+				body: form ? new URLSearchParams(form) : undefined,
+			}),
+			env,
+			route,
+			{ home: capture, account: capture },
+		);
+	await status(render("home"), 401);
+	assert.equal(viewsSeen.length, 0);
+	await status(render("home", member), 200);
+	assert.equal(viewsSeen[0].accountHref, "/account");
+	assert.equal(viewsSeen[0].viewer.id, memberId);
+	await status(render("account", member), 200);
+	assert.deepEqual(viewsSeen[1].members, []);
+	await status(render("account", admin), 200);
+	assert.equal(viewsSeen[2].members.length, 2);
+	await status(
+		render("account", admin, { action: "verify", code: "invalid" }),
+		400,
+	);
+	assert.equal(viewsSeen[3].viewer, null);
+	assert.deepEqual(viewsSeen[3].members, []);
+	assert.equal(viewsSeen[3].feedback.target, "#code");
+	await status(
+		render("account", member, { action: "profile", name: "  " }),
+		400,
+	);
+	assert.equal(viewsSeen[4].feedback.target, "#profile");
+	await status(
+		render("account", admin, { action: "invite", email: "invalid" }),
+		400,
+	);
+	assert.equal(viewsSeen[5].feedback.target, "#members");
+
 	await status(send("admin", { id: memberId }, member), 403);
 	await status(send("invite", { email: "other@example.test" }, member), 403);
 	await status(

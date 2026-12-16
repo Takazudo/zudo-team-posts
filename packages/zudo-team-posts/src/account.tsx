@@ -31,30 +31,49 @@ export const errors = {
 		"The invitation could not be delivered. Wait one minute and try again.",
 };
 export type AccountError = keyof typeof errors;
-export function account(
-	me: Identity | null,
-	members: MemberRow[],
-	back: string,
-	sent: boolean,
-	error?: AccountError,
-) {
-	return page(
+export type AccountSubmission =
+	| { action: "request"; email: string; back?: string }
+	| { action: "verify"; code: string; back?: string }
+	| {
+			action: "profile";
+			name: string;
+			intro: string;
+			avatar: keyof typeof colors | "";
+	  }
+	| { action: "invite"; email: string }
+	| { action: "admin" | "member" | "revoked"; id: string }
+	| { action: "logout" };
+export interface AccountProps {
+	viewer: Readonly<Identity> | null;
+	members: readonly Readonly<MemberRow>[];
+	back: string;
+	sent: boolean;
+	feedback: {
+		code: AccountError;
+		message: string;
+		target: "#code" | "#profile" | "#members";
+	} | null;
+}
+export interface TeamViews {
+	home(props: {
+		viewer: Readonly<Identity>;
+		accountHref: "/account";
+	}): Parameters<typeof renderToString>[0];
+	account(props: AccountProps): Parameters<typeof renderToString>[0];
+}
+export function account({
+	viewer: me,
+	members,
+	back,
+	sent,
+	feedback,
+}: AccountProps) {
+	return (
 		<main class="flex">
 			<p>Team Posts</p>
-			{error && (
+			{feedback && (
 				<p id="feedback" role="alert" tabindex={-1} autofocus>
-					{errors[error]}{" "}
-					<a
-						href={
-							error === "code"
-								? "#code"
-								: error === "profile"
-									? "#profile"
-									: "#members"
-						}
-					>
-						Review form
-					</a>
+					{feedback.message} <a href={feedback.target}>Review form</a>
 				</p>
 			)}
 			{me ? (
@@ -176,6 +195,6 @@ export function account(
 					</form>
 				</section>
 			)}
-		</main>,
+		</main>
 	);
 }

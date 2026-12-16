@@ -75,3 +75,22 @@ For an isolated installation, M1 supplies the following additional Worker bindin
 Verify the sender, mailbox delivery, TLS, secure cookies and sign-out in the isolated environment before rollout. Codes expire after 15 minutes, with a one-minute resend interval while pending. Retry sign-in after a missed bootstrap message. An administrator must resend a missed invitation. Use isolated resources and enforce delivery quotas.
 
 Production identifiers, credentials, publication rights, license and release approvals remain operator decisions. Follow the [zudo-doc release sequence](https://github.com/zudolab/zudo-doc/blob/a005fa70308a6393b8d6d7c6091d0e2a368c8726/RELEASE.md) with runtime verification before initializer publication.
+
+### Account view contract
+
+The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `AccountProps`, `AccountSubmission` and `Identity` as types from `@takazudo/zudo-team-posts/server`. Supply either or both renderers in `Partial<TeamViews>`. Each returns a synchronous zudo-react node. The server wraps it in the private HTML document and owns authentication, POST handling, redirects and response headers.
+
+- `home({ viewer, accountHref })` runs only for an active member. Link to `accountHref` for account settings.
+- `account({ viewer, members, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for invitations. A future `/personal/edit` alias should redirect to the profile anchor.
+- Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests.
+
+Submit same-origin, URL-encoded forms with an `action` field. Successful writes redirect with HTTP 303. Validation errors return 400, membership conflicts 409 and delivery failures 503. The public request action always returns the same redirect.
+
+| Action | Fields and behavior |
+| --- | --- |
+| request | email and optional back |
+| verify | code and optional back. All invalid, expired or consumed codes receive the same feedback. |
+| profile | name trimmed to 1–80 characters, intro up to 400, avatar empty or pine, blue or plum. Applies only to the viewer. |
+| invite | Admin only. One valid email up to 254 characters. New accounts enter as members. |
+| admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
+| logout | No other fields. Returns to sign-in. |
