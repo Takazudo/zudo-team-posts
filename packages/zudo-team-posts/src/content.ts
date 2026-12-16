@@ -55,12 +55,17 @@ export function parseArticle(source: string) {
 			tabs = false;
 			continue;
 		}
-		const inline = line.match(/^<(Note|Tip|Info|Warning)>(.*)<\/\1>$/);
+		const inline = line.match(
+			/^<(Note|Tip|Info|Warning|Details)(?: title="([^"<>]+)")?>(.*)<\/\1>$/,
+		);
 		if (inline && !tabs) {
 			blocks.push({
-				kind: inline[1] as "Note" | "Tip" | "Info" | "Warning",
-				label: inline[1],
-				text: plain(inline[2]),
+				kind:
+					inline[1] === "Details"
+						? "details"
+						: (inline[1] as "Note" | "Tip" | "Info" | "Warning"),
+				label: plain(inline[2] ?? inline[1]),
+				text: plain(inline[3]),
 			});
 			continue;
 		}
@@ -85,7 +90,7 @@ export function parseArticle(source: string) {
 							? "tab"
 							: (tag as "Note" | "Tip" | "Info" | "Warning"),
 				text: text.join("\n"),
-				label: label ?? tag,
+				label: plain(label ?? tag),
 			});
 			continue;
 		}

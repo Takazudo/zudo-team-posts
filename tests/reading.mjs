@@ -32,7 +32,9 @@ export async function exerciseReading(mf, context, cookie) {
 	await page.locator('[data-layout="cards"] article').waitFor();
 	await page.getByRole("button", { name: "Star · 0", exact: true }).click();
 	await page.getByRole("button", { name: "Unstar · 1", exact: true }).waitFor();
-	await page.getByRole("link", { name: "Team updates · 読書" }).click();
+	await page
+		.getByRole("link", { name: "Team updates · 読書", exact: true })
+		.click();
 	await page.getByRole("link", { name: "更新", exact: true }).click();
 	assert.equal(decodeURIComponent(new URL(page.url()).hash), "#更新");
 	await page.getByRole("link", { name: "My profile" }).click();
@@ -41,6 +43,11 @@ export async function exerciseReading(mf, context, cookie) {
 	await page.locator("main button[value=create]").click();
 	await page.getByRole("button", { name: "Make private" }).click();
 	await page.getByRole("button", { name: "Share with team" }).waitFor();
+	await page.getByRole("link", { name: "My profile" }).click();
+	await page.getByRole("link", { name: "View as teammate" }).click();
+	assert.equal(await page.locator("main [data-private=true]").count(), 0);
+	await page.getByRole("link", { name: "Exit preview" }).click();
+	assert.equal(await page.locator("main [data-private=true]").count(), 1);
 	await page.getByRole("link", { name: "Assets" }).click();
 	await page.locator("input[name=label]").fill("Team icon");
 	await page
@@ -53,5 +60,124 @@ export async function exerciseReading(mf, context, cookie) {
 		1024,
 	);
 	await page.close();
+	await exerciseEnhancements(context, articles, url);
 	console.log("Packaged reading, collection and media forms passed");
+}
+
+async function exerciseEnhancements(context, articles, url) {
+	for (let n = 1; n <= 12; n++)
+		await articles.save(
+			{ title: "Paging " + n, topic: "Paging", body: "A short note." },
+			{ expected: 0, key: "paging-" + n, publish: true },
+		);
+	const path =
+		url.href + "?view=feed&topic=Paging&kind=human&sort=oldest&layout=blog";
+	const fallback = await context.newPage();
+	await fallback.goto(path);
+	const link = fallback.getByRole("link", { name: "Load more" });
+	await link.focus();
+	await fallback.keyboard.press("Enter");
+	await fallback.getByText("Paging 11", { exact: true }).waitFor();
+	assert.ok(new URL(fallback.url()).searchParams.has("cursor"));
+	assert.equal(await fallback.locator(".posts article").count(), 2);
+	await fallback.close();
+	const enabled = await context.browser().newContext({
+		storageState: await context.storageState(),
+		viewport: { width: 390, height: 780 },
+	});
+	try {
+		const page = await enabled.newPage();
+		page.setDefaultTimeout(8000);
+		const errors = [];
+		page.on("pageerror", (error) => errors.push(error.message));
+		const res = await page.goto(path);
+		const csp = res.headers()["content-security-policy"];
+		assert.match(
+			csp,
+			/script-src 'sha256-[A-Za-z0-9+/]+=*'; connect-src 'self'; font-src 'self'$/,
+		);
+		assert.doesNotMatch(csp, /unsafe-/);
+		await page.evaluate(() => document.fonts.ready);
+		assert.equal(
+			await page.evaluate(() =>
+				Array.from(document.fonts).some(
+					(f) => f.family === "Inter" && f.status === "loaded",
+				),
+			),
+			true,
+		);
+		const opener = page.getByRole("button", { name: "Open navigation" });
+		await opener.focus();
+		await page.keyboard.press("Enter");
+		await page.getByRole("dialog", { name: "Navigation" }).waitFor();
+		await page.keyboard.press("Escape");
+		await page.locator("[data-menu]:focus").waitFor();
+		const more = page.getByRole("link", { name: "Load more" });
+		const auto = page.getByLabel("Load automatically");
+		assert.equal(await auto.isChecked(), true);
+		await more.scrollIntoViewIfNeeded();
+		const end = page.getByRole("link", { name: "Paging 12", exact: true });
+		await end.waitFor();
+		assert.equal(await page.locator(".posts article").count(), 12);
+		await end.focus();
+		const y = await page.evaluate(() => scrollY);
+		assert.ok(y > 0);
+		await page.keyboard.press("Enter");
+		await page.getByRole("heading", { name: "Paging 12", level: 1 }).waitFor();
+		await page.goBack();
+		await end.waitFor();
+		await page.waitForFunction((y) => Math.abs(scrollY - y) < 5, y);
+		await auto.uncheck();
+		await page.goto(url.href + "?view=feed&topic=Paging");
+		await page.waitForURL(/sort=oldest/);
+		assert.equal(await auto.isChecked(), false);
+		await more.focus();
+		assert.equal(await page.locator(".posts article").count(), 10);
+		await page.keyboard.press("Enter");
+		await end.waitFor();
+		assert.equal(await page.locator(".posts article").count(), 2);
+		await page.goto(path);
+		await page.route("**/*cursor=*", (r) => r.abort(), { times: 1 });
+		await auto.check();
+		await more.scrollIntoViewIfNeeded();
+		await page.getByText(/Automatic loading stopped/).waitFor();
+		await more.click();
+		await end.waitFor();
+		assert.equal(await page.locator(".posts article").count(), 2);
+		await page.locator("[data-saved]").first().click();
+		await page.locator("details[open] #save").waitFor();
+		await page.getByRole("link", { name: "Assets" }).click();
+		for (const type of ["jpeg", "webp"]) {
+			const mimeType = "image/" + type;
+			const data = await page.evaluate((mime) => {
+				const canvas = document.createElement("canvas");
+				canvas.width = 48;
+				canvas.height = 32;
+				canvas.getContext("2d").fillRect(0, 0, 24, 16);
+				return canvas.toDataURL(mime);
+			}, mimeType);
+			assert.ok(data.startsWith("data:" + mimeType + ";"));
+			await page.getByLabel("Image label").fill(type);
+			await page.getByLabel("Choose image").setInputFiles({
+				name: "fixture." + type,
+				mimeType,
+				buffer: Buffer.from(data.split(",")[1], "base64"),
+			});
+			await page.getByRole("button", { name: "Upload image" }).click();
+			const image = page.getByAltText(type, { exact: true });
+			await image.evaluate((img) => img.decode());
+			assert.equal(await image.evaluate((img) => img.naturalWidth), 48);
+			const bytes = await enabled.request.get(
+				new URL(await image.getAttribute("src"), url).href,
+			);
+			assert.equal(bytes.headers()["content-type"], "image/png");
+			assert.match(bytes.headers()["cache-control"], /private, no-store/);
+		}
+		assert.deepEqual(errors, []);
+		console.log(
+			"Reader CSP, Inter, cursor fallback, resume, keyboard, JPEG and WebP passed",
+		);
+	} finally {
+		await enabled.close();
+	}
 }

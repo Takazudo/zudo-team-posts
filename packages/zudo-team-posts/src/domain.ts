@@ -66,6 +66,7 @@ export interface Article {
 	first_seq: number;
 	stars: number;
 	starred: number;
+	saved: number;
 }
 type Principal = { member: string; client: string };
 type Permission = "read" | "draft" | "publish" | "personal";
@@ -77,7 +78,8 @@ const active =
 const projection = `SELECT p.id,p.owner,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,p.agent,c.image,p.client!='' isAgent,
 v.title,v.summary,v.topic,v.version,v.recorded,p.first_seq,
 (SELECT count(*) FROM tp_stars WHERE post=p.id) stars,
-EXISTS(SELECT 1 FROM tp_stars WHERE post=p.id AND member=?) starred`;
+EXISTS(SELECT 1 FROM tp_stars WHERE post=p.id AND member=?) starred,
+EXISTS(SELECT 1 FROM tp_bookmarks b JOIN tp_collections l ON l.id=b.collection WHERE b.post=p.id AND l.owner=?) saved`;
 const tables = ` FROM tp_posts p JOIN user u ON u.id=p.owner JOIN tp_members m ON m.id=p.owner
 LEFT JOIN tp_companions c ON c.id=p.companion JOIN tp_versions v ON v.post=p.id `;
 const editor =
@@ -298,6 +300,7 @@ function service(
 				active +
 				")",
 			client ? "" : member,
+			client ? "" : member,
 			id,
 			...(revision === undefined ? [] : [revision, member, member]),
 			member,
@@ -383,7 +386,7 @@ function service(
 			filters;
 		if (client && (collection !== undefined || starred)) deny();
 		const where = ["v.version=p.published", "EXISTS(" + active + ")"],
-			params: unknown[] = [client ? "" : member, member];
+			params: unknown[] = [client ? "" : member, client ? "" : member, member];
 		function add(term: string, ...values: unknown[]) {
 			where.push(term);
 			params.push(...values);

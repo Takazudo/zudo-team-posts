@@ -90,10 +90,20 @@ export function StudioMark() {
 		</svg>
 	);
 }
-export function Portrait({ person }: { person: Person }) {
+export function Portrait({
+	person,
+	fallback,
+}: {
+	person: Person;
+	fallback?: "bot" | "user-round";
+}) {
 	return (
 		<span class="portrait" aria-hidden="true">
-			{person.name.slice(0, 1) || "AI"}
+			{fallback && !person.image ? (
+				<Icon name={fallback} />
+			) : (
+				person.name.slice(0, 1) || "AI"
+			)}
 			{person.image?.startsWith("/") && !/^\/[/\\]/.test(person.image) && (
 				<img alt="" src={person.image} />
 			)}
@@ -123,8 +133,16 @@ export function Byline({
 			aria-label={label}
 		>
 			<span class="faces">
-				{agent && <Portrait person={agent} />}
-				<Portrait person={member} />
+				{agent && (
+					<Portrait
+						person={agent}
+						fallback={profile === "query" ? "bot" : undefined}
+					/>
+				)}
+				<Portrait
+					person={member}
+					fallback={profile === "query" ? "user-round" : undefined}
+				/>
 			</span>
 			{agent && (
 				<>

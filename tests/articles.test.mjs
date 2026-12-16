@@ -320,3 +320,45 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	await assert.rejects(agent(member).read(first.id), { code: "unavailable" });
 	await migrate(db, true);
 });
+
+// Synthetic overlap with zudo-doc-cloud features/preview/__tests__/render-runtime.test.ts
+// at 60bc941a5ec0a8ecec5c851e4a30c526114991bc. No remote data or MDX evaluation.
+test("cloud preview v1 plain notices and details preserve labels and Japanese text", () => {
+	for (const tag of ["Note", "Tip", "Info", "Warning", "Details"]) {
+		const open = "<" + tag + ' title="表示">',
+			close = "</" + tag + ">";
+		for (const text of ["本文", "\n本文\n"]) {
+			assert.deepEqual(parseArticle(open + text + close).blocks, [
+				{
+					kind: tag === "Details" ? "details" : tag,
+					label: "表示",
+					text: "本文",
+				},
+			]);
+		}
+	}
+	for (const unsupported of [
+		"<Danger>Text</Danger>",
+		'<Tabs groupId="demo">',
+		'<Note title="{value}">Text</Note>',
+	]) {
+		assert.throws(() => parseArticle(unsupported), { code: "invalid" });
+	}
+});
+
+test("typed reader resources match Studio and the exact CSP digest", async () => {
+	const { script, integrity } = await import(
+		"../packages/zudo-team-posts/dist/resources.js"
+	);
+	const { font } = await import("../packages/zudo-team-posts/dist/inter.js");
+	const { createHash } = await import("node:crypto");
+	assert.doesNotMatch(script, /<\/script/i);
+	assert.equal(
+		await integrity(),
+		"sha256-" + createHash("sha256").update(script).digest("base64"),
+	);
+	assert.equal(
+		font,
+		readFileSync("scripts/studio/inter-latin.woff2", "base64"),
+	);
+});
