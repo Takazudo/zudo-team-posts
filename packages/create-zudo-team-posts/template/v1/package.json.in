@@ -10,7 +10,6 @@
     "db:rollback:local": "node local.mjs down",
     "routes:check": "node local.mjs routes",
     "dev": "npm run build && node local.mjs serve",
-    "dev:seed": "npm run build && node local.mjs serve --seed",
     "preview": "node local.mjs serve"
   },
   "dependencies": {
