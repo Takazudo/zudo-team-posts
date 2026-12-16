@@ -1,0 +1,221 @@
+import {
+	memberArticles,
+	simulateNext,
+	FakeNotifications,
+} from "../packages/zudo-team-posts/dist/server.js";
+import { chromium } from "playwright";
+import { worker, migrate, seed } from "../scripts/local.mjs";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+const mf = await worker();
+const browser = await chromium.launch({
+	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+});
+try {
+	await migrate(await mf.getD1Database("DB"));
+	const token = await seed(mf, "Yuki Mori");
+	const url = String(await mf.ready);
+	const ctx = await browser.newContext({
+		reducedMotion: "reduce",
+		locale: "en-US",
+	});
+	await ctx.addCookies([
+		{
+			name: token.split("=")[0],
+			value: token.slice(token.indexOf("=") + 1),
+			url,
+			httpOnly: true,
+		},
+	]);
+	const page = await ctx.newPage();
+	page.setDefaultTimeout(4000);
+	await page.goto(url + "account");
+	await page.getByText("Team settings").click();
+
+	const ref = process.env.S1_REFERENCE
+		? await browser.newPage({ locale: "en-US", reducedMotion: "reduce" })
+		: null;
+	if (ref) {
+		await ref.route(/^https?:/, (route) => route.abort());
+		await ref.route("http://127.0.0.1/reference", (route) =>
+			route.fulfill({
+				path: resolve(process.env.S1_REFERENCE),
+				contentType: "text/html",
+			}),
+		);
+		await ref.goto("http://127.0.0.1/reference");
+		await ref
+			.locator('[data-a="settings"]')
+			.first()
+			.evaluate((el) => el.click());
+	}
+	for (const screen of ["team", "slack"]) {
+		if (screen === "slack") {
+			await page
+				.getByRole("link", { name: "Configure Slack notifications" })
+				.press("Enter");
+			await page.waitForURL("**/?view=slack");
+			if (ref)
+				await ref
+					.locator('[data-a="slack"]')
+					.first()
+					.evaluate((el) => el.click());
+		}
+		for (const colorScheme of ["light", "dark"])
+			for (const width of [
+				360, 390, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
+			]) {
+				for (const target of [page, ref].filter(Boolean)) {
+					await target.emulateMedia({ colorScheme });
+					await target.setViewportSize({ width, height: 900 });
+					await target.evaluate(async () => {
+						await document.fonts.ready;
+						window.scrollTo(0, 0);
+					});
+					await target.screenshot({
+						path: `dist/evidence/s1-${screen}-${target === page ? "actual" : "reference"}-${width}-${colorScheme}.png`,
+						fullPage: true,
+					});
+					if (target === page)
+						assert.ok(
+							await page.evaluate(
+								() =>
+									document.documentElement.scrollWidth <= innerWidth &&
+									Array.from(
+										document.querySelectorAll(
+											".notifications select,.notifications button,.notifications a",
+										),
+									).every(
+										(el) => el.getBoundingClientRect().right <= innerWidth,
+									),
+							),
+						);
+				}
+			}
+	}
+	await page.setViewportSize({ width: 390, height: 900 });
+	const menu = page.getByRole("button", { name: "Open navigation" });
+	await menu.press("Enter");
+	await page
+		.getByRole("dialog")
+		.getByRole("link", { name: "Team settings" })
+		.waitFor();
+	await page.screenshot({ path: "dist/evidence/s1-drawer.png" });
+	await page.keyboard.press("Escape");
+	await page.waitForFunction(() =>
+		document.activeElement?.hasAttribute("data-menu"),
+	);
+	const toggle = page.locator("[name=enabled]");
+	assert.equal(await toggle.isChecked(), false);
+	const env = await mf.getBindings();
+	const api = memberArticles(
+		env,
+		new Request(url, {
+			method: "POST",
+			headers: { cookie: token, origin: new URL(url).origin },
+		}),
+	);
+
+	async function verifyOff(key, expectedRows) {
+		await page.reload();
+		assert.equal(await toggle.isChecked(), false);
+		assert.equal(
+			await page.inputValue("[name=destination]"),
+			"fixture-updates",
+		);
+		assert.equal(await page.inputValue("[name=authors]"), "human");
+		assert.equal(await page.inputValue("[name=excerpt]"), "80");
+		await api.save(
+			{ title: key, body: "No notifications" },
+			{ expected: 0, key, publish: true },
+		);
+		assert.equal(
+			await env.DB.prepare("SELECT count(*) n FROM tp_outbox").first("n"),
+			expectedRows,
+		);
+		const sink = new FakeNotifications([]);
+		assert.equal(await simulateNext(env, sink), "idle");
+		assert.equal(sink.messages.length, 0);
+		await page.screenshot({
+			path: `dist/evidence/s1-${key}.png`,
+			fullPage: true,
+		});
+	}
+	await page.selectOption("[name=destination]", "fixture-updates");
+	await page.selectOption("[name=authors]", "human");
+	await page.selectOption("[name=excerpt]", "80");
+	await page.getByText("Save settings").click();
+	await verifyOff("saved-off", 0);
+	await toggle.press("Space");
+	assert.equal(await toggle.isChecked(), true);
+	await page.selectOption("[name=excerpt]", "80");
+	await page.selectOption("[name=authors]", "human");
+	await page.getByText("Refresh preview").press("Enter");
+	await page.waitForLoadState("load");
+	assert.equal(await page.inputValue("[name=excerpt]"), "80");
+	await page.getByText("Save settings").click();
+	await page.getByRole("alert").waitFor();
+	await page.waitForFunction(
+		() => document.activeElement?.getAttribute("role") === "alert",
+	);
+	await page.screenshot({ path: "dist/evidence/s1-error.png", fullPage: true });
+	await page.getByText("Reload settings").click();
+	assert.equal(await toggle.isChecked(), false);
+	await page.selectOption("[name=destination]", "fixture-news");
+	await toggle.check();
+	await page.check("[name=ack]");
+	await page.getByText("Save settings").click();
+	await page.getByText("Simulation enabled").waitFor();
+	await api.save(
+		{ title: "Synthetic", body: "日本語" },
+		{ expected: 0, key: "preview", publish: true },
+	);
+	await simulateNext(env, new FakeNotifications([{ outcome: "unknown" }]));
+	await api.save(
+		{ title: "Second", body: "Retry" },
+		{ expected: 0, key: "retry", publish: true },
+	);
+	await simulateNext(
+		env,
+		new FakeNotifications([{ outcome: "retry", afterSeconds: 600 }]),
+	);
+	await page.reload();
+	await page.getByText(/Next retry .* UTC/).waitFor();
+	async function captureHistory(state) {
+		for (const width of [360, 1440])
+			for (const colorScheme of ["light", "dark"]) {
+				await page.emulateMedia({ colorScheme });
+				await page.setViewportSize({ width, height: 900 });
+				await page.screenshot({
+					path: `dist/evidence/s1-${state}-${width}-${colorScheme}.png`,
+					fullPage: true,
+				});
+			}
+	}
+	await captureHistory("retry");
+	await page.selectOption("[name=destination]", "fixture-updates");
+	await page.check("[name=ack]");
+	await page.getByText("Save settings").click();
+	await page.waitForLoadState("load");
+	assert.equal(await page.inputValue("[name=destination]"), "fixture-updates");
+	assert.equal(
+		await page
+			.locator(".delivery")
+			.getByText("#team-posts (simulation)")
+			.count(),
+		2,
+	);
+	await page.getByText(/Revision .*unknown/).waitFor();
+	assert.equal(await page.getByText(/Next retry/).count(), 0);
+	await page.getByText(/Revision .*suppressed/).waitFor();
+	await page.getByText(/Reconcile before retrying/).waitFor();
+	await captureHistory("history");
+	await toggle.uncheck();
+	await page.uncheck("[name=ack]");
+	await page.getByText("Save settings").click();
+	await page.getByText("Off", { exact: true }).waitFor();
+	await verifyOff("disabled", 2);
+} finally {
+	await browser.close();
+	await mf.dispose();
+}

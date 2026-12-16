@@ -1875,3 +1875,163 @@ html:has(.tp.account dialog[open]) {
 		width: 32px;
 	}
 }
+
+.tp[data-reader] main:has(.notifications) {
+	max-width: calc(1060px + 2 * var(--gutter));
+}
+.tp .notifications.team-settings {
+	max-width: 820px;
+	margin-inline: auto;
+}
+.tp .notifications h1 {
+	font-size: clamp(24px, 2vw, 32px);
+	margin: 18px 0 6px;
+}
+.tp .notifications h2 {
+	font-size: 18px;
+	margin: 28px 0 14px;
+}
+.tp .notifications .box h2 {
+	font-size: 16px;
+	margin: 0 0 14px;
+}
+.tp .notifications :is(strong, em) svg {
+	vertical-align: middle;
+	margin-right: 4px;
+}
+.tp .notifications .box .line {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	padding: 14px 0;
+}
+.tp .notifications .box .line:first-child {
+	padding-top: 0;
+}
+.tp .notifications .box .line:last-child {
+	padding-bottom: 0;
+}
+.tp .notifications .box .line > :first-child {
+	flex: 1;
+}
+.tp .notifications.team-settings .box {
+	margin-top: 20px;
+}
+.tp .notifications.team-settings .line {
+	padding-block: 22px;
+}
+.tp .notifications .line .push {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+.tp .notifications .line a.push:hover {
+	background: var(--soft);
+}
+.tp .notifications form {
+	margin-block: 24px;
+	display: grid;
+	gap: 24px;
+	align-items: start;
+}
+.tp .notifications .controls label.line:not(:first-child) {
+	display: grid;
+	gap: 8px;
+	border-top: none;
+	padding-block: 10px;
+}
+.tp .notifications .controls label.line:first-child {
+	border-bottom: 1px solid var(--rule);
+	margin-bottom: 6px;
+	flex-wrap: nowrap;
+}
+.tp .notifications .notify-switch {
+	flex: none;
+}
+.tp .notifications select {
+	width: 100%;
+	border-color: var(--rule);
+	background: var(--soft);
+}
+.tp .notifications .notice {
+	font-size: 14px;
+	margin-block: 16px;
+}
+.tp .notifications .controls > .line {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+.tp .notifications .controls > .line small {
+	margin-right: auto;
+	color: var(--sub);
+}
+.tp .notifications button:not(.primary) {
+	border: 1px solid var(--rule);
+	padding: 8px 12px;
+}
+.tp .notifications .samples .box + .box {
+	margin-top: 20px;
+}
+.tp .notifications .samples small {
+	color: var(--key);
+	background: var(--tint);
+	padding: 3px 7px;
+	border-radius: 5px;
+	font-size: 11px;
+}
+.tp .notifications .samples h2.line svg:first-child {
+	flex: none;
+}
+.tp .notifications .samples h2 small {
+	margin-left: auto;
+}
+.tp .notifications .message {
+	display: flex;
+	gap: 12px;
+	padding: 16px 0;
+	border-top: 1px solid var(--rule);
+	margin-top: 14px;
+}
+.tp .notifications .message .mark {
+	width: 36px;
+	height: 36px;
+	flex: none;
+}
+.tp .notifications .message p {
+	font-size: 14px;
+}
+.tp .notifications .samples em {
+	font-size: 13px;
+}
+.tp .notifications .delivery {
+	padding: 12px 0;
+	border-top: 1px solid var(--rule);
+}
+.tp .notifications .message a,
+.tp .notifications > a {
+	color: var(--key);
+}
+@media (min-width: 1140px) {
+	.tp .notifications form {
+		grid-template-columns: 1fr 1.1fr;
+	}
+}
+@media (max-width: 520px) {
+	.tp .notifications .box {
+		padding: 16px;
+	}
+	.tp .notifications.team-settings .box .line {
+		display: grid;
+		gap: 8px;
+	}
+	.tp .notifications.team-settings .line .push {
+		margin-left: 0;
+		justify-self: start;
+	}
+	.tp .notifications .controls > .line small {
+		width: 100%;
+	}
+}

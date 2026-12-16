@@ -227,7 +227,7 @@ function navigation(s: Studio) {
 					link(
 						"settings",
 						"Team settings",
-						"/settings",
+						"/?view=team",
 						s.screen === "settings",
 					)}
 			</div>
@@ -783,7 +783,7 @@ export function TeamShell(s: Studio) {
 								</span>
 								<span class="push">Members</span>
 							</a>
-							<a class="line" href="/settings/slack">
+							<a class="line" href="/?view=slack">
 								<span>
 									Slack notifications
 									<em>Share a summary when a new post goes live.</em>
