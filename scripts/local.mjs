@@ -66,7 +66,7 @@ export async function worker(persist = false, mailStatus = () => 204) {
 	return Object.assign(new Miniflare(opts), { messages });
 }
 export async function migrate(db, down = false) {
-	const ids = ["0001", "0002"];
+	const ids = ["0001", "0002", "0003"];
 	const statements = [];
 	await db
 		.prepare(

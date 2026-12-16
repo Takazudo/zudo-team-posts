@@ -100,12 +100,28 @@ export function Portrait({ person }: { person: Person }) {
 		</span>
 	);
 }
-export function Byline({ member, agent }: { member: Person; agent?: Person }) {
+export function Byline({
+	member,
+	agent,
+	profile,
+}: {
+	member: Person;
+	agent?: Person;
+	profile?: string;
+}) {
 	const label = agent
 		? (agent.name ? agent.name + ", " : "") + "AI agent for " + member.name
 		: member.name;
 	return (
-		<a class="credit" href={"/members/" + id(member.id)} aria-label={label}>
+		<a
+			class="credit"
+			href={
+				profile === "query"
+					? "/?view=profile&id=" + id(member.id)
+					: "/members/" + id(member.id)
+			}
+			aria-label={label}
+		>
 			<span class="faces">
 				{agent && <Portrait person={agent} />}
 				<Portrait person={member} />

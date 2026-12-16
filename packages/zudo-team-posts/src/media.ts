@@ -1,0 +1,155 @@
+import { type Bindings, identity, sameOrigin } from "./auth.js";
+import { ArticleError, check, identifier } from "./content.js";
+import { cleanImage, type ImageDecoder } from "./images.js";
+interface Bucket {
+	put(key: string, data: ArrayBuffer): Promise<unknown>;
+	get(key: string): Promise<{ body: ReadableStream } | null>;
+	delete(key: string): Promise<void>;
+}
+export function memberMedia(
+	env: Bindings,
+	request: Request,
+	decoder?: ImageDecoder,
+) {
+	const db = env.DB,
+		bucket = env.MEDIA as unknown as Bucket;
+	async function owner(write = false) {
+		if (!sameOrigin(request, env) || (write && request.method !== "POST"))
+			throw new ArticleError("unavailable");
+		const me = await identity(request, env);
+		if (!me) throw new ArticleError("unavailable");
+		return me.id;
+	}
+	async function list() {
+		const member = await owner();
+		const assets = (
+			await db
+				.prepare(`SELECT a.id,a.label,a.folder,a.bytes,
+ (SELECT count(*) FROM tp_references WHERE asset=a.id) uses
+ FROM tp_assets a WHERE owner=? AND purpose='article' ORDER BY folder,label`)
+				.bind(member)
+				.all<{
+					id: string;
+					label: string;
+					folder: string;
+					bytes: number;
+					uses: number;
+				}>()
+		).results;
+		const companions = (
+			await db
+				.prepare(
+					"SELECT id,name,image FROM tp_companions WHERE owner=? ORDER BY last_used DESC",
+				)
+				.bind(member)
+				.all<{ id: string; name: string; image: string | null }>()
+		).results;
+		return { assets, companions };
+	}
+	async function get(id: string) {
+		const member = await owner();
+		const allowed = await db
+			.prepare(`SELECT a.id FROM tp_assets a WHERE a.id=? AND EXISTS(
+ SELECT 1 FROM tp_members WHERE id=? AND role!='revoked') AND (
+ a.owner=? OR EXISTS(SELECT 1 FROM tp_companions c JOIN tp_posts p ON p.companion=c.id WHERE c.image=a.id AND p.published IS NOT NULL)
+ OR EXISTS(SELECT 1 FROM tp_references r JOIN tp_versions v ON v.seq=r.revision JOIN tp_posts p ON p.id=v.post
+ WHERE r.asset=a.id AND (v.version=p.published OR p.owner=? OR EXISTS(
+ SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?))))`)
+			.bind(id, member, member, member, member)
+			.first();
+		const object = allowed ? await bucket.get("articles/" + id) : null;
+		if (!object) throw new ArticleError("unavailable");
+		return new Response(object.body, {
+			headers: {
+				"Content-Type": "image/png",
+				"Cache-Control": "private, no-store",
+				"X-Content-Type-Options": "nosniff",
+			},
+		});
+	}
+	async function remove(id: string) {
+		const member = await owner(true);
+		const result = await db
+			.prepare(`DELETE FROM tp_assets WHERE id=? AND owner=? AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')
+ AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=?) AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=?)`)
+			.bind(id, member, member, id, id)
+			.run();
+		if (!result.meta.changes) throw new ArticleError("in-use");
+		await bucket.delete("articles/" + id);
+	}
+	async function upload(
+		file: File,
+		label: string,
+		folder = "",
+		companion?: string,
+	) {
+		const member = await owner(true);
+		check(
+			label.trim() &&
+				label.length <= 100 &&
+				folder.length <= 60 &&
+				!/[\p{Cc}\p{Cf}]/u.test(label + folder),
+			"Use a short label and folder",
+		);
+		if (companion !== undefined)
+			check(identifier.test(companion), "Invalid companion");
+		const old = companion ? await owned(companion, member) : null;
+		const data = await cleanImage(file, !!companion, decoder);
+		const id = crypto.randomUUID();
+		await bucket.put("articles/" + id, data);
+		const insert = db
+			.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,'image/png',?,? WHERE EXISTS(
+ SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')`)
+			.bind(
+				id,
+				member,
+				folder,
+				label.trim(),
+				data.byteLength,
+				companion ? "portrait" : "article",
+				member,
+			);
+		const operations = [insert];
+		if (companion)
+			operations.push(
+				db
+					.prepare(
+						"UPDATE tp_companions SET image=? WHERE id=? AND owner=? AND image IS ? AND EXISTS(SELECT 1 FROM tp_assets WHERE id=?)",
+					)
+					.bind(id, companion, member, old?.image, id),
+			);
+		const results = await db.batch(operations);
+		if (!results[0].meta.changes) {
+			await bucket.delete("articles/" + id);
+			throw new ArticleError("unavailable");
+		}
+		if (companion && !results[1].meta.changes) {
+			await remove(id);
+			throw new ArticleError("stale");
+		}
+		if (old?.image) await remove(old.image);
+		return id;
+	}
+	async function owned(id: string, member: string) {
+		const row = await db
+			.prepare("SELECT image FROM tp_companions WHERE id=? AND owner=?")
+			.bind(id, member)
+			.first<{ image: string | null }>();
+		if (!row) throw new ArticleError("unavailable");
+		return row;
+	}
+	async function clear(id: string) {
+		const member = await owner(true),
+			old = await owned(id, member);
+		if (!old.image) return;
+		const result = await db
+			.prepare(
+				"UPDATE tp_companions SET image=NULL WHERE id=? AND owner=? AND image=? AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')",
+			)
+			.bind(id, member, old.image, member)
+			.run();
+		if (!result.meta.changes) throw new ArticleError("stale");
+		await remove(old.image);
+	}
+	return { get, list, upload, remove, clear };
+}

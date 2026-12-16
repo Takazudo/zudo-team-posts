@@ -1,3 +1,7 @@
+import { articlePage } from "./reader.js";
+export * from "./domain.js";
+export { memberMedia } from "./media.js";
+export type { ImageDecoder } from "./images.js";
 import {
 	teamViews,
 	colors,
@@ -284,6 +288,12 @@ export async function handle(
 		if (!sameOrigin(request, env)) return reply(403);
 		if (route === "account") return await settings(request, env, views);
 		if (route !== "home") return reply(404);
+		if (new URL(request.url).searchParams.has("view")) {
+			if (!["GET", "POST"].includes(request.method)) return reply(405);
+			return withMember(request, env, "member", (me) =>
+				articlePage(request, env, me),
+			);
+		}
 		if (request.method !== "GET") return reply(405);
 		return withMember(request, env, "member", async (me) =>
 			html(

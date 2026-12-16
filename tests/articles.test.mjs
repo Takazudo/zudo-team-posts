@@ -1,0 +1,257 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { worker, migrate, seed, post } from "../scripts/local.mjs";
+import {
+	agentArticles,
+	memberArticles,
+	memberMedia,
+	parseArticle,
+} from "../packages/zudo-team-posts/dist/server.js";
+import { readFileSync } from "node:fs";
+const fresh = (publish = true) => ({
+	expected: 0,
+	key: crypto.randomUUID(),
+	publish,
+});
+const article = {
+	title: "Release notes",
+	body: "## Japanese\n日本語\n## Japanese\n<Note>Updated</Note>",
+	topic: "News",
+	summary: "Notes",
+};
+test("shared article syntax creates a text-only AST and stable heading anchors", () => {
+	const parsed = parseArticle(
+		article.body +
+			'\n|a|b|\n|---|---|\n|c|d|\n[Docs](https://example.test)\n![Image](asset:icon)\n[Card](asset:icon)\n<Tabs>\n<tab label="One">\nText\n</tab>\n</Tabs>',
+	);
+	assert.deepEqual(
+		parsed.outline.map((x) => x.id),
+		["japanese", "japanese-2"],
+	);
+	assert.deepEqual(parsed.assets, ["icon"]);
+	for (const source of [
+		"<Unsupported>",
+		"{expression}",
+		"import module",
+		"[Bad](file:example)",
+		"![Outside](https://example.test)",
+	])
+		assert.throws(() => parseArticle(source), { code: "invalid" });
+});
+test("atomic publications, grant attribution, visibility and private R2", async (t) => {
+	const mf = await worker();
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const env = await mf.getBindings(),
+		url = await mf.ready;
+	const admin = await seed(mf, "Yuki Mori");
+	const token = async (email) => {
+		await post(mf, { action: "invite", email }, admin);
+		const result = await post(mf, {
+			action: "verify",
+			code: mf.messages.at(-1).code,
+		});
+		return result.headers.get("set-cookie").split(";")[0];
+	};
+	const other = await token("member@example.test"),
+		editor = await token("editor@example.test");
+	const lookup = (email) =>
+		db.prepare("SELECT id FROM user WHERE email=?").bind(email).first("id");
+	const [owner, member, collaborator] = await Promise.all(
+		["admin", "member", "editor"].map((n) => lookup(n + "@example.test")),
+	);
+	const request = (cookie) =>
+		new Request(url, {
+			method: "POST",
+			headers: { cookie, origin: url.origin },
+		});
+	const api = memberArticles(env, request(admin)),
+		peer = memberArticles(env, request(other)),
+		co = memberArticles(env, request(editor));
+	const media = memberMedia(env, request(admin)),
+		theirs = memberMedia(env, request(other));
+	const get = async (path, cookie, status = 200) => {
+		const response = await fetch(new URL("/?view=" + path, url), {
+			headers: { cookie },
+			redirect: "manual",
+		});
+		assert.equal(response.status, status, path);
+		assert.equal(response.headers.get("cache-control"), "private, no-store");
+		return response.text();
+	};
+	const agent = (
+		member,
+		client = "client-x",
+		scopes = ["read", "publish", "draft"],
+	) =>
+		agentArticles(env, async () => ({
+			member,
+			client,
+			scopes,
+			expiresAt: Date.now() + 10000,
+		}));
+	const a = agent(owner),
+		key = fresh(),
+		named = { ...article, agentName: " Notebook " };
+	const count = (table) =>
+		db.prepare("SELECT count(*) n FROM " + table).first("n");
+	await db
+		.prepare(
+			"INSERT INTO tp_notification_policy VALUES(1,'synthetic',1,1,'all',80)",
+		)
+		.run();
+	const [first, repeat] = await Promise.all([
+		a.save(named, key),
+		agent(owner).save(named, key),
+	]);
+	assert.deepEqual(first, repeat);
+	await assert.rejects(a.save({ ...named, agentName: "Another" }, key), {
+		code: "replay",
+	});
+	await assert.rejects(agent(owner, "read", ["read"]).save(article, fresh()), {
+		code: "unavailable",
+	});
+	assert.equal(await count("tp_outbox"), 1);
+	assert.equal(await count("tp_companions"), 1);
+	const png = new File(
+		[readFileSync("scripts/studio/zudo-team-posts-slack.png")],
+		"logo.png",
+		{ type: "image/png" },
+	);
+	const companion = (await media.list()).companions[0];
+	assert.equal(companion.name, "Notebook");
+	const icon = await media.upload(png, "Logo", "", companion.id);
+	assert.equal((await peer.read(first.id)).image, icon);
+	await theirs.get(icon);
+	await assert.rejects(theirs.clear(companion.id), { code: "unavailable" });
+	const next = await media.upload(png, "Logo", "", companion.id);
+	await assert.rejects(theirs.get(icon), { code: "unavailable" });
+	assert.equal((await a.read(first.id)).image, next);
+	await media.clear(companion.id);
+	assert.equal((await a.read(first.id)).image, null);
+	assert.equal(await count("tp_versions"), 1);
+	assert.equal(await count("tp_outbox"), 1);
+	await agent(owner, "client-y").save(named, fresh());
+	await agent(member).save(named, key);
+	assert.equal(await count("tp_companions"), 2);
+	await db
+		.prepare(
+			"CREATE TRIGGER fixture_failure BEFORE INSERT ON tp_outbox BEGIN SELECT RAISE(ABORT,'fixture failure'); END",
+		)
+		.run();
+	await assert.rejects(
+		a.save({ ...article, agentName: "Rollback" }, fresh()),
+		/fixture failure/,
+	);
+	await db.prepare("DROP TRIGGER fixture_failure").run();
+	for (const [table, n] of [
+		["tp_companions", 2],
+		["tp_posts", 3],
+		["tp_requests", 3],
+		["tp_versions", 3],
+		["tp_outbox", 3],
+	])
+		assert.equal(await count(table), n, table);
+	for (const bad of [
+		null,
+		false,
+		"",
+		"  ",
+		"a".repeat(49),
+		"a\u0001",
+		{},
+		["Moya"],
+		"a\u202e",
+	])
+		await assert.rejects(a.save({ ...article, agentName: bad }, fresh()), {
+			code: "invalid",
+		});
+	await assert.rejects(a.save({ ...article, ownerId: member }, fresh()), {
+		code: "invalid",
+	});
+	const asset = await media.upload(png, "Logo", "Work");
+	const draft = await api.save(
+		{ ...article, title: "Secret draft", body: "![Logo](asset:" + asset + ")" },
+		fresh(false),
+	);
+	await assert.rejects(media.remove(asset), { code: "in-use" });
+	await assert.rejects(peer.read(draft.id, 1), { code: "unavailable" });
+	await assert.rejects(theirs.get(asset), { code: "unavailable" });
+	await get("media&id=" + asset, other, 404);
+	await get("post&id=" + draft.id + "&revision=1", other, 404);
+	assert.equal((await peer.feed({ q: "Secret" })).items.length, 0);
+	assert.doesNotMatch(await get("feed", other), /Secret draft/);
+	assert.match(
+		await get("post&id=" + draft.id + "&revision=1", admin),
+		/Secret draft/,
+	);
+	const shared = await api.save(article, fresh(false));
+	assert.equal((await api.share(shared.id, collaborator, true, 1)).version, 2);
+	await assert.rejects(api.share(shared.id, collaborator, false, 1), {
+		code: "stale",
+	});
+	await assert.rejects(
+		api.save(article, { ...fresh(), id: shared.id, expected: 1 }),
+		{ code: "stale" },
+	);
+	assert.equal((await co.read(shared.id, 1)).title, article.title);
+	await assert.rejects(peer.read(shared.id, 1), { code: "unavailable" });
+	const race = await Promise.allSettled(
+		[co, api].map((writer) =>
+			writer.save(article, { ...fresh(), id: shared.id, expected: 2 }),
+		),
+	);
+	assert.equal(race.filter((x) => x.status === "fulfilled").length, 1);
+	assert.equal(race.find((x) => x.status === "rejected").reason.code, "stale");
+	await api.save(
+		{ ...article, title: "New draft" },
+		{ ...fresh(false), id: shared.id, expected: 3 },
+	);
+	assert.equal((await peer.read(shared.id)).title, article.title);
+	await api.restore(shared.id, 1, 4, crypto.randomUUID());
+	assert.equal((await api.history(shared.id)).length, 5);
+	assert.equal(await count("tp_outbox"), 4);
+	const collection = await api.organize({
+		action: "create",
+		name: "Reading list",
+	});
+	await api.organize({
+		action: "bookmark",
+		collection,
+		post: first.id,
+		add: true,
+	});
+	assert.equal((await peer.profile(owner)).collections[0].total, 1);
+	await Promise.all(
+		[1, 2].map(() =>
+			peer.organize({ action: "star", post: first.id, add: true }),
+		),
+	);
+	assert.equal((await peer.read(first.id)).stars, 1);
+	assert.match(await get("collection&id=" + collection, other), /Reading list/);
+	await api.organize({ action: "visibility", collection, shared: false });
+	await get("collection&id=" + collection, other, 404);
+	assert.doesNotMatch(await get("profile&id=" + owner, other), /Reading list/);
+	assert.deepEqual((await peer.profile(owner)).collections, []);
+	assert.equal((await api.feed({ collection })).items[0].stars, 1);
+	assert.equal((await peer.feed({ collection })).items.length, 0);
+	await assert.rejects(a.feed({ collection }), { code: "unavailable" });
+	await get("post&id=" + first.id, "", 401);
+	assert.match(await get("post&id=" + first.id, other), /japanese-2/);
+	for (let n = 0; n < 9; n++) await api.save(article, fresh());
+	const page = await peer.feed({ q: "日本語" });
+	assert.equal(page.items.length, 10);
+	await api.save(article, fresh());
+	const more = await peer.feed({ q: "日本語", cursor: page.next });
+	assert.equal(more.items.length, 3);
+	assert.equal(
+		new Set([...page.items, ...more.items].map((p) => p.id)).size,
+		13,
+	);
+	await post(mf, { action: "revoked", id: member }, admin);
+	await get("post&id=" + first.id, other, 401);
+	await assert.rejects(peer.read(first.id), { code: "unavailable" });
+	await assert.rejects(agent(member).read(first.id), { code: "unavailable" });
+	await migrate(db, true);
+});

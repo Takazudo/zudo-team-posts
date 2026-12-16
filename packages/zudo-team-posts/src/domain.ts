@@ -1,0 +1,530 @@
+import { identity, sameOrigin, type Bindings } from "./auth.js";
+import { ArticleError, check, identifier, parseArticle } from "./content.js";
+export { ArticleError, parseArticle };
+export type { Block } from "./content.js";
+
+export interface Grant {
+	member: string;
+	client: string;
+	scopes: readonly ("read" | "draft" | "publish")[];
+	expiresAt: number;
+}
+export type ResolveGrant = () => Promise<Grant | null>;
+export interface Change {
+	title: string;
+	body: string;
+	summary?: string;
+	topic?: string;
+	agentName?: string;
+}
+export interface FeedQuery {
+	q?: string;
+	topic?: string;
+	kind?: "human" | "agent";
+	owner?: string;
+	collection?: string;
+	starred?: boolean;
+	cursor?: string;
+	oldest?: boolean;
+}
+export interface Article {
+	id: string;
+	owner: string;
+	name: string;
+	agent: string | null;
+	image: string | null;
+	isAgent: number;
+	title: string;
+	body: string;
+	summary: string;
+	topic: string;
+	version: number;
+	recorded: number;
+	first_seq: number;
+	stars: number;
+	starred: number;
+}
+type Principal = { member: string; client: string };
+type Permission = "read" | "draft" | "publish" | "personal";
+function deny(): never {
+	throw new ArticleError("unavailable");
+}
+const active =
+	"SELECT 1 FROM tp_members WHERE id=? AND role IN ('member','admin')";
+const projection = `SELECT p.id,p.owner,u.name,p.agent,c.image,p.client!='' isAgent,
+v.title,v.summary,v.topic,v.version,v.recorded,p.first_seq,
+(SELECT count(*) FROM tp_stars WHERE post=p.id) stars,
+EXISTS(SELECT 1 FROM tp_stars WHERE post=p.id AND member=?) starred`;
+const tables = ` FROM tp_posts p JOIN user u ON u.id=p.owner
+LEFT JOIN tp_companions c ON c.id=p.companion JOIN tp_versions v ON v.post=p.id `;
+const editor =
+	"(p.owner=? OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?))";
+const newId = () => crypto.randomUUID();
+function nameOf(value: unknown) {
+	check(
+		typeof value === "string" &&
+			!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value.replaceAll("\u200d", "")),
+		"agentName must be plain text",
+	);
+	const name = value.trim().normalize("NFC");
+	check(
+		name.replaceAll("\u200d", "") && [...name].length <= 48,
+		"agentName must contain 1–48 characters",
+	);
+	return name;
+}
+function validate(change: Change, canName: boolean) {
+	check(
+		change &&
+			typeof change === "object" &&
+			Object.keys(change).every(
+				(k) =>
+					["title", "summary", "body", "topic"].includes(k) ||
+					(canName && k === "agentName"),
+			),
+		"Unexpected article field",
+	);
+	const { body, title, summary = "", topic = "" } = change;
+	check(
+		typeof title === "string" && title.trim() && title.length <= 240,
+		"Title is required (240 characters maximum)",
+	);
+	check(
+		typeof summary === "string" &&
+			summary.length <= 600 &&
+			typeof topic === "string" &&
+			topic.length <= 80,
+		"Invalid summary or topic",
+	);
+	const agent = Object.hasOwn(change, "agentName")
+		? nameOf(change.agentName)
+		: null;
+	const assets = JSON.stringify(parseArticle(body).assets);
+	return { title: title.trim(), body, summary, topic, agent, assets };
+}
+async function digest(value: unknown) {
+	const bytes = await crypto.subtle.digest(
+		"SHA-256",
+		new TextEncoder().encode(JSON.stringify(value)),
+	);
+	return Array.from(new Uint8Array(bytes), (b) =>
+		b.toString(16).padStart(2, "0"),
+	).join("");
+}
+export function memberArticles(env: Bindings, request: Request) {
+	return service(
+		env,
+		async (permission) => {
+			if (
+				!sameOrigin(request, env) ||
+				(!["read", "personal"].includes(permission) &&
+					request.method !== "POST")
+			)
+				deny();
+			const me = await identity(request, env);
+			if (!me) deny();
+			return { member: me.id, client: "" };
+		},
+		() => {
+			if (request.method !== "POST") deny();
+		},
+	);
+}
+export function agentArticles(env: Bindings, resolve: ResolveGrant) {
+	const api = service(
+		env,
+		async (permission) => {
+			const grant = await resolve();
+			if (
+				!grant ||
+				!grant.client ||
+				!(grant.expiresAt > Date.now()) ||
+				permission === "personal" ||
+				!grant.scopes.includes(permission)
+			)
+				deny();
+			return grant;
+		},
+		deny,
+	);
+	return { feed: api.feed, read: api.read, save: api.save };
+}
+function service(
+	env: Bindings,
+	resolve: (permission: Permission) => Promise<Principal>,
+	write: () => void,
+) {
+	const db = env.DB;
+	const sql = (query: string, ...params: unknown[]) =>
+		db.prepare(query).bind(...params);
+	async function actor(permission: Permission) {
+		const principal = await resolve(permission);
+		if (!(await sql(active, principal.member).first())) deny();
+		return principal;
+	}
+	async function editable(id: string, { member, client }: Principal) {
+		const access = client ? "p.owner=? AND p.client=?" : editor;
+		if (
+			!(await sql(
+				"SELECT 1 FROM tp_posts p WHERE id=? AND " + access,
+				id,
+				member,
+				client || member,
+			).first())
+		)
+			deny();
+	}
+	async function save(
+		change: Change,
+		options: { id?: string; expected: number; publish: boolean; key: string },
+	) {
+		const { id, expected, publish, key } = options;
+		check(
+			typeof publish === "boolean" &&
+				typeof key === "string" &&
+				identifier.test(key) &&
+				Number.isSafeInteger(expected) &&
+				(id === undefined
+					? expected === 0
+					: typeof id === "string" && identifier.test(id) && expected > 0),
+			"Invalid request key, publication flag or base revision",
+		);
+		const principal = await actor(publish ? "publish" : "draft");
+		const { member, client } = principal;
+		const value = validate(change, !!client && !id);
+		const { title, summary, topic, body, agent, assets } = value;
+		if (client && assets !== "[]") deny();
+		const fingerprint = await digest([id ?? null, expected, publish, value]);
+		if (id) await editable(id, principal);
+		async function replay() {
+			const row = await sql(
+				"SELECT post,version,digest FROM tp_requests WHERE owner=? AND client=? AND request_key=?",
+				member,
+				client,
+				key,
+			).first<{ post: string; version: number; digest: string }>();
+			if (!row) return null;
+			if (row.digest !== fingerprint) throw new ArticleError("replay");
+			return { id: row.post, version: row.version };
+		}
+		const prior = await replay();
+		if (prior) return prior;
+		const post = id ?? newId(),
+			version = expected + 1;
+		const batch = id
+			? []
+			: [
+					sql(
+						"INSERT INTO tp_posts(id,owner,client,agent) VALUES(?,?,?,?)",
+						post,
+						member,
+						client,
+						agent,
+					),
+				];
+		batch.push(
+			sql(
+				"INSERT INTO tp_requests VALUES(?,?,?,?,?,?)",
+				member,
+				client,
+				key,
+				fingerprint,
+				post,
+				version,
+			),
+			sql(
+				"INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live) VALUES(?,?,?,?,?,?,?,?,?)",
+				post,
+				version,
+				member,
+				title,
+				summary,
+				topic,
+				body,
+				assets,
+				Number(publish),
+			),
+		);
+		try {
+			await db.batch(batch);
+		} catch (error) {
+			const other = await replay();
+			if (other) return other;
+			const message = String(error);
+			if (/stale revision|UNIQUE constraint failed: tp_versions/.test(message))
+				throw new ArticleError("stale");
+			if (/invalid asset|unavailable/.test(message)) deny();
+			throw error;
+		}
+		return { id: post, version };
+	}
+	async function read(id: string, revision?: number) {
+		const principal = await actor("read");
+		const { member, client } = principal;
+		if (revision !== undefined) {
+			if (client) deny();
+			await editable(id, principal);
+		}
+		const row = await sql(
+			projection +
+				",v.body" +
+				tables +
+				"WHERE p.id=? AND v.version=" +
+				(revision === undefined ? "p.published" : "? AND " + editor) +
+				" AND EXISTS(" +
+				active +
+				")",
+			client ? "" : member,
+			id,
+			...(revision === undefined ? [] : [revision, member, member]),
+			member,
+		).first<Article>();
+		return row ?? deny();
+	}
+	async function history(id: string) {
+		const { member } = await actor("personal");
+		return (
+			await sql(
+				"SELECT v.version,v.title,v.recorded,v.live,v.actor FROM tp_versions v JOIN tp_posts p ON p.id=v.post WHERE p.id=? AND " +
+					editor +
+					" ORDER BY v.version DESC",
+				id,
+				member,
+				member,
+			).all<{
+				version: number;
+				title: string;
+				recorded: number;
+				live: number;
+				actor: string;
+			}>()
+		).results;
+	}
+	async function restore(
+		id: string,
+		revision: number,
+		expected: number,
+		key: string,
+	) {
+		const { title, summary, body, topic } = await read(id, revision);
+		return save(
+			{ title, summary, body, topic },
+			{ id, expected, key, publish: false },
+		);
+	}
+	async function share(
+		id: string,
+		target: string,
+		allow: boolean,
+		expected: number,
+	) {
+		write();
+		const { member } = await actor("personal");
+		check(
+			Number.isSafeInteger(expected) &&
+				expected > 0 &&
+				typeof allow === "boolean",
+			"Expected a positive version and a permission flag",
+		);
+		try {
+			await sql(
+				"INSERT INTO tp_sharing VALUES(?,?,?,?,?)",
+				id,
+				expected,
+				member,
+				target,
+				Number(allow),
+			).run();
+		} catch (error) {
+			if (
+				/stale revision|UNIQUE constraint failed: tp_sharing/.test(
+					String(error),
+				)
+			) {
+				const own = await sql(
+					"SELECT 1 FROM tp_posts WHERE id=? AND owner=?",
+					id,
+					member,
+				).first();
+				if (!own) deny();
+				throw new ArticleError("stale");
+			}
+			if (/unavailable|FOREIGN KEY/.test(String(error))) deny();
+			throw error;
+		}
+		return { id, version: expected + 1 };
+	}
+	async function feed(filters: FeedQuery = {}) {
+		const { member, client } = await actor("read");
+		const { q, topic, kind, owner, collection, starred, cursor, oldest } =
+			filters;
+		if (client && (collection !== undefined || starred)) deny();
+		const where = ["v.version=p.published", "EXISTS(" + active + ")"],
+			params: unknown[] = [client ? "" : member, member];
+		function add(term: string, ...values: unknown[]) {
+			where.push(term);
+			params.push(...values);
+		}
+		if (collection !== undefined)
+			add(
+				`EXISTS(SELECT 1 FROM tp_bookmarks b JOIN tp_collections l ON l.id=b.collection
+ WHERE b.post=p.id AND l.id=? AND (l.owner=? OR l.shared=1))`,
+				collection,
+				member,
+			);
+		if (starred)
+			add(
+				"EXISTS(SELECT 1 FROM tp_stars WHERE post=p.id AND member=?)",
+				member,
+			);
+		if (owner) add("p.owner=?", owner);
+		if (topic) add("v.topic=?", topic);
+		if (kind) add(kind === "agent" ? "p.client!=''" : "p.client=''");
+		if (q) {
+			check(q.length <= 200, "Shorten search");
+			add(
+				"instr(lower(v.title||char(10)||v.summary||char(10)||v.topic||char(10)||u.name||char(10)||coalesce(p.agent,'')||char(10)||v.body),lower(?))>0",
+				q,
+			);
+		}
+		if (cursor) {
+			check(
+				/^[1-9]\d*$/.test(cursor) && Number.isSafeInteger(Number(cursor)),
+				"Invalid cursor",
+			);
+			add(oldest ? "p.first_seq>?" : "p.first_seq<?", Number(cursor));
+		}
+		const rows = (
+			await sql(
+				projection +
+					tables +
+					"WHERE " +
+					where.join(" AND ") +
+					" ORDER BY p.first_seq " +
+					(oldest ? "ASC" : "DESC") +
+					" LIMIT 11",
+				...params,
+			).all<Omit<Article, "body">>()
+		).results;
+		return {
+			items: rows.slice(0, 10),
+			next: rows.length > 10 ? String(rows[9].first_seq) : null,
+		};
+	}
+	async function profile(id: string) {
+		const { member } = await actor("personal");
+		const person = await sql(
+			"SELECT id,name,introduction,avatar FROM tp_members JOIN user USING(id) WHERE role!='revoked' AND id=?",
+			id,
+		).first<{
+			id: string;
+			name: string;
+			introduction: string;
+			avatar: string | null;
+		}>();
+		if (!person) deny();
+		const collections = (
+			await sql(
+				`SELECT c.id,c.name,c.shared,count(p.published) total FROM tp_collections c
+ LEFT JOIN tp_bookmarks b ON b.collection=c.id LEFT JOIN tp_posts p ON p.id=b.post
+ WHERE c.owner=? AND (c.shared=1 OR c.owner=?) GROUP BY c.id ORDER BY c.name,c.id`,
+				id,
+				member,
+			).all<{ id: string; name: string; shared: number; total: number }>()
+		).results;
+		return { ...person, collections };
+	}
+	async function collection(id: string) {
+		const { member } = await actor("personal");
+		return (
+			(await sql(
+				"SELECT id,name,shared,owner FROM tp_collections WHERE id=? AND (shared=1 OR owner=?)",
+				id,
+				member,
+			).first<{ id: string; name: string; shared: number; owner: string }>()) ??
+			deny()
+		);
+	}
+	async function organize(
+		change:
+			| { action: "create"; name: string; shared?: boolean }
+			| { action: "visibility"; collection: string; shared: boolean }
+			| { action: "star"; post: string; add: boolean }
+			| { action: "bookmark"; post: string; collection: string; add: boolean },
+	) {
+		write();
+		const { member } = await actor("personal");
+		if (change.action === "create") {
+			check(
+				change.name.trim() && change.name.length <= 80,
+				"Enter a collection name (80 characters maximum)",
+			);
+			const id = newId();
+			if (
+				!(
+					await sql(
+						"INSERT INTO tp_collections SELECT ?,?,?,? WHERE EXISTS(" +
+							active +
+							")",
+						id,
+						member,
+						change.name.trim(),
+						Number(change.shared ?? true),
+						member,
+					).run()
+				).meta.changes
+			)
+				deny();
+			return id;
+		}
+		if (change.action === "visibility") {
+			if (
+				!(
+					await sql(
+						"UPDATE tp_collections SET shared=? WHERE id=? AND owner=? AND EXISTS(" +
+							active +
+							")",
+						Number(change.shared),
+						change.collection,
+						member,
+						member,
+					).run()
+				).meta.changes
+			)
+				deny();
+			return change.collection;
+		}
+		const bookmark = change.action === "bookmark";
+		const table = bookmark ? "tp_bookmarks" : "tp_stars",
+			field = bookmark ? "collection" : "member";
+		const target = bookmark ? change.collection : member;
+		const valid =
+			"EXISTS(" +
+			active +
+			") AND EXISTS(SELECT 1 FROM tp_posts WHERE id=? AND published IS NOT NULL)" +
+			(bookmark
+				? " AND EXISTS(SELECT 1 FROM tp_collections WHERE id=? AND owner=?)"
+				: "");
+		const query = change.add
+			? "INSERT OR IGNORE INTO " + table + " SELECT ?,? WHERE "
+			: "DELETE FROM " + table + " WHERE " + field + "=? AND post=? AND ";
+		const args = [member, change.post, ...(bookmark ? [target, member] : [])];
+		const [ok] = await db.batch([
+			sql("SELECT 1 WHERE " + valid, ...args),
+			sql(query + valid, target, change.post, ...args),
+		]);
+		if (!ok.results.length) deny();
+		return change.post;
+	}
+	return {
+		save,
+		read,
+		history,
+		restore,
+		share,
+		feed,
+		profile,
+		collection,
+		organize,
+	};
+}

@@ -1,3 +1,4 @@
+import "./articles.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
