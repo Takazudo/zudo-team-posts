@@ -42,6 +42,12 @@ function prepare(action) {
 import { createServer } from "node:net";
 export async function worker(displayCodes = false) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
+	if (
+		Object.keys(config.env).some(
+			(key) => !["DB", "MEDIA", "ASSETS"].includes(key),
+		)
+	)
+		throw Error("Unexpected local fixture binding");
 	const info = lstatSync(".dev.vars");
 	if (!info.isFile() || info.mode & 0o077)
 		throw Error("Check local file permissions");
@@ -75,8 +81,13 @@ export async function worker(displayCodes = false) {
 		serviceBindings: {
 			MAIL: async (request) => {
 				const message = await request.json();
+				if (
+					message.origin !== "http://127.0.0.1:" + port ||
+					!message.email.endsWith("@example.test")
+				)
+					return new Response(null, { status: 400 });
 				messages.push(message);
-				if (displayCodes && message.email.endsWith("@example.test"))
+				if (displayCodes)
 					console.log("Local code for", message.email, message.code);
 				return new Response(null, { status: 204 });
 			},

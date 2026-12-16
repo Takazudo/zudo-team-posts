@@ -212,13 +212,20 @@ try {
  return cookie;
  }
  const admin=await login("admin@example.test");
+ const count=mf.messages.length;
+ assert.equal((await post({action:"invite",email:"blocked@example.invalid"},admin)).status,503);
+ assert.equal(mf.messages.length,count);
  const member=await login("member@example.test",admin);
  assert.equal((await post({action:"invite",email:"other@example.test"},member)).status,403);
  assert.equal((await post({action:"profile",name:"Test"},member)).status,303);
  const home=await get("/",member);
  assert.equal(home.status,200);
  assert.match(await home.text(),/Welcome, Test/);
- assert.equal((await get("/account",member)).status,200);
+ const account=await get("/account",member);
+ assert.equal(account.status,200);
+ assert.doesNotMatch(await account.text(),/admin@example.test|Manage members/);
+ assert.equal((await get("/account?image=private")).status,303);
+
  const ids=async()=> (await db.prepare("SELECT id FROM tp_migrations ORDER BY id").all()).results.map(x=>x.id);
  assert.deepEqual(await ids(),["0001","0002"]);
  await db.batch([db.prepare("CREATE TABLE upgrade_probe(id INTEGER PRIMARY KEY)"),db.prepare("INSERT INTO tp_migrations VALUES ('probe_v1','fixture')")]);
@@ -235,12 +242,18 @@ try {
  await migrate(db);
  assert.deepEqual(await ids(),["0001","0002"]);
  assert.equal((await get("/",member)).status,303);
- await db.prepare("UPDATE tp_migrations SET checksum='tampered'").run();
+ const checksum=(await db.prepare("SELECT checksum FROM tp_migrations WHERE id='0002'").first()).checksum;
+ await db.prepare("UPDATE tp_migrations SET checksum='tampered' WHERE id='0002'").run();
  await assert.rejects(migrate(db),/checksum/);
+ await db.prepare("UPDATE tp_migrations SET checksum=? WHERE id='0002'").bind(checksum).run();
  }finally{await mf.dispose()}
  `,
 	);
 	await run("node", ["verify.mjs"], app);
+	if (process.argv.includes("--browser")) {
+		const { compareHosts } = await import("./browser.js");
+		await compareHosts(app);
+	}
 	console.log("External consumer passed");
 } finally {
 	registry.close();
