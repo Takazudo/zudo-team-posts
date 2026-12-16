@@ -24,7 +24,7 @@ await new Promise((done) => catalog.listen(0, "127.0.0.1", done));
 const base = "http://127.0.0.1:" + catalog.address().port;
 import assert from "node:assert/strict";
 import { worker, migrate, seed } from "../scripts/local.mjs";
-const mf = worker();
+const mf = await worker();
 const browser = await chromium.launch({
 	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 });
@@ -32,13 +32,18 @@ try {
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
 	const url = String(await mf.ready);
-	const token = await seed(db, "Yuki Mori");
+	const token = await seed(mf, "Yuki Mori");
 	const context = await browser.newContext({
 		javaScriptEnabled: false,
 		reducedMotion: "reduce",
 	});
 	await context.addCookies([
-		{ name: "preview", value: token, url, httpOnly: true },
+		{
+			name: token.split("=")[0],
+			value: token.slice(token.indexOf("=") + 1),
+			url,
+			httpOnly: true,
+		},
 	]);
 	const actual = await context.newPage();
 	const story = await context.newPage();
@@ -102,6 +107,75 @@ try {
 			console.log(tag, "matched");
 		}
 	}
+	const guest = await browser.newContext({
+		javaScriptEnabled: false,
+		reducedMotion: "reduce",
+	});
+	const signIn = await guest.newPage();
+	await signIn.goto(url);
+	assert.equal(await signIn.locator("h1").innerText(), "Sign in");
+	await actual.goto(new URL("/account", url).href);
+	const captureAccount = async (page, kind) => {
+		for (const colorScheme of ["light", "dark"])
+			for (const width of [
+				360, 390, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
+			]) {
+				await page.setViewportSize({ width, height: 800 });
+				await page.emulateMedia({ colorScheme });
+				const layout = await page
+					.locator("main")
+					.evaluate((el) => [
+						document.documentElement.scrollWidth,
+						getComputedStyle(el).backgroundColor,
+						Array.from(
+							el.querySelectorAll("button,input:not([type=hidden])"),
+						).every((node) => node.getBoundingClientRect().right <= innerWidth),
+					]);
+				assert.deepEqual(layout, [
+					width,
+					colorScheme === "dark" ? "rgb(36, 41, 49)" : "rgb(255, 255, 255)",
+					true,
+				]);
+				await page.screenshot({
+					path:
+						"dist/evidence/" + kind + "-" + colorScheme + "-" + width + ".png",
+					fullPage: true,
+				});
+			}
+	};
+	await captureAccount(signIn, "signin");
+	await captureAccount(actual, "admin");
+	await actual.getByLabel("Email").fill("reader@example.test");
+	await actual.getByText("Invite member").click();
+	assert.equal(mf.messages.at(-1).email, "reader@example.test");
+	await signIn
+		.getByLabel("Sign-in or invitation code")
+		.fill(mf.messages.at(-1).code);
+	await signIn.keyboard.press("Enter");
+	await signIn.waitForURL(url);
+	await signIn.goto(new URL("/account", url).href);
+	assert.equal(await signIn.getByText("Manage members").count(), 0);
+	await signIn.getByLabel("Display name").fill("読者");
+	await signIn.getByLabel("Introduction").fill("Synthetic introduction");
+	await signIn.getByLabel("Profile image").selectOption("pine");
+	await signIn.getByText("Save profile").click();
+	await signIn.reload();
+	assert.equal(await signIn.getByLabel("Display name").inputValue(), "読者");
+	assert.equal(
+		await signIn.getByLabel("Introduction").inputValue(),
+		"Synthetic introduction",
+	);
+	const image = await signIn.locator("img").getAttribute("src");
+	await captureAccount(signIn, "member");
+	await actual.reload();
+	await actual
+		.locator("form")
+		.filter({ hasText: "reader@example.test" })
+		.getByText("Revoke access")
+		.click();
+	assert.equal((await signIn.goto(new URL(image, url).href)).status(), 200);
+	assert.equal(await signIn.locator("h1").innerText(), "Sign in");
+	console.log("Account forms and two-context revocation passed");
 	await story.goto(base + "/session-panel-Long.html");
 	await story.setViewportSize({ width: 360, height: 800 });
 	assert.equal(

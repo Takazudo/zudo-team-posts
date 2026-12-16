@@ -19,5 +19,8 @@
 	},
 	"peerDependencies": {
 		"@takazudo/zfb": "9.1.0"
+	},
+	"dependencies": {
+		"better-auth": "1.7.30"
 	}
 }

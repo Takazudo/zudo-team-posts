@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { worker, migrate, seed } from "../scripts/local.mjs";
+import { worker, migrate, seed, post } from "../scripts/local.mjs";
 import { fakeDelivery } from "../examples/local/bindings.ts";
 import { handle } from "../packages/zudo-team-posts/dist/server.js";
 
 test("anonymous requests never perform a member lookup", async () => {
 	let queried = false;
 	const response = await handle(
-		new Request("http://localhost"),
+		new Request("http://127.0.0.1"),
 		{
+			BETTER_AUTH_URL: "http://127.0.0.1",
 			DB: {
 				prepare() {
 					queried = true;
@@ -31,7 +32,7 @@ test("mail and Slack are isolated in-memory sinks", async () => {
 	assert.equal(fakeDelivery().messages.length, 0);
 });
 test("packaged Worker serves session-sensitive HTML with local D1 and private R2", async (t) => {
-	const mf = worker();
+	const mf = await worker();
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	const media = await mf.getR2Bucket("MEDIA");
@@ -39,7 +40,7 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	const url = await mf.ready;
 	async function request(path, status, token) {
 		const res = await fetch(new URL(path, url), {
-			headers: token ? { Cookie: "preview=" + token } : {},
+			headers: token ? { Cookie: token } : {},
 		});
 		assert.equal(res.status, status, path);
 		if (path === "/" || path === "/ready")
@@ -50,15 +51,19 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	await migrate(db);
 	await migrate(db);
 	assert.equal(await request("/ready", 204), "");
-	assert.equal(await request("/", 401), "");
+	assert.deepEqual(JSON.parse(await request("/", 401)), {
+		error: "unauthorized",
+	});
 	await request("/draft.txt", 404);
-	const token = await seed(db, "Yuki Mori");
+	const token = await seed(mf, "Yuki Mori");
 	const html = await request("/", 200, token);
 	assert.match(html, /<h1>Welcome, Yuki Mori<\/h1>/);
 	assert.doesNotMatch(html, /<script/);
 	assert.match(await request("/team.css", 200), /\.flex\s*\{/);
-	assert.equal(await request("/", 401), "");
-	await db.prepare("UPDATE preview_sessions SET expires=0").run();
+	assert.deepEqual(JSON.parse(await request("/", 401)), {
+		error: "unauthorized",
+	});
+	await db.prepare("UPDATE session SET expiresAt=0").run();
 	await request("/", 401, token);
 	await migrate(db, true);
 	await request("/ready", 503);
@@ -66,4 +71,137 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	await request("/", 401, token);
 	await db.prepare("UPDATE tp_migrations SET checksum='changed'").run();
 	await assert.rejects(migrate(db), /checksum mismatch/);
+});
+test("packaged auth, concurrent enrollment and membership changes", async (t) => {
+	const mf = await worker();
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const url = await mf.ready;
+	const get = (path, cookie = "", accept = "application/json") =>
+		fetch(new URL(path, url), {
+			headers: { Cookie: cookie, Accept: accept },
+			redirect: "manual",
+		});
+	const status = async (p, expected) => {
+		const res = await p;
+		assert.equal(res.status, expected);
+		assert.equal(res.headers.get("cache-control"), "private, no-store");
+		return res;
+	};
+	const send = (action, fields = {}, cookie) =>
+		post(mf, { action, ...fields }, cookie);
+	const anonymous = await status(get("/", "", "text/html"), 303);
+	assert.match(anonymous.headers.get("location"), /^\/account\?back=/);
+	await status(
+		fetch(new URL("/account", url), {
+			method: "POST",
+			headers: { Origin: "https://example.test" },
+			body: new URLSearchParams({
+				action: "request",
+				email: "admin@example.test",
+			}),
+		}),
+		403,
+	);
+	await status(get("/", "preview=" + "a".repeat(64)), 401);
+	const outsider = await status(
+		send("request", { email: "unknown@example.test" }),
+		303,
+	);
+	assert.equal(mf.messages.length, 0);
+	const adminEmail = "admin@example.test";
+	const requested = await status(send("request", { email: adminEmail }), 303);
+	assert.equal(
+		outsider.headers.get("location"),
+		requested.headers.get("location"),
+	);
+	const race = async () => {
+		const code = mf.messages.at(-1).code;
+		const results = await Promise.all(
+			[1, 2].map(() => send("verify", { code, back: "https://example.test/" })),
+		);
+		assert.deepEqual(results.map((r) => r.status).sort(), [303, 400]);
+		const ok = results.find((r) => r.status === 303);
+		assert.equal(ok.headers.get("location"), "/");
+		assert.match(ok.headers.get("set-cookie"), /HttpOnly/i);
+		assert.doesNotMatch(await ok.text(), /example.test|token/);
+		return ok.headers.get("set-cookie").split(";")[0];
+	};
+	const admin = await race();
+	const lookup = (email) =>
+		db.prepare("SELECT id FROM user WHERE email=?").bind(email).first("id");
+	const adminId = await lookup(adminEmail);
+	assert.equal(
+		(await db.prepare("SELECT count(*) AS n FROM tp_installation").first()).n,
+		1,
+	);
+	await status(send("invite", { email: "expired@example.test" }, admin), 303);
+	await db.prepare("UPDATE tp_codes SET expires=0").run();
+	await status(send("verify", { code: mf.messages.at(-1).code }), 400);
+	const memberEmail = "member@example.test";
+	await status(send("invite", { email: memberEmail }, admin), 303);
+	const member = await race();
+	const memberId = await lookup(memberEmail);
+	await status(send("admin", { id: memberId }, member), 403);
+	await status(send("invite", { email: "other@example.test" }, member), 403);
+	await status(
+		send(
+			"profile",
+			{ name: "Yuki Mori", intro: "日本語", avatar: "pine" },
+			member,
+		),
+		303,
+	);
+	const profile = await (await status(get("/account", member), 200)).text();
+	assert.match(profile, /日本語/);
+	assert.doesNotMatch(profile, /Manage members/);
+	const image = "/account?image=" + memberId;
+	await status(get(image), 401);
+	await status(get(image, member), 200);
+	await status(send("admin", { id: memberId }, admin), 303);
+	const results = await Promise.all([
+		send("member", { id: adminId }, admin),
+		send("member", { id: memberId }, member),
+	]);
+	assert.deepEqual(results.map((r) => r.status).sort(), [303, 409]);
+	const [remaining, demoted, demotedId] =
+		results[0].status === 303
+			? [member, admin, adminId]
+			: [admin, member, memberId];
+	await status(send("revoked", { id: demotedId }, remaining), 303);
+	await status(get("/", demoted), 401);
+	await status(get(image, demoted), 401);
+	await status(get("/account?image=" + demotedId, remaining), 404);
+	await status(get("/", remaining), 200);
+	assert.equal(
+		(
+			await db
+				.prepare("SELECT count(*) AS n FROM tp_audit WHERE event='revoked'")
+				.first()
+		).n,
+		1,
+	);
+	await status(
+		send(
+			"revoked",
+			{ id: remaining === admin ? adminId : memberId },
+			remaining,
+		),
+		409,
+	);
+	await status(send("logout", {}, remaining), 303);
+	await status(get("/", remaining), 401);
+	const activeEmail = remaining === admin ? adminEmail : memberEmail;
+	await status(send("request", { email: activeEmail }), 303);
+	const returned = await status(
+		send("verify", { code: mf.messages.at(-1).code, back: "/account" }),
+		303,
+	);
+	assert.equal(returned.headers.get("location"), "/account");
+	await status(get("/", returned.headers.get("set-cookie").split(";")[0]), 200);
+	assert.equal(
+		(await db.prepare("SELECT count(*) AS n FROM tp_installation").first()).n,
+		1,
+	);
 });

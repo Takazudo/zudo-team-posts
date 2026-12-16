@@ -1,0 +1,147 @@
+import { betterAuth } from "better-auth";
+import { createAuthEndpoint } from "better-auth/api";
+import { setSessionCookie } from "better-auth/cookies";
+
+interface Statement {
+	bind(...args: unknown[]): Statement;
+	first<T>(): Promise<T | null>;
+	all<T>(): Promise<{
+		results: T[];
+		meta: { changes: number; last_row_id: number };
+	}>;
+	run(): Promise<{ meta: { changes: number } }>;
+}
+export interface Bindings {
+	DB: {
+		prepare(sql: string): Statement;
+		batch<T>(
+			statements: Statement[],
+		): Promise<
+			{ results: T[]; meta: { changes: number; last_row_id: number } }[]
+		>;
+		exec(query: string): Promise<unknown>;
+	};
+	MEDIA: { head(key: string): Promise<unknown> };
+	BETTER_AUTH_URL: string;
+	BETTER_AUTH_SECRET: string;
+	BOOTSTRAP_EMAIL?: string;
+	MAIL: { fetch(request: Request): Promise<Response> };
+}
+export interface Identity {
+	id: string;
+	name: string;
+	role: "admin" | "member";
+	introduction: string;
+	avatar: string | null;
+}
+export function sameOrigin(request: Request, env: Bindings) {
+	const url = new URL(request.url);
+	return (
+		url.origin === env.BETTER_AUTH_URL &&
+		(url.protocol === "https:" ||
+			(url.protocol === "http:" && url.hostname === "127.0.0.1")) &&
+		(request.method === "GET" || request.headers.get("Origin") === url.origin)
+	);
+}
+export function auth(env: Bindings, verifiedEmail?: string) {
+	if (!env.BETTER_AUTH_SECRET || env.BETTER_AUTH_SECRET.length < 32)
+		throw Error("Missing configuration");
+	return betterAuth({
+		database: env.DB,
+		baseURL: env.BETTER_AUTH_URL,
+		secret: env.BETTER_AUTH_SECRET,
+		telemetry: { enabled: false },
+		logger: { disabled: true },
+		session: {
+			expiresIn: 28800,
+			disableSessionRefresh: true,
+			cookieCache: { enabled: false },
+		},
+		plugins: [
+			{
+				id: "team",
+				endpoints: {
+					redeem: createAuthEndpoint(
+						"/redeem",
+						{ method: "POST" },
+						async (ctx) => {
+							if (!verifiedEmail) throw Error("No verification");
+							const adapter = ctx.context.internalAdapter;
+							const user = (await adapter.findUserByEmail(verifiedEmail))?.user;
+							if (!user?.emailVerified) throw Error("No identity");
+							const session = await adapter.createSession(user.id);
+							await setSessionCookie(ctx, { session, user });
+							return ctx.json({ ok: true });
+						},
+					),
+				},
+			},
+		],
+	});
+}
+export async function identity(request: Request, env: Bindings) {
+	if (!request.headers.has("cookie")) return null;
+	const result = await auth(env).api.getSession({ headers: request.headers });
+	if (!result?.user.emailVerified) return null;
+	return env.DB.prepare(`SELECT m.id,m.role,u.name,m.introduction,m.avatar
+ FROM tp_members m JOIN user u ON u.id=m.id
+ WHERE m.id=? AND m.role IN ('admin','member')`)
+		.bind(result.user.id)
+		.first<Identity>();
+}
+const hash = async (value: string) =>
+	Array.from(
+		new Uint8Array(
+			await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
+		),
+		(n) => n.toString(16).padStart(2, "0"),
+	).join("");
+export async function issueCode(env: Bindings, email: string, issuer?: string) {
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return;
+	const code = crypto.randomUUID().replaceAll("-", "");
+	const digest = await hash(code);
+	const kind = issuer
+		? "invite"
+		: env.BOOTSTRAP_EMAIL?.trim().toLowerCase() === email
+			? "bootstrap"
+			: "login";
+	const issued = await env.DB.prepare(`
+ INSERT INTO tp_codes(digest,email,kind,issuer,expires)
+ SELECT ?1,?2,
+ CASE WHEN ?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation) THEN 'bootstrap'
+      WHEN ?4 IS NULL THEN 'login' ELSE 'invite' END,?4,unixepoch()+900
+ WHERE NOT EXISTS(SELECT 1 FROM tp_codes WHERE email=?2 AND expires>unixepoch()+840 AND consumed IS NULL)
+ AND (
+   (?4 IS NULL AND (
+     (?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation))
+     OR EXISTS(SELECT 1 FROM user JOIN tp_members USING(id) WHERE email=?2 AND role!='revoked')
+   ))
+   OR (EXISTS(SELECT 1 FROM tp_members WHERE id=?4 AND role='admin')
+       AND NOT EXISTS(SELECT 1 FROM user WHERE email=?2))
+ )`)
+		.bind(digest, email, kind, issuer ?? null)
+		.run();
+	if (!issued.meta.changes) return;
+	const response = await env.MAIL.fetch(
+		new Request("https://mail.internal/code", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ email, code, origin: env.BETTER_AUTH_URL }),
+		}),
+	);
+	if (!response.ok) throw Error("Mail unavailable");
+}
+export async function redeem(env: Bindings, code: string) {
+	if (!/^[a-f0-9]{32}$/.test(code)) return null;
+	const row =
+		await env.DB.prepare(`UPDATE tp_codes SET consumed=unixepoch() WHERE digest=? AND consumed IS NULL
+ AND expires>unixepoch() AND (
+ (kind='login' AND EXISTS(SELECT 1 FROM user u JOIN tp_members m USING(id) WHERE u.email=tp_codes.email AND m.role!='revoked'))
+ OR (kind='bootstrap' AND email=? AND NOT EXISTS(SELECT 1 FROM tp_installation))
+ OR (kind='invite' AND EXISTS(SELECT 1 FROM tp_members WHERE id=issuer AND role='admin')
+ AND NOT EXISTS(SELECT 1 FROM user u WHERE u.email=tp_codes.email))) RETURNING email`)
+			.bind(await hash(code), env.BOOTSTRAP_EMAIL?.trim().toLowerCase() ?? "")
+			.first<{ email: string }>();
+	if (!row) return null;
+	return auth(env, row.email).api.redeem({ asResponse: true });
+}
