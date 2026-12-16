@@ -1,0 +1,174 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+import { join } from "node:path";
+import * as reference from "../../../scripts/local.mjs";
+
+// Chromium can round antialiased edges differently between identical paints.
+// Allow at most ten pixels with a single level of channel rounding.
+async function matches(page, a, b) {
+	if (a.equals(b)) return true;
+	return page.evaluate(
+		async (sources) => {
+			const images = await Promise.all(
+				sources.map(async (source) => {
+					const image = new Image();
+					image.src = "data:image/png;base64," + source;
+					await image.decode();
+					const canvas = document.createElement("canvas");
+					canvas.width = image.width;
+					canvas.height = image.height;
+					const ctx = canvas.getContext("2d");
+					ctx.drawImage(image, 0, 0);
+					return ctx.getImageData(0, 0, image.width, image.height);
+				}),
+			);
+			const [left, right] = images;
+			if (left.width !== right.width || left.height !== right.height)
+				return false;
+			let changed = 0;
+			for (let i = 0; i < left.data.length; i += 4) {
+				let delta = 0;
+				for (let j = i; j < i + 4; j++)
+					delta = Math.max(delta, Math.abs(left.data[j] - right.data[j]));
+				if (delta > 1 || (delta && ++changed > 10)) return false;
+			}
+			return true;
+		},
+		[a.toString("base64"), b.toString("base64")],
+	);
+}
+
+async function capture(browser, mf) {
+	const url = String(await mf.ready);
+	const cookie = await reference.seed(mf, "Yuki Mori");
+	const context = await browser.newContext({
+		javaScriptEnabled: false,
+		reducedMotion: "reduce",
+	});
+	const page = await context.newPage();
+	page.setDefaultTimeout(6000);
+	const frames = [];
+	async function snap() {
+		await page.evaluate(() =>
+			Promise.all([...document.images].map((i) => i.decode())),
+		);
+		assert.ok(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		);
+		// Wait for the native dialog and focus ring to finish painting.
+		const options = { fullPage: true, animations: "disabled", caret: "hide" };
+		let previous = await page.screenshot(options);
+		for (let i = 0; i < 8; i++) {
+			const next = await page.screenshot(options);
+			if (next.equals(previous)) {
+				frames.push(next);
+				return;
+			}
+			previous = next;
+		}
+		throw Error("Unstable browser frame " + frames.length);
+	}
+	try {
+		await page.goto(url);
+		assert.equal(await page.locator("h1").innerText(), "Sign in");
+		await snap();
+		const [name, ...parts] = cookie.split("=");
+		await context.addCookies([
+			{ name, value: parts.join("="), url, httpOnly: true },
+		]);
+		for (const colorScheme of ["light", "dark"]) {
+			await page.emulateMedia({ colorScheme });
+			for (const width of [360, 768, 1440]) {
+				await page.setViewportSize({ width, height: 800 });
+				await page.goto(url);
+				await page.keyboard.press("Tab");
+				await page.waitForSelector('a[href="/account"]:focus-visible');
+				await snap();
+				await page.keyboard.press("Enter");
+				await page.waitForURL(new URL("/account", url).href);
+				await snap();
+				for (const [label, field] of [
+					["Edit profile", "Display name"],
+					["Invite member", "Email address"],
+				]) {
+					const opener = page.getByRole("button", { name: label });
+					await opener.focus();
+					await page.keyboard.press("Enter");
+					const dialog = page.getByRole("dialog");
+					await dialog.waitFor();
+					assert.ok(
+						await dialog
+							.getByLabel(field)
+							.evaluate((el) => el === document.activeElement),
+					);
+					await snap();
+					if (colorScheme === "dark") await dialog.getByText("Cancel").click();
+					else await page.keyboard.press("Escape");
+					await dialog.waitFor({ state: "hidden" });
+					assert.ok(
+						await opener.evaluate((el) => el === document.activeElement),
+					);
+				}
+			}
+		}
+		await page.getByRole("button", { name: "Edit profile" }).click();
+		await page.getByLabel("Display name").fill("Synthetic reader");
+		await page.getByText("Save changes").click();
+		await page.reload();
+		assert.equal(
+			await page.getByLabel("Display name").inputValue(),
+			"Synthetic reader",
+		);
+		return frames;
+	} finally {
+		await context.close();
+	}
+}
+
+export async function compareHosts(app) {
+	const cwd = process.cwd();
+	const browser = await chromium.launch({
+		executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+	});
+	try {
+		const baseline = await reference.worker();
+		let expected;
+		try {
+			await reference.migrate(await baseline.getD1Database("DB"));
+			expected = await capture(browser, baseline);
+		} finally {
+			await baseline.dispose();
+		}
+		process.chdir(app);
+		const host = await import(pathToFileURL(join(app, "local.mjs")));
+		const actual = await host.worker();
+		try {
+			const frames = await capture(browser, actual);
+			assert.equal(frames.length, expected.length);
+			const comparator = await browser.newPage();
+			for (const [index, frame] of frames.entries()) {
+				if (await matches(comparator, frame, expected[index])) continue;
+				{
+					const { writeFileSync, mkdirSync } = await import("node:fs");
+					const dir = join(cwd, "dist/evidence");
+					mkdirSync(dir, { recursive: true });
+					writeFileSync(
+						join(dir, "reference-" + index + ".png"),
+						expected[index],
+					);
+					writeFileSync(join(dir, "generated-" + index + ".png"), frame);
+				}
+				assert.fail("Frame " + index + " differs");
+			}
+			console.log(frames.length, "matching browser captures");
+		} finally {
+			await actual.dispose();
+		}
+	} finally {
+		process.chdir(cwd);
+		await browser.close();
+	}
+}
