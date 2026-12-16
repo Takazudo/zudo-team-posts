@@ -1,7 +1,6 @@
 {
 	"name": "create-zudo-team-posts",
 	"version": "0.1.0",
-	"private": true,
 	"license": "UNLICENSED",
 	"type": "module",
 	"engines": {
@@ -16,6 +15,15 @@
 		"index.js",
 		"template"
 	],
+	"description": "Generate a private Zudo Team Posts installation.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Takazudo/zudo-team-posts.git",
+		"directory": "packages/create-zudo-team-posts"
+	},
+	"publishConfig": {
+		"access": "public"
+	},
 	"scripts": {
 		"test": "node --test test/scaffold.test.js",
 		"consumer": "node test/consumer.js"

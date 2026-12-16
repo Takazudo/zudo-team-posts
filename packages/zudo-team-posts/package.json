@@ -22,5 +22,15 @@
 	},
 	"dependencies": {
 		"better-auth": "1.7.30"
+	},
+	"description": "Team Posts SSR runtime, member authorization and schema migrations for Cloudflare Workers.",
+	"license": "UNLICENSED",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/Takazudo/zudo-team-posts.git",
+		"directory": "packages/zudo-team-posts"
+	},
+	"engines": {
+		"node": ">=26.15.0"
 	}
 }
