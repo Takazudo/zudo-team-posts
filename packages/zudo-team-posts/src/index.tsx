@@ -10,3 +10,5 @@ export function TeamPanel({ name }: { name: string }) {
 		</main>
 	);
 }
+export * from "./studio.js";
+export * from "./appearance.js";

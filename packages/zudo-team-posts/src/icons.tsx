@@ -1,0 +1,182 @@
+// Lucide and Feather. Licenses in scripts/studio/NOTICE.txt.
+const paths = {
+	house: (
+		<>
+			<path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+			<path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+		</>
+	),
+	star: (
+		<>
+			<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
+		</>
+	),
+	"file-pen-line": (
+		<>
+			<path d="M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004z" />
+			<path d="M14.487 7.858A1 1 0 0 1 14 7V2" />
+			<path d="M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516" />
+			<path d="M8 18h1" />
+		</>
+	),
+	users: (
+		<>
+			<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+			<path d="M16 3.128a4 4 0 0 1 0 7.744" />
+			<path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+			<circle cx="9" cy="7" r="4" />
+		</>
+	),
+	images: (
+		<>
+			<path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16" />
+			<path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2" />
+			<circle cx="13" cy="7" r="1" fill="currentColor" />
+			<rect x="8" y="2" width="14" height="14" rx="2" />
+		</>
+	),
+	folder: (
+		<>
+			<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+		</>
+	),
+	"folder-lock": (
+		<>
+			<rect width="8" height="5" x="14" y="17" rx="1" />
+			<path d="M10 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v2.5" />
+			<path d="M20 17v-2a2 2 0 1 0-4 0v2" />
+		</>
+	),
+	"user-round": (
+		<>
+			<circle cx="12" cy="8" r="5" />
+			<path d="M20 21a8 8 0 0 0-16 0" />
+		</>
+	),
+	"sliders-horizontal": (
+		<>
+			<path d="M10 5H3" />
+			<path d="M12 19H3" />
+			<path d="M14 3v4" />
+			<path d="M16 17v4" />
+			<path d="M21 12h-9" />
+			<path d="M21 19h-5" />
+			<path d="M21 5h-7" />
+			<path d="M8 10v4" />
+			<path d="M8 12H3" />
+		</>
+	),
+	settings: (
+		<>
+			<path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
+			<circle cx="12" cy="12" r="3" />
+		</>
+	),
+	palette: (
+		<>
+			<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" />
+			<circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+			<circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+			<circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+			<circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+		</>
+	),
+	menu: (
+		<>
+			<path d="M4 5h16" />
+			<path d="M4 12h16" />
+			<path d="M4 19h16" />
+		</>
+	),
+	search: (
+		<>
+			<path d="m21 21-4.34-4.34" />
+			<circle cx="11" cy="11" r="8" />
+		</>
+	),
+	plus: (
+		<>
+			<path d="M5 12h14" />
+			<path d="M12 5v14" />
+		</>
+	),
+	"chevrons-left": (
+		<>
+			<path d="m11 17-5-5 5-5" />
+			<path d="m18 17-5-5 5-5" />
+		</>
+	),
+	"chevron-left": (
+		<>
+			<path d="m15 18-6-6 6-6" />
+		</>
+	),
+	"chevron-right": (
+		<>
+			<path d="m9 18 6-6-6-6" />
+		</>
+	),
+	"layout-grid": (
+		<>
+			<rect width="7" height="7" x="3" y="3" rx="1" />
+			<rect width="7" height="7" x="14" y="3" rx="1" />
+			<rect width="7" height="7" x="14" y="14" rx="1" />
+			<rect width="7" height="7" x="3" y="14" rx="1" />
+		</>
+	),
+	"rows-2": (
+		<>
+			<rect width="18" height="18" x="3" y="3" rx="2" />
+			<path d="M3 12h18" />
+		</>
+	),
+	list: (
+		<>
+			<path d="M3 5h.01" />
+			<path d="M3 12h.01" />
+			<path d="M3 19h.01" />
+			<path d="M8 5h13" />
+			<path d="M8 12h13" />
+			<path d="M8 19h13" />
+		</>
+	),
+	bookmark: (
+		<>
+			<path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" />
+		</>
+	),
+	bot: (
+		<>
+			<path d="M12 8V4H8" />
+			<rect width="16" height="12" x="4" y="8" rx="2" />
+			<path d="M2 14h2" />
+			<path d="M20 14h2" />
+			<path d="M15 13v2" />
+			<path d="M9 13v2" />
+		</>
+	),
+	lock: (
+		<>
+			<rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+			<path d="M7 11V7a5 5 0 0 1 10 0v4" />
+		</>
+	),
+};
+export type SymbolName = keyof typeof paths;
+export function Icon({ name }: { name: SymbolName }) {
+	return (
+		<svg
+			width="18"
+			height="18"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.65"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"
+		>
+			{paths[name]}
+		</svg>
+	);
+}
