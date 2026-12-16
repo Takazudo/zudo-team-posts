@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
 import { fakeDelivery } from "../examples/local/bindings.ts";
 import { handle } from "../packages/zudo-team-posts/dist/server.js";
+import "./protocol.test.mjs";
 
 test("anonymous requests never perform a member lookup", async () => {
 	let queried = false;

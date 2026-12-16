@@ -8,11 +8,13 @@ import {
 import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 const root = resolve(".cloudflare/output/v1/workers/default");
-import { routeSource } from "@takazudo/zudo-team-posts/routes";
+import { protocolSource, routeSource } from "@takazudo/zudo-team-posts/routes";
 function prepare(action) {
 	if (action === "css") {
 		appendFileSync("public/team.css", readFileSync("app.css"));
 	} else if (action === "routes") {
+		if (readFileSync("protocol.tsx", "utf8") !== protocolSource)
+			throw Error("Review protocol.tsx before upgrading");
 		for (const [file, key] of [
 			["index", "home"],
 			["ready", "ready"],
@@ -40,7 +42,7 @@ function prepare(action) {
 	return true;
 }
 import { createServer } from "node:net";
-export async function worker(displayCodes = false) {
+export async function worker(displayCodes = false, clients) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (
 		Object.keys(config.env).some(
@@ -77,6 +79,11 @@ export async function worker(displayCodes = false) {
 			BETTER_AUTH_URL: "http://127.0.0.1:" + port,
 			BETTER_AUTH_SECRET: secret,
 			BOOTSTRAP_EMAIL: "admin@example.test",
+			AGENT_CLIENTS: clients
+				? JSON.stringify(clients)
+				: (/^AGENT_CLIENTS=(.+)$/m.exec(
+						readFileSync(".dev.vars", "utf8"),
+					)?.[1] ?? "[]"),
 		},
 		serviceBindings: {
 			MAIL: async (request) => {
@@ -111,7 +118,7 @@ export async function worker(displayCodes = false) {
 	return Object.assign(new Miniflare(opts), { messages });
 }
 export async function migrate(db, down = false) {
-	const ids = ["0001", "0002", "0003"];
+	const ids = ["0001", "0002", "0003", "0005"];
 	const statements = [];
 	await db
 		.prepare(

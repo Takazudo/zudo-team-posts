@@ -3,9 +3,13 @@ import { readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 const root = resolve("examples/local/.cloudflare/output/v1/workers/default");
-const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 import { createServer } from "node:net";
-export async function worker(persist = false, mailStatus = () => 204) {
+export async function worker(
+	persist = false,
+	mailStatus = () => 204,
+	clients = [],
+) {
+	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (
 		Object.keys(config.env).some(
 			(key) => !["DB", "MEDIA", "ASSETS"].includes(key),
@@ -33,6 +37,7 @@ export async function worker(persist = false, mailStatus = () => 204) {
 			BETTER_AUTH_URL: "http://127.0.0.1:" + port,
 			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
 			BOOTSTRAP_EMAIL: "admin@example.test",
+			AGENT_CLIENTS: JSON.stringify(clients),
 		},
 		serviceBindings: {
 			MAIL: async (request) => {
@@ -66,7 +71,7 @@ export async function worker(persist = false, mailStatus = () => 204) {
 	return Object.assign(new Miniflare(opts), { messages });
 }
 export async function migrate(db, down = false) {
-	const ids = ["0001", "0002", "0003"];
+	const ids = ["0001", "0002", "0003", "0005"];
 	const statements = [];
 	await db
 		.prepare(

@@ -327,3 +327,6 @@ export async function handle(
 		return reply(503);
 	}
 }
+
+export { handleProtocol } from "./protocol.js";
+export type { Client as ProtocolClient } from "./registry.js";

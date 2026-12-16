@@ -39,9 +39,37 @@ async function matches(page, a, b) {
 	);
 }
 
+const client = {
+	id: "notes",
+	redirect: "https://client.example.test/callback",
+	scopes: ["read", "draft"],
+};
 async function capture(browser, mf) {
 	const url = String(await mf.ready);
 	const cookie = await reference.seed(mf, "Yuki Mori");
+	const consent = new URL("/oauth/authorize", url);
+	consent.search = new URLSearchParams({
+		client_id: client.id,
+		redirect_uri: client.redirect,
+		scope: "read draft",
+		state: "example",
+		code_challenge: "b".repeat(43),
+		code_challenge_method: "S256",
+		response_type: "code",
+		resource: new URL("/api/mcp", url).href,
+	});
+	const approval = await fetch(consent, {
+		method: "POST",
+		headers: { cookie, origin: consent.origin },
+		body: new URLSearchParams({ decision: "allow", read: "yes", draft: "yes" }),
+	});
+	assert.equal(approval.status, 200);
+	const db = await mf.getD1Database("DB");
+	// Match the synthetic expiry text across two sequentially started installations.
+	await db
+		.prepare("UPDATE tp_connections SET expires=?")
+		.bind(Date.UTC(2099, 0, 1))
+		.run();
 	const context = await browser.newContext({
 		javaScriptEnabled: false,
 		reducedMotion: "reduce",
@@ -90,6 +118,16 @@ async function capture(browser, mf) {
 				await page.keyboard.press("Enter");
 				await page.waitForURL(new URL("/account", url).href);
 				await snap();
+				await page.getByRole("link", { name: "Manage connected apps" }).click();
+				const manage = page.getByRole("link", { name: /Manage notes/ });
+				await manage.waitFor();
+				await snap();
+				await manage.click();
+				await page.waitForSelector("h2:focus");
+				await page.getByRole("link", { name: "Cancel" }).click();
+				await page.waitForSelector("a[autofocus]:focus");
+				await snap();
+				await page.getByRole("link", { name: "Personal settings" }).click();
 				for (const [label, field] of [
 					["Edit profile", "Display name"],
 					["Invite member", "Email address"],
@@ -134,7 +172,7 @@ export async function compareHosts(app) {
 		executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 	});
 	try {
-		const baseline = await reference.worker();
+		const baseline = await reference.worker(false, undefined, [client]);
 		let expected;
 		try {
 			await reference.migrate(await baseline.getD1Database("DB"));
@@ -144,7 +182,7 @@ export async function compareHosts(app) {
 		}
 		process.chdir(app);
 		const host = await import(pathToFileURL(join(app, "local.mjs")));
-		const actual = await host.worker();
+		const actual = await host.worker(false, [client]);
 		try {
 			const frames = await capture(browser, actual);
 			assert.equal(frames.length, expected.length);

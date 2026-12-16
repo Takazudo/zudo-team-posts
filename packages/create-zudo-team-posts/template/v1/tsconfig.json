@@ -10,5 +10,5 @@
 		"jsxImportSource": "@takazudo/zfb/zudo-react",
 		"types": ["@cloudflare/workers-types"]
 	},
-	"include": ["pages", "zfb.config.ts", "bindings.ts"]
+	"include": ["pages", "protocol.tsx", "zfb.config.ts", "bindings.ts"]
 }
