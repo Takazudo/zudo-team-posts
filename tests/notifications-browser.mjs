@@ -107,6 +107,45 @@ try {
 	);
 	const toggle = page.locator("[name=enabled]");
 	assert.equal(await toggle.isChecked(), false);
+	const env = await mf.getBindings();
+	const api = memberArticles(
+		env,
+		new Request(url, {
+			method: "POST",
+			headers: { cookie: token, origin: new URL(url).origin },
+		}),
+	);
+
+	async function verifyOff(key, expectedRows) {
+		await page.reload();
+		assert.equal(await toggle.isChecked(), false);
+		assert.equal(
+			await page.inputValue("[name=destination]"),
+			"fixture-updates",
+		);
+		assert.equal(await page.inputValue("[name=authors]"), "human");
+		assert.equal(await page.inputValue("[name=excerpt]"), "80");
+		await api.save(
+			{ title: key, body: "No notifications" },
+			{ expected: 0, key, publish: true },
+		);
+		assert.equal(
+			await env.DB.prepare("SELECT count(*) n FROM tp_outbox").first("n"),
+			expectedRows,
+		);
+		const sink = new FakeNotifications([]);
+		assert.equal(await simulateNext(env, sink), "idle");
+		assert.equal(sink.messages.length, 0);
+		await page.screenshot({
+			path: `dist/evidence/s1-${key}.png`,
+			fullPage: true,
+		});
+	}
+	await page.selectOption("[name=destination]", "fixture-updates");
+	await page.selectOption("[name=authors]", "human");
+	await page.selectOption("[name=excerpt]", "80");
+	await page.getByText("Save settings").click();
+	await verifyOff("saved-off", 0);
 	await toggle.press("Space");
 	assert.equal(await toggle.isChecked(), true);
 	await page.selectOption("[name=excerpt]", "80");
@@ -116,20 +155,17 @@ try {
 	assert.equal(await page.inputValue("[name=excerpt]"), "80");
 	await page.getByText("Save settings").click();
 	await page.getByRole("alert").waitFor();
+	await page.waitForFunction(
+		() => document.activeElement?.getAttribute("role") === "alert",
+	);
 	await page.screenshot({ path: "dist/evidence/s1-error.png", fullPage: true });
 	await page.getByText("Reload settings").click();
+	assert.equal(await toggle.isChecked(), false);
+	await page.selectOption("[name=destination]", "fixture-news");
 	await toggle.check();
 	await page.check("[name=ack]");
 	await page.getByText("Save settings").click();
 	await page.getByText("Simulation enabled").waitFor();
-	const env = await mf.getBindings();
-	const api = memberArticles(
-		env,
-		new Request(url, {
-			method: "POST",
-			headers: { cookie: token, origin: new URL(url).origin },
-		}),
-	);
 	await api.save(
 		{ title: "Synthetic", body: "日本語" },
 		{ expected: 0, key: "preview", publish: true },
@@ -175,8 +211,10 @@ try {
 	await page.getByText(/Reconcile before retrying/).waitFor();
 	await captureHistory("history");
 	await toggle.uncheck();
+	await page.uncheck("[name=ack]");
 	await page.getByText("Save settings").click();
 	await page.getByText("Off", { exact: true }).waitFor();
+	await verifyOff("disabled", 2);
 } finally {
 	await browser.close();
 	await mf.dispose();

@@ -35,16 +35,17 @@ function historyStatus(value: string) {
 		? value
 		: "unknown";
 }
-const reject = (status: number) =>
+const reject = (status: number, message?: string) =>
 	new Response(
 		page(
 			<div class="tp account">
 				<main>
 					<h1>Settings unchanged</h1>
-					<p role="alert">
+					<p role="alert" tabindex={-1} autofocus>
 						{status === 409
 							? "Settings changed. Reload before saving."
-							: "Check the channel, filters and disclosure acknowledgment."}
+							: (message ??
+								"Check the channel, filters and disclosure acknowledgment.")}
 					</p>
 					<a href="/?view=slack">Reload settings</a>
 				</main>
@@ -100,30 +101,32 @@ export async function notificationSettings(
 			return reject(400);
 		const action =
 			intent === "save" ? (form.has("enabled") ? "enable" : "disable") : intent;
-		if (action === "disable") draft = { ...initial, version: current.version };
-		else {
-			const destination = form.get("destination") ?? "",
-				filter = form.get("authors") ?? "",
-				size = form.get("excerpt");
-			if (
-				!channels.has(destination) ||
-				!Object.hasOwn(authors, filter) ||
-				(size !== "80" && size !== "180")
-			)
-				return reject(400);
-			if (
-				action !== "preview" &&
-				(action !== "enable" || form.get("ack") !== "yes")
-			)
-				return reject(400);
-			draft = {
-				version: current.version,
-				destination,
-				authors: filter as Policy["authors"],
-				excerpt: size === "80" ? 80 : 180,
-				enabled: action === "preview" && !form.has("enabled") ? 0 : 1,
-			};
-		}
+		if (action !== "disable" && action !== "enable" && action !== "preview")
+			return reject(400);
+		const destination = form.get("destination") ?? "",
+			filter = form.get("authors") ?? "",
+			size = form.get("excerpt");
+		if (
+			!channels.has(destination) ||
+			!Object.hasOwn(authors, filter) ||
+			(size !== "80" && size !== "180")
+		)
+			return reject(400);
+		if (action === "enable" && form.get("ack") !== "yes")
+			return reject(
+				400,
+				"Acknowledge who can read the excerpt before enabling the simulation.",
+			);
+		draft = {
+			version: current.version,
+			destination,
+			authors: filter as Policy["authors"],
+			excerpt: size === "80" ? 80 : 180,
+			enabled:
+				action === "enable" || (action === "preview" && form.has("enabled"))
+					? 1
+					: 0,
+		};
 		if (action !== "preview") {
 			const update = await db
 				.prepare(`INSERT INTO tp_notification_policy(singleton,destination,version,enabled,authors,excerpt)
