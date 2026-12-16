@@ -73,7 +73,7 @@ const viewer = people[0],
 	agent = {
 		id: "moya",
 		name: "Moya",
-		image: "/studio/zudo-team-posts-logo.svg",
+		image: "/studio/mist.svg",
 	};
 const sections = [
 	"A shorter path to review",
@@ -106,6 +106,8 @@ const posts = [
 		member: viewer,
 		agent,
 		stars: 14,
+		saved: true,
+		canEdit: true,
 		sections,
 	},
 	{
@@ -117,6 +119,8 @@ const posts = [
 		topic: "Engineering",
 		member: people[1],
 		stars: 9,
+		saved: true,
+		starred: true,
 	},
 	{
 		id: "3",
@@ -126,6 +130,7 @@ const posts = [
 		topic: "Design",
 		member: people[2],
 		stars: 8,
+		saved: true,
 	},
 	{
 		id: "4",

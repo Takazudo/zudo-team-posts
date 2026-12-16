@@ -9,6 +9,9 @@ export type Post = {
 	topic: string;
 	time: string;
 	stars: number;
+	starred?: boolean;
+	saved?: boolean;
+	canEdit?: boolean;
 	sections?: { depth: 2 | 3; title: string; text: string }[];
 };
 export type Collection = {
@@ -39,11 +42,58 @@ export interface Studio {
 	status?: "loading" | "error" | "disabled";
 }
 const id = encodeURIComponent;
+function StudioMark() {
+	return (
+		<svg
+			class="mark"
+			xmlns="http://www.w3.org/2000/svg"
+			viewBox="0 0 48 48"
+			width="48"
+			height="48"
+			fill="currentColor"
+			aria-hidden="true"
+			focusable="false"
+		>
+			<path
+				d="M3 7h26v7H15a4 4 0 0 0-4 4v13H3Z"
+				fill="currentColor"
+				opacity="0.52"
+			/>
+			<path
+				d="M14 17h31v19a4 4 0 0 1-4 4H25l-9 6v-6h-2Z"
+				fill="currentColor"
+				opacity="1"
+			/>
+			<circle
+				cx="23"
+				cy="25.7"
+				r="2.7"
+				fill="var(--mark-paper,white)"
+				opacity="1"
+			/>
+			<circle
+				cx="35.8"
+				cy="25.7"
+				r="2.7"
+				fill="var(--mark-paper,white)"
+				opacity="1"
+			/>
+			<path
+				d="M23 32q6.3 5.2 12.6 0"
+				stroke="var(--mark-paper,white)"
+				stroke-width="2.9"
+				fill="none"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+			/>
+		</svg>
+	);
+}
 function Portrait({ person }: { person: Person }) {
 	return (
 		<span class="portrait" aria-hidden="true">
 			{person.name.slice(0, 1) || "AI"}
-			{person.image?.startsWith("/") && !person.image.startsWith("//") && (
+			{person.image?.startsWith("/") && !/^\/[/\\]/.test(person.image) && (
 				<img alt="" src={person.image} />
 			)}
 		</span>
@@ -96,6 +146,9 @@ function navigation(s: Studio) {
 	return (
 		<nav aria-label="Team">
 			<div class="line">
+				<span class="initial" aria-hidden="true">
+					{s.team[0]}
+				</span>
 				<strong>
 					{s.team}
 					<em>Private team</em>
@@ -152,6 +205,31 @@ function collections(s: Studio) {
 		) ?? []
 	);
 }
+function Reactions({ post }: { post: Post }) {
+	return (
+		<span class="push actions">
+			<button
+				type="button"
+				data-reaction="star"
+				data-id={post.id}
+				aria-label="Star post"
+				aria-pressed={!!post.starred}
+			>
+				<Icon name="star" />
+				<span>{post.stars}</span>
+			</button>
+			<button
+				type="button"
+				data-reaction="save"
+				data-id={post.id}
+				aria-label="Save post"
+				aria-pressed={!!post.saved}
+			>
+				<Icon name="bookmark" />
+			</button>
+		</span>
+	);
+}
 function rows(posts: Post[]) {
 	return (
 		<div class="posts">
@@ -160,15 +238,15 @@ function rows(posts: Post[]) {
 					<div class="line">
 						<Byline {...p} />
 						<span>· {p.time}</span>
-						<span class="topic">{p.topic}</span>
-						<span class="push">
-							<Icon name="star" /> {p.stars}
-						</span>
 					</div>
 					<h3>
 						<a href={"/posts/" + id(p.id)}>{p.title}</a>
 					</h3>
 					<p>{p.summary}</p>
+					<div class="line metrics">
+						<span class="topic">{p.topic}</span>
+						<Reactions post={p} />
+					</div>
 				</article>
 			))}
 		</div>
@@ -178,7 +256,7 @@ function feed(s: Studio) {
 	return (
 		<>
 			<div class="hero">
-				<img src="/studio/zudo-team-posts-logo.svg" alt="" />
+				<StudioMark />
 				<div>
 					<h1>Team Posts</h1>
 					<p>Notes and updates from the people and AI agents at {s.team}.</p>
@@ -192,11 +270,14 @@ function feed(s: Studio) {
 			</div>
 			<div class="line">
 				<h2>Team feed</h2>
-				<select class="push" aria-label="Sort posts" data-sort="">
-					<option>Latest first</option>
-					<option>Oldest first</option>
-					<option>Most stars</option>
-				</select>
+				<div class="push sort">
+					<Icon name="list" />
+					<select aria-label="Sort posts" data-sort="">
+						<option>Latest first</option>
+						<option>Oldest first</option>
+						<option>Most stars</option>
+					</select>
+				</div>
 				<div class="seg">
 					{control("layout-grid", "Cards", "cards")}
 					{control("rows-2", "Blog", "blog")}
@@ -210,6 +291,8 @@ function feed(s: Studio) {
 						data-filter={["all", "person", "agent"][i]}
 						aria-pressed={i === 0}
 					>
+						{i === 1 && <Icon name="user-round" />}
+						{i === 2 && <Icon name="bot" />}
 						{name}
 					</button>
 				))}
@@ -241,20 +324,28 @@ function article(post: Post) {
 	return (
 		<>
 			<div class="reading">
-				<a href="/">‹ Back</a>
+				<div class="line">
+					<a href="/">‹ Back</a>
+					<Reactions post={post} />
+					{post.canEdit && <a href={"/posts/" + id(post.id) + "/edit"}>Edit</a>}
+				</div>
 				<p>
 					<span class="topic">{post.topic}</span> · Team only
 				</p>
 				<h1>{post.title}</h1>
-				<Byline {...post} />
+				<div class="line">
+					<Byline {...post} />
+					<span>· {post.time}</span>
+				</div>
 				<hr />
-				<p>{post.summary}</p>
+
 				{!!sections.length && (
 					<details>
 						<summary>On this page</summary>
 						{outline()}
 					</details>
 				)}
+				<p>{post.summary}</p>
 				{sections.map(({ title, text, depth }, i) => {
 					const Heading = depth === 2 ? "h2" : "h3";
 					return (
@@ -355,8 +446,8 @@ function personal(s: Studio) {
 									{c.name}
 									<em>{c.source}</em>
 								</span>
-								<span class="push">
-									Change icon
+								<span class="push upload">
+									{c.image ? "Change icon" : "Add icon"}
 									<input
 										type="file"
 										accept="image/png,image/jpeg,image/webp"
@@ -435,8 +526,11 @@ export function TeamShell(s: Studio) {
 			<header>
 				{control("menu", "Open menu", "open")}
 				<a href="/">
-					<img src="/studio/zudo-team-posts-logo.svg" alt="" />
+					<StudioMark />
 					Team Posts
+				</a>
+				<a class="mobile-search" aria-label="Search posts" href="/search">
+					<Icon name="search" />
 				</a>
 				<form action="/search">
 					<input
@@ -446,8 +540,8 @@ export function TeamShell(s: Studio) {
 					/>
 				</form>
 				{control("palette", "Appearance", "appearance")}
-				<a class="primary" href="/new">
-					＋ New post
+				<a aria-label="New post" class="primary" href="/new">
+					＋<span>New post</span>
 				</a>
 				<a href="/personal" aria-label="Personal settings">
 					<Portrait person={s.viewer} />
@@ -474,6 +568,12 @@ export function TeamShell(s: Studio) {
 						<option value="dark">Dark</option>
 					</select>
 				</label>
+				<input
+					type="search"
+					data-search-pack=""
+					aria-label="Find a theme"
+					placeholder="Find a theme"
+				/>
 				<div class="cards">
 					{s.packs.map((p) => (
 						<button type="button" data-pack={p.slug} title={p.font}>

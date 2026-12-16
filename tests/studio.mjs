@@ -1,0 +1,211 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const browser = await chromium.launch({
+	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+});
+try {
+	const p = await browser.newPage({
+		locale: "en-US",
+		viewport: { width: 1440, height: 900 },
+	});
+	const errors = [];
+	p.on("pageerror", (error) => errors.push(error.message));
+	await p.route("http://studio.test/**", async (route) => {
+		const path = new URL(route.request().url()).pathname;
+		if (!/^\/[a-zA-Z0-9_./-]+$/.test(path) || path.includes(".."))
+			return route.abort();
+		const body = await readFile("dist/catalog" + path).catch(() => null);
+		if (!body) return route.fulfill({ status: 404 });
+		const contentType = {
+			html: "text/html; charset=utf-8",
+			css: "text/css",
+			js: "text/javascript",
+			svg: "image/svg+xml",
+			woff2: "font/woff2",
+		}[path.split(".").pop()];
+		return route.fulfill({ body, contentType });
+	});
+	p.setDefaultTimeout(8000);
+	async function show(name) {
+		await p.goto("http://studio.test/studio-" + name + ".html");
+		await p.waitForSelector(".tp");
+		await p.evaluate(() => document.fonts.ready);
+	}
+	await show("Feed");
+	await p.click("header [data-action=appearance]");
+	const choices = await p
+		.locator("[data-pack]")
+		.evaluateAll((xs) => xs.map((x) => x.dataset.pack));
+	assert.equal(choices.length, 34);
+	for (const pack of choices) {
+		await p.click('[data-pack="' + pack + '"]');
+		await p.waitForFunction(
+			(pack) => document.documentElement.dataset.themePack === pack,
+			pack,
+		);
+		for (const mode of ["light", "dark"]) {
+			await p.selectOption("[data-mode]", mode);
+			const [bg, ink, scheme, token] = await p.locator(".tp").evaluate((el) => {
+				const c = getComputedStyle(el);
+				return [
+					c.backgroundColor,
+					c.color,
+					c.colorScheme,
+					c.getPropertyValue("--zd-bg"),
+				];
+			});
+			assert.equal(scheme, mode);
+			assert.notEqual(bg, ink);
+			if (pack !== "classic") assert.ok(token, pack);
+		}
+	}
+	console.log("68 pass");
+	await p.selectOption("[data-mode]", "system");
+	for (const colorScheme of ["light", "dark", "light"]) {
+		await p.emulateMedia({ colorScheme });
+		await p.waitForFunction(
+			(c) => document.documentElement.style.colorScheme === c,
+			colorScheme,
+		);
+	}
+	console.log("System pass");
+	await p.click("[data-pack=classic]");
+	await p.keyboard.press("Escape");
+	await show("Owner");
+	const share = p.locator("[data-share]").first();
+	await share.check();
+	assert.ok(await share.isChecked());
+	await show("Restricted");
+	assert.doesNotMatch(await p.content(), /Slack notifications|settings\/slack/);
+	await show("Pagination");
+	await p.selectOption("[data-sort]", { index: 1 });
+	assert.equal(
+		await p.locator("article:visible h3 a").first().getAttribute("href"),
+		"/posts/24",
+	);
+	await p.click("[data-action=next]");
+	assert.equal(
+		await p.locator("article:visible h3 a").first().getAttribute("href"),
+		"/posts/14",
+	);
+	await show("Teammate");
+	assert.doesNotMatch(
+		await p.content(),
+		/Read later|data-share|Slack notifications|MCP · 2 posts/,
+	);
+	for (const name of [
+		"Feed",
+		"Article",
+		"Personal",
+		"Owner",
+		"Settings",
+		"Long",
+		"Disabled",
+		"Empty",
+		"Error",
+		"Unnamed",
+	]) {
+		await show(name);
+		for (const width of [
+			360, 390, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
+		]) {
+			await p.setViewportSize({ width, height: 900 });
+			const extra = await p.evaluate(
+				() => document.documentElement.scrollWidth - innerWidth,
+			);
+			assert.equal(extra, 0, name + " at " + width);
+			if (name === "Article")
+				assert.equal(await p.locator("aside").isVisible(), width >= 1280);
+		}
+	}
+	console.log("sizes pass");
+	await show("Feed");
+	const reaction = p.locator("[data-reaction=star]").first();
+	await reaction.click();
+	assert.equal(await reaction.textContent(), "15");
+	assert.equal(await reaction.getAttribute("aria-pressed"), "true");
+	const portraits = await p
+		.locator(".credit")
+		.first()
+		.locator(".portrait")
+		.evaluateAll((nodes) =>
+			nodes.map((node) => node.getBoundingClientRect().toJSON()),
+		);
+	assert.equal(portraits[0].width, 32);
+	assert.equal(portraits[1].width, 22);
+	assert.ok(portraits[0].right > portraits[1].left);
+	await p.click("[data-action=compact]:visible");
+	await p.keyboard.press("Tab");
+	assert.equal(await p.locator(".rail a span").first().isVisible(), true);
+	await p.click("[data-action=sidebar]");
+	await p.click("[data-action=sidebar]");
+	assert.ok(await p.locator(".tp.icons").count());
+	await p.click("[data-filter=agent]");
+	assert.equal(await p.locator("article:visible").count(), 2);
+	for (const action of ["list", "cards", "blog"])
+		await p.click("[data-action=" + action + "]");
+	await p.setViewportSize({ width: 390, height: 900 });
+	await p.click("[data-action=open]");
+	assert.ok(await p.locator("dialog:modal").count());
+	await p.keyboard.press("Escape");
+	assert.equal(
+		await p.evaluate(() => document.activeElement.dataset.action),
+		"open",
+	);
+	await show("Article");
+	await p.click("summary");
+	await p.click('details a[href="#section-3"]');
+	assert.equal(await p.locator("details[open]").count(), 0);
+	await p.setViewportSize({ width: 1440, height: 900 });
+	await p.evaluate(() => scrollTo(0, 500));
+	const y = () =>
+		p.locator("#section-3").evaluate((el) => el.getBoundingClientRect().top);
+	const initial = await y();
+	await p.click("[data-action=outline]");
+	await p.click("[data-action=outline]");
+	assert.ok(Math.abs((await y()) - initial) < 3);
+	await show("Personal");
+	await p.check("[data-pref=vim]");
+	await p.reload();
+	assert.ok(await p.isChecked("[data-pref=vim]"));
+	await p.setInputFiles("[data-icon=patch]", {
+		name: "bad.txt",
+		mimeType: "text/plain",
+		buffer: Buffer.from("test"),
+	});
+	assert.match(await p.textContent("[data-notice]"), /PNG/);
+	await p.click("header [data-action=appearance]");
+	await p.route("**/graphite/pack.css", (r) => r.abort());
+	await p.click("[data-pack=graphite]");
+	await p.waitForSelector("[data-theme] output:not(:empty)");
+	assert.equal(await p.getAttribute("html", "data-theme-pack"), "classic");
+	await p.route("**/academia/pack.css", async (r) => {
+		await new Promise((done) => setTimeout(done, 180));
+		await r.fallback();
+	});
+	await p.click("[data-pack=academia]");
+	await p.click("[data-pack=classic]");
+	await p.waitForTimeout(250);
+	assert.equal(await p.getAttribute("html", "data-theme-pack"), "classic");
+	await p.route("**/*.woff2", (r) => r.abort());
+	await p.reload();
+	await p.evaluate(() => document.fonts.ready);
+	assert.ok(await p.locator("h1").isVisible());
+	await p.addInitScript(() =>
+		Object.defineProperty(window, "localStorage", {
+			get() {
+				throw Error("no storage");
+			},
+		}),
+	);
+	await show("Feed");
+	await p.click("header [data-action=appearance]");
+	await p.click("[data-pack=matcha]");
+	await p.waitForFunction(
+		() => document.documentElement.dataset.themePack === "matcha",
+	);
+	assert.deepEqual(errors, []);
+} finally {
+	await browser.close();
+}

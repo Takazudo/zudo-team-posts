@@ -26,9 +26,32 @@ export function mountTeam(root: HTMLElement, scope: string) {
 	};
 	const all = <T extends HTMLElement = HTMLElement>(selector: string) =>
 		Array.from(root.querySelectorAll<T>(selector));
+	one<HTMLInputElement>("[data-search-pack]")?.addEventListener(
+		"input",
+		(e) => {
+			if (e.target instanceof HTMLInputElement) {
+				const query = e.target.value.trim().toLowerCase();
+				for (const b of choices)
+					b.hidden = !b.textContent?.toLowerCase().includes(query);
+			}
+		},
+		{ signal },
+	);
 	const html = document.documentElement,
 		os = matchMedia("(prefers-color-scheme: dark)");
 	const mode = required<HTMLSelectElement>("[data-mode]");
+	const failed = (img: HTMLImageElement) => {
+		if (img.closest(".portrait")) img.hidden = true;
+	};
+	root.addEventListener(
+		"error",
+		(e) => {
+			if (e.target instanceof HTMLImageElement) failed(e.target);
+		},
+		{ capture: true, signal },
+	);
+	for (const img of all<HTMLImageElement>(".portrait img"))
+		if (img.complete && !img.naturalWidth) failed(img);
 	const choices = all("[data-pack]");
 	let slug = "classic",
 		generation = 0;
@@ -137,7 +160,7 @@ export function mountTeam(root: HTMLElement, scope: string) {
 	const pages = one("[data-pages]");
 	function paginate() {
 		if (!pages) return;
-		const matches = items.filter(
+		const matches = all(".posts article").filter(
 			(item) => filter === "all" || item.dataset.kind === filter,
 		);
 		const last = Math.max(1, Math.ceil(matches.length / 10));
@@ -188,6 +211,7 @@ export function mountTeam(root: HTMLElement, scope: string) {
 			const el = e.target;
 			if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement))
 				return;
+			if (el.hasAttribute("data-search-pack")) return;
 			const { pref: name, icon, share } = el.dataset;
 			if (name)
 				update(
@@ -220,6 +244,24 @@ export function mountTeam(root: HTMLElement, scope: string) {
 						"Choose a PNG, JPEG or WebP up to 2 MB.";
 					return;
 				}
+				if (icon && file) {
+					const portrait = el.closest("label")?.querySelector(".portrait");
+					if (portrait) {
+						const image = new Image();
+						const src = URL.createObjectURL(file);
+						image.alt = "";
+						image.onload = () => {
+							URL.revokeObjectURL(src);
+							portrait.replaceChildren(image);
+						};
+						image.onerror = () => {
+							URL.revokeObjectURL(src);
+							required("[data-notice]").textContent =
+								"Image could not be read.";
+						};
+						image.src = src;
+					}
+				}
 				root.dispatchEvent(
 					new CustomEvent("team-change", {
 						bubbles: true,
@@ -237,6 +279,25 @@ export function mountTeam(root: HTMLElement, scope: string) {
 				e.target instanceof Element ? e.target.closest("button,a") : null;
 			if (!(el instanceof HTMLElement)) return;
 			const { action, pack, filter: kind } = el.dataset;
+			if (el.dataset.reaction) {
+				const active = el.getAttribute("aria-pressed") !== "true";
+				el.setAttribute("aria-pressed", String(active));
+				const count = el.querySelector("span");
+				if (count)
+					count.textContent = String(
+						Number(count.textContent) + (active ? 1 : -1),
+					);
+				root.dispatchEvent(
+					new CustomEvent("team-change", {
+						bubbles: true,
+						detail: {
+							post: el.dataset.id,
+							reaction: el.dataset.reaction,
+							active,
+						},
+					}),
+				);
+			}
 			if (pack) void apply(pack);
 			if (kind) {
 				filter = kind;
