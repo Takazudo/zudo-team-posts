@@ -1,3 +1,9 @@
+import { notificationSettings } from "./notificationview.js";
+export {
+	simulateNext,
+	FakeNotifications,
+	reconcileSimulation,
+} from "./notifications.js";
 import { integrity } from "./resources.js";
 import { articlePage } from "./reader.js";
 export * from "./domain.js";
@@ -289,6 +295,11 @@ export async function handle(
 		if (!sameOrigin(request, env)) return reply(403);
 		if (route === "account") return await settings(request, env, views);
 		if (route !== "home") return reply(404);
+		const view = new URL(request.url).searchParams.get("view");
+		if (view === "team" || view === "slack")
+			return withMember(request, env, "admin", (me) =>
+				notificationSettings(request, env, me, view === "team"),
+			);
 		if (new URL(request.url).searchParams.has("view")) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
 			const result = await withMember(request, env, "member", (me) =>

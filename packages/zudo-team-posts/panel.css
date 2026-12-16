@@ -1875,3 +1875,57 @@ html:has(.tp.account dialog[open]) {
 		width: 32px;
 	}
 }
+
+.tp.notifications main {
+	max-width: 1024px;
+}
+.tp.notifications form {
+	margin-block: 24px;
+	display: grid;
+	gap: 24px;
+	align-items: start;
+}
+.tp.notifications form section,
+.tp.notifications h2 {
+	margin-top: 0;
+}
+.tp.notifications h2 {
+	font-size: 18px;
+}
+.tp.notifications form .line {
+	display: grid;
+	gap: 8px;
+}
+.tp.notifications form select {
+	width: 100%;
+	border-color: var(--rule);
+	background: var(--soft);
+}
+.tp.notifications .samples .line {
+	display: flex;
+}
+.tp.notifications .samples .box {
+	margin-bottom: 12px;
+	background: var(--soft);
+}
+.tp.notifications button:not(.primary) {
+	border-color: var(--rule);
+}
+.tp.notifications .primary:hover {
+	filter: brightness(0.93);
+}
+.tp.notifications .samples small {
+	color: var(--key);
+	background: var(--tint);
+	padding: 3px 7px;
+	border-radius: 5px;
+	font-size: 11px;
+}
+.tp.notifications .controls > button {
+	margin-block: 12px;
+}
+@media (min-width: 1140px) {
+	.tp.notifications form {
+		grid-template-columns: 1fr 1.1fr;
+	}
+}
