@@ -292,10 +292,13 @@ try {
 	const touch = await open(admin, page.url(), true);
 	await touch.setViewportSize({ width: 390, height: 850 });
 	await touch.tap("#preview");
+	assert.ok(await touch.locator(".format").isHidden());
+	await shot(touch, "narrow-preview");
 	await touch.tap("#zoom");
 	await touch.tap("#zoom");
 	assert.ok(await touch.locator("#paper").isVisible());
 	await touch.tap("#write");
+	assert.ok(await touch.locator(".format").isVisible());
 	await touch.fill("#title", "編集中の原稿");
 	// Portable composition event regression only. Device IME checks are separate.
 	async function syntheticComposition(page) {
