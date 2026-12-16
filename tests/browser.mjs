@@ -11,7 +11,7 @@ const catalog = createServer((req, res) => {
 		res.end(
 			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/team.css"><title>Authenticated home</title><body><div class="tp account"><header><span class="line">' +
 				renderToString(StudioMark()) +
-				'Team Posts</span></header><main class="flex"><h1>Welcome, Yuki Mori</h1><nav aria-label="Team"><a href="/account">Your account</a> · <a href="/?view=feed">Team feed</a></nav></main></div></body></html>',
+				'Team Posts</span></header><main class="flex"><h1>Welcome, Yuki Mori</h1><nav aria-label="Team"><a href="/account">Your account</a> · <a href="/?view=feed">Team feed</a> · <a href="/?view=write">New post</a></nav></main></div></body></html>',
 		);
 		return;
 	}

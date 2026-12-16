@@ -115,11 +115,15 @@ export function mountTeam(root: HTMLElement, scope: string) {
 		if (anchor)
 			window.scrollBy(0, anchor.target.getBoundingClientRect().top - anchor.y);
 	}
+	const vimKey = "team-posts:" + scope + ":vim";
+	const vim = one<HTMLInputElement>("[data-pref=vim]");
 	os.addEventListener("change", colors, { signal });
 	window.addEventListener(
 		"storage",
 		(e) => {
 			if (e.key === key || !e.key) sync();
+			if (vim && (e.key === vimKey || e.key === null))
+				vim.checked = read(vimKey) === "on";
 		},
 		{ signal },
 	);
@@ -133,9 +137,11 @@ export function mountTeam(root: HTMLElement, scope: string) {
 	);
 	sync();
 	const prefix = "tp." + scope + ".";
-	const pref = (name: string) => read(prefix + name);
+	const pref = (name: string) =>
+		name === "vim" ? String(read(vimKey) === "on") : read(prefix + name);
 	const update = (name: string, value: string) => {
-		save(prefix + name, value);
+		if (name === "vim") save(vimKey, value === "true" ? "on" : "off");
+		else save(prefix + name, value);
 		root.dispatchEvent(
 			new CustomEvent("team-preference", {
 				bubbles: true,

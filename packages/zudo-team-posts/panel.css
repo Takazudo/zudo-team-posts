@@ -2035,3 +2035,513 @@ html:has(.tp.account dialog[open]) {
 		width: 100%;
 	}
 }
+
+/* Writing surface */
+.tp header .new-post,
+.writer #publish {
+	background: #3057d8;
+	color: white;
+	font-weight: 600;
+	padding: 9px 16px;
+	border-radius: 9px;
+}
+.tp header .new-post:hover,
+.writer #publish:hover {
+	background: #2546b9;
+	color: white;
+}
+.tp nav .writer-profile {
+	margin-top: auto;
+	border-top: 1px solid var(--rule);
+}
+.tp:has(.writer) main {
+	max-width: 1826px;
+	padding: 20px min(var(--gutter), 28px) 14px;
+}
+.tp main:has(.writer) > footer {
+	display: none;
+}
+.writer {
+	display: flex;
+	flex-direction: column;
+	height: max(590px, calc(100dvh - var(--bar) - 34px));
+	color: var(--text);
+	font-size: 14px;
+}
+.writer .actions a,
+.writer .tools,
+.writer .tools > div,
+.writer .info,
+.writer .caption,
+.writer .hint {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.writer #share,
+.writer .options,
+.writer #fresh {
+	margin-left: auto;
+}
+.writer .actions button,
+.writer .options button,
+.writer dialog button {
+	border: 1px solid var(--rule);
+	padding: 8px 14px;
+	font-weight: 550;
+}
+.writer #share {
+	border: 0;
+	padding: 7px;
+}
+.writer .meta {
+	container-type: inline-size;
+	display: grid;
+	grid-template-columns: 1fr 140px;
+	gap: 6px 24px;
+	margin: 18px 0 20px;
+	align-items: start;
+}
+.writer #title,
+.writer #summary {
+	width: 100%;
+	border: 0;
+	border-radius: 0;
+	padding: 0;
+	cursor: text;
+	background: none;
+	color: inherit;
+	outline: 0;
+}
+.writer #title {
+	font-family: inherit;
+	field-sizing: content;
+	resize: none;
+	min-height: 1.34em;
+	max-height: 3em;
+	font-size: clamp(25.6px, 2.9cqi, 34px);
+	font-weight: 685;
+	letter-spacing: -0.04em;
+	line-height: 1.34;
+}
+@container (width < 864px) {
+	.writer #title {
+		font-size: 26.4px;
+	}
+}
+.writer #title:focus,
+.writer #summary:focus {
+	box-shadow: 0 2px var(--key);
+}
+.writer #summary {
+	grid-column: 1 / -1;
+	font-family: inherit;
+	font-size: 16px;
+	line-height: 1.5;
+	resize: none;
+	field-sizing: content;
+	max-height: 3em;
+}
+.writer #topic {
+	padding: 6px 12px;
+	cursor: text;
+	width: 100%;
+	border: 1px solid var(--rule);
+}
+.writer :is(input, textarea)::placeholder {
+	color: color-mix(in srgb, var(--sub) 80%, var(--base));
+}
+.writer #state,
+.writer .hint,
+.writer .info,
+.writer .caption {
+	color: var(--sub);
+	font-size: 13px;
+}
+.writer .hint {
+	padding-top: 6px;
+	font-size: 12px;
+}
+.writer #fresh {
+	padding: 2px 4px;
+}
+.writer .hint a {
+	text-decoration: underline;
+}
+.writer #desk {
+	container: desk / inline-size;
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	border: 1px solid var(--rule);
+	border-radius: 14px;
+	background: var(--base);
+	overflow: hidden;
+}
+html.writing-full {
+	overflow: hidden;
+}
+.writer #desk.maximized {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	border: 0;
+	border-radius: 0;
+	padding: env(safe-area-inset-top) env(safe-area-inset-right)
+		env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.writer .tools {
+	padding: 7px 10px;
+	border-bottom: 1px solid var(--rule);
+}
+.writer .tools button {
+	padding: 5px 9px;
+	min-height: 34px;
+	justify-content: center;
+}
+.writer .tools .format {
+	gap: 1px;
+	font-size: 16px;
+}
+.writer #zoom {
+	font-size: 17px;
+	border: 0;
+}
+.writer .maximized #zoom svg:first-child,
+.writer #desk:not(.maximized) #zoom svg:last-child,
+.writer [data-split="false"] #quick span {
+	display: none;
+}
+.writer #quick {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.writer .tools .format button {
+	width: 36px;
+	padding: 4px;
+}
+.writer .format #undo {
+	margin-left: 6px;
+}
+.writer #vim {
+	font-size: 13px;
+	min-height: 30px;
+	padding: 4px 10px;
+}
+.writer #zoom,
+.writer [data-split="false"] #quick {
+	border: 0;
+	padding: 5px;
+	width: 34px;
+}
+.writer .tools button:hover {
+	background: var(--soft);
+}
+.writer .tools .modes {
+	background: var(--soft);
+	padding: 2px;
+	border-radius: 9px;
+	gap: 2px;
+}
+.writer .tools [aria-pressed="true"] {
+	background: var(--base);
+	box-shadow: 0 1px 4px #17274630;
+	color: var(--key);
+}
+.writer #vim[aria-pressed="true"] {
+	background: var(--tint);
+}
+.writer .panes {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: var(--ratio, 50%) 0 1fr;
+}
+.writer #source,
+.writer #render {
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+.writer .caption,
+.writer .info {
+	background: var(--soft);
+	padding: 8px 16px;
+}
+.writer .caption {
+	border-bottom: 1px solid var(--rule);
+	font-weight: 550;
+	height: 39px;
+	flex: none;
+}
+.writer :is(.caption, .hint) svg {
+	width: 15px;
+	height: 15px;
+}
+.writer .info {
+	justify-content: space-between;
+	border-top: 1px solid var(--rule);
+	gap: 12px;
+}
+.writer #notice {
+	color: var(--key);
+	font-weight: 600;
+}
+.writer #notice:not(:empty) + #count {
+	display: none;
+}
+.writer #divider {
+	border: 0;
+	max-width: none;
+	min-width: 14px;
+	width: 14px;
+	margin: 0 0 0 -7px;
+	cursor: col-resize;
+	z-index: 2;
+	display: grid;
+	place-items: center;
+	touch-action: none;
+	background: linear-gradient(
+		90deg,
+		transparent 6px,
+		var(--rule) 6px 7px,
+		transparent 7px
+	);
+}
+.writer #divider::after {
+	content: "";
+	width: 4px;
+	height: 38px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--sub) 50%, var(--base));
+}
+.writer #divider:is(:hover, :focus)::after {
+	background: var(--key);
+}
+.writer #paper,
+.writer #mount {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.writer #mount .cm-editor {
+	height: 100%;
+	background: var(--base);
+	color: var(--text);
+}
+.writer .cm-editor .cm-content {
+	padding-block: 17px 48px;
+}
+.writer #mount .cm-gutters {
+	font-size: 12.8px;
+	background: var(--soft);
+	color: var(--sub);
+	border-color: var(--rule);
+}
+.writer #mount .cm-focused {
+	outline: none;
+}
+.writer #mount .cm-lineNumbers .cm-gutterElement {
+	padding-inline: 8px;
+}
+.writer #mount:focus-within {
+	box-shadow: inset 0 2px var(--key);
+}
+.writer #mount .cm-line {
+	padding-inline: 22px;
+}
+.writer #mount .zudo-md-heading {
+	color: var(--key);
+	font-weight: 700;
+}
+.writer #mount.empty .cm-line:first-child::before {
+	content: "Write in Markdown…";
+	color: var(--sub);
+	pointer-events: none;
+	position: absolute;
+}
+.writer #paper {
+	padding: 21px clamp(18px, 2.6cqi, 34px) 3rem;
+	line-height: 1.8;
+	font-size: 1.02rem;
+}
+.writer #paper :is(h2, h3, h4, h5, h6) {
+	font-weight: 650;
+	line-height: 1.35;
+	letter-spacing: -0.02em;
+	margin: 1em 0 0.5em;
+}
+.writer #paper h2 {
+	font-size: 1.3rem;
+	margin-block-start: 1.35em;
+}
+.writer #paper h3 {
+	font-size: 1.15rem;
+	line-height: 1.45;
+	margin-block: 1.35em 0;
+}
+.writer #paper p {
+	margin-block: 1em;
+	color: color-mix(in srgb, var(--text) 70%, var(--sub));
+}
+.writer #paper .preview-summary {
+	font-size: 1.045rem;
+	line-height: 1.68;
+	color: var(--sub);
+}
+.writer #paper small {
+	color: var(--sub);
+}
+.writer #paper > :first-child {
+	margin-block-start: 0;
+}
+.writer #paper h1 {
+	font-size: clamp(1.55rem, 2.4cqi, 2rem);
+	line-height: 1.3;
+	text-wrap: balance;
+	letter-spacing: -0.035em;
+	margin: 0 0 14px;
+}
+.writer #paper img {
+	display: block;
+	max-width: 100%;
+}
+.writer #paper a {
+	display: block;
+	color: var(--key);
+	text-decoration: underline;
+}
+.writer #paper :is(th, td),
+.writer #paper blockquote {
+	border: 1px solid var(--rule);
+	padding: 8px;
+}
+.writer pre {
+	white-space: pre-wrap;
+	background: var(--soft);
+	padding: 14px;
+}
+.writer dialog {
+	max-height: 85dvh;
+	overflow: auto;
+}
+.writer dialog button,
+.writer dialog select {
+	margin: 8px 0;
+}
+.writer dialog h2 {
+	margin: 0 0 16px;
+}
+.writer #desk:not(.maximized) #quick,
+.writer [data-split="true"] .modes,
+.writer [data-split="false"] :is(#divider, .caption),
+.writer [data-split="false"][data-preview="true"] #source,
+.writer [data-split="false"][data-preview="false"] #render {
+	display: none;
+}
+.writer [data-split="false"] .panes {
+	grid-template-columns: 1fr;
+}
+.writer [data-split="false"] .tools {
+	flex-wrap: wrap;
+	gap: 5px;
+}
+.writer .tools .modes {
+	order: -1;
+	color: var(--sub);
+}
+.writer .modes button {
+	font-size: 14px;
+	min-height: 30px;
+	padding-inline: 12px;
+}
+.writer .modes [aria-pressed="true"] {
+	color: var(--text);
+	font-weight: 600;
+}
+@container desk (width < 494px) {
+	.writer [data-split="false"][data-preview="true"] .format {
+		display: none;
+	}
+	.writer [data-split="false"] .format {
+		gap: 6px;
+		order: 3;
+		width: 100%;
+		border-top: 1px solid var(--rule);
+		padding-top: 4px;
+	}
+}
+@media (max-width: 740px) {
+	.tp header .new-post span,
+	.writer .actions a span,
+	.writer #state {
+		display: none;
+	}
+	.tp header .new-post {
+		padding: 8px;
+	}
+	.tp:has(.writer) main {
+		padding: 12px 14px;
+	}
+	.writer {
+		height: max(550px, calc(100dvh - var(--bar) - 24px));
+	}
+	.writer .meta {
+		grid-template-columns: 1fr 112px;
+		gap: 6px 10px;
+		margin: 12px 0;
+	}
+	.writer #title {
+		font-size: 24px;
+		grid-column: 1 / -1;
+	}
+	.writer #topic {
+		min-height: 36px;
+		grid-column: 2;
+		grid-row: 2;
+	}
+	.writer #summary {
+		grid-column: 1;
+		grid-row: 2;
+		font-size: 0.92rem;
+		min-height: 1.5em;
+		align-self: center;
+	}
+	.writer #mount .cm-line {
+		padding-inline: 14px;
+	}
+	.writer .cm-editor .cm-content {
+		padding-block: 14px 40px;
+	}
+	.writer .tools {
+		padding: 7px 6px 6px;
+	}
+	.writer .tools button,
+	.writer .actions button {
+		padding: 6px 8px;
+	}
+	.writer .tools .modes button {
+		padding-block: 4px;
+		min-height: 32px;
+	}
+	.writer .tools .options {
+		gap: 2px;
+	}
+	.writer #paper {
+		padding: 16px;
+	}
+	.writer .info,
+	.writer .hint {
+		font-size: 11px;
+		gap: 4px;
+	}
+	.writer #hint {
+		display: none;
+	}
+	.writer .info {
+		padding: 8px;
+	}
+}

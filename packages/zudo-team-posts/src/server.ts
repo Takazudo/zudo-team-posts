@@ -1,3 +1,4 @@
+import { preferenceHash, writerHash } from "./writerbundle.js";
 export {
 	simulateNext,
 	FakeNotifications,
@@ -163,6 +164,14 @@ async function renderAccount(
 		),
 		status,
 	);
+	if (me && render === teamViews.account)
+		response.headers.set(
+			"Content-Security-Policy",
+			headers["Content-Security-Policy"] +
+				"; script-src '" +
+				preferenceHash +
+				"'",
+		);
 	if (notice) response.headers.append("Set-Cookie", invitationNotice(url, 0));
 	return response;
 }
@@ -305,12 +314,17 @@ export async function handle(
 				result.status === 200 &&
 				result.headers.get("Content-Type")?.startsWith("text/html")
 			) {
+				const writing = view === "write";
 				result.headers.set(
 					"Content-Security-Policy",
 					headers["Content-Security-Policy"] +
 						"; script-src '" +
 						(await integrity()) +
-						"'; connect-src 'self'; font-src 'self'",
+						"'" +
+						(writing
+							? " '" + writerHash + "'; style-src-elem 'self' 'unsafe-inline'"
+							: "") +
+						"; connect-src 'self'; font-src 'self'",
 				);
 			}
 			return result;

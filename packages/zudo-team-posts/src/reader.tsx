@@ -1,3 +1,4 @@
+import { writingRequest, writingView } from "./writer.js";
 import { notificationSettings } from "./notificationview.js";
 import { font } from "./inter.js";
 import { script } from "./resources.js";
@@ -295,6 +296,8 @@ export async function articlePage(
 		return "/?" + q;
 	};
 	try {
+		if (view === "write" && (request.method === "POST" || params.has("action")))
+			return await writingRequest(request, env, me);
 		const settings = view === "team" || view === "slack";
 		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
@@ -438,6 +441,10 @@ export async function articlePage(
 						<a class="push" href="/?view=assets" aria-label="Assets">
 							<Icon name="images" />
 						</a>
+						<a class="new-post" href="/?view=write" aria-label="New post">
+							<Icon name="plus" />
+							<span>New post</span>
+						</a>
 						<a href={href("profile", me.id)} aria-label="My profile">
 							<Portrait
 								fallback="user-round"
@@ -505,10 +512,12 @@ export async function articlePage(
 									Team settings
 								</a>
 							)}
-							<a href="/account">
-								<Icon name="settings" />
-								Your account
-							</a>
+							{view !== "write" && (
+								<a href="/account">
+									<Icon name="settings" />
+									Your account
+								</a>
+							)}
 							<a href="/?view=assets">
 								<Icon name="bot" />
 								AI companions
@@ -523,6 +532,18 @@ export async function articlePage(
 								</a>
 							))}
 							{creation()}
+							{view === "write" && (
+								<>
+									<a class="writer-profile" href={href("profile", me.id)}>
+										<Icon name="user-round" />
+										My profile
+									</a>
+									<a href="/account">
+										<Icon name="settings" />
+										Personal settings
+									</a>
+								</>
+							)}
 						</nav>
 					</div>
 					<button
@@ -543,6 +564,7 @@ export async function articlePage(
 					</main>
 				</div>,
 			);
+		if (view === "write") return shell(await writingView(api, id, me));
 		if (settings)
 			return await notificationSettings(
 				request,
@@ -558,9 +580,7 @@ export async function articlePage(
 					<h1>Drafts</h1>
 					{list.items.map((d) => (
 						<article>
-							<a href={href("post", d.id) + "&revision=" + d.version}>
-								{d.title}
-							</a>
+							<a href={href("write", d.id)}>{d.title}</a>
 							<p>
 								{d.owner === me.id ? "Your draft" : "Shared with you"} · v
 								{d.version}
@@ -652,6 +672,7 @@ export async function articlePage(
 								Back
 							</a>
 							<div class="push line">
+								{!!history.length && <a href={href("write", id)}>Edit</a>}
 								{star(p)}
 								{bookmark(p)}
 							</div>

@@ -256,7 +256,10 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 	const profile = await (await status(get("/account", member), 200)).text();
 	assert.match(profile, /日本語/);
 	assert.doesNotMatch(
-		profile,
+		profile.replace(
+			/<script defer integrity="sha256-[a-zA-Z0-9+/]+=*" src="\/\?view=write&amp;action=preference"><\/script>/,
+			"",
+		),
 		/Manage members|invite-dialog|@example.test|<script/,
 	);
 	assert.match(profile, /commandfor="profile-dialog" command="show-modal"/);

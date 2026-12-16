@@ -33,6 +33,10 @@ try {
 		await p.evaluate(() => document.fonts.ready);
 	}
 	await show("Feed");
+	assert.equal(
+		await p.locator("header .primary").getAttribute("href"),
+		"/?view=write",
+	);
 	await p.click("header [data-action=appearance]");
 	const choices = await p
 		.locator("[data-pack]")
@@ -198,6 +202,12 @@ try {
 		"open",
 	);
 	await show("Article");
+	assert.equal(
+		await p
+			.getByRole("link", { name: "Edit", exact: true })
+			.getAttribute("href"),
+		"/?view=write&id=1",
+	);
 	await p.click("summary");
 	await p.click('details a[href="#section-3"]');
 	assert.equal(await p.locator("details[open]").count(), 0);
@@ -211,6 +221,13 @@ try {
 	assert.ok(Math.abs((await y()) - initial) < 3);
 	await show("Personal");
 	await p.check("[data-pref=vim]");
+	assert.deepEqual(
+		await p.evaluate(() => [
+			localStorage.getItem("team-posts:story:vim"),
+			localStorage.getItem("tp.story.vim"),
+		]),
+		["on", null],
+	);
 	await p.reload();
 	assert.ok(await p.isChecked("[data-pref=vim]"));
 	await p.setInputFiles("[data-icon=patch]", {

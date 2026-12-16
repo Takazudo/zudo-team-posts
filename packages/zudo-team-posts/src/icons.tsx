@@ -1,5 +1,11 @@
 // Lucide and Feather. Licenses in scripts/studio/NOTICE.txt.
 const paths = {
+	maximize: <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />,
+	restore: <path d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5" />,
+	save: <path d="M4 3h12l5 5v13H3V3h1M8 3v6h8V3M7 21v-7h10v7" />,
+	code: <path d="m8 6-6 6 6 6m8-12 6 6-6 6" />,
+	undo: <path d="M9 5 3 11l6 6M3 11h10q7 0 7 7" />,
+	redo: <path d="m15 5 6 6-6 6m6-6H11q-7 0-7 7" />,
 	eye: (
 		<>
 			<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />

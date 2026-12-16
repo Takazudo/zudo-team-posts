@@ -1,4 +1,5 @@
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
+import { preferenceHash } from "./writerbundle.js";
 import { StudioMark, Portrait } from "./studio.js";
 import { Icon } from "./icons.js";
 import type { Identity } from "./auth.js";
@@ -29,6 +30,8 @@ export function home(name: string, accountHref = "/account") {
 					<a href={accountHref}>Your account</a>
 					{" · "}
 					<a href="/?view=feed">Team feed</a>
+					{" · "}
+					<a href="/?view=write">New post</a>
 				</nav>
 			</main>
 		</div>
@@ -247,6 +250,28 @@ function account({
 							</div>
 							{editor("profile", me)}
 						</section>
+						<section hidden aria-label="Editor preferences" class="box">
+							<label class="line">
+								<span>
+									Vim mode
+									<em id="vim-status">
+										On this device, use i to insert, Esc for normal mode and :w
+										to save a draft.
+									</em>
+								</span>
+								<input
+									class="push"
+									type="checkbox"
+									aria-label="Vim mode"
+									data-vim-member={me.id}
+								/>
+							</label>
+						</section>
+						<script
+							defer
+							integrity={preferenceHash}
+							src="/?view=write&action=preference"
+						/>
 						{me.role === "admin" && (
 							<section tabindex={-1} id="members">
 							<a href="/?view=team">Team settings</a>

@@ -402,7 +402,7 @@ function article(post: Post) {
 					</a>
 					<Reactions post={post} />
 					{post.canEdit && (
-						<a href={"/posts/" + id(post.id) + "/edit"}>
+						<a href={"/?view=write&id=" + id(post.id)}>
 							<Icon name="pencil" />
 							Edit
 						</a>
@@ -711,7 +711,7 @@ export function TeamShell(s: Studio) {
 					<kbd>⌘ K</kbd>
 				</form>
 				{control("palette", "Appearance", "appearance")}
-				<a aria-label="New post" class="primary" href="/new">
+				<a aria-label="New post" class="primary" href="/?view=write">
 					<Icon name="plus" />
 					<span>New post</span>
 				</a>
