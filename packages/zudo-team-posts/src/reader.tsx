@@ -15,6 +15,9 @@ import {
 	type Article,
 } from "./domain.js";
 import { memberMedia } from "./media.js";
+import { Bell, commentRequest, inboxRequest, unreadCount } from "./inbox.js";
+import { CommentSection, commentCounts } from "./comments.js";
+import { memberLifecycle } from "./lifecycle.js";
 import {
 	Byline,
 	StudioMark,
@@ -209,6 +212,18 @@ export async function articlePage(
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
 		const settings = view === "public" || view === "team" || view === "slack";
+		const inbox = view === "notifications";
+		if (
+			inbox &&
+			(request.method === "POST" ||
+				params.has("asset") ||
+				params.has("count") ||
+				params.has("open") ||
+				params.has("panel"))
+		)
+			return await inboxRequest(request, env, me, () => {
+				throw new ArticleError("unavailable");
+			});
 		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
 			if (!size || Number(size) > 5300000)
@@ -270,6 +285,8 @@ export async function articlePage(
 					);
 					break;
 				}
+				case "comment":
+					return await commentRequest(request, env, form);
 				case "restore":
 					await api.restore(
 						target,
@@ -298,6 +315,7 @@ export async function articlePage(
 			);
 		if (view === "media") return await media.get(id);
 		const mine = await api.profile(me.id);
+		const unread = await unreadCount(env, request);
 		const preview =
 			view === "profile" && id === me.id && params.get("as") === "team";
 		const own = me.id === id && !preview;
@@ -348,7 +366,8 @@ export async function articlePage(
 								value={params.get("q") ?? ""}
 							/>
 						</form>
-						<a class="push" href="/?view=assets" aria-label="Assets">
+						<Bell unread={unread} />
+						<a href="/?view=assets" aria-label="Assets">
 							<Icon name="images" />
 						</a>
 						<a class="new-post" href="/?view=write" aria-label="New post">
@@ -474,6 +493,7 @@ export async function articlePage(
 					</main>
 				</div>,
 			);
+		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write") return shell(await writingView(api, id, me));
 		if (view === "public") return await publicSettings(request, env, me, shell);
 		if (settings)
@@ -579,6 +599,16 @@ export async function articlePage(
 				.first<{ slug: string }>();
 			const { blocks, outline } = parseArticle(p.body);
 			const history = await api.history(id);
+			const discussion =
+				!version &&
+				!!(await env.DB.prepare(
+					"SELECT 1 FROM tp_posts WHERE id=? AND published IS NOT NULL",
+				)
+					.bind(id)
+					.first());
+			const thread = discussion
+				? await memberLifecycle(env, request).comments(id)
+				: [];
 			return shell(
 				<>
 					<div class="reading">
@@ -609,6 +639,15 @@ export async function articlePage(
 						<h1>{p.title}</h1>
 						<div class="line article-byline">
 							{credit(p)} {timestamp(p.recorded)}
+							{discussion && (
+								<a class="commentlink push" href="#comments">
+									<Icon name="message-square" />
+									<span>
+										<span data-comment-count="">{thread.length}</span>{" "}
+										{thread.length === 1 ? "comment" : "comments"}
+									</span>
+								</a>
+							)}
 						</div>
 						{!!outline.length && (
 							<details>
@@ -633,6 +672,11 @@ export async function articlePage(
 							<div class="reading">{block(b)}</div>
 						),
 					)}
+					{discussion && (
+						<div class="reading">
+							<CommentSection post={id} comments={thread} me={me} />
+						</div>
+					)}
 					{!!outline.length && (
 						<>
 							<button
@@ -651,6 +695,13 @@ export async function articlePage(
 											{inlineCode(h.text)}
 										</a>
 									))}
+									{discussion && (
+										<a class="outline-comments" href="#comments">
+											<Icon name="message-square" />
+											Comments{" "}
+											<span data-comment-count="">{thread.length}</span>
+										</a>
+									)}
 								</div>
 							</aside>
 						</>
@@ -743,6 +794,11 @@ export async function articlePage(
 					? kind
 					: undefined,
 		});
+		const talk = await commentCounts(
+			env,
+			me.id,
+			feed.items.map((p) => p.id),
+		);
 		return shell(
 			<>
 				{profile ? (
@@ -965,6 +1021,15 @@ export async function articlePage(
 									{p.topic}
 								</a>
 								<div class="push line">
+									<a
+										class="reaction"
+										href={href("post", p.id) + "#comments"}
+										aria-label={
+											"Comments · " + (talk.get(p.id) ?? 0) + " · " + p.title
+										}
+									>
+										<Icon name="message-square" /> {talk.get(p.id) ?? 0}
+									</a>
 									{star(p)}
 									{bookmark(p)}
 								</div>

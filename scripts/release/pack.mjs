@@ -30,7 +30,7 @@ const inventory = [
 		...shared,
 		"panel.css",
 		"NOTICE.txt",
-		..."account appearance auth blocks connections content domain google icons images index inter invitations lifecycle media notifications notificationview protocol publication publicview reader registry resources routes server studio writer writerbundle"
+		..."account appearance auth blocks commentmarkup comments connections content domain google icons images inbox index inter invitations lifecycle media notifications notificationview protocol publication publicview reader registry resources routes server studio writer writerbundle"
 			.split(" ")
 			.flatMap((name) => ["dist/" + name + ".js", "dist/" + name + ".d.ts"]),
 		...["0001", "0002", "0003", "0005", "0006", "0007", "0008"].flatMap((id) => [
