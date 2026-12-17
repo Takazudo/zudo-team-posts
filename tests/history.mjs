@@ -163,11 +163,13 @@ try {
 		await shot(page, "history-" + width);
 		if (!split) {
 			await page.click(".mobileVer");
-			assert.equal(await visible(page, "#timeline"), true);
+			await page.waitForURL(/list=1/);
+			await page.locator("#timeline").waitFor({ state: "visible" });
 			assert.equal(await visible(page, "#historyPane"), false);
 			await shot(page, "history-list-" + width);
 			await page.click(".event:has-text('Move the fold east') .point");
-			assert.equal(await visible(page, "#historyPane"), true);
+			await page.waitForURL(/at=v5/);
+			await page.locator("#historyPane").waitFor({ state: "visible" });
 			assert.match(
 				await page.locator(".mobileVer strong").textContent(),
 				/Move the fold east/,
@@ -190,7 +192,8 @@ try {
 		);
 		await shot(page, "rows-dark");
 		await page.click(".event.chosen .point");
-		assert.equal(await page.locator("#inline").count(), 0);
+		await page.waitForURL(/fold=1/);
+		await page.locator("#inline").waitFor({ state: "detached" });
 		await context.close();
 	}
 
@@ -199,15 +202,19 @@ try {
 		const before = await f.kit.draft(f.id);
 		const { page, context } = await open(f.cookies.admin);
 		await page.click(".event:has-text('Test the second proof') .point");
+		await page.waitForURL(/at=v3/);
+		await page.locator(".checkpoint-note").waitFor();
 		assert.match(
 			await page.locator(".checkpoint-note").textContent(),
 			/still hides the ferry stop/,
 		);
 		await page.click(".hist-cta");
-		assert.equal(await visible(page, ".history-dialog"), true);
+		await page.waitForURL(/confirm=restore/);
+		await page.locator(".history-dialog").waitFor({ state: "visible" });
 		await shot(page, "restore-confirm");
 		assert.equal((await f.kit.draft(f.id)).revision, before.revision);
 		await page.click(".history-dialog button[type=submit]");
+		await page.waitForURL(/notice=restored/);
 		assert.match(
 			await page.locator(".history-notice").textContent(),
 			/Restored/,
@@ -218,6 +225,8 @@ try {
 		assert.equal(after.head, before.head);
 		assert.equal(after.revision, before.revision + 1);
 		await page.click("text=All saves");
+		await page.waitForURL(/filter=all/);
+		await page.locator(".event.save").first().waitFor();
 		const titles = await page
 			.locator(".rail-scroll .event-title")
 			.allTextContents();
@@ -240,6 +249,7 @@ try {
 		await f.edit(f.mina, bodies.schedule + "\n\nMina was here.");
 		const edited = await f.kit.draft(f.id);
 		await page.click(".history-dialog button[type=submit]");
+		await page.waitForURL(/notice=stale/);
 		assert.match(
 			await page.locator(".history-notice.warn").textContent(),
 			/changed while you were looking/,
@@ -257,6 +267,7 @@ try {
 			"Checked the pier.",
 		);
 		await page.click(".history-dialog button[type=submit]");
+		await page.waitForURL(/notice=saved/);
 		assert.match(await page.locator(".history-notice").textContent(), /saved/);
 		assert.equal(
 			await page.locator(".event.head .event-title").textContent(),

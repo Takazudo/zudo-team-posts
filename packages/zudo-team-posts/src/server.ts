@@ -1,54 +1,58 @@
-import { invitations, invitationPath } from "./invitations.js";
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
-import { preferenceHash, writerHash } from "./writerbundle.js";
+import { invitationPath, invitations } from "./invitations.js";
+import { navigationHash, preferenceHash, writerHash } from "./writerbundle.js";
+
 export {
-	simulateNext,
 	FakeNotifications,
 	reconcileSimulation,
+	simulateNext,
 } from "./notifications.js";
-import { integrity } from "./resources.js";
+
 import { articlePage } from "./reader.js";
+import { integrity } from "./resources.js";
+
 export * from "./domain.js";
-export { memberMedia } from "./media.js";
-export { memberLifecycle, sameFields, fieldsOf } from "./lifecycle.js";
+export type { ImageDecoder } from "./images.js";
 export type {
-	Fields,
+	Comment,
 	DraftState,
+	Fields,
+	Notice,
 	PostFilter,
 	PostRow,
 	TimelineEntry,
-	Comment,
-	Notice,
 } from "./lifecycle.js";
-export type { ImageDecoder } from "./images.js";
+export { fieldsOf, memberLifecycle, sameFields } from "./lifecycle.js";
+export { memberMedia } from "./media.js";
+
 import {
-	teamViews,
+	type AccountError,
 	colors,
-	home,
 	errors,
+	home,
+	type MemberRow,
 	page,
 	type TeamViews,
-	type AccountError,
-	type MemberRow,
+	teamViews,
 } from "./account.js";
 import {
 	auth,
-	identity,
-	issueCode,
-	redeem,
-	sameOrigin,
-	ready,
-	validEmail,
 	type Bindings,
 	type Identity,
+	identity,
+	issueCode,
+	ready,
+	redeem,
+	sameOrigin,
+	validEmail,
 } from "./auth.js";
 export type { Bindings, Identity };
 export type {
-	TeamViews,
+	AccountError,
 	AccountProps,
 	AccountSubmission,
-	AccountError,
 	MemberRow,
+	TeamViews,
 } from "./account.js";
 export interface Delivery {
 	mail(text: string): Promise<void>;
@@ -399,7 +403,7 @@ export async function handle(
 				result.status === 200 &&
 				result.headers.get("Content-Type")?.startsWith("text/html")
 			) {
-				const writing = view === "write";
+				const writing = view === "write" || view === "settings";
 				result.headers.set(
 					"Content-Security-Policy",
 					headers["Content-Security-Policy"] +
@@ -408,7 +412,7 @@ export async function handle(
 						"'" +
 						(writing
 							? " '" + writerHash + "'; style-src-elem 'self' 'unsafe-inline'"
-							: "") +
+							: " '" + navigationHash + "'") +
 						"; connect-src 'self'; font-src 'self'",
 				);
 			}

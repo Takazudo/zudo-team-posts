@@ -12,6 +12,7 @@ import "./protocol.test.mjs";
 import "./lifecycle.test.mjs";
 import "./history.test.mjs";
 import "./preferences.test.mjs";
+import "./autosave.test.mjs";
 
 test("anonymous requests never perform a member lookup", async () => {
 	let queried = false;
