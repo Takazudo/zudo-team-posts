@@ -477,7 +477,9 @@ export async function articlePage(
 								</div>
 								<a
 									href="/?view=feed"
-									aria-current={view === "feed" ? "page" : undefined}
+									aria-current={
+										view === "feed" || view === "post" ? "page" : undefined
+									}
 								>
 									<Icon name="house" />
 									Team feed
@@ -491,7 +493,11 @@ export async function articlePage(
 								</a>
 								<a
 									href="/?view=drafts"
-									aria-current={view === "drafts" ? "page" : undefined}
+									aria-current={
+										["drafts", "write", "history"].includes(view ?? "")
+											? "page"
+											: undefined
+									}
 								>
 									<Icon name="file-pen-line" />
 									My posts
@@ -629,6 +635,7 @@ export async function articlePage(
 												{d.owner === me.id ? "Your post" : "Shared with you"}
 											</span>
 											{timestamp(d.updated)}
+											{d.topic && <span class="managed-topic">{d.topic}</span>}
 										</div>
 									</div>
 									<div class="status-group">
@@ -791,9 +798,24 @@ export async function articlePage(
 								<Icon name="chevron-left" />
 								Back
 							</a>
+							{!!history.length && (
+								<span class="status-tag" data-status="published">
+									Published
+								</span>
+							)}
 							<div class="push line">
-								{!!history.length && <a href={href("history", id)}>History</a>}
-								{!!history.length && <a href={href("write", id)}>Edit</a>}
+								{!!history.length && (
+									<a href={href("history", id)}>
+										<Icon name="rotate-ccw" />
+										History
+									</a>
+								)}
+								{!!history.length && (
+									<a class="edit" href={href("write", id)}>
+										<Icon name="pencil" />
+										Edit
+									</a>
+								)}
 								{star(p)}
 								{bookmark(p)}
 							</div>
