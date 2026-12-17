@@ -75,8 +75,126 @@ export async function exerciseReading(mf, context, cookie) {
 		1024,
 	);
 	await page.close();
+	await exerciseNavigation(context, url);
 	await exerciseEnhancements(context, articles, url);
 	console.log("Packaged reading, collection and media forms passed");
+}
+
+async function exerciseNavigation(context, url) {
+	const enabled = await context.browser().newContext({
+		storageState: await context.storageState(),
+	});
+	const page = await enabled.newPage();
+	page.setDefaultTimeout(8000);
+	const errors = [];
+	page.on("pageerror", (error) => errors.push(error.message));
+	page.on("console", (message) => {
+		if (message.type() === "error") errors.push(message.text());
+	});
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.goto(url.href + "?view=feed");
+	await page.evaluate(() => {
+		window.tpSameDocument = true;
+		document.querySelector(".tp > header").tpMarker = true;
+		document.querySelector(".tp > .rail").tpMarker = true;
+	});
+	const persisted = () =>
+		page.evaluate(() => ({
+			document: window.tpSameDocument === true,
+			header: document.querySelector(".tp > header").tpMarker === true,
+			rail: document.querySelector(".tp > .rail").tpMarker === true,
+			current: document
+				.querySelector('.rail a[aria-current="page"]')
+				?.getAttribute("href"),
+			labels: document.querySelectorAll(".rail a > .nav-label").length,
+			links: document.querySelectorAll(".rail a").length,
+		}));
+	const rail = page.locator(".tp > .rail");
+	await rail.getByRole("link", { name: "Starred", exact: true }).click();
+	await page.waitForURL(/view=starred/);
+	await page
+		.locator('.rail a[aria-current="page"][href="/?view=starred"]')
+		.waitFor();
+	let state = await persisted();
+	assert.deepEqual(
+		[state.document, state.header, state.rail, state.current],
+		[true, true, true, "/?view=starred"],
+		"Header and rail persist across a swap",
+	);
+	assert.equal(state.labels, state.links, "Rail labels wrap exactly once");
+	await page.getByRole("button", { name: "Compact navigation" }).click();
+	assert.equal(
+		await page
+			.locator("[data-reader]")
+			.evaluate((el) => el.classList.contains("icons")),
+		true,
+		"Rail controls answer once after a swap",
+	);
+	await page.getByRole("button", { name: "Expand navigation" }).click();
+	await page.goBack();
+	await page.waitForURL(/view=feed/);
+	await page
+		.locator('.rail a[aria-current="page"][href="/?view=feed"]')
+		.waitFor();
+	state = await persisted();
+	assert.equal(state.document, true, "Back stays in the same document");
+	await page.locator(".tp > header input[name=q]").fill("Team");
+	await page.locator(".tp > header input[name=q]").press("Enter");
+	await page.waitForURL(/q=Team/);
+	assert.equal((await persisted()).document, true, "Search swaps in place");
+	assert.equal(
+		await page.locator(".tp > header input[name=q]").inputValue(),
+		"Team",
+	);
+	await page.setViewportSize({ width: 390, height: 780 });
+	await page.getByRole("button", { name: "Open navigation" }).click();
+	await page
+		.locator("[data-drawer]")
+		.getByRole("link", { name: "Starred", exact: true })
+		.click();
+	await page.waitForURL(/view=starred/);
+	await page
+		.locator('.rail a[aria-current="page"][href="/?view=starred"]')
+		.waitFor({ state: "attached" });
+	state = await persisted();
+	assert.equal(state.document, true, "Drawer links swap in place");
+	assert.equal(
+		await page.evaluate(() =>
+			[
+				document.querySelector("[data-drawer]").open,
+				document.querySelectorAll(".tp > .rail > nav").length,
+			].join(),
+		),
+		"false,1",
+		"The drawer returns its navigation before a swap",
+	);
+	await page.getByRole("button", { name: "Open navigation" }).click();
+	await page.keyboard.press("Escape");
+	await page.waitForFunction(
+		() => document.querySelectorAll(".tp > .rail > nav").length === 1,
+	);
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await page.getByRole("link", { name: "Your account" }).first().click();
+	await page.waitForURL(/\/account/);
+	assert.equal(
+		await page.evaluate(() => window.tpSameDocument === true),
+		false,
+		"Pages outside the reader load in full",
+	);
+	await page.goto(url.href + "?view=feed");
+	await page.evaluate(() => {
+		window.tpSameDocument = true;
+	});
+	await page.getByRole("link", { name: "New post" }).click();
+	await page.waitForURL(/view=write/);
+	await page.locator("#mount").waitFor({ state: "attached" });
+	assert.equal(
+		await page.evaluate(() => window.tpSameDocument === true),
+		false,
+		"The writer loads in full",
+	);
+	assert.deepEqual(errors, []);
+	await enabled.close();
 }
 
 async function exerciseEnhancements(context, articles, url) {
@@ -109,7 +227,7 @@ async function exerciseEnhancements(context, articles, url) {
 		const csp = res.headers()["content-security-policy"];
 		assert.match(
 			csp,
-			/script-src 'sha256-[A-Za-z0-9+/]+=*'; connect-src 'self'; font-src 'self'$/,
+			/script-src 'sha256-[A-Za-z0-9+/]+=*' 'sha256-[A-Za-z0-9+/]+=*'; connect-src 'self'; font-src 'self'$/,
 		);
 		assert.doesNotMatch(csp, /unsafe-/);
 		await page.evaluate(() => document.fonts.ready);
