@@ -1,0 +1,308 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+	assertBootstrap,
+	config,
+	marker,
+	proofClaims,
+	runtimeContext,
+} from "../scripts/release/publish-pair.mjs";
+
+const sha = "a".repeat(40);
+const hex = "0".repeat(64);
+const name = "@takazudo/zudo-team-posts";
+const integrity = "sha512-" + "A".repeat(86) + "==";
+const bootstrap = { version: "0.0.0-stage", integrity };
+const approved = {
+	sha,
+	rehearsal: 1,
+	manifest: hex,
+	archive: hex,
+	acceptance: 2,
+	receipt: hex,
+	environment: 3,
+	tagRule: 4,
+	approval: 5,
+	ruleUpdated: "2026-12-17T00:00:00Z",
+	bootstrap: [bootstrap, bootstrap],
+};
+const meta = () => ({
+	name,
+	versions: {
+		[bootstrap.version]: {
+			name,
+			version: bootstrap.version,
+			dist: { integrity },
+		},
+	},
+	"dist-tags": { latest: bootstrap.version },
+	maintainers: [{ name: "takazudo" }],
+});
+
+test("only exact release setup accepted", () => {
+	assert.deepEqual(config(JSON.stringify(approved)), approved);
+	for (const [key, value] of [
+		["archive", "latest"],
+		["sha", "main"],
+		["rehearsal", "1"],
+		["ruleUpdated", "invalid"],
+		["bootstrap", [bootstrap]],
+		["extra", "value"],
+	])
+		assert.throws(() => config(JSON.stringify({ ...approved, [key]: value })));
+	assert.throws(() => config(undefined));
+	assert.throws(() => config(""));
+});
+
+test("refuse occupied targets, drifted reservation, or unknown owner", () => {
+	assert.doesNotThrow(() => assertBootstrap(meta(), name, bootstrap));
+	for (const change of [
+		(r) => {
+			r.versions["0.1.0"] = {};
+		},
+		(r) => {
+			r["dist-tags"].latest = "0.1.0";
+		},
+		(r) => {
+			r.versions[bootstrap.version].dist.integrity = "sha512-unexpected";
+		},
+		(r) => {
+			r.maintainers = [{ name: "unknown" }];
+		},
+	]) {
+		const r = meta();
+		change(r);
+		assert.throws(() => assertBootstrap(r, name, bootstrap));
+	}
+});
+
+test("two marker namespaces and provenance bind exact per-package published bytes", () => {
+	assert.notEqual(marker("runtime"), marker("initializer"));
+	const a = proofClaims(name, sha, 12, "11".repeat(64));
+	const b = proofClaims("create-zudo-team-posts", sha, 12, "22".repeat(64));
+	assert.equal(
+		a.statement.subject[0].name,
+		"pkg:npm/%40takazudo/zudo-team-posts@0.1.0",
+	);
+	assert.equal(
+		b.statement.subject[0].name,
+		"pkg:npm/create-zudo-team-posts@0.1.0",
+	);
+	assert.notEqual(
+		a.statement.subject[0].digest.sha512,
+		b.statement.subject[0].digest.sha512,
+	);
+	assert.equal(
+		a.statement.predicate.runDetails.metadata.invocationId,
+		a.extensions[21],
+	);
+	assert.match(a.extensions[21], /\/12\/attempts\/1$/);
+	assert.equal(
+		a.statement.predicate.buildDefinition.resolvedDependencies[0].digest
+			.gitCommit,
+		sha,
+	);
+});
+
+test("publish ingress is dispatch-only, and initializer depends on verified runtime", () => {
+	const flow = readFileSync(".github/workflows/publish-team-posts.yml", "utf8");
+	assert.match(flow, /^on: workflow_dispatch$/m);
+	assert.match(flow, /claim-initializer:\n {4}needs: verify-runtime/);
+	for (const block of flow.split(/^ {2}(?=[a-z]+-(runtime|initializer):$)/m)) {
+		if (!block.includes("id-token: write")) continue;
+		assert.match(block, /^publish-(runtime|initializer):/);
+		assert.match(block, /environment: npm-release/);
+		assert.doesNotMatch(block, /contents: write/);
+	}
+	assert.equal(flow.match(/\bid-token: write\b/g).length, 2);
+	assert.doesNotMatch(flow, /npm stage publish/);
+});
+
+test("OIDC admission rejects stale or altered protected release evidence", () => {
+	const repo = "Takazudo/zudo-team-posts";
+	const pid = 1498986557;
+	const who = { type: "User", id: 128233, login: "Takazudo" };
+	const ref = "refs/heads/main";
+	const publisher = ".github/workflows/publish-team-posts.yml";
+	const rehearse = ".github/workflows/rehearse.yml";
+	const stamp = "2026-12-17T00:00:00Z";
+	const comment = (id, issue, body) => ({
+		id,
+		issue_url: "https://api.github.com/repos/" + repo + "/issues/" + issue,
+		user: who,
+		author_association: "OWNER",
+		created_at: stamp,
+		updated_at: stamp,
+		body,
+	});
+	const run = (id, path, status, conclusion) => ({
+		id,
+		repository: { id: pid, full_name: repo },
+		head_repository: { id: pid },
+		path,
+		workflow_id: 567,
+		run_attempt: 1,
+		event: "workflow_dispatch",
+		head_branch: "main",
+		head_sha: sha,
+		status,
+		conclusion,
+		actor: who,
+		triggering_actor: who,
+	});
+	const snapshots = () => ({
+		"actions/runs/6": run(6, publisher, "in_progress", null),
+		"actions/runs/1": run(1, rehearse, "completed", "success"),
+		"actions/workflows/rehearse.yml": {
+			id: 567,
+			path: rehearse,
+			state: "active",
+		},
+		["actions/workflows/verify.yml/runs?branch=main&event=push&head_sha=" +
+			sha +
+			"&per_page=1"]: {
+			workflow_runs: [
+				{
+					...run(7, ".github/workflows/verify.yml", "completed", "success"),
+					event: "push",
+				},
+			],
+		},
+		"actions/runs/7/attempts/1/jobs": {
+			jobs: [
+				{
+					name: "foundation",
+					conclusion: "success",
+					steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+				},
+			],
+		},
+		"branches/main": { commit: { sha }, protected: true },
+		"rulesets/4": {
+			id: 4,
+			target: "tag",
+			enforcement: "active",
+			updated_at: stamp,
+			bypass_actors: [],
+			conditions: {
+				ref_name: {
+					include: [
+						"refs/tags/" + marker("runtime"),
+						"refs/tags/" + marker("initializer"),
+					],
+					exclude: [],
+				},
+			},
+			rules: [{ type: "update" }, { type: "deletion" }],
+		},
+		"environments/npm-release": {
+			id: 3,
+			name: "npm-release",
+			can_admins_bypass: false,
+			deployment_branch_policy: {
+				protected_branches: false,
+				custom_branch_policies: true,
+			},
+			protection_rules: [
+				{ type: "branch_policy" },
+				{
+					type: "required_reviewers",
+					prevent_self_review: false,
+					reviewers: [{ type: "User", reviewer: who }],
+				},
+			],
+		},
+		"environments/npm-release/deployment-branch-policies": {
+			total_count: 1,
+			branch_policies: [{ type: "branch", name: "main" }],
+		},
+		"issues/comments/2": comment(2, 12, `accept-rehearsal ${sha} 1.1 ${hex}`),
+		"issues/comments/5": comment(
+			5,
+			14,
+			`authorize-release ${sha} 1.1 ${hex} ${hex} latest @takazudo/zudo-team-posts@0.1.0 create-zudo-team-posts@0.1.0`,
+		),
+	});
+	const env = {
+		TEAM_POSTS_010_RELEASE: JSON.stringify(approved),
+		GITHUB_REPOSITORY: repo,
+		GITHUB_REPOSITORY_ID: String(pid),
+		GITHUB_REF: ref,
+		GITHUB_REF_PROTECTED: "true",
+		GITHUB_WORKFLOW_REF: repo + "/" + publisher + "@" + ref,
+		GITHUB_EVENT_NAME: "workflow_dispatch",
+		GITHUB_WORKFLOW_SHA: sha,
+		GITHUB_SHA: sha,
+		GITHUB_RUN_ATTEMPT: "1",
+		GITHUB_ACTOR_ID: "128233",
+		GITHUB_ACTOR: "Takazudo",
+		GITHUB_TRIGGERING_ACTOR: "Takazudo",
+		GITHUB_RUN_ID: "6",
+	};
+	assert.equal(runtimeContext(env, (path) => snapshots()[path]).runId, 6);
+	for (const [path, mutate] of [
+		[
+			"actions/runs/6",
+			(r) => {
+				r.run_attempt = 2;
+			},
+		],
+		[
+			"branches/main",
+			(r) => {
+				r.commit.sha = "b".repeat(40);
+			},
+		],
+		[
+			"rulesets/4",
+			(r) => {
+				r.bypass_actors = [{ actor_type: "RepositoryRole" }];
+			},
+		],
+		[
+			"rulesets/4",
+			(r) => {
+				r.rules.pop();
+			},
+		],
+		[
+			"environments/npm-release",
+			(r) => {
+				r.can_admins_bypass = true;
+			},
+		],
+		[
+			"environments/npm-release",
+			(r) => {
+				r.protection_rules.pop();
+			},
+		],
+		[
+			"environments/npm-release/deployment-branch-policies",
+			(r) => {
+				r.branch_policies[0].name = "*";
+			},
+		],
+		[
+			"issues/comments/2",
+			(r) => {
+				r.updated_at = "2026-12-17T00:01:00Z";
+			},
+		],
+		[
+			"issues/comments/5",
+			(r) => {
+				r.body = "release all";
+			},
+		],
+	]) {
+		const fixture = snapshots();
+		mutate(fixture[path]);
+		assert.throws(
+			() => runtimeContext(env, (key) => fixture[key]),
+			undefined,
+			path,
+		);
+	}
+});

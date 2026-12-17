@@ -440,11 +440,11 @@ test("owner account acknowledgement must be exact, unedited and on #12", () => {
 		/403/,
 	);
 });
-test("manual workflows cannot mint tokens or invoke promotion", () => {
+test("rehearsal remains the only unprivileged manual workflow", () => {
 	const manual = readdirSync(".github/workflows").filter((f) =>
 		/workflow_dispatch/.test(readFileSync(`.github/workflows/${f}`, "utf8")),
 	);
-	assert.deepEqual(manual, ["rehearse.yml"]);
+	assert.deepEqual(manual.sort(), ["publish-team-posts.yml", "rehearse.yml"]);
 	const yaml = readFileSync(path, "utf8");
 	assert.doesNotMatch(
 		yaml,

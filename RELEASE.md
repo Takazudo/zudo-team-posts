@@ -78,3 +78,94 @@ The verifier checks the current protection, run, artifact and package bytes, exa
 After any timeout inspect run logs, registry records, both tags, attestations and tarball hashes before retrying. Unknown state or an occupied name holds both phases. For an exact, independently verified runtime and absent CLI, authorize only the initializer against the original valid pair. If both match, verify and record instead of republishing. If evidence expired or bytes differ, stop for a reviewed corrective version plan and repeat N2 and V1. Never reuse a published version. Deprecation, tag repair and service rollback require separate authorization.
 
 For data recovery stop writers, snapshot the database, media and user-owned config together, rehearse restoration in isolation and verify migration checksums and membership before returning service. Local rollback drops data. The consumer test uses disposable state and checks a restored synthetic row. An npm rollback cannot recover user data.
+
+### Initial 0.1.0 OIDC setup (inactive until N2/V1/N3)
+
+`publish-team-posts.yml` never runs on a merge or push. An owner-only first
+dispatch from protected main is the only ingress, and execution fails closed
+without `TEAM_POSTS_010_RELEASE`. Do not configure this variable, tag rules,
+environment or npm trust simply to test this workflow. Do not activate until
+the existing rights, independent V1 and explicit N3 gates are satisfied.
+
+Use the **same** trusted publisher entry for each of
+`@takazudo/zudo-team-posts` and `create-zudo-team-posts`:
+
+| Setting | Exact value |
+| --- | --- |
+| Owner | `Takazudo` |
+| Repository | `zudo-team-posts` |
+| Workflow filename | `publish-team-posts.yml` |
+| Environment | `npm-release` |
+| Allowed additional actions | Direct `npm publish` only; no dist-tag administration |
+
+Both names must already have an independently reviewed first-use reservation.
+This workflow will neither reserve names nor send a staged 0.1.0. A name
+reservation, including any public placeholder, requires separate explicit
+scope. Do not overwrite any preexisting name/version. Save npm trust only once
+the reviewed workflow exists in the repository and an activation time within
+npm's first-use two-day window is realistic. No repository npm secret is used.
+
+Before recording the setup, independently confirm classic main, both exact npm
+entries, the full GitHub tag rule with no bypass actors, and the deployment
+environment. Use one active tag ruleset covering **only**
+`refs/tags/team-posts-attempt/0.1.0/runtime` and
+`refs/tags/team-posts-attempt/0.1.0/initializer`, requiring restrictions on
+update and deletion, no exclusions and no bypass. Do not restrict initial ref
+creation. Create `npm-release` with an exact `main` branch deployment policy,
+the sole owner as its required reviewer, self-review allowed, and admin bypass
+disabled, as required by N3 above. The first release retains these existing
+explicit approval gates; retiring one for later releases requires a separate
+reviewed policy change, not an environment toggle.
+
+The JSON below specifies the **schema**, not a value to copy live. Populate
+only from the independent record. Retain the original approval and the exact
+variable with that record, including the directly observed npm setup and
+verified N3 authorization, with any signatures required by the above policy.
+A repository variable is not an alternative to the owner decision.
+
+```json
+{
+  "sha": "<full exact current main after workflow integration>",
+  "rehearsal": 0,
+  "manifest": "<exact manifest SHA-256 from the rehearsal summary>",
+  "archive": "<exact Actions ZIP SHA-256 from the same summary>",
+  "acceptance": 0,
+  "approval": 0,
+  "receipt": "<independently retained exact N2 receipt SHA-256>",
+  "environment": 0,
+  "tagRule": 0,
+  "ruleUpdated": "<exact tag ruleset updated_at>",
+  "bootstrap": [
+    {"version": "<authorized runtime placeholder version>", "integrity": "<its exact npm SHA-512 integrity>"},
+    {"version": "<authorized initializer placeholder version>", "integrity": "<its exact npm SHA-512 integrity>"}
+  ]
+}
+```
+
+Use attempt 1 of the approved same-SHA rehearsal. The workflow reads the #12
+owner acceptance by numeric comment ID. As a separate N3 commitment, the
+owner must personally record the unedited line below on #14, only after
+reviewing the approved exact candidate and publication consequences:
+
+```text
+authorize-release <full-sha> <rehearsal-run>.1 <receipt-sha256> <artifact-zip-sha256> latest @takazudo/zudo-team-posts@0.1.0 create-zudo-team-posts@0.1.0
+```
+
+Neither a rehearsal acknowledgement nor an environment approval alone is
+sufficient. The workflow downloads the original Actions ZIP
+and checks the three expected entries and their SHA-256/SHA-512 proofs. There
+is no build in the write path. The protected environment remains an
+independent GitHub gate for each publish job. Do not copy this 0.1.0 setup to a
+subsequent release or renew it to bypass a changed candidate.
+
+Each package gets one durable create-only annotated tag tied to the run and
+setup. Only the isolated publish jobs receive `id-token: write`; claim and
+registry verification cannot obtain OIDC. Publishing sets `latest` directly.
+Separate readback verifies public download bytes, signed provenance and GitHub
+identity, then performs a fresh public-registry installation. The initializer
+cannot claim or submit until runtime readback and installation are successful.
+Keep downstream demo adoption and V2 consumer checks separate. On uncertainty
+or interrupted publication, preserve both markers and perform read-only
+reconciliation; **never rerun the job or reserve another attempt**. A 404
+during readback does not authorize another write. No automated recovery,
+GitHub release creation, or demo deployment is enabled by this workflow.
