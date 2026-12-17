@@ -41,7 +41,7 @@ const avatar = (id: string, image: string | null) =>
 
 export function CommentItem({ c }: { c: Comment }) {
 	return (
-		<article class="message" id={"comment-" + c.id} tabindex={-1}>
+		<div class="message" id={"comment-" + c.id} tabindex={-1}>
 			<Portrait
 				fallback="user-round"
 				person={{
@@ -60,7 +60,7 @@ export function CommentItem({ c }: { c: Comment }) {
 				</div>
 				<div class="comment-body" rawHtml={commentMarkup(c.body)} />
 			</div>
-		</article>
+		</div>
 	);
 }
 

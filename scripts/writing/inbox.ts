@@ -23,11 +23,12 @@ if (bell) {
 	};
 	const place = () => {
 		const box = bell.getBoundingClientRect();
+		const view = document.documentElement.clientWidth;
+		const width = menu.offsetWidth || Math.min(408, view - 16);
 		menu.style.top = Math.round(box.bottom + 6) + "px";
-		menu.style.right =
-			Math.max(
-				8,
-				Math.round(document.documentElement.clientWidth - box.right - 8),
+		menu.style.left =
+			Math.round(
+				Math.max(8, Math.min(box.right + 8 - width, view - width - 8)),
 			) + "px";
 	};
 	const message = (text: string, retry: boolean) => {
@@ -96,8 +97,8 @@ if (bell) {
 			return;
 		event.preventDefault();
 		if (menu.open) return menu.close();
-		place();
 		menu.show();
+		place();
 		void load(base, true);
 	});
 	menu.addEventListener("click", (event) => {

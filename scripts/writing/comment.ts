@@ -109,6 +109,8 @@ const vim = () =>
 		: null;
 function apply() {
 	composer.dataset.spacing = preferences.spacing;
+	composer.style.setProperty("--comment-size", preferences.size + "px");
+	composer.style.setProperty("--comment-line", String(preferences.height));
 	bar.hidden = !preferences.bar;
 	if (!preferences.vim) vimState = "";
 	counter();
@@ -178,6 +180,7 @@ function say(message: string, alert = false) {
 }
 function refresh() {
 	counter();
+	composer.toggleAttribute("data-empty", !editor.getText());
 	submit.disabled = sending || !editor.getText().trim();
 }
 function changed() {

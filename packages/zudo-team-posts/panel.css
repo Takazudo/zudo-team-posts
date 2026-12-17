@@ -2977,7 +2977,7 @@ html.writing-full {
 	border-color: color-mix(in srgb, var(--text) 18%, transparent);
 }
 .tp .comment-mount {
-	--comment-pad: 4px;
+	--comment-pad: 0px;
 	min-height: 84px;
 	max-height: 360px;
 	display: flex;
@@ -2985,11 +2985,24 @@ html.writing-full {
 	overflow: hidden;
 	resize: vertical;
 }
-.tp .composer[data-spacing="compact"] .comment-mount {
-	--comment-pad: 0px;
+.tp .composer[data-spacing="regular"] .comment-mount {
+	--comment-pad: 4px;
 }
 .tp .composer[data-spacing="spacious"] .comment-mount {
 	--comment-pad: 10px;
+}
+.tp .comment-mount {
+	position: relative;
+}
+.tp .composer[data-empty] .comment-mount::before {
+	content: "Write a comment…";
+	position: absolute;
+	inset: var(--comment-pad) auto auto calc(var(--comment-pad) + 6px);
+	color: var(--sub);
+	font-size: var(--comment-size, 16px);
+	line-height: var(--comment-line, 1.75);
+	pointer-events: none;
+	z-index: 1;
 }
 .tp .comment-mount .cm-editor {
 	flex: 1;
@@ -3006,7 +3019,7 @@ html.writing-full {
 	padding-block: var(--comment-pad);
 }
 .tp .comment-mount .cm-line {
-	padding-inline: var(--comment-pad);
+	padding-inline: calc(var(--comment-pad) + 6px) var(--comment-pad);
 }
 .tp .comment-preview {
 	min-height: 84px;
@@ -3244,6 +3257,7 @@ html.writing-full {
 .tp .inbox-pop {
 	position: fixed;
 	inset: auto;
+	right: auto;
 	z-index: 20;
 	width: min(408px, calc(100vw - 16px));
 	max-height: min(77dvh, 700px);
@@ -3288,6 +3302,9 @@ html.writing-full {
 	}
 	.tp #comment-help {
 		display: none;
+	}
+	.tp .composer .between {
+		justify-content: flex-end;
 	}
 	.tp .message,
 	.tp #answer {
