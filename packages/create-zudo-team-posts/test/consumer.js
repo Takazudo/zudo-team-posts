@@ -194,6 +194,9 @@ try {
 			readFileSync(join(root, dest, "TEMPLATE-LICENSE.txt"), "utf8"),
 			/Copyright \(c\) 2026 Takeshi Takatsudo/,
 		);
+		const guide = readFileSync(join(root, dest, "README.md"), "utf8");
+		assert.match(guide, /reverses 0008, 0007, 0006, 0005, 0003, 0002 and 0001/);
+		assert.match(guide, /Never run the full rollback on hosted data/);
 		for (const path of ["node_modules", ".git"])
 			assert.ok(!existsSync(join(root, dest, path)));
 	}
@@ -396,7 +399,7 @@ try {
 	await run("node", ["restore.mjs"], app);
 	env.PROTOCOL_GENERATED = "1";
 	// Generated workers persist their D1 state in the same installation.
-	for (const suite of ["protocol", "public"]) {
+	for (const suite of ["protocol", "public", "publication-v1"]) {
 		await run("npm", ["run", "db:rollback:local"], app);
 		await run("npm", ["run", "db:migrate:local"], app);
 		const test = new URL(`../../../tests/${suite}.test.mjs`, import.meta.url);
