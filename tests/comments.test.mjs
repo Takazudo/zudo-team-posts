@@ -338,6 +338,12 @@ test("notification history lists, marks and follows only authorized items", asyn
 		history.headers.get("location"),
 		"/?view=history&id=" + id + "&at=v" + version,
 	);
+	const checkpointPage = await get(
+		history.headers.get("location"),
+		cookies.kit,
+	);
+	assert.equal(checkpointPage.status, 200);
+	assert.match(await checkpointPage.text(), /data-screen="history"/);
 	assert.equal(await kit.unread(), 0);
 	// Another member cannot follow or mark someone else's notification.
 	const stranger = await get(
