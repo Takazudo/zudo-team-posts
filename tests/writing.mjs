@@ -414,11 +414,17 @@ try {
 	);
 	await shot(second, "my-posts");
 	await second.locator(".post-tabs a", { hasText: "Drafts" }).click();
+	await second
+		.locator('.post-tabs a[aria-current="page"]', { hasText: "Drafts" })
+		.waitFor();
 	assert.deepEqual(
 		await second.locator(".managed-title a").allTextContents(),
 		["Private only"],
 	);
 	await second.locator(".post-tabs a", { hasText: "Published" }).click();
+	await second
+		.locator('.post-tabs a[aria-current="page"]', { hasText: "Published" })
+		.waitFor();
 	assert.deepEqual(
 		await second.locator(".managed-title a").allTextContents(),
 		["Writing together · 共同編集"],
