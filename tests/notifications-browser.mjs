@@ -116,6 +116,22 @@ try {
 		}),
 	);
 
+	// A POST can redirect back to the same URL. Arm both listeners before the
+	// submit so reload and assertions never race an in-flight navigation.
+	async function submitSettings(label, status, key) {
+		const button = page.getByRole("button", { name: label, exact: true });
+		const [, response] = await Promise.all([
+			page.waitForNavigation({ waitUntil: "load" }),
+			page.waitForResponse(
+				(response) =>
+					response.request().method() === "POST" &&
+					response.url() === new URL("/?view=slack", url).href,
+			),
+			key ? button.press(key) : button.click(),
+		]);
+		assert.equal(response.status(), status, label);
+	}
+
 	async function verifyOff(key, expectedRows) {
 		await page.reload();
 		assert.equal(await toggle.isChecked(), false);
@@ -144,27 +160,29 @@ try {
 	await page.selectOption("[name=destination]", "fixture-updates");
 	await page.selectOption("[name=authors]", "human");
 	await page.selectOption("[name=excerpt]", "80");
-	await page.getByText("Save settings").click();
+	await submitSettings("Save settings", 303);
 	await verifyOff("saved-off", 0);
 	await toggle.press("Space");
 	assert.equal(await toggle.isChecked(), true);
 	await page.selectOption("[name=excerpt]", "80");
 	await page.selectOption("[name=authors]", "human");
-	await page.getByText("Refresh preview").press("Enter");
-	await page.waitForLoadState("load");
+	await submitSettings("Refresh preview", 200, "Enter");
 	assert.equal(await page.inputValue("[name=excerpt]"), "80");
-	await page.getByText("Save settings").click();
+	await submitSettings("Save settings", 400);
 	await page.getByRole("alert").waitFor();
 	await page.waitForFunction(
 		() => document.activeElement?.getAttribute("role") === "alert",
 	);
 	await page.screenshot({ path: "dist/evidence/s1-error.png", fullPage: true });
-	await page.getByText("Reload settings").click();
+	await Promise.all([
+		page.waitForNavigation({ waitUntil: "load" }),
+		page.getByRole("link", { name: "Reload settings" }).click(),
+	]);
 	assert.equal(await toggle.isChecked(), false);
 	await page.selectOption("[name=destination]", "fixture-news");
 	await toggle.check();
 	await page.check("[name=ack]");
-	await page.getByText("Save settings").click();
+	await submitSettings("Save settings", 303);
 	await page.getByText("Simulation enabled").waitFor();
 	await api.save(
 		{ title: "Synthetic", body: "日本語" },
@@ -195,8 +213,7 @@ try {
 	await captureHistory("retry");
 	await page.selectOption("[name=destination]", "fixture-updates");
 	await page.check("[name=ack]");
-	await page.getByText("Save settings").click();
-	await page.waitForLoadState("load");
+	await submitSettings("Save settings", 303);
 	assert.equal(await page.inputValue("[name=destination]"), "fixture-updates");
 	assert.equal(
 		await page
@@ -212,7 +229,7 @@ try {
 	await captureHistory("history");
 	await toggle.uncheck();
 	await page.uncheck("[name=ack]");
-	await page.getByText("Save settings").click();
+	await submitSettings("Save settings", 303);
 	await page.getByText("Off", { exact: true }).waitFor();
 	await verifyOff("disabled", 2);
 } finally {

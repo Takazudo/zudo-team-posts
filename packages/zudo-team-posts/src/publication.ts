@@ -1,9 +1,11 @@
 import { sameOrigin, type Bindings, type Identity } from "./auth.js";
 
-export const published =
-	"tp_versions v JOIN tp_posts p ON p.id=v.post AND p.published=v.version AND v.live=1";
+// The pointer is authoritative. Publishing can reuse an immutable named
+// checkpoint originally recorded as a draft (v.live=0).
+export const currentPublication =
+	"tp_versions v JOIN tp_posts p ON p.id=v.post AND p.published=v.version";
 export const released =
-	published +
+	currentPublication +
 	" JOIN tp_public_releases r ON r.revision=v.seq JOIN tp_public_site s ON s.enabled=1";
 
 export async function decide(request: Request, env: Bindings, me: Identity) {
@@ -46,7 +48,7 @@ export async function decide(request: Request, env: Bindings, me: Identity) {
  SELECT generation+1,?1,?2,?3 FROM tp_public_site
  WHERE generation=?4 AND EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role='admin')
  AND ((?2='enable' AND enabled=0) OR (enabled=1 AND
- (?2='disable' OR EXISTS(SELECT 1 FROM ${published}
+ (?2='disable' OR EXISTS(SELECT 1 FROM ${currentPublication}
  LEFT JOIN tp_public_releases r ON r.revision=v.seq
  WHERE v.seq=?3 AND (r.revision IS NULL)=(?2='approve')))))`)
 			.bind(

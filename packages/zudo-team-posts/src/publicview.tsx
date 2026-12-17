@@ -2,7 +2,7 @@ import { page } from "./account.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { block } from "./blocks.js";
 import { parseArticle } from "./content.js";
-import { decide, published, released } from "./publication.js";
+import { currentPublication, decide, released } from "./publication.js";
 import { StudioMark } from "./studio.js";
 
 type Content = Parameters<typeof page>[0];
@@ -88,7 +88,7 @@ export async function publicSettings(
 		const post = await db
 			.prepare(
 				"SELECT v.title,v.summary,v.body,v.seq,v.version FROM " +
-					published +
+					currentPublication +
 					" WHERE v.seq=? AND NOT EXISTS(SELECT 1 FROM tp_public_releases WHERE revision=v.seq)",
 			)
 			.bind(Number(review))
@@ -117,7 +117,7 @@ export async function publicSettings(
 				await db
 					.prepare(
 						"SELECT v.seq,v.version,v.title,r.slug FROM " +
-							published +
+							currentPublication +
 							" LEFT JOIN tp_public_releases r ON r.revision=v.seq ORDER BY v.seq DESC",
 					)
 					.all<{

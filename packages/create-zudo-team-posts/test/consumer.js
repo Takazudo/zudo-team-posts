@@ -194,6 +194,9 @@ try {
 			readFileSync(join(root, dest, "TEMPLATE-LICENSE.txt"), "utf8"),
 			/Copyright \(c\) 2026 Takeshi Takatsudo/,
 		);
+		const guide = readFileSync(join(root, dest, "README.md"), "utf8");
+		assert.match(guide, /reverses 0008, 0007, 0006, 0005, 0003, 0002 and 0001/);
+		assert.match(guide, /Never run the full rollback on hosted data/);
 		for (const path of ["node_modules", ".git"])
 			assert.ok(!existsSync(join(root, dest, path)));
 	}

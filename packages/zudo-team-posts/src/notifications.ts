@@ -135,12 +135,18 @@ export async function simulateNext(env: Bindings, sink: FakeNotifications) {
 	}
 	if (!channels.has(destination) || !identifier.test(post))
 		return finish("suppressed");
+	// Deliver the immutable snapshot bound by the first-publication outbox
+	// trigger, even if a newer version is now published. For reused checkpoints
+	// the publication log proves the original publish; old rows have only v.live.
 	const article = await db
 		.prepare(`SELECT v.title,v.summary,v.body,u.name,p.client,p.agent FROM tp_outbox o
  JOIN tp_notification_policy n ON n.singleton=1 AND n.enabled=1 AND n.version=o.policy_version
  AND n.destination=o.destination AND n.excerpt=o.excerpt
  JOIN tp_posts p ON p.id=o.post AND p.published IS NOT NULL AND p.first_seq IS NOT NULL
- JOIN tp_versions v ON v.seq=o.revision AND v.post=p.id AND v.live=1 AND v.version<=p.published
+ JOIN tp_versions v ON v.seq=o.revision AND v.post=p.id AND v.version<=p.published
+ AND (v.version=p.published OR v.live=1 OR EXISTS(
+  SELECT 1 FROM tp_publications e WHERE e.post=p.id AND e.action='publish' AND e.version=v.version
+ ))
  JOIN tp_members m ON m.id=p.owner AND m.role IN ('admin','member')
  JOIN user u ON u.id=m.id
  WHERE o.post=? AND o.attempts=? AND o.status='sending' AND o.retry_at>unixepoch()
