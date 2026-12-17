@@ -116,24 +116,47 @@ try {
 		}),
 	);
 
-	// A POST can redirect back to the same URL. Arm both listeners before the
-	// submit so reload and assertions never race an in-flight navigation.
+	const settingsURL = new URL("/?view=slack", url).href;
+	const version = page.locator("input[name=version]");
+	// Use the server-rendered policy version as the completion barrier. Waiting
+	// only for "load" can attach to the previous same-URL document.
 	async function submitSettings(label, status, key) {
 		const button = page.getByRole("button", { name: label, exact: true });
-		const [, response] = await Promise.all([
-			page.waitForNavigation({ waitUntil: "load" }),
+		const before = Number(await version.inputValue());
+		const documentStart = await page.evaluate(() => performance.timeOrigin);
+		const [response] = await Promise.all([
 			page.waitForResponse(
 				(response) =>
 					response.request().method() === "POST" &&
-					response.url() === new URL("/?view=slack", url).href,
+					response.url() === settingsURL,
 			),
 			key ? button.press(key) : button.click(),
 		]);
 		assert.equal(response.status(), status, label);
+		if (status === 303) {
+			await page.waitForFunction(
+				(expected) => {
+					const input = document.querySelector("input[name=version]");
+					return (
+						input?.value === expected && document.readyState === "complete"
+					);
+				},
+				String(before + 1),
+			);
+		} else {
+			// Preview/validation navigate without advancing the policy version.
+			await page.waitForFunction(
+				(start) =>
+					performance.timeOrigin !== start &&
+					document.readyState === "complete",
+				documentStart,
+			);
+		}
 	}
 
 	async function verifyOff(key, expectedRows) {
-		await page.reload();
+		// Explicit fresh GET: never reload a same-URL POST history entry.
+		assert.equal((await page.goto(settingsURL)).status(), 200);
 		assert.equal(await toggle.isChecked(), false);
 		assert.equal(
 			await page.inputValue("[name=destination]"),
@@ -174,10 +197,9 @@ try {
 		() => document.activeElement?.getAttribute("role") === "alert",
 	);
 	await page.screenshot({ path: "dist/evidence/s1-error.png", fullPage: true });
-	await Promise.all([
-		page.waitForNavigation({ waitUntil: "load" }),
-		page.getByRole("link", { name: "Reload settings" }).click(),
-	]);
+	await page.getByRole("link", { name: "Reload settings" }).click();
+	await version.waitFor({ state: "attached" });
+	assert.equal(await version.inputValue(), "1");
 	assert.equal(await toggle.isChecked(), false);
 	await page.selectOption("[name=destination]", "fixture-news");
 	await toggle.check();
@@ -197,7 +219,7 @@ try {
 		env,
 		new FakeNotifications([{ outcome: "retry", afterSeconds: 600 }]),
 	);
-	await page.reload();
+	assert.equal((await page.goto(settingsURL)).status(), 200);
 	await page.getByText(/Next retry .* UTC/).waitFor();
 	async function captureHistory(state) {
 		for (const width of [360, 1440])
