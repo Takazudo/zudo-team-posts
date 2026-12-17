@@ -10,6 +10,7 @@ import { fakeDelivery } from "../examples/local/bindings.ts";
 import { handle } from "../packages/zudo-team-posts/dist/server.js";
 import "./protocol.test.mjs";
 import "./lifecycle.test.mjs";
+import "./history.test.mjs";
 import "./preferences.test.mjs";
 import "./autosave.test.mjs";
 

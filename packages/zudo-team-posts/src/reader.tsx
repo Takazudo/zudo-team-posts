@@ -1,4 +1,5 @@
 import { page } from "./account.js";
+import { historyRequest, historyView } from "./history.js";
 import type { Bindings, Identity } from "./auth.js";
 import { block, inlineCode } from "./blocks.js";
 import {
@@ -231,6 +232,8 @@ export async function articlePage(
 	try {
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
+		if (view === "history" && request.method === "POST")
+			return await historyRequest(request, env, me);
 		const settings = view === "public" || view === "team" || view === "slack";
 		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
@@ -331,7 +334,11 @@ export async function articlePage(
 		const visible = <T extends { shared: number }>(rows: T[]) =>
 			preview ? rows.filter((row) => row.shared) : rows;
 		const screen =
-			view === "post" ? "article" : view === "profile" ? "profile" : "feed";
+			view === "post"
+				? "article"
+				: view === "profile" || view === "history"
+					? view
+					: "feed";
 		const shell = (
 			inside: Parameters<typeof page>[0],
 			layout = "blog",
@@ -522,6 +529,7 @@ export async function articlePage(
 					}
 				/>,
 			);
+		if (view === "history") return shell(await historyView(request, env, me));
 		if (view === "public") return await publicSettings(request, env, me, shell);
 		if (settings)
 			return await notificationSettings(
@@ -728,6 +736,7 @@ export async function articlePage(
 								Back
 							</a>
 							<div class="push line">
+								{!!history.length && <a href={href("history", id)}>History</a>}
 								{!!history.length && <a href={href("write", id)}>Edit</a>}
 								{star(p)}
 								{bookmark(p)}
