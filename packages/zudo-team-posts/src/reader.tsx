@@ -21,7 +21,14 @@ import {
 	PostList,
 	StudioMark,
 } from "./studio.js";
-import { writingRequest, writingView } from "./writer.js";
+import { memberLifecycle, type PostFilter } from "./lifecycle.js";
+import {
+	EditorSettings,
+	historyHref,
+	SyncStatus,
+	writingRequest,
+	writingView,
+} from "./writer.js";
 import { navigationCode, navigationHash } from "./writerbundle.js";
 
 const href = (view: string, id = "") =>
@@ -368,6 +375,7 @@ export async function articlePage(
 								value={params.get("q") ?? ""}
 							/>
 						</form>
+						{view === "write" && <SyncStatus />}
 						<a class="push" href="/?view=assets" aria-label="Assets">
 							<Icon name="images" />
 						</a>
@@ -435,7 +443,7 @@ export async function articlePage(
 								aria-current={view === "drafts" ? "page" : undefined}
 							>
 								<Icon name="file-pen-line" />
-								Drafts
+								My posts
 							</a>
 							{me.role === "admin" && (
 								<a
@@ -498,9 +506,22 @@ export async function articlePage(
 					</main>
 				</div>,
 				200,
-				view !== "write",
+				view !== "write" && view !== "settings",
 			);
-		if (view === "write") return shell(await writingView(api, id, me));
+		if (view === "write")
+			return shell(
+				await writingView(api, memberLifecycle(env, request), id, me),
+			);
+		if (view === "settings")
+			return shell(
+				<EditorSettings
+					from={
+						/^[A-Za-z0-9_-]{1,64}$/.test(params.get("from") ?? "")
+							? (params.get("from") as string)
+							: ""
+					}
+				/>,
+			);
 		if (view === "public") return await publicSettings(request, env, me, shell);
 		if (settings)
 			return await notificationSettings(
@@ -511,22 +532,115 @@ export async function articlePage(
 				shell,
 			);
 		if (view === "drafts") {
-			const list = await api.drafts(params.get("cursor") ?? "");
+			const requested = params.get("filter");
+			const filter: PostFilter =
+				requested === "drafts" || requested === "published" ? requested : "all";
+			const list = await memberLifecycle(env, request).posts(
+				filter,
+				params.get("cursor") ?? "",
+			);
+			const tab = (name: PostFilter, label: string) => (
+				<a
+					href={"/?view=drafts" + (name === "all" ? "" : "&filter=" + name)}
+					aria-current={filter === name ? "page" : undefined}
+				>
+					{label} <span>{list.counts[name]}</span>
+				</a>
+			);
 			return shell(
-				<>
-					<h1>Drafts</h1>
-					{list.items.map((d) => (
-						<article>
-							<a href={href("write", d.id)}>{d.title}</a>
-							<p>
-								{d.owner === me.id ? "Your draft" : "Shared with you"} · v
-								{d.version}
-							</p>
-						</article>
-					))}
-					{!list.items.length && <p>No drafts yet.</p>}
+				<section class="manage">
+					<div class="between">
+						<h1>My posts</h1>
+						<a class="new-post" href="/?view=write">
+							<Icon name="plus" />
+							<span>New post</span>
+						</a>
+					</div>
+					<nav class="post-tabs" aria-label="Filter by status">
+						{tab("all", "All")}
+						{tab("drafts", "Drafts")}
+						{tab("published", "Published")}
+					</nav>
+					<div class="managed-posts">
+						{list.items.map((d) => {
+							const name = d.title || "Untitled draft";
+							return (
+								<div class="managed-post">
+									<div class="managed-title">
+										<h2>
+											<a href={href("write", d.id)}>{name}</a>
+										</h2>
+										<div class="managed-meta">
+											<span>
+												{d.owner === me.id ? "Your post" : "Shared with you"}
+											</span>
+											{timestamp(d.updated)}
+										</div>
+									</div>
+									<div class="status-group">
+										<span
+											class="status-tag"
+											data-status={d.published === null ? "draft" : "published"}
+										>
+											{d.published === null ? "Draft" : "Published"}
+										</span>
+										{d.changed ? (
+											<a
+												class="delta-info"
+												href={historyHref(d.id, true)}
+												title="Compare with the published post"
+											>
+												<Icon name="pencil" />
+												Unpublished changes
+											</a>
+										) : null}
+									</div>
+									<div class="row-actions">
+										{d.published !== null && (
+											<a
+												href={href("post", d.id)}
+												aria-label={"View " + name}
+												title="View published post"
+											>
+												<Icon name="eye" />
+											</a>
+										)}
+										{d.head > 0 && (
+											<a
+												href={historyHref(d.id)}
+												aria-label={"History of " + name}
+												title="History"
+											>
+												<Icon name="rotate-ccw" />
+											</a>
+										)}
+										<a
+											class="edit-link"
+											href={href("write", d.id)}
+											aria-label={"Edit " + name}
+										>
+											Edit
+										</a>
+									</div>
+								</div>
+							);
+						})}
+						{!list.items.length && (
+							<div class="empty-list">
+								<p>
+									{filter === "published"
+										? "No published posts yet."
+										: "No drafts yet."}
+								</p>
+								<a href="/?view=write">
+									<Icon name="plus" />
+									Start a draft
+								</a>
+							</div>
+						)}
+					</div>
 					{list.next && <a href={link("cursor", list.next)}>Load more</a>}
-				</>,
+				</section>,
 			);
 		}
 		if (view === "search")

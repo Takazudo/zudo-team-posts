@@ -403,7 +403,7 @@ export async function handle(
 				result.status === 200 &&
 				result.headers.get("Content-Type")?.startsWith("text/html")
 			) {
-				const writing = view === "write";
+				const writing = view === "write" || view === "settings";
 				result.headers.set(
 					"Content-Security-Policy",
 					headers["Content-Security-Policy"] +

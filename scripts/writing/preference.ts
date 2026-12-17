@@ -1,7 +1,9 @@
+import { load, save, watch } from "./settings.js";
+
 // Local to the authenticated device. No editor or network client on /account.
 const control = document.querySelector<HTMLInputElement>("[data-vim-member]");
-if (control?.dataset.vimMember) {
-	const key = "team-posts:" + control.dataset.vimMember + ":vim";
+const member = control?.dataset.vimMember;
+if (control && member) {
 	function unavailable(input: HTMLInputElement) {
 		input.disabled = true;
 		const status = document.getElementById("vim-status");
@@ -9,23 +11,15 @@ if (control?.dataset.vimMember) {
 			status.textContent = "Enable site storage to remember this preference.";
 	}
 	const sync = () => {
-		try {
-			control.checked = localStorage.getItem(key) === "on";
-		} catch {
-			unavailable(control);
-		}
+		control.checked = load(member).vim;
 	};
 	control.onchange = () => {
-		try {
-			localStorage.setItem(key, control.checked ? "on" : "off");
-		} catch {
+		if (!save(member, { ...load(member), vim: control.checked })) {
 			control.checked = !control.checked;
 			unavailable(control);
 		}
 	};
-	addEventListener("storage", (event) => {
-		if (event.key === key || event.key === null) sync();
-	});
+	watch(member, sync);
 	addEventListener("pageshow", sync);
 	sync();
 	control.closest<HTMLElement>("[hidden]")?.removeAttribute("hidden");

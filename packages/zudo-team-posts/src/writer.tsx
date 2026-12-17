@@ -1,10 +1,20 @@
 import { memberArticles, ArticleError, type Change } from "./domain.js";
+import { memberLifecycle } from "./lifecycle.js";
 import { memberMedia } from "./media.js";
 import type { Bindings, Identity } from "./auth.js";
 import { Icon } from "./icons.js";
 import { preferenceCode, writerCode, writerHash } from "./writerbundle.js";
 
 type Articles = ReturnType<typeof memberArticles>;
+type Lifecycle = ReturnType<typeof memberLifecycle>;
+const blankFields = { title: "", summary: "", topic: "", body: "" };
+async function editingState(lifecycle: Lifecycle, api: Articles, id: string) {
+	const [state, acl] = await Promise.all([
+		lifecycle.draft(id),
+		api.editors(id),
+	]);
+	return { ...state, coEditors: acl.coEditors };
+}
 async function snapshot(api: Articles, id: string) {
 	const acl = await api.editors(id);
 	const { title, summary, topic, body, first_seq } = await api.read(
@@ -27,7 +37,8 @@ export async function writingRequest(
 	const url = new URL(request.url),
 		id = url.searchParams.get("id") ?? "";
 	const api = memberArticles(env, request),
-		media = memberMedia(env, request);
+		media = memberMedia(env, request),
+		lifecycle = memberLifecycle(env, request);
 	try {
 		if (request.method === "GET") {
 			switch (url.searchParams.get("action")) {
@@ -43,6 +54,14 @@ export async function writingRequest(
 					);
 				case "snapshot":
 					return Response.json(await snapshot(api, id));
+				case "draft":
+					return Response.json(await editingState(lifecycle, api, id));
+				case "version":
+					return Response.json(
+						await lifecycle.snapshotOf(id, {
+							version: Number(url.searchParams.get("version")),
+						}),
+					);
 				case "assets":
 					return Response.json((await media.list()).assets);
 				case "members": {
@@ -78,16 +97,56 @@ export async function writingRequest(
 		const payload = await request.json();
 		if (!payload || typeof payload !== "object")
 			throw new ArticleError("invalid");
-		const { action, fields, key, expected, publish, target, allow } =
-			payload as {
-				action: string;
-				fields: Change;
-				key: string;
-				expected: number;
-				publish: boolean;
-				target: string;
-				allow: boolean;
-			};
+		const {
+			action,
+			fields,
+			key,
+			expected,
+			publish,
+			target,
+			allow,
+			revision,
+			head,
+			base,
+			name,
+			notes,
+			published,
+		} = payload as {
+			action: string;
+			fields: Change;
+			key: string;
+			expected: number;
+			publish: boolean;
+			target: string;
+			allow: boolean;
+			revision: number;
+			head: number;
+			base?: number;
+			name: string;
+			notes: string;
+			published: number;
+		};
+		switch (action) {
+			case "sync":
+				return Response.json(
+					await lifecycle.sync(id || undefined, {
+						revision,
+						fields,
+						key,
+						base,
+					}),
+				);
+			case "checkpoint":
+				return Response.json(
+					await lifecycle.checkpoint(id, { head, revision, name, notes, key }),
+				);
+			case "publish":
+				return Response.json(
+					await lifecycle.publish(id, { head, revision, key }),
+				);
+			case "withdraw":
+				return Response.json(await lifecycle.withdraw(id, { published }));
+		}
 		// A receipt lookup never replays the mutation. Scope the key to this
 		// authenticated member and check current editing rights on the exact version.
 		if (action === "receipt" && typeof key === "string") {
@@ -134,177 +193,587 @@ export async function writingRequest(
 	}
 }
 
-export async function writingView(api: Articles, id: string, me: Identity) {
+export const historyHref = (id: string, compare = false) =>
+	"/?view=history&id=" +
+	encodeURIComponent(id) +
+	(compare ? "&compare=published" : "");
+export const settingsHref = (from = "") =>
+	"/?view=settings&section=editor" +
+	(from ? "&from=" + encodeURIComponent(from) : "");
+
+/** Header slot for draft synchronization. Filled in by the writer client. */
+export function SyncStatus() {
+	return (
+		<button
+			type="button"
+			class="sync-status push"
+			data-sync-status=""
+			data-state="synced"
+			aria-haspopup="dialog"
+			aria-label="Draft sync · Synced"
+			hidden
+		>
+			<Icon name="cloud" />
+			<Icon name="pending" />
+			<Icon name="refresh-cw" />
+			<Icon name="cloud-off" />
+			<span>Synced</span>
+		</button>
+	);
+}
+
+function Choice({
+	pref,
+	label,
+	help,
+	options,
+}: {
+	pref: string;
+	label: string;
+	help?: string;
+	options: [string, string][];
+}) {
+	const id = "pref-" + pref;
+	return (
+		<div class="pref-row">
+			<div>
+				<label for={id}>{label}</label>
+				{help && <p>{help}</p>}
+			</div>
+			<select id={id} data-pref={pref}>
+				{options.map(([value, text]) => (
+					<option value={value}>{text}</option>
+				))}
+			</select>
+		</div>
+	);
+}
+function Toggle({
+	pref,
+	label,
+	help,
+}: {
+	pref: string;
+	label: string;
+	help?: string;
+}) {
+	const id = "pref-" + pref;
+	return (
+		<div class="pref-row">
+			<div>
+				<label for={id}>{label}</label>
+				{help && <p>{help}</p>}
+			</div>
+			<input id={id} type="checkbox" class="switch" data-pref={pref} />
+		</div>
+	);
+}
+const sizes = Array.from({ length: 15 }, (_, i) => String(i + 10));
+const heights = [
+	"1.2",
+	"1.3",
+	"1.4",
+	"1.5",
+	"1.6",
+	"1.75",
+	"1.9",
+	"2",
+	"2.2",
+	"2.4",
+];
+
+/** Personal settings > Editor. Values live in this browser and load in the client. */
+export function EditorSettings({
+	from,
+	inline,
+}: {
+	from: string;
+	inline?: boolean;
+}) {
+	return (
+		<section
+			class="personal"
+			id={inline ? "editor-settings-panel" : "editor-settings-page"}
+			data-editor-settings=""
+			aria-labelledby="personal-title"
+			hidden={inline}
+		>
+			<div class="prefs-heading">
+				<h1 id="personal-title" tabindex={-1}>
+					Personal settings
+				</h1>
+				{(from || inline) && (
+					<a
+						class="back-to-post"
+						id="back-to-editor"
+						href={
+							"/?view=write" + (from ? "&id=" + encodeURIComponent(from) : "")
+						}
+					>
+						<Icon name="chevron-left" />
+						Back to editor
+					</a>
+				)}
+			</div>
+			<nav class="pref-tabs" aria-label="Personal settings sections">
+				<a href="/account">
+					<Icon name="settings" />
+					General
+				</a>
+				<a href={settingsHref(from)} aria-current="page">
+					<Icon name="code" />
+					Editor
+				</a>
+			</nav>
+			<div class="prefs-body">
+				<fieldset class="prefs-controls" disabled>
+					<legend class="visually-hidden">Editor preferences</legend>
+					<section class="pref-section">
+						<h2>Text</h2>
+						<Choice
+							pref="family"
+							label="Font family"
+							options={[
+								["mono", "Monospace"],
+								["sans", "Sans-serif"],
+								["serif", "Serif"],
+							]}
+						/>
+						<Choice
+							pref="size"
+							label="Font size"
+							options={sizes.map((v) => [v, v + " px"])}
+						/>
+						<Choice
+							pref="height"
+							label="Line height"
+							options={heights.map((v) => [v, v])}
+						/>
+						<Choice
+							pref="spacing"
+							label="Editor padding"
+							options={[
+								["compact", "Compact"],
+								["regular", "Standard"],
+								["spacious", "Spacious"],
+							]}
+						/>
+					</section>
+					<section class="pref-section">
+						<h2>Layout</h2>
+						<Choice
+							pref="layout"
+							label="Markdown preview"
+							help="Automatic shows both panes when there’s room."
+							options={[
+								["auto", "Automatic"],
+								["tabs", "Tabs"],
+							]}
+						/>
+						<Toggle pref="wrap" label="Wrap long lines" />
+						<Toggle pref="numbers" label="Line numbers" />
+						<Toggle
+							pref="bar"
+							label="Status bar"
+							help="Show the cursor position and character count."
+						/>
+					</section>
+					<section class="pref-section">
+						<h2>Editing</h2>
+						<Toggle
+							pref="hanging"
+							label="Hanging indent"
+							help="Align wrapped lines with the text after a list marker."
+						/>
+						<Toggle
+							pref="spell"
+							label="Browser spellcheck"
+							help="Use your browser’s spelling settings for Markdown."
+						/>
+						<Toggle
+							pref="vim"
+							label="Vim mode"
+							help="Use Vim keys in Markdown. Type :w to save a checkpoint."
+						/>
+					</section>
+					<section class="pref-section">
+						<h2>Draft sync</h2>
+						<Choice
+							pref="delay"
+							label="Sync after a pause"
+							help="Drafts save locally after half a second and sync at least once a minute while you type."
+							options={[
+								["1", "1 second"],
+								["3", "3 seconds"],
+								["10", "10 seconds (default)"],
+								["30", "30 seconds"],
+							]}
+						/>
+					</section>
+					<div class="pref-reset">
+						<button type="button" data-pref-action="reset">
+							<Icon name="rotate-ccw" />
+							Reset editor settings
+						</button>
+						<output data-pref-undo="" hidden>
+							Editor settings reset.{" "}
+							<button type="button" data-pref-action="undo">
+								Undo
+							</button>
+						</output>
+					</div>
+				</fieldset>
+				<section class="pref-preview" aria-labelledby="sample-title">
+					<div class="between">
+						<h2 id="sample-title">Live preview</h2>
+						<output data-pref-saved="">
+							<Icon name="check" />
+							<span>Saved on this device</span>
+						</output>
+					</div>
+					<div class="sample" data-sample="">
+						<div class="caption">
+							<span>
+								<Icon name="code" /> Markdown
+							</span>
+							<button type="button" data-pref-action="sample">
+								<Icon name="undo" />
+								Reset sample
+							</button>
+						</div>
+						<div class="sample-mount" data-sample-mount="" />
+						<div class="info" data-sample-bar="">
+							<span data-sample-position="">Ln 1, Col 1</span>
+							<span data-sample-count="" />
+						</div>
+					</div>
+					<p class="muted">
+						Type here to try your settings. The sample is separate from your
+						posts.
+					</p>
+				</section>
+			</div>
+			{!inline && (
+				<>
+					<noscript>Enable JavaScript to change editor settings.</noscript>
+					<script
+						src={"/?view=write&action=client"}
+						integrity={writerHash}
+						defer
+					/>
+				</>
+			)}
+		</section>
+	);
+}
+
+export async function writingView(
+	api: Articles,
+	lifecycle: Lifecycle,
+	id: string,
+	me: Identity,
+) {
 	const initial = id
-		? await snapshot(api, id)
+		? await editingState(lifecycle, api, id)
 		: {
 				id: "",
 				owner: me.id,
-				version: 0,
-				live: false,
-				coEditors: [],
-				fields: { title: "", summary: "", topic: "", body: "" },
+				head: 0,
+				base: 0,
+				revision: 0,
+				published: null,
+				coEditors: [] as { id: string; name: string }[],
+				fields: blankFields,
+				publishedFields: null,
+				headFields: null,
 			};
+	const live = initial.published !== null;
 	return (
-		<section
-			class="writer"
-			data-initial={JSON.stringify(initial)}
-			aria-label="Write a post"
-		>
-			<div class="actions line">
-				<a href="/?view=drafts" aria-label="Back to drafts">
-					<Icon name="chevron-left" />
-					<span>Back</span>
-				</a>
-				<span id="state">
-					{id ? "Version " + initial.version : "New draft"}
-				</span>
-				<button type="button" id="share" aria-label="Co-editors">
-					<Icon name="users" />
-				</button>
-				<button type="button" id="save">
-					Save draft
-				</button>
-				<button type="button" id="publish">
-					{initial.live ? "Update" : "Publish"}
-				</button>
-			</div>
-			<div class="meta">
-				<textarea
-					rows={1}
-					id="title"
-					aria-label="Post title"
-					placeholder="Post title"
-					maxlength={240}
-				>
-					{initial.fields.title}
-				</textarea>
-				<input
-					id="topic"
-					aria-label="Topic"
-					placeholder="Topic"
-					maxlength={80}
-					value={initial.fields.topic}
-				/>
-				<datalist id="topics">
-					<option value="Team">Team</option>
-					<option value="Engineering">Engineering</option>
-					<option value="Design">Design</option>
-				</datalist>
-				<textarea
-					id="summary"
-					aria-label="Summary"
-					placeholder="Short summary for the feed and Slack (optional)"
-					rows={1}
-					maxlength={600}
-				>
-					{initial.fields.summary}
-				</textarea>
-			</div>
-			<div id="desk">
-				<div class="tools">
-					<div class="format">
-						<button type="button" id="heading" aria-label="Heading">
-							H₂
-						</button>
-						<button type="button" id="code" aria-label="Code block">
-							<Icon name="code" />
-						</button>
-						<button type="button" id="assets" aria-label="Insert image">
-							<Icon name="images" />
-						</button>
-						<button type="button" id="undo" aria-label="Undo">
-							<Icon name="undo" />
-						</button>
-						<button type="button" id="redo" aria-label="Redo">
-							<Icon name="redo" />
-						</button>
-					</div>
-					<div class="modes">
-						<button type="button" id="write">
-							Write
-						</button>
-						<button type="button" id="preview">
-							Preview
-						</button>
-					</div>
-					<div class="options">
+		<>
+			<section
+				class="writer"
+				data-initial={JSON.stringify(initial)}
+				aria-label="Write a post"
+			>
+				<div class="actions line">
+					<a href="/?view=drafts" aria-label="Back to my posts">
+						<Icon name="chevron-left" />
+						<span>Back</span>
+					</a>
+					<div class="publication">
 						<button
 							type="button"
-							id="quick"
-							aria-label="Save draft"
-							title="Save draft"
+							id="state"
+							aria-haspopup="menu"
+							aria-expanded="false"
+							aria-controls="status-menu"
+							data-status={live ? "published" : "draft"}
 						>
-							<Icon name="save" />
-							<span>Save draft</span>
+							<span class="status-tag">{live ? "Published" : "Draft"}</span>
+							<Icon name="chevron-down" />
 						</button>
-						<button type="button" id="vim" title="Vim mode">
-							Vim
-						</button>
-						<button type="button" id="zoom" aria-label="Maximize editor">
-							<Icon name="maximize" />
-							<Icon name="restore" />
-						</button>
+						<a
+							class="delta-link"
+							id="pending-edits"
+							href={historyHref(id, true)}
+							hidden
+						>
+							<Icon name="pencil" />
+							<span>Unpublished changes</span>
+						</a>
+					</div>
+					<button type="button" id="share" aria-label="Co-editors">
+						<Icon name="users" />
+					</button>
+					<a id="history" href={historyHref(id)} hidden={!id}>
+						<Icon name="rotate-ccw" />
+						<span>History</span>
+					</a>
+					<button type="button" id="save" title="Save a checkpoint (Ctrl+S)">
+						<Icon name="flag" />
+						<span>Save</span>
+					</button>
+					<button type="button" id="publish">
+						{live ? "Update" : "Publish"}
+					</button>
+				</div>
+				<div id="status-menu" class="status-menu" role="menu" hidden>
+					<h2>Post status</h2>
+					<button
+						type="button"
+						role="menuitemradio"
+						aria-checked={live ? "false" : "true"}
+						data-status-option="draft"
+					>
+						<span>
+							<span class="status-tag" data-status="draft">
+								Draft
+							</span>
+							<small>Only you and co-editors can read it.</small>
+						</span>
+						<Icon name="check" />
+					</button>
+					<button
+						type="button"
+						role="menuitemradio"
+						aria-checked={live ? "true" : "false"}
+						data-status-option="published"
+					>
+						<span>
+							<span class="status-tag" data-status="published">
+								Published
+							</span>
+							<small>Team members can read and comment.</small>
+						</span>
+						<Icon name="check" />
+					</button>
+					<div class="publication-links">
+						<a
+							role="menuitem"
+							id="view-published-menu"
+							href={"/?view=post&id=" + encodeURIComponent(id)}
+						>
+							<Icon name="eye" />
+							View published post
+						</a>
+						<a role="menuitem" id="compare-menu" href={historyHref(id, true)}>
+							<Icon name="pencil" />
+							Compare unpublished changes
+						</a>
 					</div>
 				</div>
-				<div class="panes">
-					<div id="source">
-						<div class="caption">
-							<Icon name="code" /> Markdown
-						</div>
-						<div id="mount" />
-					</div>
-					<hr
-						id="divider"
-						aria-controls="source render"
-						tabindex={0}
-						aria-label="Markdown width"
-						aria-orientation="vertical"
-						aria-valuemin={20}
-						aria-valuemax={80}
-						aria-valuenow={50}
+				<div class="meta">
+					<textarea
+						rows={1}
+						id="title"
+						aria-label="Post title"
+						placeholder="Post title"
+						maxlength={240}
+					>
+						{initial.fields.title}
+					</textarea>
+					<input
+						id="topic"
+						aria-label="Topic"
+						placeholder="Topic"
+						maxlength={80}
+						value={initial.fields.topic}
 					/>
-					<div id="render">
-						<div class="caption">
-							<Icon name="eye" /> Preview
+					<datalist id="topics">
+						<option value="Team">Team</option>
+						<option value="Engineering">Engineering</option>
+						<option value="Design">Design</option>
+					</datalist>
+					<textarea
+						id="summary"
+						aria-label="Summary"
+						placeholder="Short summary for the feed and Slack (optional)"
+						rows={1}
+						maxlength={600}
+					>
+						{initial.fields.summary}
+					</textarea>
+				</div>
+				<div id="desk" data-spacing="regular">
+					<div class="tools">
+						<div class="format">
+							<button type="button" id="heading" aria-label="Heading">
+								H₂
+							</button>
+							<button type="button" id="code" aria-label="Code block">
+								<Icon name="code" />
+							</button>
+							<button type="button" id="assets" aria-label="Insert image">
+								<Icon name="images" />
+							</button>
+							<button type="button" id="undo" aria-label="Undo">
+								<Icon name="undo" />
+							</button>
+							<button type="button" id="redo" aria-label="Redo">
+								<Icon name="redo" />
+							</button>
 						</div>
-						<section id="paper" tabindex={0} aria-label="Article preview" />
+						<div class="focus-meta">
+							<strong id="focus-title" />
+							<span class="status-tag" id="focus-status" />
+							<span id="focus-pending" hidden>
+								Unpublished changes
+							</span>
+						</div>
+						<div class="modes">
+							<button type="button" id="write">
+								Write
+							</button>
+							<button type="button" id="preview">
+								Preview
+							</button>
+						</div>
+						<div class="options">
+							<output
+								id="focus-sync"
+								class="sync-status"
+								data-sync-status=""
+								data-state="synced"
+							>
+								<Icon name="cloud" />
+								<Icon name="pending" />
+								<Icon name="refresh-cw" />
+								<Icon name="cloud-off" />
+								<span>Synced</span>
+							</output>
+							<button
+								type="button"
+								id="quick"
+								aria-label="Save checkpoint"
+								title="Save checkpoint"
+							>
+								<Icon name="flag" />
+								<span>Save</span>
+							</button>
+							<a
+								id="editor-settings"
+								href={settingsHref(id)}
+								aria-label="Editor settings"
+								title="Editor settings"
+							>
+								<Icon name="settings" />
+							</a>
+							<button type="button" id="zoom" aria-label="Maximize editor">
+								<Icon name="maximize" />
+								<Icon name="restore" />
+							</button>
+						</div>
 					</div>
+					<div class="panes">
+						<div id="source">
+							<div class="caption">
+								<Icon name="code" /> Markdown
+							</div>
+							<div id="mount" />
+						</div>
+						<hr
+							id="divider"
+							aria-controls="source render"
+							tabindex={0}
+							aria-label="Markdown width"
+							aria-orientation="vertical"
+							aria-valuemin={20}
+							aria-valuemax={80}
+							aria-valuenow={50}
+						/>
+						<div id="render">
+							<div class="caption">
+								<Icon name="eye" /> Preview
+							</div>
+							<section id="paper" tabindex={0} aria-label="Article preview" />
+						</div>
+					</div>
+					<div class="info">
+						<span id="position" />
+						<output id="notice" />
+						<span id="count" />
+					</div>
+					<dialog id="choices" aria-labelledby="prompt">
+						<h2 id="prompt">Draft options</h2>
+						<div id="answers" />
+						<form method="dialog">
+							<button type="submit">Cancel</button>
+						</form>
+					</dialog>
 				</div>
-				<div class="info">
-					<span id="position" />
-					<output id="notice" />
-					<span id="count" />
+				<div class="hint">
+					<Icon name="lock" />
+					<span id="hint">
+						Only you and your co-editors can see this draft.
+					</span>
+					<a
+						id="view-published"
+						class="view-post"
+						href={"/?view=post&id=" + encodeURIComponent(id)}
+						hidden={!live}
+					>
+						<Icon name="eye" />
+						<span>View published post</span>
+					</a>
+					<button id="fresh" type="button">
+						New draft
+					</button>
 				</div>
-				<dialog id="choices" aria-labelledby="prompt">
-					<h2 id="prompt">Draft options</h2>
-					<div id="answers" />
-					<form method="dialog">
-						<button type="submit">Cancel</button>
-					</form>
-				</dialog>
-			</div>
-			<div class="hint">
-				<Icon name="lock" /> Team editor{" "}
-				<span id="hint">Drafts stay private until shared.</span>
-				<a
-					id="history"
-					hidden={!id}
-					href={
-						"/?view=post&id=" +
-						encodeURIComponent(id) +
-						"&revision=" +
-						initial.version
-					}
+				<div
+					id="sync-panel"
+					class="sync-panel"
+					role="dialog"
+					aria-labelledby="sync-panel-title"
+					hidden
 				>
-					History
-				</a>
-				<button id="fresh" type="button">
-					New draft
-				</button>
-			</div>
-			<noscript>Enable JavaScript to edit this post.</noscript>
-			<script src={"/?view=write&action=client"} integrity={writerHash} defer />
-		</section>
+					<h2 id="sync-panel-title">Draft sync</h2>
+					<output id="sync-caption" />
+					<label>
+						Sync after a pause
+						<select id="sync-delay">
+							<option value="1">1 second</option>
+							<option value="3">3 seconds</option>
+							<option value="10">10 seconds (default)</option>
+							<option value="30">30 seconds</option>
+						</select>
+					</label>
+					<p class="muted">
+						Drafts save locally after 0.5 seconds. While you’re typing, they
+						sync at least once a minute.
+					</p>
+					<button type="button" id="sync-now">
+						<Icon name="refresh-cw" />
+						Sync now
+					</button>
+				</div>
+				<noscript>Enable JavaScript to edit this post.</noscript>
+				<script
+					src={"/?view=write&action=client"}
+					integrity={writerHash}
+					defer
+				/>
+			</section>
+			<EditorSettings from={id} inline />
+		</>
 	);
 }
