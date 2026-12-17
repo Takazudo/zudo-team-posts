@@ -1,6 +1,12 @@
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { invitationPath, invitations } from "./invitations.js";
-import { navigationHash, preferenceHash, writerHash } from "./writerbundle.js";
+import {
+	commentHash,
+	inboxHash,
+	navigationHash,
+	preferenceHash,
+	writerHash,
+} from "./writerbundle.js";
 
 export {
 	FakeNotifications,
@@ -404,15 +410,26 @@ export async function handle(
 				result.headers.get("Content-Type")?.startsWith("text/html")
 			) {
 				const writing = view === "write" || view === "settings";
+				// Article pages carry the comment composer, which uses the same editor styles.
+				const discussing = view === "post";
 				result.headers.set(
 					"Content-Security-Policy",
 					headers["Content-Security-Policy"] +
 						"; script-src '" +
 						(await integrity()) +
+						"' '" +
+						inboxHash +
 						"'" +
 						(writing
 							? " '" + writerHash + "'; style-src-elem 'self' 'unsafe-inline'"
-							: " '" + navigationHash + "'") +
+							: " '" +
+								navigationHash +
+								"'" +
+								(discussing
+									? " '" +
+										commentHash +
+										"'; style-src-elem 'self' 'unsafe-inline'"
+									: "")) +
 						"; connect-src 'self'; font-src 'self'",
 				);
 			}

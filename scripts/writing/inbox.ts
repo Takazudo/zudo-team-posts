@@ -1,0 +1,190 @@
+// Opens the notifications view as a menu under the header bell. Without this
+// script the bell is an ordinary link to the same server-rendered view. In-place
+// navigation can replace the header, so the bell is always looked up again.
+const bellOf = () => document.querySelector<HTMLAnchorElement>("[data-bell]");
+if (bellOf()) {
+	const menu = document.createElement("dialog");
+	menu.className = "pop inbox-pop";
+	menu.setAttribute("aria-label", "Notifications");
+	let current = new URL("/?view=notifications", location.href);
+	let loading = 0;
+
+	const badge = (unread: number) => {
+		const bell = bellOf();
+		if (!bell) return;
+		bell.setAttribute("aria-label", "Notifications, " + unread + " unread");
+		let mark = bell.querySelector(".badge");
+		if (!unread) return mark?.remove();
+		if (!mark) {
+			mark = document.createElement("span");
+			mark.className = "badge";
+			bell.append(mark);
+		}
+		mark.textContent = unread > 99 ? "99+" : String(unread);
+	};
+	const place = (bell: HTMLElement) => {
+		const box = bell.getBoundingClientRect();
+		const view = document.documentElement.clientWidth;
+		const width = menu.offsetWidth || Math.min(408, view - 16);
+		menu.style.top = Math.round(box.bottom + 6) + "px";
+		menu.style.left =
+			Math.round(
+				Math.max(8, Math.min(box.right + 8 - width, view - width - 8)),
+			) + "px";
+	};
+	const addClose = () => {
+		const close = document.createElement("button");
+		close.type = "button";
+		close.className = "inbox-close";
+		close.setAttribute("aria-label", "Close notifications");
+		close.textContent = "×";
+		close.onclick = () => menu.close();
+		menu.prepend(close);
+	};
+	const message = (text: string, retry: boolean) => {
+		const box = document.createElement("div");
+		box.className = "nothing";
+		box.setAttribute("role", retry ? "alert" : "status");
+		box.append(text);
+		if (retry) {
+			const again = document.createElement("button");
+			again.type = "button";
+			again.className = "quiet";
+			again.textContent = "Try again";
+			again.onclick = () => void load(current);
+			const full = document.createElement("a");
+			full.href = current.href;
+			full.textContent = "Open notifications";
+			box.append(again, full);
+		}
+		menu.replaceChildren(box);
+		addClose();
+	};
+	async function load(url: URL, focus = false) {
+		current = new URL(url);
+		const ticket = ++loading;
+		const request = new URL(url);
+		request.searchParams.set("panel", "1");
+		if (!menu.querySelector(".inbox")) message("Loading notifications…", false);
+		menu.setAttribute("aria-busy", "true");
+		try {
+			const response = await fetch(request, {
+				credentials: "same-origin",
+				headers: { Accept: "text/html" },
+			});
+			if (!response.ok) throw Error(String(response.status));
+			const html = await response.text();
+			if (ticket !== loading) return;
+			menu.innerHTML = html;
+			addClose();
+			const panel = menu.querySelector<HTMLElement>(".inbox");
+			badge(Number(panel?.dataset.unread ?? 0));
+			if (focus)
+				menu.querySelector<HTMLElement>(".switch [aria-current=page]")?.focus();
+		} catch {
+			if (ticket === loading) message("Couldn’t load notifications.", true);
+		} finally {
+			if (ticket === loading) menu.removeAttribute("aria-busy");
+		}
+	}
+	document.addEventListener(
+		"click",
+		(event) => {
+			const bell = (
+				event.target as Element | null
+			)?.closest?.<HTMLAnchorElement>("[data-bell]");
+			if (
+				!bell ||
+				event.button !== 0 ||
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey ||
+				event.altKey
+			)
+				return;
+			event.preventDefault();
+			event.stopPropagation();
+			if (menu.open) return menu.close();
+			const root = bell.closest(".tp") ?? document.body;
+			if (menu.parentElement !== root) root.append(menu);
+			menu.show();
+			place(bell);
+			void load(new URL(bell.href), true);
+		},
+		true,
+	);
+	menu.addEventListener("click", (event) => {
+		const link = (event.target as Element).closest<HTMLAnchorElement>(
+			".switch a, .inbox-more",
+		);
+		if (!link) return;
+		event.preventDefault();
+		event.stopPropagation();
+		void load(new URL(link.href), true);
+	});
+	menu.addEventListener("submit", async (event) => {
+		const form = event.target as HTMLFormElement;
+		event.preventDefault();
+		event.stopPropagation();
+		const body = new URLSearchParams(
+			new FormData(form, event.submitter) as unknown as Record<string, string>,
+		);
+		try {
+			const response = await fetch(
+				// form.action would name the submit button called "action".
+				new URL(form.getAttribute("action") ?? "", location.href),
+				{
+					method: "POST",
+					credentials: "same-origin",
+					headers: {
+						Accept: "application/json",
+						"Content-Type": "application/x-www-form-urlencoded",
+					},
+					body,
+				},
+			);
+			if (!response.ok) throw Error(String(response.status));
+			badge(((await response.json()) as { unread: number }).unread);
+		} catch {
+			return message("Couldn’t update notifications.", true);
+		}
+		await load(current);
+	});
+	menu.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			event.preventDefault();
+			menu.close();
+		}
+	});
+	menu.addEventListener("close", () => bellOf()?.focus());
+	document.addEventListener("pointerdown", (event) => {
+		const node = event.target as Node;
+		if (menu.open && !menu.contains(node) && !bellOf()?.contains(node))
+			menu.close();
+	});
+	document.addEventListener("zfb:before-swap", () => {
+		if (menu.open) menu.close();
+	});
+	addEventListener("resize", () => {
+		const bell = bellOf();
+		if (menu.open && bell) place(bell);
+	});
+	const recount = async () => {
+		try {
+			const count = new URL("/?view=notifications&count=1", location.href);
+			const response = await fetch(count, {
+				credentials: "same-origin",
+				headers: { Accept: "application/json" },
+			});
+			if (response.ok)
+				badge(((await response.json()) as { unread: number }).unread);
+		} catch {
+			/* Keep the last known count. */
+		}
+	};
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "visible") recount();
+	});
+	// The persisted header keeps its old badge across in-place navigation.
+	document.addEventListener("zfb:after-swap", recount);
+}

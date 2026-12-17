@@ -3,23 +3,36 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
-const result = await build({
-	entryPoints: ["scripts/writing/client.ts"],
-	bundle: true,
-	metafile: true,
-	write: false,
-	// Extensions must share a single CodeMirror state and view instance.
-	alias: Object.fromEntries(
-		["state", "view", "commands", "language", "search"].map((name) => {
-			const id = "@codemirror/" + name;
-			return [id, fileURLToPath(import.meta.resolve(id))];
-		}),
-	),
-	format: "iife",
-	target: "es2022",
-	minify: true,
-	legalComments: "eof",
-});
+const editorBundle = (entry) =>
+	build({
+		entryPoints: [entry],
+		bundle: true,
+		metafile: true,
+		write: false,
+		// Extensions must share a single CodeMirror state and view instance.
+		alias: Object.fromEntries(
+			["state", "view", "commands", "language", "search"].map((name) => {
+				const id = "@codemirror/" + name;
+				return [id, fileURLToPath(import.meta.resolve(id))];
+			}),
+		),
+		format: "iife",
+		target: "es2022",
+		minify: true,
+		legalComments: "eof",
+	});
+const result = await editorBundle("scripts/writing/client.ts");
+const comment = await editorBundle("scripts/writing/comment.ts");
+const inbox = (
+	await build({
+		entryPoints: ["scripts/writing/inbox.ts"],
+		bundle: true,
+		write: false,
+		format: "iife",
+		target: "es2022",
+		minify: true,
+	})
+).outputFiles[0].text;
 const preference = (
 	await build({
 		entryPoints: ["scripts/writing/preference.ts"],
@@ -64,6 +77,7 @@ const digest = (text) =>
 const source = withNotices(result);
 const hash = digest(source);
 const navigationSource = withNotices(navigation);
+const commentSource = withNotices(comment);
 writeFileSync(
 	"packages/zudo-team-posts/src/writerbundle.ts",
 	"export const preferenceCode:string=" +
@@ -78,5 +92,13 @@ writeFileSync(
 		JSON.stringify(navigationSource).replaceAll("$" + "{", "\\u0024{") +
 		";\nexport const navigationHash:string=" +
 		JSON.stringify(digest(navigationSource)) +
+		";\nexport const commentCode:string=" +
+		JSON.stringify(commentSource).replaceAll("$" + "{", "\\u0024{") +
+		";\nexport const commentHash:string=" +
+		JSON.stringify(digest(commentSource)) +
+		";\nexport const inboxCode:string=" +
+		JSON.stringify(inbox).replaceAll("$" + "{", "\\u0024{") +
+		";\nexport const inboxHash:string=" +
+		JSON.stringify(digest(inbox)) +
 		";\n",
 );

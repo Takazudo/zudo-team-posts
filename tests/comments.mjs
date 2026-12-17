@@ -1,0 +1,450 @@
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync } from "node:fs";
+import { chromium } from "playwright";
+import { migrate, post, seed, worker } from "../scripts/local.mjs";
+import {
+	memberArticles,
+	memberLifecycle,
+} from "../packages/zudo-team-posts/dist/server.js";
+
+const fixtures = JSON.parse(
+	readFileSync(new URL("./fixtures/comment-cases.json", import.meta.url)),
+);
+const cases = Object.fromEntries(
+	fixtures.cases.map((c) => [c.key, c.markdown]),
+);
+const mf = await worker();
+const browser = await chromium.launch({
+	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+});
+const errors = [];
+try {
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const env = await mf.getBindings(),
+		url = await mf.ready;
+	const kit = await seed(mf, "Kit Vale");
+	const join = async (email, name) => {
+		await post(mf, { action: "invite", email }, kit);
+		const verified = await post(mf, {
+			action: "verify",
+			code: mf.messages.at(-1).code,
+		});
+		const cookie = verified.headers.get("set-cookie").split(";")[0];
+		await post(mf, { action: "profile", name }, cookie);
+		return cookie;
+	};
+	const ren = await join("ren@example.test", "Ren Ito");
+	const renId = await db
+		.prepare("SELECT id FROM user WHERE email='ren@example.test'")
+		.first("id");
+	const request = (cookie) =>
+		new Request(url, {
+			method: "POST",
+			headers: { cookie, origin: url.origin },
+		});
+	const { id } = await memberArticles(env, request(kit)).save(
+		{
+			title: "A fold through the harbour",
+			summary: "Printing a pocket map for the ferry walk.",
+			topic: "Design",
+			body: "## The pocket test\nThe first proof folded through the orange ferry marker.\n## Next test\nWe’ll move the crease one grid square.",
+		},
+		{ expected: 0, key: crypto.randomUUID(), publish: true },
+	);
+	await memberLifecycle(env, request(kit)).comment(id, {
+		body: "Good catch. I’ll move the fold east.",
+		key: crypto.randomUUID(),
+	});
+	const article = url.href + "?view=post&id=" + id;
+	const comments = () =>
+		db
+			.prepare(
+				"SELECT body FROM tp_comments WHERE author=? ORDER BY recorded,id",
+			)
+			.bind(renId)
+			.all()
+			// Comments in the same second have no defined order.
+			.then((r) => r.results.map((row) => row.body).sort());
+	async function context(cookie, options = {}) {
+		const ctx = await browser.newContext({
+			reducedMotion: "reduce",
+			...options,
+		});
+		await ctx.addCookies([
+			{
+				name: cookie.split("=")[0],
+				value: cookie.slice(cookie.indexOf("=") + 1),
+				url: url.href,
+				httpOnly: true,
+			},
+		]);
+		return ctx;
+	}
+	async function open(ctx, href = article) {
+		const page = await ctx.newPage();
+		page.setDefaultTimeout(5000);
+		page.on("pageerror", (e) => errors.push(e.message));
+		page.on("dialog", (d) => {
+			errors.push("Unexpected dialog " + d.message());
+			void d.dismiss();
+		});
+		await page.goto(href);
+		return page;
+	}
+	const editor = (page) => page.locator("#answer .cm-content");
+	const text = (page) => page.locator("#answer textarea").inputValue();
+
+	// Article preferences apply, with line numbers forced off.
+	const ctx = await context(ren);
+	await ctx.addInitScript(
+		([member, prefs]) => {
+			if (!sessionStorage.getItem("seeded")) {
+				localStorage.setItem(
+					"team-posts:" + member + ":editor",
+					JSON.stringify(prefs),
+				);
+				sessionStorage.setItem("seeded", "1");
+			}
+		},
+		[renId, fixtures.preferences[1]],
+	);
+	const page = await open(ctx);
+	await editor(page).waitFor();
+	assert.equal(await page.locator("#answer textarea").isHidden(), true);
+	assert.equal(await page.locator("#answer .cm-gutters").count(), 0);
+	const style = () =>
+		editor(page).evaluate((el) => ({
+			size: getComputedStyle(el).fontSize,
+			family: getComputedStyle(el).fontFamily,
+			spell: el.getAttribute("spellcheck"),
+			label: el.getAttribute("aria-label"),
+		}));
+	assert.deepEqual(
+		{ ...(await style()), family: (await style()).family.split(",")[0] },
+		{ size: "20px", family: "Inter", spell: "true", label: "Write a comment" },
+	);
+	assert.equal(await page.locator("#answer .comment-bar").isHidden(), true);
+	assert.equal(
+		await page.locator("#answer .composer").getAttribute("data-spacing"),
+		"compact",
+	);
+
+	// Another tab changes preferences; the composer follows without line numbers.
+	const other = await ctx.newPage();
+	await other.goto(article);
+	await other.evaluate(
+		([member, prefs]) =>
+			localStorage.setItem(
+				"team-posts:" + member + ":editor",
+				JSON.stringify({
+					...prefs,
+					size: 14,
+					numbers: true,
+					bar: true,
+					vim: false,
+				}),
+			),
+		[renId, fixtures.preferences[0]],
+	);
+	await other.close();
+	await page.waitForFunction(
+		() =>
+			getComputedStyle(document.querySelector("#answer .cm-content"))
+				.fontSize === "14px",
+	);
+	assert.equal(await page.locator("#answer .cm-gutters").count(), 0);
+	assert.equal(await page.locator("#answer .comment-bar").isVisible(), true);
+
+	// Write and Preview keep text, selection, focus and undo history.
+	await editor(page).click();
+	await page.keyboard.type("Draft line");
+	await page.keyboard.press("Enter");
+	await page.keyboard.press("Enter");
+	await page.keyboard.insertText(cases.roundtrip);
+	await page.keyboard.press("Shift+ArrowLeft");
+	await page.keyboard.press("Shift+ArrowLeft");
+	const before = await page.evaluate(() => {
+		const s = getSelection();
+		return s.toString();
+	});
+	assert.equal(before, "r)");
+	await page.getByRole("button", { name: "Preview", exact: true }).click();
+	const preview = await page.locator("#answer .comment-preview").innerHTML();
+	assert.match(preview, /Friday at the pier/);
+	assert.equal(
+		await page.evaluate(() => document.activeElement.className),
+		"comment-body comment-preview",
+	);
+	await page.keyboard.press("Control+s");
+	await page.getByRole("button", { name: "Write", exact: true }).click();
+	assert.equal(
+		await page.evaluate(() =>
+			document.activeElement.classList.contains("cm-content"),
+		),
+		true,
+	);
+	assert.equal(await page.evaluate(() => getSelection().toString()), "r)");
+	await page.keyboard.press("Control+z");
+	assert.ok((await text(page)).startsWith("Draft line"));
+	assert.ok(!(await text(page)).includes("Harbour map"));
+	await page.keyboard.press("Control+y");
+	assert.ok((await text(page)).includes("Harbour map"));
+	await page.keyboard.press("Control+s");
+	assert.deepEqual(await comments(), []);
+
+	// Unsent text survives a reload, separately from article drafts.
+	await page.waitForTimeout(700);
+	await page.reload();
+	await editor(page).waitFor();
+	assert.ok((await text(page)).includes("Harbour map"));
+	assert.equal(
+		await page.locator("[data-comment-status]").textContent(),
+		"Restored your unsent comment.",
+	);
+	const stored = await page.evaluate(() => Object.keys(localStorage));
+	assert.ok(
+		stored.includes(url.origin + ":" + renId + ":comment:" + id) ||
+			stored.includes(
+				"team-posts:" + url.origin + ":" + renId + ":comment:" + id,
+			),
+	);
+
+	// Unsafe input is refused before any write and the draft is kept.
+	await editor(page).click();
+	await page.keyboard.press("Control+a");
+	await page.keyboard.insertText(cases.unsafe);
+	await page.keyboard.press("Control+Enter");
+	await page.locator("[data-comment-status][role=alert]").waitFor();
+	assert.ok((await text(page)).includes("<script>"));
+	assert.deepEqual(await comments(), []);
+	assert.equal(await page.evaluate(() => window.__example), undefined);
+	await page.getByRole("button", { name: "Preview", exact: true }).click();
+	assert.equal(
+		await page.locator("#answer .comment-preview script").count(),
+		0,
+	);
+	assert.equal(
+		await page
+			.locator('#answer .comment-preview a[href^="javascript"]')
+			.count(),
+		0,
+	);
+	await page.getByRole("button", { name: "Write", exact: true }).click();
+
+	// The posted comment equals its preview.
+	await page.keyboard.press("Control+a");
+	await page.keyboard.insertText(cases.roundtrip);
+	await page.getByRole("button", { name: "Preview", exact: true }).click();
+	const shown = await page.locator("#answer .comment-preview").innerHTML();
+	await page.keyboard.press("Control+Enter");
+	await page
+		.locator("[data-comment-status]", { hasText: "Comment posted." })
+		.waitFor();
+	const posted = page.locator("#thread .message").last();
+	assert.equal(await posted.locator(".comment-body").innerHTML(), shown);
+	assert.equal(await text(page), "");
+	assert.equal(
+		await page.locator("[data-comment-count]").first().textContent(),
+		"2",
+	);
+	await page.reload();
+	assert.equal(
+		await page
+			.locator("#thread .message")
+			.last()
+			.locator(".comment-body")
+			.innerHTML(),
+		shown,
+	);
+	assert.deepEqual(await comments(), [cases.roundtrip]);
+
+	// A lost acknowledgement is retried with the same key: one comment.
+	let dropped = 0;
+	const posts = (u) => u.searchParams.get("view") === "post";
+	await page.route(posts, async (route) => {
+		if (route.request().method() === "POST" && !dropped++) {
+			await route.fetch();
+			return route.abort("connectionreset");
+		}
+		return route.continue();
+	});
+	await editor(page).click();
+	await page.keyboard.insertText(cases.retry);
+	await page.getByRole("button", { name: "Post comment" }).click();
+	await page.locator("[data-comment-status][role=alert]").waitFor();
+	assert.equal(await text(page), cases.retry);
+	await page.getByRole("button", { name: "Post comment" }).click();
+	await page
+		.locator("[data-comment-status]", { hasText: "Comment posted." })
+		.waitFor();
+	assert.deepEqual(await comments(), [cases.roundtrip, cases.retry].sort());
+	assert.equal(await page.locator("#thread .message").count(), 3);
+	await page.unroute(posts);
+
+	// Vim :w never posts.
+	await page.evaluate((member) => {
+		const key = "team-posts:" + member + ":editor";
+		const prefs = JSON.parse(localStorage.getItem(key));
+		localStorage.setItem(key, JSON.stringify({ ...prefs, vim: true }));
+	}, renId);
+	await page.reload();
+	await editor(page).click();
+	await page.keyboard.type("iVim note");
+	await page.keyboard.press("Escape");
+	await page.keyboard.type(":w");
+	await page.keyboard.press("Enter");
+	await page.waitForTimeout(300);
+	assert.ok((await text(page)).includes("Vim note"));
+	assert.equal((await comments()).length, 2);
+	assert.match(
+		await page.locator("[data-comment-mode]").textContent(),
+		/NORMAL/,
+	);
+
+	// Layout: no horizontal overflow at the review widths, light and dark.
+	await page.evaluate((member) => {
+		const key = "team-posts:" + member + ":editor";
+		const prefs = JSON.parse(localStorage.getItem(key));
+		localStorage.setItem(key, JSON.stringify({ ...prefs, vim: false }));
+	}, renId);
+	await memberLifecycle(env, request(ren)).comment(id, {
+		body: cases.long,
+		key: crypto.randomUUID(),
+	});
+	mkdirSync("dist/evidence", { recursive: true });
+	for (const colorScheme of ["light", "dark"])
+		for (const width of [
+			360, 390, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
+		]) {
+			await page.setViewportSize({ width, height: 900 });
+			await page.emulateMedia({ colorScheme });
+			await page.goto(article + "#comments");
+			await editor(page).waitFor();
+			assert.equal(
+				await page.evaluate(() => document.documentElement.scrollWidth),
+				width,
+				"overflow at " + width,
+			);
+			const box = await page.locator("#answer .composer").boundingBox();
+			assert.ok(
+				box.x >= 0 && box.x + box.width <= width,
+				"composer at " + width,
+			);
+			assert.equal(await page.locator(".comment-modes").isVisible(), true);
+			if (width === 390 || width === 1280)
+				await page.screenshot({
+					path: "dist/evidence/comments-" + colorScheme + "-" + width + ".png",
+				});
+		}
+
+	// Bell, filters, per-item and bulk read state, deep links.
+	const owner = await context(kit, { viewport: { width: 1280, height: 900 } });
+	const inbox = await open(owner, url.href + "?view=feed");
+	const bell = inbox.locator("#bell");
+	assert.equal(
+		await bell.getAttribute("aria-label"),
+		"Notifications, 3 unread",
+	);
+	assert.match(
+		await inbox
+			.locator("article", { hasText: "A fold through the harbour" })
+			.innerText(),
+		/4/,
+	);
+	await bell.click();
+	const menu = inbox.locator("dialog.inbox-pop");
+	await menu.locator(".noti").first().waitFor();
+	assert.equal(await menu.locator(".noti.unread").count(), 3);
+	await inbox.screenshot({
+		path: "dist/evidence/notifications-light-1280.png",
+	});
+	await menu
+		.getByRole("button", { name: /Mark as read/ })
+		.first()
+		.click();
+	await inbox.waitForFunction(() =>
+		document
+			.querySelector("#bell")
+			.getAttribute("aria-label")
+			.includes("2 unread"),
+	);
+	await menu.getByRole("link", { name: "Unread 2" }).click();
+	await inbox.waitForFunction(
+		() => document.querySelectorAll("dialog.inbox-pop .noti").length === 2,
+	);
+	await inbox.keyboard.press("Escape");
+	assert.equal(await menu.isVisible(), false);
+	assert.equal(await inbox.evaluate(() => document.activeElement.id), "bell");
+	await bell.click();
+	await menu.locator(".noti-link").first().click();
+	await inbox.waitForURL(/view=post/);
+	assert.match(inbox.url(), /#comment-/);
+	await inbox.locator(".message:target").waitFor();
+	await bell.click();
+	await menu.getByRole("button", { name: "Mark all as read" }).click();
+	await inbox.waitForFunction(() => !document.querySelector("#bell .badge"));
+	await menu.getByRole("link", { name: "Unread 0" }).waitFor();
+	assert.equal(await menu.locator(".noti.unread").count(), 0);
+
+	// In-place navigation keeps the bell and re-enhances the next composer.
+	const { id: second } = await memberArticles(env, request(kit)).save(
+		{
+			title: "Walking the west path",
+			summary: "",
+			topic: "Design",
+			body: "Low tide.",
+		},
+		{ expected: 0, key: crypto.randomUUID(), publish: true },
+	);
+	await inbox.goto(article);
+	await inbox.locator("#answer .cm-content").waitFor();
+	await inbox.evaluate(() => {
+		window.__samePage = true;
+	});
+	await memberLifecycle(env, request(ren)).comment(id, {
+		body: "Arrived while reading",
+		key: crypto.randomUUID(),
+	});
+	await inbox.getByRole("link", { name: "Back" }).first().click();
+	await inbox.waitForURL(/view=feed/);
+	await inbox.waitForFunction(
+		() =>
+			document.querySelector("#bell")?.getAttribute("aria-label") ===
+			"Notifications, 1 unread",
+	);
+	assert.equal(await inbox.locator("#bell .badge").innerText(), "1");
+	await inbox
+		.getByRole("link", { name: "Walking the west path", exact: true })
+		.click();
+	await inbox.waitForURL(new RegExp("id=" + second));
+	await inbox.locator("#answer .cm-content").waitFor();
+	assert.equal(await inbox.locator("#answer textarea").isHidden(), true);
+	assert.equal(await inbox.locator("#answer .cm-editor").count(), 1);
+	assert.equal(
+		await inbox.evaluate(() => window.__samePage === true),
+		true,
+		"in-place navigation",
+	);
+	await inbox.locator("#bell").click();
+	await menu.locator(".inbox").waitFor();
+	await inbox.keyboard.press("Escape");
+
+	// Without JavaScript the thread, form and notifications still work.
+	const plain = await context(ren, { javaScriptEnabled: false });
+	const fallback = await open(plain);
+	await fallback.locator("#answer textarea").fill("Posted without scripts");
+	await fallback.getByRole("button", { name: "Post comment" }).click();
+	await fallback.waitForURL(/#comment-/);
+	assert.match(
+		await fallback.locator("#thread").innerText(),
+		/Posted without scripts/,
+	);
+	await fallback.goto(url.href + "?view=notifications");
+	await fallback.locator(".inbox h2").waitFor();
+	assert.deepEqual(errors, []);
+	console.log("Comment composer, thread and notification history passed");
+} finally {
+	await browser.close();
+	await mf.dispose();
+}

@@ -1,0 +1,366 @@
+import { createEditor } from "@takazudo/zudo-editor";
+import { vimMode, type VimStatus } from "@takazudo/zudo-editor/vim";
+import {
+	commentLimit,
+	commentMarkup,
+	commentProblem,
+} from "../../packages/zudo-team-posts/src/commentmarkup.js";
+import {
+	editorConfig,
+	load,
+	watch,
+	type EditorPreferences,
+} from "./settings.js";
+
+type Pending = { body: string; key: string };
+type Recovery = { text: string; pending?: Pending };
+type Posted = { id: string; count: number; html: string };
+type Failure = { error?: string; message?: string };
+
+// In-place navigation can run this after the composer has already left the page.
+const found = document.querySelector<HTMLFormElement>("[data-comment-form]");
+if (found?.dataset.member && found.dataset.post)
+	enhance(found, found.dataset.member, found.dataset.post);
+function enhance(form: HTMLFormElement, member: string, post: string) {
+	function part<T extends Element = HTMLElement>(
+		selector: string,
+		scope: ParentNode = form as HTMLFormElement,
+	) {
+		const node = scope.querySelector<T>(selector);
+		if (!node) throw Error("Missing " + selector);
+		return node;
+	}
+	const composer = part(".composer");
+	const field = part<HTMLTextAreaElement>("textarea");
+	const mount = part(".comment-mount");
+	const paper = part(".comment-preview");
+	const modes = part(".comment-modes");
+	const bar = part(".comment-bar");
+	const status = part<HTMLOutputElement>("[data-comment-status]");
+	const submit = part<HTMLButtonElement>("button[type=submit]");
+	const length = part("[data-comment-length]");
+	const modeLabel = part("[data-comment-mode]");
+	const thread = part("[data-thread]", document);
+	const writeTab = part<HTMLButtonElement>("[data-mode=write]", modes);
+	const previewTab = part<HTMLButtonElement>("[data-mode=preview]", modes);
+	const target = post,
+		root = form;
+	const os = matchMedia("(prefers-color-scheme: dark)");
+	// Unsent comments are kept apart from article drafts and other posts.
+	const slot =
+		"team-posts:" + location.origin + ":" + member + ":comment:" + post;
+	const attributes = {
+		"aria-label": "Write a comment",
+		"aria-describedby": "comment-help",
+		"aria-multiline": "true",
+	};
+
+	function read(): Recovery {
+		try {
+			const value = JSON.parse(localStorage.getItem(slot) ?? "null");
+			if (value && typeof value.text === "string")
+				return {
+					text: value.text,
+					pending:
+						value.pending &&
+						typeof value.pending.body === "string" &&
+						typeof value.pending.key === "string"
+							? value.pending
+							: undefined,
+				};
+		} catch {
+			/* Recovery is optional. */
+		}
+		return { text: "" };
+	}
+	const recovery = read();
+	let pending = recovery.pending;
+	let sending = false,
+		composing = false,
+		previewing = false,
+		vimState = "",
+		scroll = 0,
+		timer = 0;
+	function store() {
+		clearTimeout(timer);
+		timer = 0;
+		const text = editor.getText();
+		try {
+			if (!text && !pending) localStorage.removeItem(slot);
+			else localStorage.setItem(slot, JSON.stringify({ text, pending }));
+		} catch {
+			/* Storage may be full or disabled; the composer keeps working. */
+		}
+	}
+	function schedule() {
+		clearTimeout(timer);
+		timer = window.setTimeout(store, 500);
+	}
+
+	let preferences: EditorPreferences = load(member);
+	const vim = () =>
+		preferences.vim
+			? vimMode(
+					() => {},
+					(state: VimStatus | null) => {
+						vimState = state ?? "";
+						counter();
+					},
+				)
+			: null;
+	function apply() {
+		composer.dataset.spacing = preferences.spacing;
+		composer.style.setProperty("--comment-size", preferences.size + "px");
+		composer.style.setProperty("--comment-line", String(preferences.height));
+		bar.hidden = !preferences.bar;
+		if (!preferences.vim) vimState = "";
+		counter();
+	}
+
+	const restored = !field.value && !!recovery.text;
+	const initial = field.value || recovery.text;
+	let ready = false;
+	const editor = createEditor({
+		parent: mount,
+		text: initial,
+		documentId: slot,
+		markdown: true,
+		markdownKeys: "continue-markup",
+		tokenClasses: true,
+		dark: os.matches,
+		...editorConfig(preferences, "comment", attributes),
+		vim: vim(),
+		commands: [
+			{
+				key: "Mod-Enter",
+				priority: 20,
+				run: () => {
+					void send();
+					return true;
+				},
+			},
+			// Saving belongs to article checkpoints. In a comment it does nothing.
+			{ key: "Mod-s", priority: 20, run: () => true },
+		],
+		onChange: () => {
+			field.value = editor.getText();
+			changed();
+			schedule();
+		},
+	});
+	const theme = () => editor.configure({ dark: os.matches });
+	os.addEventListener("change", theme);
+	const unwatch = watch(member, (next) => {
+		preferences = next;
+		editor.configure({
+			...editorConfig(preferences, "comment", attributes),
+			vim: vim(),
+		});
+		apply();
+	});
+	ready = true;
+	field.hidden = true;
+	field.required = false;
+	mount.hidden = false;
+	modes.hidden = false;
+	apply();
+	field.value = editor.getText();
+	if (restored) say("Restored your unsent comment.");
+
+	function counter() {
+		if (!ready) return;
+		const size = [...editor.getText()].length;
+		length.textContent =
+			size.toLocaleString("en-US") +
+			" / " +
+			commentLimit.toLocaleString("en-US");
+		length.toggleAttribute("data-over", size > commentLimit);
+		modeLabel.textContent = vimState ? vimState.toUpperCase() : "";
+	}
+	function say(message: string, alert = false) {
+		status.textContent = message;
+		if (alert) status.setAttribute("role", "alert");
+		else status.removeAttribute("role");
+	}
+	function refresh() {
+		counter();
+		composer.toggleAttribute("data-empty", !editor.getText());
+		submit.disabled = sending || !editor.getText().trim();
+	}
+	function changed() {
+		refresh();
+		const text = editor.getText();
+		if (previewing) render();
+		if (status.getAttribute("role") === "alert" && !commentProblem(text))
+			say("");
+	}
+	function render() {
+		const text = editor.getText();
+		const problem = text.trim() ? commentProblem(text) : null;
+		if (!text.trim()) {
+			paper.replaceChildren();
+			const empty = document.createElement("p");
+			empty.className = "comment-empty";
+			empty.textContent = "Nothing to preview yet.";
+			paper.append(empty);
+		} else paper.innerHTML = commentMarkup(text);
+		if (problem) say(problem, true);
+	}
+	function show(preview: boolean) {
+		if (preview === previewing) return;
+		const scroller = mount.querySelector<HTMLElement>(".cm-scroller");
+		if (preview) {
+			scroll = scroller?.scrollTop ?? 0;
+			render();
+		}
+		previewing = preview;
+		composer.dataset.preview = String(preview);
+		mount.hidden = preview;
+		paper.hidden = !preview;
+		writeTab.setAttribute("aria-pressed", String(!preview));
+		previewTab.setAttribute("aria-pressed", String(preview));
+		if (preview) paper.focus();
+		else {
+			if (scroller) scroller.scrollTop = scroll;
+			editor.focus();
+		}
+	}
+	writeTab.onclick = () => show(false);
+	previewTab.onclick = () => show(true);
+	composer.addEventListener("keydown", (event) => {
+		if (
+			(event.metaKey || event.ctrlKey) &&
+			!event.altKey &&
+			event.key.toLowerCase() === "s"
+		) {
+			event.preventDefault();
+			event.stopPropagation();
+		}
+		if (
+			previewing &&
+			(event.metaKey || event.ctrlKey) &&
+			event.key === "Enter" &&
+			!event.isComposing
+		) {
+			event.preventDefault();
+			void send();
+		}
+	});
+	mount.addEventListener("compositionstart", () => {
+		composing = true;
+	});
+	mount.addEventListener("compositionend", () => {
+		composing = false;
+	});
+	form.addEventListener("submit", (event) => {
+		event.preventDefault();
+		void send();
+	});
+	const flush = () => {
+		if (timer) store();
+	};
+	addEventListener("pagehide", flush);
+	// In-place navigation reruns this script for the next article; release this one.
+	document.addEventListener(
+		"zfb:before-swap",
+		() => {
+			flush();
+			removeEventListener("pagehide", flush);
+			os.removeEventListener("change", theme);
+			unwatch();
+			editor.destroy();
+		},
+		{ once: true },
+	);
+
+	function count(total: number) {
+		for (const node of document.querySelectorAll("[data-comment-count]"))
+			node.textContent = String(total);
+	}
+	async function send() {
+		if (sending || composing) return;
+		const body = editor.getText();
+		if (!body.trim()) return;
+		const problem = commentProblem(body);
+		if (problem) {
+			say(problem, true);
+			return;
+		}
+		// A retry of the same text reuses its key, so a lost acknowledgement
+		// cannot create a second comment.
+		if (!pending || pending.body !== body)
+			pending = { body, key: crypto.randomUUID() };
+		store();
+		sending = true;
+		submit.disabled = true;
+		root.setAttribute("aria-busy", "true");
+		say("Posting…");
+		try {
+			// form.action would name the submit button called "action".
+			const action = new URL(root.getAttribute("action") ?? "", location.href);
+			action.hash = "";
+			const response = await fetch(action, {
+				method: "POST",
+				credentials: "same-origin",
+				headers: {
+					Accept: "application/json",
+					"Content-Type": "application/x-www-form-urlencoded",
+				},
+				body: new URLSearchParams({
+					action: "comment",
+					id: target,
+					body: pending.body,
+					key: pending.key,
+				}),
+			});
+			const result = (await response.json().catch(() => ({}))) as Posted &
+				Failure;
+			if (!response.ok || !result.id) {
+				if (result.error === "replay" || result.error === "invalid")
+					pending = undefined;
+				store();
+				say(
+					result.message ??
+						(response.status === 401
+							? "Sign in again to post. Your comment is kept here."
+							: "Could not post the comment. Your text is kept here."),
+					true,
+				);
+				return;
+			}
+			const acknowledged = pending.body;
+			pending = undefined;
+			if (!document.getElementById("comment-" + result.id)) {
+				const holder = document.createElement("div");
+				holder.innerHTML = result.html;
+				thread.querySelector(".no-comments")?.remove();
+				thread.append(...holder.children);
+			}
+			count(result.count);
+			if (editor.getText() === acknowledged) {
+				editor.replace(0, acknowledged.length, "", {
+					selection: { anchor: 0, head: 0 },
+				});
+				show(false);
+			}
+			store();
+			say("Comment posted.");
+			document
+				.getElementById("comment-" + result.id)
+				?.scrollIntoView({ block: "nearest" });
+		} catch {
+			store();
+			say(
+				navigator.onLine
+					? "Could not reach the server. Your comment is kept. Try again."
+					: "You’re offline. Your comment is kept. Post it when you reconnect.",
+				true,
+			);
+		} finally {
+			sending = false;
+			root.removeAttribute("aria-busy");
+			refresh();
+		}
+	}
+	refresh();
+}

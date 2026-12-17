@@ -1,0 +1,447 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { migrate, post, seed, worker } from "../scripts/local.mjs";
+import {
+	commentMarkup,
+	commentProblem,
+} from "../packages/zudo-team-posts/dist/commentmarkup.js";
+import {
+	memberArticles,
+	memberLifecycle,
+} from "../packages/zudo-team-posts/dist/server.js";
+import {
+	commentHash,
+	inboxHash,
+} from "../packages/zudo-team-posts/dist/writerbundle.js";
+
+const fixtures = JSON.parse(
+	readFileSync(new URL("./fixtures/comment-cases.json", import.meta.url)),
+);
+const cases = Object.fromEntries(
+	fixtures.cases.map((c) => [c.key, c.markdown]),
+);
+const key = () => crypto.randomUUID();
+
+test("comment fixtures render with the safe article grammar", () => {
+	assert.equal(commentProblem(cases.roundtrip), null);
+	const roundtrip = commentMarkup(cases.roundtrip);
+	assert.match(roundtrip, /<strong>Friday at the pier<\/strong>/);
+	assert.match(roundtrip, /<p>桟橋で合流しましょう。<\/p>/);
+	assert.match(
+		roundtrip,
+		/<a rel="noreferrer nofollow ugc" href="https:\/\/example.org\/harbour">Harbour map<\/a>/,
+	);
+	assert.doesNotMatch(roundtrip, /\sid=/);
+	assert.equal(commentProblem(cases.code), null);
+	assert.match(
+		commentMarkup(cases.code),
+		/const mark = &#39;&lt;east&gt;&#39;;/,
+	);
+	assert.equal(commentProblem(cases.long), null);
+	assert.equal(commentProblem(cases.empty), "Write a comment");
+	assert.equal(commentMarkup(cases.empty), "");
+	assert.equal(commentProblem(cases.retry), null);
+	assert.ok(commentProblem(cases.unsafe));
+	const inert = commentMarkup(cases.unsafe);
+	assert.doesNotMatch(inert, /<script|href="javascript:/i);
+	assert.match(inert, /&lt;script&gt;/);
+	assert.match(commentProblem(cases.private), /private images/);
+	assert.doesNotMatch(commentMarkup(cases.private), /<img|view=media/);
+	assert.match(commentProblem("x".repeat(3001)), /3,000/);
+	assert.equal(commentProblem("界".repeat(3000)), null);
+});
+
+async function setup(t) {
+	const mf = await worker();
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const env = await mf.getBindings(),
+		url = await mf.ready;
+	const kit = await seed(mf, "Kit Vale");
+	const join = async (email, name) => {
+		await post(mf, { action: "invite", email }, kit);
+		const verified = await post(mf, {
+			action: "verify",
+			code: mf.messages.at(-1).code,
+		});
+		const cookie = verified.headers.get("set-cookie").split(";")[0];
+		await post(mf, { action: "profile", name }, cookie);
+		return cookie;
+	};
+	const mina = await join("mina@example.test", "Mina Sato"),
+		ren = await join("ren@example.test", "Ren Ito");
+	const id = (email) =>
+		db.prepare("SELECT id FROM user WHERE email=?").bind(email).first("id");
+	const ids = {
+		kit: await id("admin@example.test"),
+		mina: await id("mina@example.test"),
+		ren: await id("ren@example.test"),
+	};
+	const request = (cookie) =>
+		new Request(url, {
+			method: "POST",
+			headers: { cookie, origin: url.origin },
+		});
+	const lifecycle = (cookie) => memberLifecycle(env, request(cookie));
+	const saved = await memberArticles(env, request(kit)).save(
+		{
+			title: "A fold through the harbour",
+			summary: "Pocket map",
+			topic: "Design",
+			body: "## The pocket test\nThe first proof folded through the marker.",
+		},
+		{ expected: 0, key: key(), publish: true },
+	);
+	const get = (path, cookie, headers = {}) =>
+		fetch(new URL(path, url), {
+			redirect: "manual",
+			headers: { ...(cookie ? { cookie } : {}), ...headers },
+		});
+	const send = (path, values, cookie, headers = {}) =>
+		fetch(new URL(path, url), {
+			method: "POST",
+			redirect: "manual",
+			headers: { origin: url.origin, cookie, ...headers },
+			body: new URLSearchParams(values),
+		});
+	const count = async (query, ...args) =>
+		(
+			await db
+				.prepare(query)
+				.bind(...args)
+				.first()
+		).n;
+	return {
+		mf,
+		db,
+		url,
+		ids,
+		post: saved.id,
+		cookies: { kit, mina, ren },
+		lifecycle,
+		articles: (cookie) => memberArticles(env, request(cookie)),
+		get,
+		send,
+		count,
+	};
+}
+
+test("comment posting is member-only, idempotent and validated on the server", async (t) => {
+	const {
+		url,
+		ids,
+		post: id,
+		cookies,
+		get,
+		send,
+		count,
+		lifecycle,
+	} = await setup(t);
+	const postPath = "/?view=post&id=" + id;
+	const json = { accept: "application/json" };
+	const comment = (body, requestKey, cookie = cookies.ren, headers = json) =>
+		send(
+			postPath,
+			{ action: "comment", id, body, key: requestKey },
+			cookie,
+			headers,
+		);
+
+	const page = await get(postPath, cookies.ren);
+	assert.equal(page.status, 200);
+	const csp = page.headers.get("content-security-policy");
+	assert.ok(csp.includes(commentHash) && csp.includes(inboxHash));
+	const html = await page.text();
+	assert.match(html, /id="comments"/);
+	assert.match(html, /data-comment-count="">0</);
+	assert.match(html, /<textarea name="body"/);
+
+	for (const bad of ["unsafe", "private", "empty"]) {
+		const res = await comment(cases[bad], key());
+		assert.equal(res.status, 400, bad);
+		assert.equal((await res.json()).error, "invalid");
+	}
+	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 0);
+
+	// Lost acknowledgement: the retry with the same key returns the first comment.
+	const retry = key();
+	const first = await (await comment(cases.retry, retry)).json();
+	const again = await comment(cases.retry, retry);
+	assert.equal(again.status, 200);
+	const replayed = await again.json();
+	assert.equal(replayed.id, first.id);
+	assert.equal(replayed.count, 1);
+	assert.match(replayed.html, /船に乗ります。/);
+	assert.match(replayed.html, new RegExp('id="comment-' + first.id + '"'));
+	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 1);
+	assert.equal(
+		await count("SELECT count(*) n FROM tp_inbox WHERE kind='comment'"),
+		1,
+	);
+	assert.equal(
+		await count("SELECT count(*) n FROM tp_inbox WHERE member=?", ids.ren),
+		0,
+	);
+	const changed = await comment("Different text", retry);
+	assert.equal(changed.status, 409);
+	assert.equal((await changed.json()).error, "replay");
+
+	// The form fallback redirects to the new comment.
+	const plain = await comment(cases.roundtrip, key(), cookies.mina, {});
+	assert.equal(plain.status, 303);
+	assert.match(plain.headers.get("location"), /#comment-[0-9a-f-]+$/);
+
+	// A refused form post re-renders the post with the typed text and the reason.
+	const refused = await comment(
+		"Keep <this> draft\r\n" + "x".repeat(3000),
+		key(),
+		cookies.mina,
+		{},
+	);
+	assert.equal(refused.status, 400);
+	const refusedPage = await refused.text();
+	assert.match(refusedPage, /data-comment-form/);
+	assert.match(
+		refusedPage,
+		/<textarea name="body"[^>]*>\n?Keep &lt;this&gt; draft/,
+	);
+	assert.match(
+		refusedPage,
+		/role="alert"[^>]*>Keep comments to 3,000 characters or fewer/,
+	);
+
+	// Plain-textarea CRLF line breaks count once against the limit.
+	const crlf = Array.from({ length: 1000 }, () => "ab").join("\r\n");
+	assert.equal(crlf.length, 3998);
+	const accepted = await comment(crlf, key());
+	assert.equal(accepted.status, 200);
+	assert.equal((await accepted.json()).count, 3);
+
+	// CSRF and identity checks.
+	const foreign = await fetch(new URL(postPath, url), {
+		method: "POST",
+		redirect: "manual",
+		headers: {
+			origin: "https://example.invalid",
+			cookie: cookies.ren,
+			...json,
+		},
+		body: new URLSearchParams({ action: "comment", id, body: "x", key: key() }),
+	});
+	assert.equal(foreign.status, 403);
+	const anonymous = await send(
+		postPath,
+		{ action: "comment", id, body: "x", key: key() },
+		"",
+		json,
+	);
+	assert.equal(anonymous.status, 401);
+	const bearer = await fetch(new URL("/?view=notifications&count=1", url), {
+		headers: { authorization: "Bearer synthetic", ...json },
+	});
+	assert.equal(bearer.status, 401);
+	assert.equal((await get(postPath)).status, 401);
+
+	// Feed counts are visible to members only.
+	const feed = await (await get("/?view=feed", cookies.ren)).text();
+	assert.match(feed, /Comments · 3 · A fold through the harbour/);
+
+	// Withdrawn posts hide the thread, the counts and the composer.
+	const kit = lifecycle(cookies.kit);
+	const state = await kit.draft(id);
+	await kit.withdraw(id, { published: state.published });
+	assert.equal((await get(postPath, cookies.ren)).status, 404);
+	const withdrawn = await comment("After withdrawal", key());
+	assert.equal(withdrawn.status, 404);
+	const editorView = await (await get(postPath, cookies.kit)).text();
+	assert.doesNotMatch(editorView, /id="comments"|data-comment-form/);
+	assert.doesNotMatch(
+		await (await get("/?view=feed", cookies.ren)).text(),
+		/Comments ·/,
+	);
+	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 3);
+});
+
+test("notification history lists, marks and follows only authorized items", async (t) => {
+	const {
+		db,
+		ids,
+		post: id,
+		cookies,
+		get,
+		send,
+		lifecycle,
+		articles,
+	} = await setup(t);
+	const json = { accept: "application/json" };
+	const kit = lifecycle(cookies.kit),
+		mina = lifecycle(cookies.mina),
+		ren = lifecycle(cookies.ren);
+	const { id: commentId } = await ren.comment(id, {
+		body: "## Friday\n[Map](https://example.org/harbour)",
+		key: key(),
+	});
+	await articles(cookies.kit).share(id, ids.mina, true, 1);
+	let state = await mina.draft(id);
+	await mina.sync(id, {
+		revision: state.revision,
+		fields: { ...state.fields, body: state.fields.body + "\nMina's edit" },
+		key: key(),
+	});
+	state = await mina.draft(id);
+	await mina.checkpoint(id, {
+		head: state.head,
+		revision: state.revision,
+		name: "Move the fold east",
+		key: key(),
+	});
+	const inbox = await kit.notices();
+	assert.deepEqual(
+		inbox.items.map((n) => n.kind),
+		["checkpoint", "comment"],
+	);
+	const [checkpoint, comment] = inbox.items;
+
+	const page = await (await get("/?view=feed", cookies.kit)).text();
+	assert.match(page, /aria-label="Notifications, 2 unread"/);
+	assert.match(page, /class="badge">2</);
+	const panel = await (
+		await get("/?view=notifications&panel=1", cookies.kit)
+	).text();
+	assert.match(panel, /Ren Ito<\/bdi><\/b> commented/);
+	assert.match(panel, /Friday Map/);
+	assert.match(panel, /Move the fold east/);
+	assert.match(panel, /Unread 2/);
+	assert.doesNotMatch(panel, /<html/);
+
+	// Following re-checks access and marks the item read.
+	const follow = await get(
+		"/?view=notifications&open=" + comment.id,
+		cookies.kit,
+	);
+	assert.equal(follow.status, 303);
+	assert.equal(
+		follow.headers.get("location"),
+		"/?view=post&id=" + id + "#comment-" + commentId,
+	);
+	const history = await get(
+		"/?view=notifications&open=" + checkpoint.id,
+		cookies.kit,
+	);
+	const version = await db
+		.prepare("SELECT version FROM tp_versions WHERE seq=?")
+		.bind(Number(checkpoint.subject))
+		.first("version");
+	assert.equal(
+		history.headers.get("location"),
+		"/?view=history&id=" + id + "&at=v" + version,
+	);
+	const checkpointPage = await get(
+		history.headers.get("location"),
+		cookies.kit,
+	);
+	assert.equal(checkpointPage.status, 200);
+	assert.match(await checkpointPage.text(), /data-screen="history"/);
+	assert.equal(await kit.unread(), 0);
+	// Another member cannot follow or mark someone else's notification.
+	const stranger = await get(
+		"/?view=notifications&open=" + checkpoint.id,
+		cookies.ren,
+	);
+	assert.equal(
+		stranger.headers.get("location"),
+		"/?view=notifications&missing=1",
+	);
+	await db.prepare("UPDATE tp_inbox SET seen=NULL").run();
+	const markOther = await send(
+		"/?view=notifications",
+		{ action: "read", id: String(comment.id) },
+		cookies.ren,
+		json,
+	);
+	assert.equal(markOther.status, 200);
+	assert.equal(await kit.unread(), 2);
+
+	// Per-item and bulk read state.
+	const one = await send(
+		"/?view=notifications",
+		{ action: "read", id: String(comment.id) },
+		cookies.kit,
+		json,
+	);
+	assert.deepEqual(await one.json(), { unread: 1 });
+	const unreadOnly = await (
+		await get("/?view=notifications&filter=unread", cookies.kit)
+	).text();
+	assert.match(unreadOnly, /Move the fold east/);
+	assert.doesNotMatch(unreadOnly, /Friday Map/);
+	const all = await send(
+		"/?view=notifications",
+		{ action: "read-all", filter: "unread" },
+		cookies.kit,
+	);
+	assert.equal(all.status, 303);
+	assert.equal(
+		all.headers.get("location"),
+		"/?view=notifications&filter=unread",
+	);
+	assert.equal(await kit.unread(), 0);
+	assert.match(
+		await (await get("/?view=notifications&filter=unread", cookies.kit)).text(),
+		/You’re all caught up/,
+	);
+
+	// The badge caps at 99+.
+	await db.batch(
+		Array.from({ length: 120 }, (_, n) =>
+			db
+				.prepare(
+					"INSERT INTO tp_inbox(member,kind,post,actor,subject) VALUES (?,?,?,?,?)",
+				)
+				.bind(ids.kit, "comment", id, ids.ren, "bulk-" + n),
+		),
+	);
+	assert.match(
+		await (await get("/?view=feed", cookies.kit)).text(),
+		/class="badge">99\+</,
+	);
+	assert.deepEqual(
+		await (await get("/?view=notifications&count=1", cookies.kit, json)).json(),
+		{ unread: 120 },
+	);
+
+	// Removing a co-editor removes their checkpoint notices; revocation removes everything.
+	state = await kit.draft(id);
+	await kit.sync(id, {
+		revision: state.revision,
+		fields: { ...state.fields, summary: "Pocket map, second proof" },
+		key: key(),
+	});
+	state = await kit.draft(id);
+	await kit.checkpoint(id, {
+		head: state.head,
+		revision: state.revision,
+		name: "Second proof",
+		key: key(),
+	});
+	const kinds = async () => (await mina.notices()).items.map((n) => n.kind);
+	assert.deepEqual(await kinds(), ["checkpoint"]);
+	await articles(cookies.kit).share(
+		id,
+		ids.mina,
+		false,
+		(await kit.draft(id)).head,
+	);
+	assert.deepEqual(await kinds(), []);
+	await db
+		.prepare("UPDATE tp_members SET role='revoked',changed_by=? WHERE id=?")
+		.bind(ids.kit, ids.ren)
+		.run();
+	assert.equal(
+		(await get("/?view=notifications&count=1", cookies.ren, json)).status,
+		401,
+	);
+	assert.equal((await get("/?view=post&id=" + id, cookies.ren)).status, 401);
+});

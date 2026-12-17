@@ -4386,3 +4386,627 @@ html.writing-full {
 		padding-inline: 17px;
 	}
 }
+
+/* Member comments and notification history (r04) */
+.tp header .bell {
+	position: relative;
+	padding: 6px;
+	color: var(--text);
+	border-radius: var(--radius-md);
+}
+.tp header .bell svg {
+	width: 21px;
+	height: 21px;
+}
+.tp header .bell + a {
+	margin-left: 0;
+}
+.tp .bell .badge {
+	display: grid;
+	place-content: center;
+	position: absolute;
+	left: 19px;
+	top: 0;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 4px;
+	line-height: 1;
+	font-size: 12px;
+	font-weight: 670;
+	letter-spacing: -0.025em;
+	font-variant-numeric: tabular-nums;
+	color: #fff;
+	background: #d93648;
+	border: 2px solid var(--base);
+	border-radius: var(--radius-full);
+}
+.tp .commentlink {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 4px 6px;
+	font-size: 13px;
+	font-weight: 550;
+	line-height: 1.5;
+	color: var(--sub);
+	white-space: nowrap;
+	border-radius: var(--radius-md);
+}
+.tp .commentlink svg {
+	width: 16px;
+	height: 16px;
+}
+.tp .outline-comments {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 16px 0 8px;
+	padding-left: 4px;
+	font-size: 14px;
+	font-weight: 550;
+	color: var(--key);
+}
+.tp .outline-comments svg {
+	width: 16px;
+	height: 16px;
+}
+.tp .outline-comments span,
+.tp .comments h2 span {
+	display: inline-flex;
+	padding: 1px 7px;
+	font-size: 13px;
+	font-weight: 550;
+	line-height: 1.5;
+	letter-spacing: 0;
+	vertical-align: middle;
+	color: var(--key);
+	background: var(--tint);
+	border-radius: var(--radius-surface);
+}
+.tp .comments {
+	margin-top: 48px;
+	padding-top: 26px;
+	border-top: 1px solid var(--rule);
+	scroll-margin-top: calc(var(--bar) + 20px);
+}
+.tp .comments > .between,
+.tp .composer .between,
+.tp .inbox .between {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 9px;
+}
+.tp .reading .comments h2 {
+	margin: 0;
+	font-size: 23px;
+	line-height: 1.3;
+}
+.tp .comments small {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--sub);
+}
+.tp .comments small svg {
+	width: 14px;
+}
+.tp .message,
+.tp #answer {
+	display: flex;
+	align-items: start;
+	gap: 14px;
+	padding: 21px 0;
+	border-bottom: 1px solid var(--rule);
+}
+.tp .message:focus {
+	outline: none;
+}
+.tp .message:target,
+.tp .message:focus-visible {
+	box-shadow: inset 3px 0 var(--key);
+	padding-left: 12px;
+}
+.tp .message > div,
+.tp .composer {
+	flex: 1;
+	min-width: 0;
+}
+.tp .message .portrait,
+.tp #answer .portrait {
+	width: 35px;
+	height: 35px;
+	flex: none;
+}
+.tp .message .line {
+	gap: 9px;
+	flex-wrap: wrap;
+	row-gap: 2px;
+}
+.tp .message b {
+	font-size: 15px;
+	font-weight: 620;
+	color: var(--text);
+}
+.tp .by-author {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	font-size: 12px;
+	font-weight: 560;
+	line-height: 1.45;
+	color: var(--key);
+	background: var(--tint);
+	border-radius: var(--radius-surface);
+}
+.tp .comment-body {
+	overflow-wrap: anywhere;
+	font-size: 16px;
+	line-height: 1.66;
+}
+.tp .reading .comment-body p,
+.tp .comment-body p {
+	margin: 5px 0 0;
+}
+.tp .comment-body pre {
+	margin: 8px 0 0;
+	padding: 10px 12px;
+	overflow-x: auto;
+	white-space: pre;
+	font-size: 14px;
+	line-height: 1.55;
+	background: var(--soft);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-surface);
+}
+.tp .comment-body a {
+	color: var(--key);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.tp .comment-body table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+	margin-top: 8px;
+	border-collapse: collapse;
+	font-size: 14px;
+}
+.tp .comment-body :is(th, td) {
+	padding: 4px 8px;
+	border: 1px solid var(--rule);
+}
+.tp .comment-body blockquote {
+	margin: 8px 0 0;
+	padding: 6px 12px;
+	border-left: 3px solid var(--key);
+	background: var(--soft);
+}
+.tp .no-comments {
+	color: var(--sub);
+	padding: 18px 0;
+}
+.tp #answer {
+	border: 0;
+	padding-top: 24px;
+}
+.tp .composer {
+	padding: 13px 16px;
+	border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+	border-radius: var(--radius-surface);
+	background: var(--base);
+}
+.tp .composer:focus-within {
+	outline: 2px solid var(--key);
+	outline-offset: 0;
+	border-color: transparent;
+}
+.tp .composer textarea {
+	display: block;
+	width: 100%;
+	min-height: 84px;
+	padding: 4px 0;
+	border: 0;
+	resize: vertical;
+	font: inherit;
+	font-size: 16px;
+	line-height: 1.6;
+	color: inherit;
+	background: transparent;
+}
+.tp .composer [hidden] {
+	display: none;
+}
+.tp .composer textarea:focus {
+	outline: none;
+}
+.tp .comment-modes {
+	display: inline-flex;
+	gap: 2px;
+	padding: 2px;
+	margin-bottom: 10px;
+	color: var(--sub);
+	background: var(--soft);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-md);
+}
+.tp .comment-modes[hidden] {
+	display: none;
+}
+.tp .comment-modes button {
+	min-height: 30px;
+	padding: 3px 12px;
+	font-size: 14px;
+	font-weight: 550;
+	border: 1px solid transparent;
+	border-radius: var(--radius-sm);
+}
+.tp .comment-modes [aria-pressed="true"] {
+	color: var(--text);
+	font-weight: 600;
+	background: var(--base);
+	border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.tp .comment-mount {
+	--comment-pad: 0px;
+	min-height: 84px;
+	max-height: 360px;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	resize: vertical;
+}
+.tp .composer[data-spacing="regular"] .comment-mount {
+	--comment-pad: 4px;
+}
+.tp .composer[data-spacing="spacious"] .comment-mount {
+	--comment-pad: 10px;
+}
+.tp .comment-mount {
+	position: relative;
+}
+.tp .composer[data-empty] .comment-mount::before {
+	content: "Write a comment…";
+	position: absolute;
+	inset: var(--comment-pad) auto auto calc(var(--comment-pad) + 6px);
+	color: var(--sub);
+	font-size: var(--comment-size, 16px);
+	line-height: var(--comment-line, 1.75);
+	pointer-events: none;
+	z-index: 1;
+}
+.tp .comment-mount .cm-editor {
+	flex: 1;
+	min-height: 84px;
+	background: transparent;
+}
+.tp .comment-mount .cm-editor.cm-focused {
+	outline: none;
+}
+.tp .comment-mount .cm-scroller {
+	overflow: auto;
+}
+.tp .comment-mount .cm-content {
+	padding-block: var(--comment-pad);
+}
+.tp .comment-mount .cm-line {
+	padding-inline: calc(var(--comment-pad) + 6px) var(--comment-pad);
+}
+.tp .comment-preview {
+	min-height: 84px;
+	max-height: 360px;
+	overflow: auto;
+	padding: 4px 0;
+}
+.tp .comment-preview:focus-visible {
+	outline-offset: 0;
+}
+.tp .comment-empty {
+	color: var(--sub);
+}
+.tp .comment-bar {
+	display: flex;
+	justify-content: space-between;
+	gap: 9px;
+	margin-top: 6px;
+	padding-top: 6px;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	color: var(--sub);
+	border-top: 1px solid var(--rule);
+}
+.tp .comment-bar[hidden] {
+	display: none;
+}
+.tp .comment-bar [data-over] {
+	color: #d93648;
+	font-weight: 600;
+}
+.tp .composer .between {
+	margin-top: 10px;
+	flex-wrap: wrap;
+}
+.tp .composer small {
+	color: var(--sub);
+	font-size: 13px;
+}
+.tp .composer output {
+	flex: 1 1 12em;
+	min-width: 0;
+	font-size: 13px;
+	color: var(--sub);
+	text-align: right;
+}
+.tp .composer output[role="alert"] {
+	color: #d93648;
+}
+.tp .fill {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	padding: 8px 13px;
+	font-size: 14px;
+	font-weight: 550;
+	line-height: 1.5;
+	white-space: nowrap;
+	color: #fff;
+	background: var(--key);
+	border-radius: var(--radius-md);
+}
+.tp .fill:hover {
+	color: #fff;
+	background: color-mix(in srgb, var(--key) 88%, #000);
+}
+.tp .fill:disabled {
+	opacity: 0.55;
+}
+.tp .inbox-page {
+	max-width: 640px;
+}
+.tp .inbox {
+	background: var(--base);
+}
+.tp .inbox-page .inbox {
+	border: 1px solid var(--rule);
+}
+.tp .inbox .pophead {
+	padding: 16px 48px 6px 22px;
+}
+.tp .inbox h2 {
+	margin: 0;
+	font-size: 20px;
+}
+.tp .inbox .subhead {
+	padding: 7px 16px 15px 21px;
+	flex-wrap: wrap;
+}
+.tp .inbox .switch {
+	display: flex;
+	gap: 2px;
+	padding: 3px;
+	background: var(--soft);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-md);
+}
+.tp .inbox .switch a {
+	display: inline-flex;
+	padding: 4px 9px;
+	font-size: 13px;
+	font-weight: 550;
+	line-height: 1.45;
+	color: var(--sub);
+	white-space: nowrap;
+	border: 1px solid transparent;
+	border-radius: var(--radius-sm);
+	box-shadow: none;
+	margin: 0;
+}
+.tp .inbox .switch a[aria-current="page"] {
+	font-weight: 620;
+	color: var(--text);
+	background: var(--base);
+	border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
+.tp .inbox .quiet {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 7px 5px;
+	font-size: 13px;
+	font-weight: 550;
+	color: var(--key);
+	border-radius: var(--radius-md);
+}
+.tp .inbox .quiet svg {
+	width: 16px;
+	height: 16px;
+}
+.tp .inbox .quiet:disabled {
+	color: var(--sub);
+}
+.tp .noti {
+	display: flex;
+	align-items: flex-start;
+	gap: 13px;
+	padding: 16px 22px;
+	font-size: 14px;
+	color: var(--text);
+	border-top: 1px solid var(--rule);
+}
+.tp .noti.unread {
+	background: color-mix(in srgb, var(--tint) 57%, var(--base));
+}
+.tp .noti:hover {
+	background: var(--tint);
+}
+.tp .noti .portrait {
+	width: 34px;
+	height: 34px;
+	flex: none;
+}
+.tp .noti-link {
+	display: grid;
+	gap: 3px;
+	flex: 1;
+	min-width: 0;
+	color: inherit;
+}
+.tp .noti-link:hover {
+	background: transparent;
+	color: inherit;
+}
+.tp .noti-link::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.tp .noti {
+	position: relative;
+}
+.tp .noti :is(.notiactor, .excerpt, time) {
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--sub);
+}
+.tp .noti :is(b, strong) {
+	font-weight: 600;
+	color: var(--text);
+}
+.tp .noti time {
+	margin-top: 4px;
+	font-size: 12px;
+}
+.tp .noti form {
+	position: relative;
+	z-index: 1;
+}
+.tp .unread-mark {
+	display: grid;
+	place-content: center;
+	width: 28px;
+	height: 28px;
+	margin: -2px -8px 0 0;
+	padding: 0;
+	border-radius: var(--radius-md);
+}
+.tp .unread-mark i {
+	display: block;
+	width: 8px;
+	height: 8px;
+	background: var(--key);
+	border-radius: var(--radius-full);
+}
+.tp .nothing {
+	display: grid;
+	justify-items: center;
+	gap: 10px;
+	padding: 45px 12px;
+	font-size: 14px;
+	color: var(--sub);
+	border-top: 1px solid var(--rule);
+}
+.tp .nothing svg {
+	width: 24px;
+	height: 24px;
+	color: light-dark(#1d7a4c, #7fd8a6);
+}
+.tp .inbox-note {
+	margin: 0;
+	padding: 10px 22px;
+	font-size: 13px;
+	color: #d93648;
+}
+.tp .inbox-more {
+	display: block;
+	padding: 12px 22px;
+	font-size: 13px;
+	font-weight: 550;
+	color: var(--key);
+	border-top: 1px solid var(--rule);
+}
+.tp .inbox-pop {
+	position: fixed;
+	inset: auto;
+	right: auto;
+	z-index: 20;
+	width: min(408px, calc(100vw - 16px));
+	max-height: min(77dvh, 700px);
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	color: var(--text);
+	background: var(--base);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-surface);
+	box-shadow:
+		0 12px 45px #101c3a24,
+		0 2px 5px #1219380c;
+}
+.tp .inbox-pop .nothing {
+	border-top: 0;
+}
+.tp .inbox-pop .nothing a {
+	color: var(--key);
+}
+.tp .inbox-close {
+	position: absolute;
+	top: 12px;
+	right: 12px;
+	z-index: 2;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	font-size: 22px;
+	line-height: 1;
+	color: var(--sub);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-md);
+}
+@media (max-width: 740px) {
+	.tp .bell .badge {
+		left: 17px;
+	}
+	.tp .comments small {
+		font-size: 12px;
+	}
+	.tp #comment-help {
+		display: none;
+	}
+	.tp .composer .between {
+		justify-content: flex-end;
+	}
+	.tp .message,
+	.tp #answer {
+		gap: 11px;
+	}
+	.tp .comment-body {
+		font-size: 15px;
+	}
+	.tp .inbox .subhead {
+		padding-inline: 13px;
+	}
+	.tp .inbox .quiet svg {
+		display: none;
+	}
+	.tp .noti {
+		padding: 14px 13px;
+	}
+}
+@media (max-width: 389px) {
+	.tp .reading .article-byline .commentlink > span {
+		font-size: 0;
+	}
+	.tp .reading .article-byline .commentlink > span::after {
+		content: "Comments";
+		font-size: 12px;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	.tp .message:target {
+		transition: box-shadow 0.2s;
+	}
+}

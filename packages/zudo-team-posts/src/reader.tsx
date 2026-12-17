@@ -15,6 +15,8 @@ import { notificationSettings } from "./notificationview.js";
 import { released } from "./publication.js";
 import { publicSettings } from "./publicview.js";
 import { script } from "./resources.js";
+import { Bell, commentRequest, inboxRequest, unreadCount } from "./inbox.js";
+import { CommentSection, commentCounts } from "./comments.js";
 import {
 	Byline,
 	FeedToolbar,
@@ -235,6 +237,21 @@ export async function articlePage(
 		if (view === "history" && request.method === "POST")
 			return await historyRequest(request, env, me);
 		const settings = view === "public" || view === "team" || view === "slack";
+		const inbox = view === "notifications";
+		if (
+			inbox &&
+			(request.method === "POST" ||
+				params.has("asset") ||
+				params.has("count") ||
+				params.has("open") ||
+				params.has("panel"))
+		)
+			return await inboxRequest(request, env, me, () => {
+				throw new ArticleError("unavailable");
+			});
+		let rejected:
+			| { draft: string; problem: string; status: number }
+			| undefined;
 		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
 			if (!size || Number(size) > 5300000)
@@ -296,6 +313,12 @@ export async function articlePage(
 					);
 					break;
 				}
+				case "comment": {
+					const outcome = await commentRequest(request, env, me.id, form);
+					if (outcome instanceof Response) return outcome;
+					rejected = outcome;
+					break;
+				}
 				case "restore":
 					await api.restore(
 						target,
@@ -307,10 +330,20 @@ export async function articlePage(
 				default:
 					return new Response(null, { status: 400 });
 			}
-			return new Response(null, {
-				status: 303,
-				headers: { Location: location },
-			});
+			if (!rejected || view !== "post" || target !== id)
+				return rejected
+					? html(
+							<main>
+								<h1>Could not post the comment</h1>
+								<p>{rejected.problem}</p>
+								<a href="/?view=feed">Team feed</a>
+							</main>,
+							rejected.status,
+						)
+					: new Response(null, {
+							status: 303,
+							headers: { Location: location },
+						});
 		}
 		if (view === "typography")
 			return new Response(
@@ -328,6 +361,7 @@ export async function articlePage(
 			);
 		if (view === "media") return await media.get(id);
 		const mine = await api.profile(me.id);
+		const unread = await unreadCount(env, request);
 		const preview =
 			view === "profile" && id === me.id && params.get("as") === "team";
 		const own = me.id === id && !preview;
@@ -339,182 +373,194 @@ export async function articlePage(
 				: view === "profile" || view === "history"
 					? view
 					: "feed";
+		// A refused no-JS comment re-renders the post with its text at the failure status.
+		const settle = (res: Response) =>
+			rejected
+				? new Response(res.body, {
+						status: rejected.status,
+						headers: res.headers,
+					})
+				: res;
 		const shell = (
 			inside: Parameters<typeof page>[0],
 			layout = "blog",
 			hasOutline = false,
 		) =>
-			html(
-				<div
-					class="tp"
-					data-reader={me.id}
-					data-screen={settings ? "settings" : screen}
-					data-layout={layout}
-					data-outline={String(hasOutline)}
-				>
-					<a class="skip" href="#content">
-						Skip to content
-					</a>
-					<header data-zfb-transition-persist={"tp-header:" + me.id}>
-						<button
-							type="button"
-							hidden
-							data-menu=""
-							aria-label="Open navigation"
-							aria-haspopup="dialog"
-						>
-							<Icon name="menu" />
-						</button>
-						<a href="/?view=feed">
-							<StudioMark />
-							Team Posts
-						</a>
-						<a class="mobile-search" href="/?view=search" aria-label="Search">
-							<Icon name="search" />
-						</a>
-						<form action="/">
-							<Icon name="search" />
-							<input type="hidden" name="view" value="feed" />
-							<input
-								name="q"
-								aria-label="Search posts"
-								placeholder="Search posts…"
-								value={params.get("q") ?? ""}
-							/>
-						</form>
-						{view === "write" && <SyncStatus />}
-						<a class="push" href="/?view=assets" aria-label="Assets">
-							<Icon name="images" />
-						</a>
-						<a class="new-post" href="/?view=write" aria-label="New post">
-							<Icon name="plus" />
-							<span>New post</span>
-						</a>
-						<a href={href("profile", me.id)} aria-label="My profile">
-							<Portrait
-								fallback="user-round"
-								person={{
-									id: me.id,
-									name: me.name,
-									image: mine.avatar
-										? "/account?image=" + encodeURIComponent(me.id)
-										: undefined,
-								}}
-							/>
-						</a>
-					</header>
-					<dialog aria-label="Navigation" data-drawer="">
-						<form method="dialog">
-							<button type="submit">Close navigation</button>
-						</form>
-					</dialog>
+			settle(
+				html(
 					<div
-						class="rail"
-						id="reader:rail"
-						data-zfb-transition-persist={"tp-rail:" + me.id + ":" + me.role}
+						class="tp"
+						data-reader={me.id}
+						data-screen={settings ? "settings" : screen}
+						data-layout={layout}
+						data-outline={String(hasOutline)}
 					>
-						<nav aria-label="Team">
-							<div class="line">
+						<a class="skip" href="#content">
+							Skip to content
+						</a>
+						<header data-zfb-transition-persist={"tp-header:" + me.id}>
+							<button
+								type="button"
+								hidden
+								data-menu=""
+								aria-label="Open navigation"
+								aria-haspopup="dialog"
+							>
+								<Icon name="menu" />
+							</button>
+							<a href="/?view=feed">
 								<StudioMark />
-								<span>
-									Team Posts
-									<small>
-										<Icon name="lock" /> Private team
-									</small>
-								</span>
-								<button
-									hidden
-									type="button"
-									data-action="compact"
-									aria-label="Compact navigation"
-								>
-									<Icon name="chevrons-left" />
-								</button>
-							</div>
-							<a
-								href="/?view=feed"
-								aria-current={view === "feed" ? "page" : undefined}
-							>
-								<Icon name="house" />
-								Team feed
+								Team Posts
 							</a>
-							<a
-								href="/?view=starred"
-								aria-current={view === "starred" ? "page" : undefined}
-							>
-								<Icon name="star" />
-								Starred
+							<a class="mobile-search" href="/?view=search" aria-label="Search">
+								<Icon name="search" />
 							</a>
-							<a
-								href="/?view=drafts"
-								aria-current={view === "drafts" ? "page" : undefined}
-							>
-								<Icon name="file-pen-line" />
-								My posts
+							<form action="/">
+								<Icon name="search" />
+								<input type="hidden" name="view" value="feed" />
+								<input
+									name="q"
+									aria-label="Search posts"
+									placeholder="Search posts…"
+									value={params.get("q") ?? ""}
+								/>
+							</form>
+							{view === "write" && <SyncStatus />}
+							<Bell unread={unread} />
+							<a href="/?view=assets" aria-label="Assets">
+								<Icon name="images" />
 							</a>
-							{me.role === "admin" && (
+							<a class="new-post" href="/?view=write" aria-label="New post">
+								<Icon name="plus" />
+								<span>New post</span>
+							</a>
+							<a href={href("profile", me.id)} aria-label="My profile">
+								<Portrait
+									fallback="user-round"
+									person={{
+										id: me.id,
+										name: me.name,
+										image: mine.avatar
+											? "/account?image=" + encodeURIComponent(me.id)
+											: undefined,
+									}}
+								/>
+							</a>
+						</header>
+						<dialog aria-label="Navigation" data-drawer="">
+							<form method="dialog">
+								<button type="submit">Close navigation</button>
+							</form>
+						</dialog>
+						<div
+							class="rail"
+							id="reader:rail"
+							data-zfb-transition-persist={"tp-rail:" + me.id + ":" + me.role}
+						>
+							<nav aria-label="Team">
+								<div class="line">
+									<StudioMark />
+									<span>
+										Team Posts
+										<small>
+											<Icon name="lock" /> Private team
+										</small>
+									</span>
+									<button
+										hidden
+										type="button"
+										data-action="compact"
+										aria-label="Compact navigation"
+									>
+										<Icon name="chevrons-left" />
+									</button>
+								</div>
 								<a
-									href="/?view=team"
-									aria-current={settings ? "page" : undefined}
+									href="/?view=feed"
+									aria-current={view === "feed" ? "page" : undefined}
 								>
-									<Icon name="settings" />
-									Team settings
+									<Icon name="house" />
+									Team feed
 								</a>
-							)}
-							{view !== "write" && (
-								<a href="/account">
-									<Icon name="settings" />
-									Your account
+								<a
+									href="/?view=starred"
+									aria-current={view === "starred" ? "page" : undefined}
+								>
+									<Icon name="star" />
+									Starred
 								</a>
-							)}
-							<a href="/?view=assets">
-								<Icon name="bot" />
-								AI companions
-							</a>
-							<hr />
-							<strong>Collections</strong>
-							{visible(mine.collections).map((c) => (
-								<a href={href("collection", c.id)}>
-									<Icon name={c.shared ? "folder" : "folder-lock"} />
-									{c.name}
-									<span class="push">{c.total}</span>
+								<a
+									href="/?view=drafts"
+									aria-current={view === "drafts" ? "page" : undefined}
+								>
+									<Icon name="file-pen-line" />
+									My posts
 								</a>
-							))}
-							{creation()}
-							{view === "write" && (
-								<>
-									<a class="writer-profile" href={href("profile", me.id)}>
-										<Icon name="user-round" />
-										My profile
+								{me.role === "admin" && (
+									<a
+										href="/?view=team"
+										aria-current={settings ? "page" : undefined}
+									>
+										<Icon name="settings" />
+										Team settings
 									</a>
+								)}
+								{view !== "write" && (
 									<a href="/account">
 										<Icon name="settings" />
-										Personal settings
+										Your account
 									</a>
-								</>
-							)}
-						</nav>
-					</div>
-					<button
-						hidden
-						type="button"
-						data-action="sidebar"
-						aria-label="Hide navigation"
-					>
-						<Icon name="chevron-left" />
-					</button>
-					<main id="content">
-						{inside}
-						<footer>
-							<a href="/?view=feed">Team feed</a> ·{" "}
-							<a href="/?view=starred">Starred</a> ·{" "}
-							<a href="/account">Your account</a>
-						</footer>
-					</main>
-				</div>,
-				200,
-				view !== "write" && view !== "settings",
+								)}
+								<a href="/?view=assets">
+									<Icon name="bot" />
+									AI companions
+								</a>
+								<hr />
+								<strong>Collections</strong>
+								{visible(mine.collections).map((c) => (
+									<a href={href("collection", c.id)}>
+										<Icon name={c.shared ? "folder" : "folder-lock"} />
+										{c.name}
+										<span class="push">{c.total}</span>
+									</a>
+								))}
+								{creation()}
+								{view === "write" && (
+									<>
+										<a class="writer-profile" href={href("profile", me.id)}>
+											<Icon name="user-round" />
+											My profile
+										</a>
+										<a href="/account">
+											<Icon name="settings" />
+											Personal settings
+										</a>
+									</>
+								)}
+							</nav>
+						</div>
+						<button
+							hidden
+							type="button"
+							data-action="sidebar"
+							aria-label="Hide navigation"
+						>
+							<Icon name="chevron-left" />
+						</button>
+						<main id="content">
+							{inside}
+							<footer>
+								<a href="/?view=feed">Team feed</a> ·{" "}
+								<a href="/?view=starred">Starred</a> ·{" "}
+								<a href="/account">Your account</a>
+							</footer>
+						</main>
+					</div>,
+					200,
+					view !== "write" && view !== "settings",
+				),
 			);
+		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write")
 			return shell(
 				await writingView(api, memberLifecycle(env, request), id, me),
@@ -727,6 +773,16 @@ export async function articlePage(
 				.first<{ slug: string }>();
 			const { blocks, outline } = parseArticle(p.body);
 			const history = await api.history(id);
+			const discussion =
+				!version &&
+				!!(await env.DB.prepare(
+					"SELECT 1 FROM tp_posts WHERE id=? AND published IS NOT NULL",
+				)
+					.bind(id)
+					.first());
+			const thread = discussion
+				? await memberLifecycle(env, request).comments(id)
+				: [];
 			return shell(
 				<>
 					<div class="reading">
@@ -758,6 +814,15 @@ export async function articlePage(
 						<h1>{p.title}</h1>
 						<div class="line article-byline">
 							{credit(p)} {timestamp(p.recorded)}
+							{discussion && (
+								<a class="commentlink push" href="#comments">
+									<Icon name="message-square" />
+									<span>
+										<span data-comment-count="">{thread.length}</span>{" "}
+										{thread.length === 1 ? "comment" : "comments"}
+									</span>
+								</a>
+							)}
 						</div>
 						{!!outline.length && (
 							<details>
@@ -782,6 +847,17 @@ export async function articlePage(
 							<div class="reading">{block(b)}</div>
 						),
 					)}
+					{discussion && (
+						<div class="reading">
+							<CommentSection
+								post={id}
+								comments={thread}
+								me={me}
+								draft={rejected?.draft}
+								problem={rejected?.problem}
+							/>
+						</div>
+					)}
 					{!!outline.length && (
 						<>
 							<button
@@ -800,6 +876,13 @@ export async function articlePage(
 											{inlineCode(h.text)}
 										</a>
 									))}
+									{discussion && (
+										<a class="outline-comments" href="#comments">
+											<Icon name="message-square" />
+											Comments{" "}
+											<span data-comment-count="">{thread.length}</span>
+										</a>
+									)}
 								</div>
 							</aside>
 						</>
@@ -892,6 +975,11 @@ export async function articlePage(
 					? kind
 					: undefined,
 		});
+		const talk = await commentCounts(
+			env,
+			me.id,
+			feed.items.map((p) => p.id),
+		);
 		return shell(
 			<>
 				{profile ? (
@@ -1114,6 +1202,15 @@ export async function articlePage(
 									{p.topic}
 								</a>
 								<div class="push line">
+									<a
+										class="reaction"
+										href={href("post", p.id) + "#comments"}
+										aria-label={
+											"Comments · " + (talk.get(p.id) ?? 0) + " · " + p.title
+										}
+									>
+										<Icon name="message-square" /> {talk.get(p.id) ?? 0}
+									</a>
 									{star(p)}
 									{bookmark(p)}
 								</div>

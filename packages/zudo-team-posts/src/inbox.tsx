@@ -1,0 +1,391 @@
+import type { Bindings, Identity } from "./auth.js";
+import { CommentItem, commentFailure, postComment, when } from "./comments.js";
+import { ArticleError, identifier } from "./content.js";
+import { Icon } from "./icons.js";
+import { memberLifecycle, type Notice } from "./lifecycle.js";
+import { Portrait } from "./studio.js";
+import { renderToString } from "@takazudo/zfb/zudo-react/server";
+import { commentCode, inboxCode, inboxHash } from "./writerbundle.js";
+
+const inboxPath = "/?view=notifications";
+const glyph = (d: string) => (
+	<svg
+		width="18"
+		height="18"
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		stroke-width="1.65"
+		stroke-linecap="round"
+		stroke-linejoin="round"
+		aria-hidden="true"
+	>
+		<path d={d} />
+	</svg>
+);
+const bellPath =
+	"M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21q2 2 4 0";
+const readPath = "M2 12l5 5 11-12M11 16l2 2 9-10";
+
+export const badge = (unread: number) => (unread > 99 ? "99+" : String(unread));
+
+/** Header bell. Works as a plain link; the inbox script opens it as a menu. */
+export function Bell({ unread }: { unread: number }) {
+	return (
+		<>
+			<a
+				id="bell"
+				class="push bell"
+				href={inboxPath}
+				aria-label={"Notifications, " + unread + " unread"}
+				aria-haspopup="dialog"
+				data-bell=""
+			>
+				{glyph(bellPath)}
+				{unread > 0 && <span class="badge">{badge(unread)}</span>}
+			</a>
+			<script src={inboxPath + "&asset=inbox"} integrity={inboxHash} defer />
+		</>
+	);
+}
+
+/** Unread count for the header. Any failure shows no badge rather than an error. */
+export async function unreadCount(env: Bindings, request: Request) {
+	try {
+		return await memberLifecycle(env, request).unread();
+	} catch {
+		return 0;
+	}
+}
+
+type Detail = {
+	id: number;
+	excerpt: string | null;
+	version: number | null;
+	live: number;
+	avatar: string | null;
+};
+const verbs: Record<Notice["kind"], string> = {
+	comment: "commented",
+	checkpoint: "saved a checkpoint",
+	publish: "published a post",
+	withdraw: "moved a post to draft",
+};
+
+/** Context for listed notices, restricted to the member's own visible rows. */
+async function details(env: Bindings, member: string, items: Notice[]) {
+	const map = new Map<number, Detail>();
+	if (!items.length) return map;
+	const rows = await env.DB.prepare(
+		`SELECT n.id,p.published IS NOT NULL live,
+ CASE n.kind
+  WHEN 'comment' THEN (SELECT substr(c.body,1,240) FROM tp_comments c WHERE c.id=n.subject AND p.published IS NOT NULL)
+  WHEN 'checkpoint' THEN (SELECT k.name FROM tp_checkpoints k JOIN tp_versions v ON v.seq=k.revision WHERE k.revision=CAST(n.subject AS INTEGER) AND v.post=n.post)
+ END excerpt,
+ CASE WHEN n.kind='checkpoint' THEN (SELECT v.version FROM tp_versions v WHERE v.seq=CAST(n.subject AS INTEGER) AND v.post=n.post) END version,
+ (SELECT m.avatar FROM tp_members m WHERE m.id=n.actor AND m.role!='revoked') avatar
+ FROM tp_inbox n JOIN tp_posts p ON p.id=n.post
+ WHERE n.member=?1 AND n.id IN (SELECT value FROM json_each(?2))
+ AND EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role IN ('member','admin'))`,
+	)
+		.bind(member, JSON.stringify(items.map((n) => n.id)))
+		.all<Detail>();
+	for (const row of rows.results) map.set(row.id, row);
+	return map;
+}
+const brief = (text: string, size = 98) => {
+	const flat = text
+		.replace(/^#{1,6}\s+/gm, "")
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/`+/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	return flat.length > size ? flat.slice(0, size - 1).trimEnd() + "…" : flat;
+};
+
+/** Where a notification leads, if the member may still follow it. */
+function target(n: Notice, detail: Detail | undefined) {
+	const post = encodeURIComponent(n.post);
+	if (!detail) return null;
+	switch (n.kind) {
+		case "comment":
+			return detail.live
+				? "/?view=post&id=" + post + "#comment-" + encodeURIComponent(n.subject)
+				: "/?view=write&id=" + post;
+		case "checkpoint":
+			return detail.version
+				? "/?view=history&id=" + post + "&at=v" + detail.version
+				: "/?view=write&id=" + post;
+		case "publish":
+			return detail.live ? "/?view=post&id=" + post : "/?view=write&id=" + post;
+		default:
+			return "/?view=write&id=" + post;
+	}
+}
+
+function InboxPanel({
+	items,
+	unread,
+	only,
+	next,
+	extra,
+	failed,
+}: {
+	items: Notice[];
+	unread: number;
+	only: boolean;
+	next: string | null;
+	extra: Map<number, Detail>;
+	failed?: boolean;
+}) {
+	const filter = (unreadOnly: boolean) =>
+		inboxPath + (unreadOnly ? "&filter=unread" : "");
+	return (
+		<section
+			class="inbox"
+			aria-labelledby="inbox-title"
+			data-unread={String(unread)}
+		>
+			<div class="pophead between">
+				<h2 id="inbox-title">Notifications</h2>
+			</div>
+			<div class="subhead between">
+				<div class="switch">
+					<a href={filter(false)} aria-current={only ? undefined : "page"}>
+						All
+					</a>
+					<a href={filter(true)} aria-current={only ? "page" : undefined}>
+						Unread {unread}
+					</a>
+				</div>
+				<form method="post" action={inboxPath}>
+					<input type="hidden" name="filter" value={only ? "unread" : ""} />
+					<button
+						type="submit"
+						class="quiet"
+						name="action"
+						value="read-all"
+						disabled={!unread}
+					>
+						{glyph(readPath)}
+						<span>Mark all as read</span>
+					</button>
+				</form>
+			</div>
+			{failed && (
+				<p class="inbox-note" role="alert">
+					That notification is no longer available.
+				</p>
+			)}
+			<div class="msgs">
+				{items.map((n) => {
+					const detail = extra.get(n.id);
+					const link = target(n, detail);
+					const excerpt =
+						n.kind === "withdraw" || (n.kind !== "checkpoint" && !detail?.live)
+							? "Post is now a draft"
+							: detail?.excerpt
+								? brief(detail.excerpt)
+								: "";
+					return (
+						<div class={"noti" + (n.seen ? "" : " unread")} data-notice={n.id}>
+							<Portrait
+								fallback="user-round"
+								person={{
+									id: n.actor,
+									name: n.name,
+									image: detail?.avatar
+										? "/account?image=" + encodeURIComponent(n.actor)
+										: undefined,
+								}}
+							/>
+							<a
+								href={link ? inboxPath + "&open=" + n.id : inboxPath}
+								class="noti-link"
+							>
+								<span class="notiactor">
+									<b>
+										<bdi>{n.name}</bdi>
+									</b>{" "}
+									{verbs[n.kind]}
+								</span>
+								<strong>
+									<bdi>{n.title || "Untitled post"}</bdi>
+								</strong>
+								{excerpt && <span class="excerpt">{excerpt}</span>}
+								{when(n.recorded)}
+							</a>
+							{!n.seen && (
+								<form method="post" action={inboxPath}>
+									<input type="hidden" name="id" value={String(n.id)} />
+									<input
+										type="hidden"
+										name="filter"
+										value={only ? "unread" : ""}
+									/>
+									<button
+										type="submit"
+										name="action"
+										value="read"
+										class="unread-mark"
+										aria-label={
+											"Mark as read · " + (n.title || "Untitled post")
+										}
+										title="Mark as read"
+									>
+										<i />
+									</button>
+								</form>
+							)}
+						</div>
+					);
+				})}
+				{!items.length && (
+					<div class="nothing">
+						<Icon name="accepted" />
+						{only ? "You’re all caught up." : "No notifications yet."}
+					</div>
+				)}
+			</div>
+			{next && (
+				<a
+					class="inbox-more"
+					href={filter(only) + "&cursor=" + encodeURIComponent(next)}
+				>
+					Older notifications
+				</a>
+			)}
+		</section>
+	);
+}
+
+const json = (value: unknown, status = 200) => Response.json(value, { status });
+const wantsJson = (request: Request) =>
+	request.headers.get("accept")?.includes("application/json") ?? false;
+
+/**
+ * The notifications view, its menu fragment, read-state forms, followed links
+ * and the comment and inbox scripts.
+ */
+export async function inboxRequest(
+	request: Request,
+	env: Bindings,
+	me: Identity,
+	shell: (inside: Parameters<typeof renderToString>[0]) => Response,
+) {
+	const url = new URL(request.url),
+		params = url.searchParams;
+	const lifecycle = memberLifecycle(env, request);
+	const asset = params.get("asset");
+	if (request.method === "GET" && asset)
+		return asset === "inbox" || asset === "comment"
+			? new Response(asset === "inbox" ? inboxCode : commentCode, {
+					headers: { "Content-Type": "text/javascript; charset=utf-8" },
+				})
+			: new Response(null, { status: 404 });
+	const only = params.get("filter") === "unread";
+	if (request.method === "POST") {
+		const form = new URLSearchParams(await request.text());
+		const action = form.get("action");
+		if (action === "read-all") await lifecycle.markRead("all");
+		else if (action === "read") {
+			const id = Number(form.get("id"));
+			if (!Number.isSafeInteger(id) || id < 1)
+				return new Response(null, { status: 400 });
+			await lifecycle.markRead([id]);
+		} else return new Response(null, { status: 400 });
+		if (wantsJson(request)) return json({ unread: await lifecycle.unread() });
+		return new Response(null, {
+			status: 303,
+			headers: {
+				Location:
+					inboxPath + (form.get("filter") === "unread" ? "&filter=unread" : ""),
+			},
+		});
+	}
+	if (params.has("count")) return json({ unread: await lifecycle.unread() });
+	const open = params.get("open");
+	if (open !== null) {
+		const id = Number(open);
+		let location = inboxPath + "&missing=1";
+		if (Number.isSafeInteger(id) && id > 0) {
+			// Following re-checks access: the notice must still be listed for this member.
+			const row = await env.DB.prepare(
+				`SELECT n.id,n.kind,n.post,'' title,n.actor,'' name,n.subject,n.recorded,n.seen
+ FROM tp_inbox n JOIN tp_posts p ON p.id=n.post
+ WHERE n.id=?2 AND n.member=?1 AND EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role IN ('member','admin'))
+ AND (p.owner=?1 OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?1)
+  OR (n.kind='comment' AND p.published IS NOT NULL))`,
+			)
+				.bind(me.id, id)
+				.first<Notice>();
+			const link =
+				row && target(row, (await details(env, me.id, [row])).get(id));
+			if (row && link) {
+				// Following is a GET link, so this marks only the member's own row read.
+				await env.DB.prepare(
+					"UPDATE tp_inbox SET seen=unixepoch() WHERE id=? AND member=? AND seen IS NULL",
+				)
+					.bind(id, me.id)
+					.run();
+				location = link;
+			}
+		}
+		return new Response(null, { status: 303, headers: { Location: location } });
+	}
+	const cursor = params.get("cursor") ?? "";
+	const list = await lifecycle.notices(only, cursor);
+	const panel = (
+		<InboxPanel
+			items={list.items}
+			unread={list.unread}
+			only={only}
+			next={list.next}
+			extra={await details(env, me.id, list.items)}
+			failed={params.has("missing")}
+		/>
+	);
+	if (params.has("panel"))
+		return new Response(renderToString(panel), {
+			headers: { "Content-Type": "text/html; charset=utf-8" },
+		});
+	return shell(<div class="inbox-page">{panel}</div>);
+}
+
+/** Handles the comment form: JSON for the composer, a redirect without JavaScript. */
+export async function commentRequest(
+	request: Request,
+	env: Bindings,
+	me: string,
+	form: FormData,
+): Promise<Response | { draft: string; problem: string; status: number }> {
+	const post = String(form.get("id") ?? ""),
+		body = String(form.get("body") ?? ""),
+		key = String(form.get("key") ?? "");
+	const asJson = wantsJson(request);
+	try {
+		if (!identifier.test(post)) throw new ArticleError("unavailable");
+		const result = await postComment(env, request, me, post, body, key);
+		if (asJson)
+			return json({
+				id: result.id,
+				count: result.count,
+				html: renderToString(<CommentItem c={result.comment} />),
+			});
+		return new Response(null, {
+			status: 303,
+			headers: {
+				Location:
+					"/?view=post&id=" +
+					encodeURIComponent(post) +
+					"#comment-" +
+					encodeURIComponent(result.id),
+			},
+		});
+	} catch (error) {
+		const failure = commentFailure(error);
+		if (asJson) return json(failure, failure.status);
+		if (failure.status === 404) throw new ArticleError("unavailable");
+		return { draft: body, problem: failure.message, status: failure.status };
+	}
+}

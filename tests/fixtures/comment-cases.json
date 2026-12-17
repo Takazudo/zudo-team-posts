@@ -1,0 +1,72 @@
+{
+	"preferences": [
+		{
+			"family": "mono",
+			"size": 16,
+			"height": 1.75,
+			"spacing": "regular",
+			"numbers": true,
+			"wrap": true,
+			"hanging": true,
+			"bar": true,
+			"spell": false,
+			"vim": false,
+			"layout": "auto",
+			"delay": 10
+		},
+		{
+			"family": "sans",
+			"size": 20,
+			"height": 1.4,
+			"spacing": "compact",
+			"numbers": true,
+			"wrap": false,
+			"hanging": false,
+			"bar": false,
+			"spell": true,
+			"vim": true,
+			"layout": "tabs",
+			"delay": 3
+		}
+	],
+	"commentOverrides": {
+		"lineNumbers": false
+	},
+	"cases": [
+		{
+			"key": "roundtrip",
+			"markdown": "## Friday at the pier\n\n桟橋で合流しましょう。\n\n[Harbour map](https://example.org/harbour)",
+			"expected": "Same source after switching back. Submitted heading, Japanese text and HTTPS link match preview."
+		},
+		{
+			"key": "code",
+			"markdown": "Check the marker.\n\n```js\nconst mark = '<east>';\n```",
+			"expected": "Code displays as text with no HTML execution."
+		},
+		{
+			"key": "long",
+			"markdown": "- 桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。桟橋から灯台までの道順をもう一度確認してください。\n\nrouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouterouteroute",
+			"expected": "Respect wrapping preference. No document overflow."
+		},
+		{
+			"key": "empty",
+			"markdown": " \t\n  ",
+			"expected": "Empty preview. Submission disabled. No server write."
+		},
+		{
+			"key": "unsafe",
+			"markdown": "<script>window.__example = true</script>\n[untrusted](javascript:alert(1))",
+			"expected": "Never executable. Show validation or inert text. Keep the draft."
+		},
+		{
+			"key": "private",
+			"markdown": "![Private proof](asset:restricted-sample)",
+			"expected": "No private asset leak to an unauthorized member or in a guest response."
+		},
+		{
+			"key": "retry",
+			"markdown": "The marker is clear at 10:30. 船に乗ります。",
+			"expected": "Lose the first acknowledgement, then retry with the same key. One comment and one eligible recipient notification."
+		}
+	]
+}
