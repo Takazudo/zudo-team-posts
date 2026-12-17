@@ -48,6 +48,12 @@ body:has(.tp) {
 	--bar: 68px;
 	--gutter: 30px;
 	--rail: 224px;
+	/* Shape scale after zudolab/zudo-text ui-components: square surfaces, rounded controls. */
+	--radius-surface: 0px;
+	--radius-sm: 3px;
+	--radius-md: 4px;
+	--radius-lg: 6px;
+	--radius-full: 9999px;
 	background: var(--base);
 	color: var(--text);
 	font: 15px / 1.5 var(--font-sans, Inter, system-ui, sans-serif);
@@ -75,10 +81,25 @@ body:has(.tp) {
 .tp select,
 .tp input {
 	border: 1px solid transparent;
-	border-radius: 9px;
+	border-radius: var(--radius-md);
 	padding: 8px;
 	background: transparent;
 	cursor: pointer;
+}
+.tp select,
+.tp input {
+	border-radius: var(--radius-lg);
+}
+.tp fieldset.seg button,
+.writer .tools .modes button {
+	border-radius: var(--radius-sm);
+}
+.tp .rail nav a {
+	margin-inline: -12px;
+	padding-inline: 26px;
+}
+.tp .rail nav a[aria-current="page"] {
+	box-shadow: inset 3px 0 var(--key);
 }
 .tp a:hover,
 .tp button:hover,
@@ -155,7 +176,7 @@ body:has(.tp) {
 	background: var(--key);
 	color: var(--base);
 	padding: 9px 16px;
-	border-radius: 10px;
+	border-radius: var(--radius-md);
 }
 .tp .rail {
 	position: fixed;
@@ -176,7 +197,7 @@ body:has(.tp) {
 .tp nav a,
 .tp nav .line {
 	padding: 10px 14px;
-	border-radius: 10px;
+	border-radius: var(--radius-surface);
 	gap: 13px;
 }
 .tp nav .line {
@@ -224,7 +245,7 @@ body:has(.tp) {
 	padding: 8px;
 	background: var(--text);
 	color: var(--base);
-	border-radius: 6px;
+	border-radius: var(--radius-surface);
 }
 .tp.collapsed {
 	--rail: 0px;
@@ -309,7 +330,7 @@ body:has(.tp) {
 	flex: none;
 	display: grid;
 	place-items: center;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--tint);
 	color: var(--key);
 	overflow: hidden;
@@ -352,7 +373,7 @@ body:has(.tp) {
 }
 .tp .credit small,
 .tp .topic {
-	border-radius: 7px;
+	border-radius: var(--radius-surface);
 	background: var(--tint);
 	color: var(--key);
 	padding: 2px 7px;
@@ -376,7 +397,7 @@ body:has(.tp) {
 	gap: 2px;
 	background: var(--soft);
 	padding: 3px;
-	border-radius: 10px;
+	border-radius: var(--radius-md);
 }
 .tp article {
 	padding: 16px 0;
@@ -398,7 +419,7 @@ body:has(.tp) {
 .tp [data-pack] {
 	border: 1px solid var(--rule);
 	padding: 18px 22px;
-	border-radius: 14px;
+	border-radius: var(--radius-surface);
 }
 .tp[data-layout="list"] article {
 	padding: 6px 0;
@@ -443,7 +464,7 @@ body:has(.tp) {
 }
 .tp dialog {
 	width: min(94%, 760px);
-	border-radius: 14px;
+	border-radius: var(--radius-surface);
 	border: 1px solid var(--rule);
 	color: inherit;
 	background: var(--base);
@@ -455,7 +476,7 @@ body:has(.tp) {
 .tp [data-pack] span {
 	padding: 8px;
 	font-size: 20px;
-	border-radius: 8px;
+	border-radius: var(--radius-surface);
 }
 .tp [data-pack][aria-pressed="true"] {
 	border-color: var(--key);
@@ -644,7 +665,7 @@ body:has(.tp) {
 	height: 34px;
 	display: grid;
 	place-items: center;
-	border-radius: 9px;
+	border-radius: var(--radius-full);
 	font-weight: bold;
 }
 .tp nav .line {
@@ -666,7 +687,7 @@ body:has(.tp) {
 	position: relative;
 	cursor: pointer;
 	border: 1px solid var(--rule);
-	border-radius: 8px;
+	border-radius: var(--radius-md);
 	padding: 7px 14px;
 }
 .tp .upload:focus-within {
@@ -680,7 +701,7 @@ body:has(.tp) {
 }
 .tp .box input[type="checkbox"] {
 	appearance: none;
-	border-radius: 20px;
+	border-radius: var(--radius-full);
 	background: var(--sub);
 	width: 42px;
 	height: 24px;
@@ -690,7 +711,7 @@ body:has(.tp) {
 	content: "";
 	display: block;
 	background: var(--base);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	width: 18px;
 	height: 18px;
 }
@@ -867,7 +888,7 @@ body:has(.tp) {
 }
 .tp .reading details {
 	border: 1px solid var(--rule);
-	border-radius: 10px;
+	border-radius: var(--radius-surface);
 	padding: 0 16px;
 	background: var(--soft);
 	font-size: 14px;
@@ -905,7 +926,7 @@ body:has(.tp) {
 	font: inherit;
 	color: inherit;
 	border: 1px solid var(--sub);
-	border-radius: 8px;
+	border-radius: var(--radius-lg);
 	background: var(--base);
 }
 .tp [data-create],
@@ -916,7 +937,7 @@ body:has(.tp) {
 .tp[data-screen="settings"] .push {
 	border: 1px solid var(--rule);
 	padding: 8px 14px;
-	border-radius: 9px;
+	border-radius: var(--radius-md);
 }
 .tp [data-action="create"] {
 	color: var(--key);
@@ -983,7 +1004,7 @@ body:has(.tp) {
 }
 .tp .article-tools a:last-child {
 	border: 1px solid var(--rule);
-	border-radius: 9px;
+	border-radius: var(--radius-md);
 	color: var(--text);
 }
 .tp .article-tools a:first-child {
@@ -1050,7 +1071,7 @@ body:has(.tp) {
 }
 .tp [data-collections] .box {
 	padding: 16px 17px 11px;
-	border-radius: 12px;
+	border-radius: var(--radius-surface);
 }
 .tp [data-collections] .box .line {
 	padding: 0;
@@ -1097,7 +1118,7 @@ body:has(.tp) {
 }
 .tp .visibility:focus-within {
 	outline: 2px solid var(--key);
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 }
 .tp .visibility input:checked + svg,
 .tp .visibility input:not(:checked) + svg + svg,
@@ -1262,7 +1283,7 @@ body:has(.tp) {
 		system-ui,
 		sans-serif;
 	padding: 2px 5px;
-	border-radius: 4px;
+	border-radius: var(--radius-sm);
 	background: var(--base);
 }
 .tp header input {
@@ -1344,7 +1365,7 @@ body:has(.tp) {
 	max-width: 94vw;
 	max-height: 88dvh;
 	border: none;
-	border-radius: 18px;
+	border-radius: var(--radius-surface);
 	padding: 24px 26px 26px;
 	background: var(--base);
 	color: var(--text);
@@ -1392,7 +1413,7 @@ html:has(.tp.account dialog[open]) {
 	color: inherit;
 	background: var(--base);
 	border: 1px solid var(--rule);
-	border-radius: 9px;
+	border-radius: var(--radius-lg);
 	font: 400 15.2px / 22.8px var(--font-sans, Inter, system-ui, sans-serif);
 	cursor: text;
 }
@@ -1504,7 +1525,7 @@ html:has(.tp.account dialog[open]) {
 	gap: 7px;
 }
 .tp[data-reader] .credit small {
-	border-radius: 5px;
+	border-radius: var(--radius-surface);
 	line-height: 1;
 	font-size: 11.75px;
 	font-weight: 650;
@@ -1534,7 +1555,7 @@ html:has(.tp.account dialog[open]) {
 	gap: 6px;
 	font-size: 14px;
 	font-weight: 500;
-	border-radius: 9px;
+	border-radius: var(--radius-sm);
 }
 .tp[data-reader] :is(.reaction, [data-saved]) svg {
 	width: 18px;
@@ -1692,7 +1713,7 @@ html:has(.tp.account dialog[open]) {
 }
 .tp[data-reader] .profile-actions a:first-child {
 	border: 1px solid var(--rule);
-	border-radius: 9px;
+	border-radius: var(--radius-md);
 	color: var(--text);
 }
 .tp[data-reader] .box .push {
@@ -1982,7 +2003,7 @@ html:has(.tp.account dialog[open]) {
 	color: var(--key);
 	background: var(--tint);
 	padding: 3px 7px;
-	border-radius: 5px;
+	border-radius: var(--radius-surface);
 	font-size: 11px;
 }
 .tp .notifications .samples h2.line svg:first-child {
@@ -2076,7 +2097,7 @@ html:has(.tp.account dialog[open]) {
 	color: white;
 	font-weight: 600;
 	padding: 9px 16px;
-	border-radius: 9px;
+	border-radius: var(--radius-md);
 }
 .tp header .new-post:hover,
 .writer #publish:hover {
@@ -2208,7 +2229,7 @@ html:has(.tp.account dialog[open]) {
 	flex: 1;
 	min-height: 0;
 	border: 1px solid var(--rule);
-	border-radius: 14px;
+	border-radius: var(--radius-surface);
 	background: var(--base);
 	overflow: hidden;
 }
@@ -2275,7 +2296,7 @@ html.writing-full {
 .writer .tools .modes {
 	background: var(--soft);
 	padding: 2px;
-	border-radius: 9px;
+	border-radius: var(--radius-md);
 	gap: 2px;
 }
 .writer .tools [aria-pressed="true"] {
@@ -2347,7 +2368,7 @@ html.writing-full {
 	content: "";
 	width: 4px;
 	height: 38px;
-	border-radius: 3px;
+	border-radius: var(--radius-surface);
 	background: color-mix(in srgb, var(--sub) 50%, var(--base));
 }
 .writer #divider:is(:hover, :focus)::after {
@@ -2714,6 +2735,41 @@ html.writing-full {
 	}
 }
 
+/* Page navigation keeps the header and rail in place and fades only the page content. */
+.zfb-route-announcer {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.tp > header {
+	view-transition-name: tp-header;
+}
+.tp > .rail {
+	view-transition-name: tp-rail;
+}
+::view-transition-old(tp-header),
+::view-transition-new(tp-header),
+::view-transition-old(tp-rail),
+::view-transition-new(tp-rail) {
+	animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 160ms;
+}
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none;
+	}
+}
+
 /* Editor lifecycle, sync status, My posts and editor preferences (r04) */
 .tp .writer [hidden],
 .tp .personal [hidden] {
@@ -2743,7 +2799,7 @@ html.writing-full {
 	content: "";
 	width: 6px;
 	height: 6px;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: currentColor;
 }
 .tp [data-status="published"] .status-tag,
@@ -2838,7 +2894,7 @@ html.writing-full {
 .writer .sync-panel select,
 .tp .pref-row select {
 	border: 1px solid var(--rule);
-	border-radius: 6px;
+	border-radius: var(--radius-lg);
 	background: var(--base);
 	color: var(--text);
 	padding: 7px 12px;
@@ -2846,7 +2902,7 @@ html.writing-full {
 }
 .writer #sync-now {
 	border: 1px solid var(--rule);
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 	padding: 7px 12px;
 	font-weight: 550;
 	align-self: start;
@@ -2912,7 +2968,7 @@ html.writing-full {
 	gap: 4px;
 	color: var(--draft-ink);
 	background: var(--draft-fill);
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 }
 .writer .actions #state[data-status="published"] {
 	color: var(--green);
@@ -2965,14 +3021,14 @@ html.writing-full {
 .writer .actions #save {
 	display: inline-flex;
 	gap: 7px;
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 }
 .writer #publish:disabled {
 	opacity: 0.5;
 }
 .writer .actions button,
 .writer #publish {
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 }
 .writer .hint .view-post {
 	margin-left: auto;
@@ -3062,7 +3118,7 @@ html.writing-full {
 }
 .writer dialog .checkpoint :is(input, textarea) {
 	border: 1px solid var(--rule);
-	border-radius: 6px;
+	border-radius: var(--radius-lg);
 	padding: 10px 12px;
 	font: inherit;
 	background: var(--base);
@@ -3082,7 +3138,7 @@ html.writing-full {
 	background: var(--key);
 	color: var(--base);
 	border-color: transparent;
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 }
 .writer dialog .primary:disabled {
 	opacity: 0.5;
@@ -3167,7 +3223,7 @@ html.writing-full {
 	color: white;
 	font-weight: 600;
 	padding: 9px 16px;
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 }
 .tp .post-tabs,
 .tp .pref-tabs {
@@ -3263,7 +3319,7 @@ html.writing-full {
 	color: var(--text);
 	margin-left: 5px;
 	border: 1px solid var(--rule);
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 }
 .tp .empty-list {
 	text-align: center;
@@ -3279,7 +3335,7 @@ html.writing-full {
 	align-items: center;
 	gap: 7px;
 	border: 1px solid var(--rule);
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 	padding: 8px 14px;
 	color: var(--text);
 }
@@ -3399,7 +3455,7 @@ html.writing-full {
 	flex: none;
 	width: 40px;
 	height: 24px;
-	border-radius: 12px;
+	border-radius: var(--radius-full);
 	background: light-dark(#bdc5d3, #596580);
 	padding: 3px;
 	margin: 0;
@@ -3411,7 +3467,7 @@ html.writing-full {
 	display: block;
 	width: 18px;
 	height: 18px;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: white;
 	box-shadow: 0 1px 3px #15244d33;
 	transition: transform 0.15s;
@@ -3435,7 +3491,7 @@ html.writing-full {
 }
 .tp .pref-reset button {
 	border: 1px solid var(--rule);
-	border-radius: 4px;
+	border-radius: var(--radius-md);
 	padding: 8px 14px;
 	color: var(--sub);
 }
@@ -3502,7 +3558,7 @@ html.writing-full {
 }
 .tp [data-sample] .caption button {
 	border: 1px solid var(--rule);
-	border-radius: 3px;
+	border-radius: var(--radius-sm);
 	padding: 4px 8px;
 	font-size: 12.5px;
 	gap: 5px;
