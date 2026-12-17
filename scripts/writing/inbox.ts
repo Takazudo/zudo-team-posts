@@ -169,8 +169,7 @@ if (bellOf()) {
 		const bell = bellOf();
 		if (menu.open && bell) place(bell);
 	});
-	document.addEventListener("visibilitychange", async () => {
-		if (document.visibilityState !== "visible") return;
+	const recount = async () => {
 		try {
 			const count = new URL("/?view=notifications&count=1", location.href);
 			const response = await fetch(count, {
@@ -182,5 +181,10 @@ if (bellOf()) {
 		} catch {
 			/* Keep the last known count. */
 		}
+	};
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "visible") recount();
 	});
+	// The persisted header keeps its old badge across in-place navigation.
+	document.addEventListener("zfb:after-swap", recount);
 }

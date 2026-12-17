@@ -799,7 +799,7 @@ export function memberLifecycle(env: Bindings, request: Request) {
 				`SELECT c.id,c.author,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,c.body,c.recorded,c.author=p.owner isOwner
  FROM tp_comments c JOIN tp_posts p ON p.id=c.post AND p.published IS NOT NULL
  JOIN user u ON u.id=c.author JOIN tp_members m ON m.id=c.author
- WHERE c.post=?2 AND EXISTS(${active}) ORDER BY c.recorded,c.id LIMIT 500`,
+ WHERE c.post=?2 AND EXISTS(${active}) ORDER BY c.recorded,c.rowid LIMIT 500`,
 				member,
 				id,
 			).all<Comment>()
@@ -808,13 +808,12 @@ export function memberLifecycle(env: Bindings, request: Request) {
 	async function comment(id: string, input: { body: unknown; key: unknown }) {
 		const member = await me(true);
 		const requestKey = key(input.key);
+		check(typeof input.body === "string", "Write a comment");
+		const body = input.body.replace(/\r\n?/g, "\n");
 		check(
-			typeof input.body === "string" &&
-				input.body.trim().length > 0 &&
-				[...input.body].length <= 3000,
+			body.trim().length > 0 && [...body].length <= 3000,
 			"Write a comment (3,000 characters maximum)",
 		);
-		const body = input.body.replace(/\r\n?/g, "\n");
 		const fingerprint = await digest([id, body]);
 		const existing = async () => {
 			const row = await sql(

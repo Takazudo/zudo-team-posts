@@ -402,8 +402,18 @@ try {
 	await inbox.evaluate(() => {
 		window.__samePage = true;
 	});
+	await memberLifecycle(env, request(ren)).comment(id, {
+		body: "Arrived while reading",
+		key: crypto.randomUUID(),
+	});
 	await inbox.getByRole("link", { name: "Back" }).first().click();
 	await inbox.waitForURL(/view=feed/);
+	await inbox.waitForFunction(
+		() =>
+			document.querySelector("#bell")?.getAttribute("aria-label") ===
+			"Notifications, 1 unread",
+	);
+	assert.equal(await inbox.locator("#bell .badge").innerText(), "1");
 	await inbox
 		.getByRole("link", { name: "Walking the west path", exact: true })
 		.click();

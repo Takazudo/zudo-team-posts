@@ -114,7 +114,7 @@ function target(n: Notice, detail: Detail | undefined) {
 				: "/?view=write&id=" + post;
 		case "checkpoint":
 			return detail.version
-				? "/?view=history&id=" + post + "&version=" + detail.version
+				? "/?view=history&id=" + post + "&at=v" + detail.version
 				: "/?view=write&id=" + post;
 		case "publish":
 			return detail.live ? "/?view=post&id=" + post : "/?view=write&id=" + post;
@@ -356,15 +356,16 @@ export async function inboxRequest(
 export async function commentRequest(
 	request: Request,
 	env: Bindings,
+	me: string,
 	form: FormData,
-) {
+): Promise<Response | { draft: string; problem: string; status: number }> {
 	const post = String(form.get("id") ?? ""),
 		body = String(form.get("body") ?? ""),
 		key = String(form.get("key") ?? "");
 	const asJson = wantsJson(request);
 	try {
 		if (!identifier.test(post)) throw new ArticleError("unavailable");
-		const result = await postComment(env, request, post, body, key);
+		const result = await postComment(env, request, me, post, body, key);
 		if (asJson)
 			return json({
 				id: result.id,
@@ -384,8 +385,7 @@ export async function commentRequest(
 	} catch (error) {
 		const failure = commentFailure(error);
 		if (asJson) return json(failure, failure.status);
-		throw error instanceof ArticleError
-			? error
-			: new ArticleError("invalid", failure.message);
+		if (failure.status === 404) throw new ArticleError("unavailable");
+		return { draft: body, problem: failure.message, status: failure.status };
 	}
 }

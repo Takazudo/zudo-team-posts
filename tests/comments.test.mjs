@@ -193,6 +193,32 @@ test("comment posting is member-only, idempotent and validated on the server", a
 	assert.equal(plain.status, 303);
 	assert.match(plain.headers.get("location"), /#comment-[0-9a-f-]+$/);
 
+	// A refused form post re-renders the post with the typed text and the reason.
+	const refused = await comment(
+		"Keep <this> draft\r\n" + "x".repeat(3000),
+		key(),
+		cookies.mina,
+		{},
+	);
+	assert.equal(refused.status, 400);
+	const refusedPage = await refused.text();
+	assert.match(refusedPage, /data-comment-form/);
+	assert.match(
+		refusedPage,
+		/<textarea name="body"[^>]*>\n?Keep &lt;this&gt; draft/,
+	);
+	assert.match(
+		refusedPage,
+		/role="alert"[^>]*>Keep comments to 3,000 characters or fewer/,
+	);
+
+	// Plain-textarea CRLF line breaks count once against the limit.
+	const crlf = Array.from({ length: 1000 }, () => "ab").join("\r\n");
+	assert.equal(crlf.length, 3998);
+	const accepted = await comment(crlf, key());
+	assert.equal(accepted.status, 200);
+	assert.equal((await accepted.json()).count, 3);
+
 	// CSRF and identity checks.
 	const foreign = await fetch(new URL(postPath, url), {
 		method: "POST",
@@ -220,7 +246,7 @@ test("comment posting is member-only, idempotent and validated on the server", a
 
 	// Feed counts are visible to members only.
 	const feed = await (await get("/?view=feed", cookies.ren)).text();
-	assert.match(feed, /Comments · 2 · A fold through the harbour/);
+	assert.match(feed, /Comments · 3 · A fold through the harbour/);
 
 	// Withdrawn posts hide the thread, the counts and the composer.
 	const kit = lifecycle(cookies.kit);
@@ -235,7 +261,7 @@ test("comment posting is member-only, idempotent and validated on the server", a
 		await (await get("/?view=feed", cookies.ren)).text(),
 		/Comments ·/,
 	);
-	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 2);
+	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 3);
 });
 
 test("notification history lists, marks and follows only authorized items", async (t) => {
@@ -310,7 +336,7 @@ test("notification history lists, marks and follows only authorized items", asyn
 		.first("version");
 	assert.equal(
 		history.headers.get("location"),
-		"/?view=history&id=" + id + "&version=" + version,
+		"/?view=history&id=" + id + "&at=v" + version,
 	);
 	assert.equal(await kit.unread(), 0);
 	// Another member cannot follow or mark someone else's notification.

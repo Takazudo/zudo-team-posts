@@ -21,9 +21,9 @@ const inline = (text: string) =>
 		.join("");
 
 /** Comments use the article grammar without private images or attachments. */
-export function commentBlocks(body: string): Block[] {
-	if (typeof body !== "string" || !body.trim())
-		throw new ArticleError("invalid", "Write a comment");
+export function commentBlocks(source: string): Block[] {
+	const body = typeof source === "string" ? source.replace(/\r\n?/g, "\n") : "";
+	if (!body.trim()) throw new ArticleError("invalid", "Write a comment");
 	if ([...body].length > commentLimit)
 		throw new ArticleError(
 			"invalid",

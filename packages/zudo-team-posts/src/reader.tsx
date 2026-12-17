@@ -240,6 +240,9 @@ export async function articlePage(
 			return await inboxRequest(request, env, me, () => {
 				throw new ArticleError("unavailable");
 			});
+		let rejected:
+			| { draft: string; problem: string; status: number }
+			| undefined;
 		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
 			if (!size || Number(size) > 5300000)
@@ -301,8 +304,12 @@ export async function articlePage(
 					);
 					break;
 				}
-				case "comment":
-					return await commentRequest(request, env, form);
+				case "comment": {
+					const outcome = await commentRequest(request, env, me.id, form);
+					if (outcome instanceof Response) return outcome;
+					rejected = outcome;
+					break;
+				}
 				case "restore":
 					await api.restore(
 						target,
@@ -314,10 +321,20 @@ export async function articlePage(
 				default:
 					return new Response(null, { status: 400 });
 			}
-			return new Response(null, {
-				status: 303,
-				headers: { Location: location },
-			});
+			if (!rejected || view !== "post" || target !== id)
+				return rejected
+					? html(
+							<main>
+								<h1>Could not post the comment</h1>
+								<p>{rejected.problem}</p>
+								<a href="/?view=feed">Team feed</a>
+							</main>,
+							rejected.status,
+						)
+					: new Response(null, {
+							status: 303,
+							headers: { Location: location },
+						});
 		}
 		if (view === "typography")
 			return new Response(
@@ -343,181 +360,191 @@ export async function articlePage(
 			preview ? rows.filter((row) => row.shared) : rows;
 		const screen =
 			view === "post" ? "article" : view === "profile" ? "profile" : "feed";
+		// A refused no-JS comment re-renders the post with its text at the failure status.
+		const settle = (res: Response) =>
+			rejected
+				? new Response(res.body, {
+						status: rejected.status,
+						headers: res.headers,
+					})
+				: res;
 		const shell = (
 			inside: Parameters<typeof page>[0],
 			layout = "blog",
 			hasOutline = false,
 		) =>
-			html(
-				<div
-					class="tp"
-					data-reader={me.id}
-					data-screen={settings ? "settings" : screen}
-					data-layout={layout}
-					data-outline={String(hasOutline)}
-				>
-					<a class="skip" href="#content">
-						Skip to content
-					</a>
-					<header data-zfb-transition-persist={"tp-header:" + me.id}>
-						<button
-							type="button"
-							hidden
-							data-menu=""
-							aria-label="Open navigation"
-							aria-haspopup="dialog"
-						>
-							<Icon name="menu" />
-						</button>
-						<a href="/?view=feed">
-							<StudioMark />
-							Team Posts
-						</a>
-						<a class="mobile-search" href="/?view=search" aria-label="Search">
-							<Icon name="search" />
-						</a>
-						<form action="/">
-							<Icon name="search" />
-							<input type="hidden" name="view" value="feed" />
-							<input
-								name="q"
-								aria-label="Search posts"
-								placeholder="Search posts…"
-								value={params.get("q") ?? ""}
-							/>
-						</form>
-						<Bell unread={unread} />
-						<a href="/?view=assets" aria-label="Assets">
-							<Icon name="images" />
-						</a>
-						<a class="new-post" href="/?view=write" aria-label="New post">
-							<Icon name="plus" />
-							<span>New post</span>
-						</a>
-						<a href={href("profile", me.id)} aria-label="My profile">
-							<Portrait
-								fallback="user-round"
-								person={{
-									id: me.id,
-									name: me.name,
-									image: mine.avatar
-										? "/account?image=" + encodeURIComponent(me.id)
-										: undefined,
-								}}
-							/>
-						</a>
-					</header>
-					<dialog aria-label="Navigation" data-drawer="">
-						<form method="dialog">
-							<button type="submit">Close navigation</button>
-						</form>
-					</dialog>
+			settle(
+				html(
 					<div
-						class="rail"
-						id="reader:rail"
-						data-zfb-transition-persist={"tp-rail:" + me.id + ":" + me.role}
+						class="tp"
+						data-reader={me.id}
+						data-screen={settings ? "settings" : screen}
+						data-layout={layout}
+						data-outline={String(hasOutline)}
 					>
-						<nav aria-label="Team">
-							<div class="line">
+						<a class="skip" href="#content">
+							Skip to content
+						</a>
+						<header data-zfb-transition-persist={"tp-header:" + me.id}>
+							<button
+								type="button"
+								hidden
+								data-menu=""
+								aria-label="Open navigation"
+								aria-haspopup="dialog"
+							>
+								<Icon name="menu" />
+							</button>
+							<a href="/?view=feed">
 								<StudioMark />
-								<span>
-									Team Posts
-									<small>
-										<Icon name="lock" /> Private team
-									</small>
-								</span>
-								<button
-									hidden
-									type="button"
-									data-action="compact"
-									aria-label="Compact navigation"
-								>
-									<Icon name="chevrons-left" />
-								</button>
-							</div>
-							<a
-								href="/?view=feed"
-								aria-current={view === "feed" ? "page" : undefined}
-							>
-								<Icon name="house" />
-								Team feed
+								Team Posts
 							</a>
-							<a
-								href="/?view=starred"
-								aria-current={view === "starred" ? "page" : undefined}
-							>
-								<Icon name="star" />
-								Starred
+							<a class="mobile-search" href="/?view=search" aria-label="Search">
+								<Icon name="search" />
 							</a>
-							<a
-								href="/?view=drafts"
-								aria-current={view === "drafts" ? "page" : undefined}
-							>
-								<Icon name="file-pen-line" />
-								Drafts
+							<form action="/">
+								<Icon name="search" />
+								<input type="hidden" name="view" value="feed" />
+								<input
+									name="q"
+									aria-label="Search posts"
+									placeholder="Search posts…"
+									value={params.get("q") ?? ""}
+								/>
+							</form>
+							<Bell unread={unread} />
+							<a href="/?view=assets" aria-label="Assets">
+								<Icon name="images" />
 							</a>
-							{me.role === "admin" && (
+							<a class="new-post" href="/?view=write" aria-label="New post">
+								<Icon name="plus" />
+								<span>New post</span>
+							</a>
+							<a href={href("profile", me.id)} aria-label="My profile">
+								<Portrait
+									fallback="user-round"
+									person={{
+										id: me.id,
+										name: me.name,
+										image: mine.avatar
+											? "/account?image=" + encodeURIComponent(me.id)
+											: undefined,
+									}}
+								/>
+							</a>
+						</header>
+						<dialog aria-label="Navigation" data-drawer="">
+							<form method="dialog">
+								<button type="submit">Close navigation</button>
+							</form>
+						</dialog>
+						<div
+							class="rail"
+							id="reader:rail"
+							data-zfb-transition-persist={"tp-rail:" + me.id + ":" + me.role}
+						>
+							<nav aria-label="Team">
+								<div class="line">
+									<StudioMark />
+									<span>
+										Team Posts
+										<small>
+											<Icon name="lock" /> Private team
+										</small>
+									</span>
+									<button
+										hidden
+										type="button"
+										data-action="compact"
+										aria-label="Compact navigation"
+									>
+										<Icon name="chevrons-left" />
+									</button>
+								</div>
 								<a
-									href="/?view=team"
-									aria-current={settings ? "page" : undefined}
+									href="/?view=feed"
+									aria-current={view === "feed" ? "page" : undefined}
 								>
-									<Icon name="settings" />
-									Team settings
+									<Icon name="house" />
+									Team feed
 								</a>
-							)}
-							{view !== "write" && (
-								<a href="/account">
-									<Icon name="settings" />
-									Your account
+								<a
+									href="/?view=starred"
+									aria-current={view === "starred" ? "page" : undefined}
+								>
+									<Icon name="star" />
+									Starred
 								</a>
-							)}
-							<a href="/?view=assets">
-								<Icon name="bot" />
-								AI companions
-							</a>
-							<hr />
-							<strong>Collections</strong>
-							{visible(mine.collections).map((c) => (
-								<a href={href("collection", c.id)}>
-									<Icon name={c.shared ? "folder" : "folder-lock"} />
-									{c.name}
-									<span class="push">{c.total}</span>
+								<a
+									href="/?view=drafts"
+									aria-current={view === "drafts" ? "page" : undefined}
+								>
+									<Icon name="file-pen-line" />
+									Drafts
 								</a>
-							))}
-							{creation()}
-							{view === "write" && (
-								<>
-									<a class="writer-profile" href={href("profile", me.id)}>
-										<Icon name="user-round" />
-										My profile
+								{me.role === "admin" && (
+									<a
+										href="/?view=team"
+										aria-current={settings ? "page" : undefined}
+									>
+										<Icon name="settings" />
+										Team settings
 									</a>
+								)}
+								{view !== "write" && (
 									<a href="/account">
 										<Icon name="settings" />
-										Personal settings
+										Your account
 									</a>
-								</>
-							)}
-						</nav>
-					</div>
-					<button
-						hidden
-						type="button"
-						data-action="sidebar"
-						aria-label="Hide navigation"
-					>
-						<Icon name="chevron-left" />
-					</button>
-					<main id="content">
-						{inside}
-						<footer>
-							<a href="/?view=feed">Team feed</a> ·{" "}
-							<a href="/?view=starred">Starred</a> ·{" "}
-							<a href="/account">Your account</a>
-						</footer>
-					</main>
-				</div>,
-				200,
-				view !== "write",
+								)}
+								<a href="/?view=assets">
+									<Icon name="bot" />
+									AI companions
+								</a>
+								<hr />
+								<strong>Collections</strong>
+								{visible(mine.collections).map((c) => (
+									<a href={href("collection", c.id)}>
+										<Icon name={c.shared ? "folder" : "folder-lock"} />
+										{c.name}
+										<span class="push">{c.total}</span>
+									</a>
+								))}
+								{creation()}
+								{view === "write" && (
+									<>
+										<a class="writer-profile" href={href("profile", me.id)}>
+											<Icon name="user-round" />
+											My profile
+										</a>
+										<a href="/account">
+											<Icon name="settings" />
+											Personal settings
+										</a>
+									</>
+								)}
+							</nav>
+						</div>
+						<button
+							hidden
+							type="button"
+							data-action="sidebar"
+							aria-label="Hide navigation"
+						>
+							<Icon name="chevron-left" />
+						</button>
+						<main id="content">
+							{inside}
+							<footer>
+								<a href="/?view=feed">Team feed</a> ·{" "}
+								<a href="/?view=starred">Starred</a> ·{" "}
+								<a href="/account">Your account</a>
+							</footer>
+						</main>
+					</div>,
+					200,
+					view !== "write",
+				),
 			);
 		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write") return shell(await writingView(api, id, me));
@@ -700,7 +727,13 @@ export async function articlePage(
 					)}
 					{discussion && (
 						<div class="reading">
-							<CommentSection post={id} comments={thread} me={me} />
+							<CommentSection
+								post={id}
+								comments={thread}
+								me={me}
+								draft={rejected?.draft}
+								problem={rejected?.problem}
+							/>
 						</div>
 					)}
 					{!!outline.length && (

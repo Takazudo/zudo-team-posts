@@ -189,6 +189,7 @@ export async function commentCounts(
 export async function postComment(
 	env: Bindings,
 	request: Request,
+	me: string,
 	post: string,
 	body: string,
 	key: string,
@@ -196,10 +197,19 @@ export async function postComment(
 	commentBlocks(body);
 	const lifecycle = memberLifecycle(env, request);
 	const { id } = await lifecycle.comment(post, { body, key });
-	const thread = await lifecycle.comments(post);
-	const posted = thread.find((c) => c.id === id);
+	// Same visibility as memberLifecycle.comments, read by id so long threads still answer.
+	const posted = await env.DB.prepare(
+		`SELECT c.id,c.author,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,c.body,c.recorded,c.author=p.owner isOwner,
+ (SELECT count(*) FROM tp_comments t WHERE t.post=c.post) total
+ FROM tp_comments c JOIN tp_posts p ON p.id=c.post AND p.published IS NOT NULL
+ JOIN user u ON u.id=c.author JOIN tp_members m ON m.id=c.author
+ WHERE c.id=?2 AND c.post=?3 AND EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role IN ('member','admin'))`,
+	)
+		.bind(me, id, post)
+		.first<Comment & { total: number }>();
 	if (!posted) throw new ArticleError("unavailable");
-	return { id, count: thread.length, comment: posted };
+	const { total, ...comment } = posted;
+	return { id, count: total, comment };
 }
 
 export function commentFailure(error: unknown) {
