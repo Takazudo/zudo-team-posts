@@ -2820,6 +2820,11 @@ html.writing-full {
 #historyScreen .hist-cta {
 	justify-self: end;
 }
+#historyScreen .save-hint {
+	font-size: 13px;
+	color: var(--sub);
+	text-align: right;
+}
 #historyScreen .backedit {
 	font-size: 14px;
 	font-weight: 530;

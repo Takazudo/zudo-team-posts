@@ -99,6 +99,8 @@ const notices = {
 	saved: "Checkpoint saved.",
 	stale:
 		"This post changed while you were looking. Review the latest history and try again.",
+	unrestorable:
+		"That version could not be restored. Reload the history and try again.",
 	invalid:
 		"Name the checkpoint (1–100 characters), keep notes under 1,200 characters and fix any Markdown errors first.",
 } as const;
@@ -149,10 +151,14 @@ const flatten = (f: Fields) =>
 export function compareFields(older: Fields, newer: Fields) {
 	const before = flatten(older),
 		after = flatten(newer);
-	const parts = diffLines(before, after, {
+	const exact = diffLines(before, after, {
 		timeout: 150,
 		maxEditLength: 750,
-	}) ?? [
+	});
+	// Bound word marking so long rewrites stay within the Worker CPU budget.
+	let wordBudget = exact ? 200 : 0;
+	const deadline = Date.now() + 250;
+	const parts = exact ?? [
 		{ removed: true, added: false, value: before, count: 0 },
 		{ added: true, removed: false, value: after, count: 0 },
 	];
@@ -174,7 +180,13 @@ export function compareFields(older: Fields, newer: Fields) {
 			if (part.added) plus++;
 			let pieces = [{ text: line, mark: false }];
 			const twin = paired?.[i];
-			if (twin && line.length < 1400 && twin.length < 1400) {
+			if (
+				twin &&
+				line.length < 1400 &&
+				twin.length < 1400 &&
+				wordBudget-- > 0 &&
+				Date.now() < deadline
+			) {
 				const words = diffWordsWithSpace(
 					part.removed ? line : twin,
 					part.removed ? twin : line,
@@ -373,7 +385,7 @@ export async function historyRequest(
 			throw error;
 		if (error.code === "invalid" && get("action") === "checkpoint")
 			return back("invalid", "&confirm=save");
-		if (error.code === "invalid") throw error;
+		if (error.code === "invalid") return back("unrestorable");
 		return back("stale");
 	}
 }
@@ -646,7 +658,31 @@ export async function historyView(
 			<span>Back to editor</span>
 		</a>
 	);
-	const action = isHead ? (
+	const behind = state.base !== state.head;
+	const unchanged =
+		isHead &&
+		!behind &&
+		selected.kind === "checkpoint" &&
+		selected.version !== null;
+	const canSave = isHead && !behind && !unchanged;
+	const action = !isHead ? (
+		<a class="fill hist-cta" href={query({ confirm: "restore" })}>
+			<Glyph name="history" />
+			Restore as draft
+		</a>
+	) : behind ? (
+		<a
+			class="fill hist-cta"
+			href={editHref}
+			title="A co-editor saved a newer version. Reconcile your draft in the editor before saving."
+		>
+			Reconcile in editor
+		</a>
+	) : unchanged ? (
+		<span class="hist-cta save-hint">
+			No changes since “{brief(selected.label, 40)}”
+		</span>
+	) : (
 		<a
 			class="fill hist-cta"
 			href={query({ confirm: "save" })}
@@ -654,11 +690,6 @@ export async function historyView(
 		>
 			<Glyph name="flag" />
 			Save
-		</a>
-	) : (
-		<a class="fill hist-cta" href={query({ confirm: "restore" })}>
-			<Glyph name="history" />
-			Restore as draft
 		</a>
 	);
 	const pane = (
@@ -956,7 +987,7 @@ export async function historyView(
 					</form>
 				</dialog>
 			)}
-			{confirm === "save" && isHead && (
+			{confirm === "save" && canSave && (
 				<dialog open class="history-dialog" aria-labelledby="save-title">
 					<h2 id="save-title">Save checkpoint</h2>
 					<p>

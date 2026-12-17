@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { compareFields } from "../packages/zudo-team-posts/dist/history.js";
+import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
 import { bodies, historyFixture } from "./history-fixture.mjs";
 
 const article = (body, title = "Harbour notes") => ({
@@ -60,6 +61,16 @@ test("history diff marks Japanese edits and reports identical content", () => {
 		title.lines.filter((l) => l.sign !== " ").map((l) => l.sign + text(l)),
 		["-Old", "+New"],
 	);
+});
+
+test("history diff skips word marks when a long rewrite exceeds the edit limit", () => {
+	const rows = (word) =>
+		Array.from({ length: 1200 }, (_, i) => word + " line " + i).join("\n");
+	const started = Date.now();
+	const diff = compareFields(article(rows("old")), article(rows("new")));
+	assert.ok(Date.now() - started < 2000);
+	assert.ok(diff.plus >= 1200 && diff.minus >= 1200);
+	assert.ok(diff.lines.every((l) => l.parts.every((p) => !p.mark)));
 });
 
 test("history restore enforces POST, origin, revision and editing rights", async (t) => {
@@ -122,6 +133,13 @@ test("history restore enforces POST, origin, revision and editing rights", async
 		(await fetch(base, { headers: { Cookie: f.cookies.reader } })).status,
 		404,
 	);
+	const missing = await send(f.cookies.admin, {
+		action: "restore",
+		at: "v1",
+		key: crypto.randomUUID(),
+	});
+	assert.equal(missing.status, 303);
+	assert.match(missing.headers.get("location"), /notice=unrestorable$/);
 	const key = crypto.randomUUID();
 	const values = {
 		action: "restore",
@@ -142,4 +160,33 @@ test("history restore enforces POST, origin, revision and editing rights", async
 		await fetch(base + "&filter=all", { headers: { Cookie: f.cookies.admin } })
 	).text();
 	assert.match(page, /Restored “Add the first map proof”/);
+	// A version recorded outside this draft must be reconciled in the editor before saving.
+	const request = new Request(f.url, {
+		method: "POST",
+		headers: { cookie: f.cookies.admin, origin: f.url.origin },
+	});
+	await memberArticles(f.env, request).save(
+		{ title: "Elsewhere", summary: "", topic: "Design", body: "External" },
+		{
+			id: f.id,
+			expected: after.head,
+			key: crypto.randomUUID(),
+			publish: false,
+		},
+	);
+	const held = await f.kit.draft(f.id);
+	assert.notEqual(held.base, held.head);
+	const behind = await (
+		await fetch(base, { headers: { Cookie: f.cookies.admin } })
+	).text();
+	assert.match(behind, /Reconcile in editor/);
+	assert.doesNotMatch(behind, /confirm=save/);
+	assert.doesNotMatch(
+		await (
+			await fetch(base + "&confirm=save", {
+				headers: { Cookie: f.cookies.admin },
+			})
+		).text(),
+		/id="save-title"/,
+	);
 });

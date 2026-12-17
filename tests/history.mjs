@@ -262,6 +262,12 @@ try {
 			await page.locator(".event.head .event-title").textContent(),
 			"Mina's pass",
 		);
+		// Nothing new to save: the action becomes a hint instead of a doomed form.
+		assert.match(
+			await page.locator(".save-hint").textContent(),
+			/No changes since “Mina's pass”/,
+		);
+		assert.equal(await page.locator("a[href*='confirm=save']").count(), 0);
 		await context.close();
 	}
 
