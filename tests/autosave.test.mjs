@@ -22,7 +22,7 @@ function harness(options = {}) {
 			log.push(["stale"]);
 			return options.stale ? options.stale(autosave) : false;
 		},
-		state: (state) => log.push(["state", state]),
+		state: (state, detail) => log.push(["state", state, detail]),
 		send: async (op) => {
 			log.push(["send", op.key, op.revision, op.fields.body, op.base]);
 			const next = responses.shift() ?? {
@@ -165,4 +165,43 @@ test("a rebase is sent even when the text is unchanged", async () => {
 	assert.equal(await h.autosave.flush(), true);
 	assert.deepEqual(h.sends()[0].slice(2), [5, "", 7]);
 	assert.equal(h.autosave.rebase, null);
+});
+
+test("failure backoff keeps growing after the 60 second typing bound", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({ delay: 1 });
+	for (let i = 0; i < 200; i++) h.responses.push({ ok: false, reason: "network" });
+	t.mock.timers.tick(5000); // a first edit at clock 0 would read as "no deadline"
+	h.edit("offline edit");
+	for (let i = 0; i < 300; i++) {
+		t.mock.timers.tick(1000);
+		await settle();
+	}
+	// 1 s delay, then retries after 2, 4, 8, 16, 32 and every 60 s: about 9 in 300 s.
+	assert.ok(h.sends().length <= 10, "sends: " + h.sends().length);
+	assert.equal(h.autosave.status, "error");
+});
+
+test("a refused write stops with a message until Sync now, and stale streaks reset", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({ delay: 1, stale: () => true });
+	h.responses.push({ ok: false, reason: "invalid" });
+	h.edit("too large");
+	assert.equal(await h.autosave.flush(), false);
+	assert.equal(h.autosave.halted, "rejected");
+	assert.equal(h.autosave.status, "error");
+	assert.match(h.log.findLast((e) => e[0] === "state")[2], /refused/);
+	t.mock.timers.tick(120000);
+	await settle();
+	assert.equal(h.sends().length, 1, "no automatic retry after a refusal");
+	assert.equal(await h.autosave.retryNow(), true);
+	assert.equal(h.autosave.halted, "");
+	assert.equal(h.autosave.status, "synced");
+
+	for (let i = 0; i < 4; i++) h.responses.push({ ok: false, reason: "stale" });
+	h.edit("contested");
+	assert.equal(await h.autosave.flush(), false);
+	assert.equal(h.autosave.halted, "stale");
+	assert.equal(await h.autosave.retryNow(), true, "Sync now clears the streak");
+	assert.equal(h.autosave.status, "synced");
 });

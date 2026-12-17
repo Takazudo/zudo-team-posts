@@ -556,6 +556,30 @@ try {
 	);
 	await page.click("#redo");
 
+	// A draft whose base was never a version merges from blank text, not version 0.
+	const lone = await open(admin, endpoint);
+	await delay(lone, 1);
+	await lone.fill("#title", "Lone draft");
+	await synced(lone);
+	const loneId = idOf(lone);
+	await lone.click("#save");
+	await lone.fill("#checkpoint-name", "First");
+	await lone.getByRole("button", { name: "Save checkpoint" }).click();
+	await notice(lone, "Checkpoint saved · First");
+	await db
+		.prepare("UPDATE tp_drafts SET base=0 WHERE post=?")
+		.bind(loneId)
+		.run();
+	await lone.reload();
+	await lone.waitForSelector(".cm-content");
+	for (let i = 0; (await draftRow(loneId)).base !== 1; i++) {
+		assert.ok(i < 80, "the draft rebased onto version 1");
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	await synced(lone);
+	assert.equal(await lone.inputValue("#title"), "Lone draft");
+	await lone.context().close();
+
 	// A co-editor revoked mid-session keeps their edits on the device.
 	await peerPage.reload();
 	await peerPage.waitForSelector(".cm-content");

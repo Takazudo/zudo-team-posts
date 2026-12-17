@@ -58,7 +58,11 @@ export class Autosave {
 	#again = false;
 	#composing = false;
 	#stored = true;
-	#halted: "" | "denied" | "conflict" = "";
+	/**
+	 * denied: access lost; conflict: the member is reviewing concurrent edits;
+	 * rejected/stale: the server refused the write, cleared by Sync now.
+	 */
+	#halted: "" | "denied" | "conflict" | "rejected" | "stale" = "";
 	#failures = 0;
 	#stale = 0;
 	#current: SyncState = "synced";
@@ -104,6 +108,16 @@ export class Autosave {
 				"error",
 				"Review concurrent edits to continue syncing.",
 			);
+		if (this.#halted === "rejected")
+			return this.#emit(
+				"error",
+				"The server refused this change. Your edits are on this device. Sync now to try again.",
+			);
+		if (this.#halted === "stale")
+			return this.#emit(
+				"error",
+				"The draft keeps changing elsewhere. Sync now to try again.",
+			);
 		if (this.#inflight) return this.#emit("syncing");
 		if (!this.pending) return this.#emit("synced");
 		if (!this.#stored)
@@ -135,15 +149,17 @@ export class Autosave {
 			this.host.clear();
 		} else {
 			if (!this.#firstChange) this.#firstChange = this.now();
-			this.#schedule(this.host.delay() * 1000);
+			this.#schedule(this.host.delay() * 1000, true);
 		}
 		this.#report();
 	}
-	#schedule(wait: number) {
+	/** bounded: edit-driven writes honour the maxDelay deadline; failure backoff does not. */
+	#schedule(wait: number, bounded: boolean) {
 		clearTimeout(this.#serverTimer);
-		const deadline = this.#firstChange
-			? this.#firstChange + maxDelay - this.now()
-			: wait;
+		const deadline =
+			bounded && this.#firstChange
+				? this.#firstChange + maxDelay - this.now()
+				: wait;
 		this.#serverTimer = setTimeout(
 			() => {
 				this.#serverTimer = undefined;
@@ -163,7 +179,12 @@ export class Autosave {
 	resume() {
 		this.#halted = "";
 		this.#failures = 0;
+		this.#stale = 0;
 		this.changed();
+	}
+	/** True when the local recovery copy could not be written. */
+	get unstored() {
+		return !this.#stored;
 	}
 	halt(reason: "denied" | "conflict") {
 		this.#halted = reason;
@@ -236,7 +257,7 @@ export class Autosave {
 				if (op.base !== undefined && this.rebase === op.base)
 					this.rebase = null;
 				retry = this.pending;
-				if (!retry) this.#firstChange = 0;
+				this.#firstChange = retry ? this.now() : 0;
 				return;
 			}
 			if (result.reason === "network") {
@@ -245,8 +266,8 @@ export class Autosave {
 			}
 			this.#retry = null;
 			if (result.reason === "denied") this.#halted = "denied";
-			else if (result.reason === "invalid") this.#halted = "conflict";
-			else if (++this.#stale > 3) this.#halted = "conflict";
+			else if (result.reason === "invalid") this.#halted = "rejected";
+			else if (++this.#stale > 3) this.#halted = "stale";
 			else retry = await this.host.stale().catch(() => false);
 		})();
 		this.#report();
@@ -256,23 +277,30 @@ export class Autosave {
 			this.#inflight = null;
 		}
 		if (this.#failures && !this.#halted) {
-			this.#schedule(Math.min(maxDelay, 2000 * 2 ** (this.#failures - 1)));
+			this.#schedule(
+				Math.min(maxDelay, 2000 * 2 ** (this.#failures - 1)),
+				false,
+			);
 			this.persist();
 			return false;
 		}
 		if (this.#again || retry) {
 			this.#again = false;
 			if (retry && this.pending) return this.flush(keepalive);
-			if (this.pending) this.#schedule(this.host.delay() * 1000);
+			if (this.pending) this.#schedule(this.host.delay() * 1000, true);
 		}
 		if (!this.pending) this.host.clear();
 		else this.persist();
 		this.#report();
 		return !this.pending;
 	}
-	/** Sync now, skipping the backoff. */
+	/** Sync now, skipping the backoff and clearing a refusal that needs no review. */
 	retryNow() {
 		this.#failures = 0;
+		if (this.#halted === "rejected" || this.#halted === "stale") {
+			this.#halted = "";
+			this.#stale = 0;
+		}
 		return this.flush();
 	}
 	dispose() {

@@ -141,6 +141,10 @@ function writer(root: HTMLElement, viewer: string) {
 		view.sync();
 		status();
 	}
+	matchMedia("(prefers-color-scheme: dark)").addEventListener(
+		"change",
+		(event) => editor.configure({ dark: event.matches }),
+	);
 	const view = layout(
 		editor,
 		() => composing,
@@ -173,7 +177,12 @@ function writer(root: HTMLElement, viewer: string) {
 						return { ok: true, id: result.id, revision: result.revision };
 					}
 					const error = await response.json().catch(() => ({}));
-					if (response.status >= 500) return { ok: false, reason: "network" };
+					if (
+						response.status >= 500 ||
+						response.status === 408 ||
+						response.status === 429
+					)
+						return { ok: false, reason: "network" };
 					if (error.code === "stale") return { ok: false, reason: "stale" };
 					if ([401, 403, 404].includes(response.status))
 						return { ok: false, reason: "denied" };
@@ -355,13 +364,18 @@ function writer(root: HTMLElement, viewer: string) {
 		changed();
 		return true;
 	}
-	/** The draft fell behind a version recorded elsewhere: merge it, then sync with the new base. */
-	async function rebase(remote: State): Promise<boolean> {
-		const base = await request<Fields>(
-			"version",
-			undefined,
-			"&version=" + remote.base,
-		);
+	/**
+	 * The draft fell behind a version recorded elsewhere: merge it, then sync with
+	 * the new base. `from` is the version the editor content already contains.
+	 */
+	async function rebase(
+		remote: State,
+		from = autosave.rebase ?? remote.base,
+	): Promise<boolean> {
+		// A post that was never checkpointed has base 0, which is no stored version.
+		const base = from
+			? await request<Fields>("version", undefined, "&version=" + from)
+			: { title: "", summary: "", topic: "", body: "" };
 		const head = remote.headFields ?? base;
 		const local = fields();
 		const result = reconcile(base, local, head);
@@ -445,16 +459,25 @@ function writer(root: HTMLElement, viewer: string) {
 					autosave.resume();
 					return;
 				}
-				autosave.adopt(
-					state.revision,
-					state.fields,
-					rebaseTo ?? (state.base !== state.head ? state.head : null),
-				);
+				autosave.adopt(state.revision, state.fields, rebaseTo);
 				autosave.resume();
 				notify("Combined with the latest draft.");
+				catchUp();
 			},
 			true,
 		);
+	}
+
+	/** Merge a version recorded elsewhere (REST, MCP, another tab) that the editor lacks. */
+	let catching: Promise<unknown> | null = null;
+	function catchUp() {
+		if (!state.id || state.base === state.head || dialog.open) return;
+		if (autosave.rebase === state.head || catching) return;
+		catching = rebase(state)
+			.catch(report)
+			.finally(() => {
+				catching = null;
+			});
 	}
 
 	/** Push local edits and confirm the server draft is current and reconciled. */
@@ -464,7 +487,9 @@ function writer(root: HTMLElement, viewer: string) {
 			notify(
 				autosave.halted === "denied"
 					? "Access lost. Your changes are still here."
-					: "Reconnect to continue. Your draft stays on this device.",
+					: autosave.halted === "rejected" || autosave.halted === "stale"
+						? "Sync stopped. Use Sync now to try again."
+						: "Reconnect to continue. Your draft stays on this device.",
 			);
 			return false;
 		}
@@ -983,11 +1008,15 @@ function writer(root: HTMLElement, viewer: string) {
 	);
 
 	// Lifecycle: keep a local copy and push what we can before the page goes away.
+	/** Returns false when leaving would lose edits; decided before the keepalive flush changes the status. */
 	function leave() {
 		if (!autosave.pending) return true;
 		autosave.persist();
+		const safe =
+			!autosave.unstored &&
+			(autosave.status !== "error" || autosave.halted !== "");
 		if (state.id) void autosave.flush(true);
-		return autosave.status !== "error" || autosave.halted !== "";
+		return safe;
 	}
 	addEventListener("pagehide", () => void leave());
 	document.addEventListener("visibilitychange", () => {
@@ -1192,6 +1221,7 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 		if (copy.expanded) view.maximize(true);
 		changed();
+		catchUp();
 		return true;
 	}
 	function recover() {
@@ -1261,8 +1291,7 @@ function writer(root: HTMLElement, viewer: string) {
 	render();
 	showSync(autosave.status, "");
 	recover();
-	if (state.id && state.base !== state.head && !dialog.open)
-		void rebase(state).catch(report);
+	catchUp();
 	if (!dialog.open && !state.id) title.focus({ preventScroll: true });
 	if (new URLSearchParams(location.search).get("view") === "settings")
 		openSettings(false);
