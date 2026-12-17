@@ -147,8 +147,9 @@ const editor = createEditor({
 		schedule();
 	},
 });
-os.onchange = () => editor.configure({ dark: os.matches });
-watch(member, (next) => {
+const theme = () => editor.configure({ dark: os.matches });
+os.addEventListener("change", theme);
+const unwatch = watch(member, (next) => {
 	preferences = next;
 	editor.configure({
 		...editorConfig(preferences, "comment", attributes),
@@ -251,9 +252,22 @@ form.addEventListener("submit", (event) => {
 	event.preventDefault();
 	void send();
 });
-addEventListener("pagehide", () => {
+const flush = () => {
 	if (timer) store();
-});
+};
+addEventListener("pagehide", flush);
+// In-place navigation reruns this script for the next article; release this one.
+document.addEventListener(
+	"zfb:before-swap",
+	() => {
+		flush();
+		removeEventListener("pagehide", flush);
+		os.removeEventListener("change", theme);
+		unwatch();
+		editor.destroy();
+	},
+	{ once: true },
+);
 
 function count(total: number) {
 	for (const node of document.querySelectorAll("[data-comment-count]"))

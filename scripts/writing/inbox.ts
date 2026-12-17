@@ -1,16 +1,17 @@
 // Opens the notifications view as a menu under the header bell. Without this
-// script the bell is an ordinary link to the same server-rendered view.
-const bell = document.querySelector<HTMLAnchorElement>("[data-bell]");
-if (bell) {
-	const base = new URL(bell.href);
+// script the bell is an ordinary link to the same server-rendered view. In-place
+// navigation can replace the header, so the bell is always looked up again.
+const bellOf = () => document.querySelector<HTMLAnchorElement>("[data-bell]");
+if (bellOf()) {
 	const menu = document.createElement("dialog");
 	menu.className = "pop inbox-pop";
 	menu.setAttribute("aria-label", "Notifications");
-	(bell.closest(".tp") ?? document.body).append(menu);
-	let current = new URL(base);
+	let current = new URL("/?view=notifications", location.href);
 	let loading = 0;
 
 	const badge = (unread: number) => {
+		const bell = bellOf();
+		if (!bell) return;
 		bell.setAttribute("aria-label", "Notifications, " + unread + " unread");
 		let mark = bell.querySelector(".badge");
 		if (!unread) return mark?.remove();
@@ -21,7 +22,7 @@ if (bell) {
 		}
 		mark.textContent = unread > 99 ? "99+" : String(unread);
 	};
-	const place = () => {
+	const place = (bell: HTMLElement) => {
 		const box = bell.getBoundingClientRect();
 		const view = document.documentElement.clientWidth;
 		const width = menu.offsetWidth || Math.min(408, view - 16);
@@ -30,6 +31,15 @@ if (bell) {
 			Math.round(
 				Math.max(8, Math.min(box.right + 8 - width, view - width - 8)),
 			) + "px";
+	};
+	const addClose = () => {
+		const close = document.createElement("button");
+		close.type = "button";
+		close.className = "inbox-close";
+		close.setAttribute("aria-label", "Close notifications");
+		close.textContent = "×";
+		close.onclick = () => menu.close();
+		menu.prepend(close);
 	};
 	const message = (text: string, retry: boolean) => {
 		const box = document.createElement("div");
@@ -49,15 +59,6 @@ if (bell) {
 		}
 		menu.replaceChildren(box);
 		addClose();
-	};
-	const addClose = () => {
-		const close = document.createElement("button");
-		close.type = "button";
-		close.className = "inbox-close";
-		close.setAttribute("aria-label", "Close notifications");
-		close.textContent = "×";
-		close.onclick = () => menu.close();
-		menu.prepend(close);
 	};
 	async function load(url: URL, focus = false) {
 		current = new URL(url);
@@ -86,37 +87,51 @@ if (bell) {
 			if (ticket === loading) menu.removeAttribute("aria-busy");
 		}
 	}
-	bell.addEventListener("click", (event) => {
-		if (
-			event.button !== 0 ||
-			event.metaKey ||
-			event.ctrlKey ||
-			event.shiftKey ||
-			event.altKey
-		)
-			return;
-		event.preventDefault();
-		if (menu.open) return menu.close();
-		menu.show();
-		place();
-		void load(base, true);
-	});
+	document.addEventListener(
+		"click",
+		(event) => {
+			const bell = (
+				event.target as Element | null
+			)?.closest?.<HTMLAnchorElement>("[data-bell]");
+			if (
+				!bell ||
+				event.button !== 0 ||
+				event.metaKey ||
+				event.ctrlKey ||
+				event.shiftKey ||
+				event.altKey
+			)
+				return;
+			event.preventDefault();
+			event.stopPropagation();
+			if (menu.open) return menu.close();
+			const root = bell.closest(".tp") ?? document.body;
+			if (menu.parentElement !== root) root.append(menu);
+			menu.show();
+			place(bell);
+			void load(new URL(bell.href), true);
+		},
+		true,
+	);
 	menu.addEventListener("click", (event) => {
 		const link = (event.target as Element).closest<HTMLAnchorElement>(
 			".switch a, .inbox-more",
 		);
 		if (!link) return;
 		event.preventDefault();
+		event.stopPropagation();
 		void load(new URL(link.href), true);
 	});
 	menu.addEventListener("submit", async (event) => {
 		const form = event.target as HTMLFormElement;
 		event.preventDefault();
+		event.stopPropagation();
 		const body = new URLSearchParams(
 			new FormData(form, event.submitter) as unknown as Record<string, string>,
 		);
 		try {
 			const response = await fetch(
+				// form.action would name the submit button called "action".
 				new URL(form.getAttribute("action") ?? "", location.href),
 				{
 					method: "POST",
@@ -141,17 +156,23 @@ if (bell) {
 			menu.close();
 		}
 	});
-	menu.addEventListener("close", () => bell.focus());
+	menu.addEventListener("close", () => bellOf()?.focus());
 	document.addEventListener("pointerdown", (event) => {
 		const node = event.target as Node;
-		if (menu.open && !menu.contains(node) && !bell.contains(node)) menu.close();
+		if (menu.open && !menu.contains(node) && !bellOf()?.contains(node))
+			menu.close();
 	});
-	addEventListener("resize", () => menu.open && place());
+	document.addEventListener("zfb:before-swap", () => {
+		if (menu.open) menu.close();
+	});
+	addEventListener("resize", () => {
+		const bell = bellOf();
+		if (menu.open && bell) place(bell);
+	});
 	document.addEventListener("visibilitychange", async () => {
 		if (document.visibilityState !== "visible") return;
 		try {
-			const count = new URL(base);
-			count.searchParams.set("count", "1");
+			const count = new URL("/?view=notifications&count=1", location.href);
 			const response = await fetch(count, {
 				credentials: "same-origin",
 				headers: { Accept: "application/json" },

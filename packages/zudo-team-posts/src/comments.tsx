@@ -150,7 +150,12 @@ export function CommentSection({
 					<input type="hidden" name="key" value={crypto.randomUUID()} />
 				</div>
 			</form>
-			<script src={commentScript} integrity={commentHash} defer />
+			<script
+				src={commentScript}
+				integrity={commentHash}
+				defer
+				data-zfb-rerun=""
+			/>
 		</section>
 	);
 }

@@ -1,8 +1,9 @@
-import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-const editorBuild = (entry) =>
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+
+const editorBundle = (entry) =>
 	build({
 		entryPoints: [entry],
 		bundle: true,
@@ -20,42 +21,8 @@ const editorBuild = (entry) =>
 		minify: true,
 		legalComments: "eof",
 	});
-const result = await editorBuild("scripts/writing/client.ts");
-const comment = await editorBuild("scripts/writing/comment.ts");
-const preference = (
-	await build({
-		entryPoints: ["scripts/writing/preference.ts"],
-		bundle: true,
-		write: false,
-		format: "iife",
-		target: "es2022",
-		minify: true,
-	})
-).outputFiles[0].text;
-function withCredits(output) {
-	const notices = new Map();
-	for (const file of Object.keys(output.metafile.inputs)) {
-		const path = file.match(/^(.*node_modules\/((?:@[^/]+\/)?[^/]+))\//);
-		if (!path || notices.has(path[2])) continue;
-		const license = readdirSync(path[1]).find((name) =>
-			/^licen[cs]e(?:\..*)?$/i.test(name),
-		);
-		if (!license) throw Error("Missing license for " + path[2]);
-		notices.set(path[2], readFileSync(path[1] + "/" + license, "utf8"));
-	}
-	const credits = Array.from(
-		notices,
-		([name, license]) => name + "\n" + license,
-	).join("\n");
-	return (
-		output.outputFiles[0].text +
-		"\n/*! " +
-		credits.replaceAll("*/", "* /") +
-		" */\n"
-	);
-}
-const digest = (code) =>
-	"sha256-" + createHash("sha256").update(code).digest("base64");
+const result = await editorBundle("scripts/writing/client.ts");
+const comment = await editorBundle("scripts/writing/comment.ts");
 const inbox = (
 	await build({
 		entryPoints: ["scripts/writing/inbox.ts"],
@@ -66,20 +33,72 @@ const inbox = (
 		minify: true,
 	})
 ).outputFiles[0].text;
-const exported = (name, code) =>
-	"export const " +
-	name +
-	"Code:string=" +
-	JSON.stringify(code).replaceAll("$" + "{", "\\u0024{") +
-	";\nexport const " +
-	name +
-	"Hash:string=" +
-	JSON.stringify(digest(code)) +
-	";\n";
+const preference = (
+	await build({
+		entryPoints: ["scripts/writing/preference.ts"],
+		bundle: true,
+		write: false,
+		format: "iife",
+		target: "es2022",
+		minify: true,
+	})
+).outputFiles[0].text;
+const preferenceHash =
+	"sha256-" + createHash("sha256").update(preference).digest("base64");
+const navigation = await build({
+	entryPoints: ["scripts/writing/navigation.ts"],
+	bundle: true,
+	metafile: true,
+	write: false,
+	format: "iife",
+	target: "es2022",
+	minify: true,
+	legalComments: "eof",
+});
+function noticesFor(metafile) {
+	const notices = new Map();
+	for (const file of Object.keys(metafile.inputs)) {
+		const path = file.match(/^(.*node_modules\/((?:@[^/]+\/)?[^/]+))\//);
+		if (!path || notices.has(path[2])) continue;
+		const license = readdirSync(path[1]).find((name) =>
+			/^licen[cs]e(?:\..*)?$/i.test(name),
+		);
+		if (!license) throw Error("Missing license for " + path[2]);
+		notices.set(path[2], readFileSync(path[1] + "/" + license, "utf8"));
+	}
+	return Array.from(notices, ([name, license]) => name + "\n" + license)
+		.join("\n")
+		.replaceAll("*/", "* /");
+}
+const withNotices = (output) =>
+	output.outputFiles[0].text + "\n/*! " + noticesFor(output.metafile) + " */\n";
+const digest = (text) =>
+	"sha256-" + createHash("sha256").update(text).digest("base64");
+const source = withNotices(result);
+const hash = digest(source);
+const navigationSource = withNotices(navigation);
+const commentSource = withNotices(comment);
 writeFileSync(
 	"packages/zudo-team-posts/src/writerbundle.ts",
-	exported("preference", preference) +
-		exported("writer", withCredits(result)) +
-		exported("comment", withCredits(comment)) +
-		exported("inbox", inbox),
+	"export const preferenceCode:string=" +
+		JSON.stringify(preference) +
+		";\nexport const preferenceHash:string=" +
+		JSON.stringify(preferenceHash) +
+		";\nexport const writerCode:string=" +
+		JSON.stringify(source).replaceAll("$" + "{", "\\u0024{") +
+		";\nexport const writerHash:string=" +
+		JSON.stringify(hash) +
+		";\nexport const navigationCode:string=" +
+		JSON.stringify(navigationSource).replaceAll("$" + "{", "\\u0024{") +
+		";\nexport const navigationHash:string=" +
+		JSON.stringify(digest(navigationSource)) +
+		";\nexport const commentCode:string=" +
+		JSON.stringify(commentSource).replaceAll("$" + "{", "\\u0024{") +
+		";\nexport const commentHash:string=" +
+		JSON.stringify(digest(commentSource)) +
+		";\nexport const inboxCode:string=" +
+		JSON.stringify(inbox).replaceAll("$" + "{", "\\u0024{") +
+		";\nexport const inboxHash:string=" +
+		JSON.stringify(digest(inbox)) +
+		";\n",
 );

@@ -1,30 +1,32 @@
-import { released } from "./publication.js";
-import { block, inlineCode } from "./blocks.js";
-import { publicSettings } from "./publicview.js";
-import { writingRequest, writingView } from "./writer.js";
-import { notificationSettings } from "./notificationview.js";
-import { font } from "./inter.js";
-import { script } from "./resources.js";
-import { Icon } from "./icons.js";
 import { page } from "./account.js";
 import type { Bindings, Identity } from "./auth.js";
+import { block, inlineCode } from "./blocks.js";
 import {
+	type Article,
 	ArticleError,
 	memberArticles,
 	parseArticle,
-	type Article,
 } from "./domain.js";
+import { Icon } from "./icons.js";
+import { font } from "./inter.js";
 import { memberMedia } from "./media.js";
+import { notificationSettings } from "./notificationview.js";
+import { released } from "./publication.js";
+import { publicSettings } from "./publicview.js";
+import { script } from "./resources.js";
 import { Bell, commentRequest, inboxRequest, unreadCount } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { memberLifecycle } from "./lifecycle.js";
 import {
 	Byline,
-	StudioMark,
-	Portrait,
 	FeedToolbar,
+	Portrait,
 	PostList,
+	StudioMark,
 } from "./studio.js";
+import { writingRequest, writingView } from "./writer.js";
+import { navigationCode, navigationHash } from "./writerbundle.js";
+
 const href = (view: string, id = "") =>
 	"/?view=" + view + "&id=" + encodeURIComponent(id);
 function timestamp(recorded: number) {
@@ -176,15 +178,29 @@ function upload(companion?: string) {
 		</form>
 	);
 }
-const html = (content: Parameters<typeof page>[0], status = 200) =>
+const transitions =
+	'<meta name="zfb-view-transitions-enabled" content="true"><meta name="zfb-view-transitions-fallback" content="swap"><script src="/?view=navigation" integrity="' +
+	navigationHash +
+	'" defer data-zfb-transition-persist="tp-navigation"></script>';
+const html = (
+	content: Parameters<typeof page>[0],
+	status = 200,
+	navigation = false,
+) =>
 	new Response(
 		status === 200
 			? page(content)
 					.replace(
 						"</head>",
-						'<link rel="stylesheet" href="/?view=typography"></head>',
+						() =>
+							'<link rel="stylesheet" href="/?view=typography">' +
+							(navigation ? transitions : "") +
+							"</head>",
 					)
-					.replace("</body>", () => "<script>" + script + "</script></body>")
+					.replace(
+						"</body>",
+						() => "<script data-zfb-rerun>" + script + "</script></body>",
+					)
 			: page(content),
 		{
 			status,
@@ -308,6 +324,10 @@ export async function articlePage(
 				'@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url("/?view=font") format("woff2")}',
 				{ headers: { "Content-Type": "text/css" } },
 			);
+		if (view === "navigation")
+			return new Response(navigationCode, {
+				headers: { "Content-Type": "text/javascript; charset=utf-8" },
+			});
 		if (view === "font")
 			return new Response(
 				Uint8Array.from(atob(font), (ch) => ch.charCodeAt(0)),
@@ -339,7 +359,7 @@ export async function articlePage(
 					<a class="skip" href="#content">
 						Skip to content
 					</a>
-					<header>
+					<header data-zfb-transition-persist={"tp-header:" + me.id}>
 						<button
 							type="button"
 							hidden
@@ -392,7 +412,11 @@ export async function articlePage(
 							<button type="submit">Close navigation</button>
 						</form>
 					</dialog>
-					<div class="rail" id="reader:rail">
+					<div
+						class="rail"
+						id="reader:rail"
+						data-zfb-transition-persist={"tp-rail:" + me.id + ":" + me.role}
+					>
 						<nav aria-label="Team">
 							<div class="line">
 								<StudioMark />
@@ -492,6 +516,8 @@ export async function articlePage(
 						</footer>
 					</main>
 				</div>,
+				200,
+				view !== "write",
 			);
 		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write") return shell(await writingView(api, id, me));
