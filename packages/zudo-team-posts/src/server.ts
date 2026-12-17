@@ -409,7 +409,7 @@ export async function handle(
 				result.status === 200 &&
 				result.headers.get("Content-Type")?.startsWith("text/html")
 			) {
-				const writing = view === "write";
+				const writing = view === "write" || view === "settings";
 				// Article pages carry the comment composer, which uses the same editor styles.
 				const discussing = view === "post";
 				result.headers.set(
