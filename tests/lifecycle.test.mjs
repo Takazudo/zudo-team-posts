@@ -347,7 +347,61 @@ test("external versions fast-forward clean drafts and hold dirty ones", async (t
 		}),
 		{ code: "stale" },
 	);
-	// Restoring head content reconciles; earlier versions stay intact.
+	// Reconciling with the current head unblocks saving.
+	await assert.rejects(
+		kit.sync(id, {
+			revision: state.revision,
+			fields: fields("Mine and Three"),
+			base: 2,
+			key: key(),
+		}),
+		{ code: "stale" },
+	);
+	await kit.sync(id, {
+		revision: state.revision,
+		fields: fields("Mine and Three"),
+		base: 3,
+		key: key(),
+	});
+	state = await kit.draft(id);
+	assert.equal(state.base, 3);
+	// A lost checkpoint acknowledgement replays instead of reporting a conflict.
+	const lost = {
+		head: 3,
+		revision: state.revision,
+		name: "Merged",
+		key: key(),
+	};
+	const saved = await kit.checkpoint(id, lost);
+	assert.deepEqual(await kit.checkpoint(id, lost), saved);
+	// Publishing reuses the checkpoint; a retry with the same key replays.
+	state = await kit.draft(id);
+	const retry = { head: state.head, revision: state.revision, key: key() };
+	const published = await kit.publish(id, retry);
+	assert.deepEqual(await kit.publish(id, retry), published);
+	await kit.sync(id, {
+		revision: state.revision,
+		fields: fields("Newer"),
+		key: key(),
+	});
+	state = await kit.draft(id);
+	const update = { head: state.head, revision: state.revision, key: key() };
+	const updated = await kit.publish(id, update);
+	assert.equal(updated.version, state.head + 1);
+	assert.deepEqual(await kit.publish(id, update), updated);
+	// Naming a version that holds the implicit publish checkpoint attaches the name.
+	state = await kit.draft(id);
+	await kit.checkpoint(id, {
+		head: state.head,
+		revision: state.revision,
+		name: "Final",
+		key: key(),
+	});
+	const named = (await kit.timeline(id)).find(
+		(e) => e.kind === "checkpoint" && e.version === state.head,
+	);
+	assert.equal(named.label, "Final");
+	// Restore counts as reconciled with the head.
 	await kit.restore(id, {
 		from: { version: 3 },
 		revision: state.revision,
@@ -355,7 +409,15 @@ test("external versions fast-forward clean drafts and hold dirty ones", async (t
 	});
 	state = await kit.draft(id);
 	assert.equal(state.fields.body, "Three");
-	assert.equal(state.base, 2);
+	assert.equal(state.base, state.head);
+	await assert.rejects(
+		kit.sync(id, {
+			revision: state.revision,
+			fields: fields("x".repeat(100001)),
+			key: key(),
+		}),
+		{ code: "invalid" },
+	);
 });
 
 test("restore preserves the current state and leaves publication alone", async (t) => {
