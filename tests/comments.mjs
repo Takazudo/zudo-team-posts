@@ -64,7 +64,8 @@ try {
 			)
 			.bind(renId)
 			.all()
-			.then((r) => r.results.map((row) => row.body));
+			// Comments in the same second have no defined order.
+			.then((r) => r.results.map((row) => row.body).sort());
 	async function context(cookie, options = {}) {
 		const ctx = await browser.newContext({
 			reducedMotion: "reduce",
@@ -277,7 +278,7 @@ try {
 	await page
 		.locator("[data-comment-status]", { hasText: "Comment posted." })
 		.waitFor();
-	assert.deepEqual(await comments(), [cases.roundtrip, cases.retry]);
+	assert.deepEqual(await comments(), [cases.roundtrip, cases.retry].sort());
 	assert.equal(await page.locator("#thread .message").count(), 3);
 	await page.unroute(posts);
 
@@ -385,6 +386,39 @@ try {
 	await inbox.waitForFunction(() => !document.querySelector("#bell .badge"));
 	await menu.getByRole("link", { name: "Unread 0" }).waitFor();
 	assert.equal(await menu.locator(".noti.unread").count(), 0);
+
+	// In-place navigation keeps the bell and re-enhances the next composer.
+	const { id: second } = await memberArticles(env, request(kit)).save(
+		{
+			title: "Walking the west path",
+			summary: "",
+			topic: "Design",
+			body: "Low tide.",
+		},
+		{ expected: 0, key: crypto.randomUUID(), publish: true },
+	);
+	await inbox.goto(article);
+	await inbox.locator("#answer .cm-content").waitFor();
+	await inbox.evaluate(() => {
+		window.__samePage = true;
+	});
+	await inbox.getByRole("link", { name: "Back" }).first().click();
+	await inbox.waitForURL(/view=feed/);
+	await inbox
+		.getByRole("link", { name: "Walking the west path", exact: true })
+		.click();
+	await inbox.waitForURL(new RegExp("id=" + second));
+	await inbox.locator("#answer .cm-content").waitFor();
+	assert.equal(await inbox.locator("#answer textarea").isHidden(), true);
+	assert.equal(await inbox.locator("#answer .cm-editor").count(), 1);
+	assert.equal(
+		await inbox.evaluate(() => window.__samePage === true),
+		true,
+		"in-place navigation",
+	);
+	await inbox.locator("#bell").click();
+	await menu.locator(".inbox").waitFor();
+	await inbox.keyboard.press("Escape");
 
 	// Without JavaScript the thread, form and notifications still work.
 	const plain = await context(ren, { javaScriptEnabled: false });
