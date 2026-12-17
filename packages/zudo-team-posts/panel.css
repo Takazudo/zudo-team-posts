@@ -2828,9 +2828,13 @@ html.writing-full {
 	display: none;
 }
 .tp .sync-status[data-state="synced"] svg:nth-of-type(1),
-.tp .sync-status:is([data-state="saving"], [data-state="local"]) svg:nth-of-type(2),
+.tp
+	.sync-status:is([data-state="saving"], [data-state="local"])
+	svg:nth-of-type(2),
 .tp .sync-status[data-state="syncing"] svg:nth-of-type(3),
-.tp .sync-status:is([data-state="offline"], [data-state="error"]) svg:nth-of-type(4) {
+.tp
+	.sync-status:is([data-state="offline"], [data-state="error"])
+	svg:nth-of-type(4) {
 	display: block;
 }
 .tp .sync-status:is([data-state="saving"], [data-state="local"]) {
@@ -5008,5 +5012,35 @@ html.writing-full {
 @media (prefers-reduced-motion: no-preference) {
 	.tp .message:target {
 		transition: box-shadow 0.2s;
+	}
+}
+
+/* r04 post toolbar: the editor's entry point reads as a bordered button. */
+.tp .article-tools a.edit {
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-md);
+	color: var(--text);
+}
+.tp .article-tools a svg {
+	width: 16px;
+}
+.tp .managed-topic::before {
+	content: "·";
+	margin-inline-end: 9px;
+}
+.writer #fresh,
+.tp header a:first-of-type {
+	white-space: nowrap;
+}
+/* r04 keeps one toolbar row and an unwrapped brand on phones. */
+@media (max-width: 480px) {
+	.tp .article-tools > .status-tag {
+		display: none;
+	}
+}
+/* With the sync status in the header, the smallest phones keep only the mark. */
+@media (max-width: 420px) {
+	.tp header:has(.sync-status:not([hidden])) a:first-of-type {
+		font-size: 0;
 	}
 }

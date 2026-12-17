@@ -23,6 +23,7 @@ export interface PostRow {
 	id: string;
 	owner: string;
 	title: string;
+	topic: string;
 	head: number;
 	published: number | null;
 	changed: number;
@@ -673,7 +674,7 @@ export function memberLifecycle(env: Bindings, request: Request) {
 				member,
 			),
 			sql(
-				`SELECT p.rowid position,p.id,p.owner,coalesce(d.title,h.title) title,p.head,p.published,
+				`SELECT p.rowid position,p.id,p.owner,coalesce(d.title,h.title) title,coalesce(d.topic,h.topic,'') topic,p.head,p.published,
  coalesce(d.updated,h.recorded) updated,
  (v.post IS NOT NULL AND NOT (v.title=coalesce(d.title,h.title) AND v.summary=coalesce(d.summary,h.summary)
    AND v.topic=coalesce(d.topic,h.topic) AND v.body=coalesce(d.body,h.body))) changed,
