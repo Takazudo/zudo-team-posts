@@ -399,7 +399,7 @@ try {
 	await run("node", ["restore.mjs"], app);
 	env.PROTOCOL_GENERATED = "1";
 	// Generated workers persist their D1 state in the same installation.
-	for (const suite of ["protocol", "public"]) {
+	for (const suite of ["protocol", "public", "publication-v1"]) {
 		await run("npm", ["run", "db:rollback:local"], app);
 		await run("npm", ["run", "db:migrate:local"], app);
 		const test = new URL(`../../../tests/${suite}.test.mjs`, import.meta.url);
