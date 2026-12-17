@@ -23,7 +23,8 @@
 		"@takazudo/zfb": "9.1.0"
 	},
 	"dependencies": {
-		"better-auth": "1.7.30"
+		"better-auth": "1.7.30",
+		"diff": "8.0.3"
 	},
 	"description": "Team Posts SSR runtime, member authorization and schema migrations for Cloudflare Workers.",
 	"license": "MIT",
