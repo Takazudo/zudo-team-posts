@@ -299,7 +299,7 @@ try {
 	const installed = await rows();
 	assert.deepEqual(
 		installed.map((row) => row.id),
-		["0001", "0002", "0003", "0005", "0006", "0007"],
+		["0001", "0002", "0003", "0005", "0006", "0007", "0008"],
 	);
 	assert.equal(
 		installed[2].checksum,

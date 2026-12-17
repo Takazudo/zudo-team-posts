@@ -6,7 +6,11 @@ const nav = buildNavTree(
 	[
 		{ id: "setup", data: { title: "Local installation" } },
 		{ id: "cloudflare", data: { title: "Cloudflare setup" } },
-		{ id: "article-contract", data: { title: "Article and migration contract" } },
+		{
+			id: "article-contract",
+			data: { title: "Article and migration contract" },
+		},
+		{ id: "history", data: { title: "Editing history and publication" } },
 	],
 	"en",
 	new Map(),
@@ -51,4 +55,7 @@ for (const item of nav) {
 	});
 	writeFileSync("dist/docs/" + item.href, page(item.label, content));
 }
-writeFileSync("dist/docs/index.html", page("Team Posts", "<h1>Team Posts</h1>"));
+writeFileSync(
+	"dist/docs/index.html",
+	page("Team Posts", "<h1>Team Posts</h1>"),
+);
