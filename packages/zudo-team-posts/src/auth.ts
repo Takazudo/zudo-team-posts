@@ -74,6 +74,8 @@ export async function ready(request: Request, env: Bindings) {
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_invite_issue','tp_invite_join','tp_invite_cancel'))=3 AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0006' AND checksum='6fb1af09fdac80b859c7eba6874bf665504d108b641bfed0609abf868456763a') AND
  EXISTS(SELECT 1 FROM tp_public_site WHERE singleton=1) AND
+ EXISTS(SELECT 1 FROM tp_migrations WHERE id='0008' AND checksum='a7850a75f37428372f2d04e8c842eb8e29ba09401f3c5b2f1e28c98426eb3ce3') AND
+ (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_publish','tp_draft_open','tp_draft_edit','tp_checkpoint_notice','tp_publication_notice','tp_comment_post'))=6 AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0005' AND checksum='9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62') AND
  EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_connections')`).first<{
 			enrolled: number;

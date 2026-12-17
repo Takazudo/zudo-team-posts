@@ -10,6 +10,16 @@ import { integrity } from "./resources.js";
 import { articlePage } from "./reader.js";
 export * from "./domain.js";
 export { memberMedia } from "./media.js";
+export { memberLifecycle, sameFields, fieldsOf } from "./lifecycle.js";
+export type {
+	Fields,
+	DraftState,
+	PostFilter,
+	PostRow,
+	TimelineEntry,
+	Comment,
+	Notice,
+} from "./lifecycle.js";
 export type { ImageDecoder } from "./images.js";
 import {
 	teamViews,
