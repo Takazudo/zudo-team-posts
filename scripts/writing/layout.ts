@@ -5,6 +5,8 @@ export function layout(
 	editor: Editor,
 	composing: () => boolean,
 	vim: () => boolean,
+	canSplit: (width: number) => boolean,
+	onMaximize: (on: boolean) => void = () => {},
 ) {
 	const desk = byId("desk"),
 		bar = byId("divider"),
@@ -33,7 +35,7 @@ export function layout(
 		resize((100 * (e.clientX - rect.left)) / rect.width);
 	};
 	function sync() {
-		const split = desk.getBoundingClientRect().width >= 864;
+		const split = canSplit(desk.getBoundingClientRect().width);
 		if (!split && desk.dataset.split === "true") {
 			if (editor.hasFocus()) preview = false;
 			else if (paper.contains(document.activeElement)) preview = true;
@@ -75,6 +77,7 @@ export function layout(
 				}
 		}
 		desk.classList.toggle("maximized", on);
+		onMaximize(on);
 		document.documentElement.classList.toggle("writing-full", on);
 		zoom.setAttribute("aria-label", on ? "Restore editor" : "Maximize editor");
 		zoom.title = on ? "Restore editor" : "Maximize editor";
@@ -113,4 +116,11 @@ export function layout(
 	window.addEventListener("pagehide", () => {
 		if (desk.classList.contains("maximized")) maximize(false);
 	});
+	return {
+		sync,
+		maximize,
+		get maximized() {
+			return desk.classList.contains("maximized");
+		},
+	};
 }

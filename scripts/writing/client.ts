@@ -1,558 +1,830 @@
 import { createEditor, type Editor } from "@takazudo/zudo-editor";
-import { vimMode } from "@takazudo/zudo-editor/vim";
 import { byId, layout } from "./layout.js";
 import { element, preview } from "./preview.js";
 import { edits, reconcile, type Fields } from "./merge.js";
+import {
+	load,
+	splitLayout,
+	watch,
+	type EditorPreferences,
+} from "./settings.js";
+import {
+	applyPreferences,
+	editorSettings,
+	position,
+} from "./editor-settings.js";
+import { Autosave, type SyncOutcome, type SyncState } from "./sync.js";
+import { isNewDraft, newDraftId, recovery } from "./recovery.js";
 
 type Person = { id: string; name: string };
-type Snapshot = {
-	fields: Fields;
+type State = {
 	id: string;
 	owner: string;
 	coEditors: Person[];
-	version: number;
-	live: boolean;
-};
-type Save = {
+	head: number;
+	base: number;
+	revision: number;
+	published: number | null;
 	fields: Fields;
-	expected: number;
-	publish: boolean;
-	key: string;
-	action: "save";
+	publishedFields: Fields | null;
+	headFields: Fields | null;
 };
 type Asset = { id: string; label: string };
-const root = document.querySelector<HTMLElement>("[data-initial]");
-const member = root?.closest<HTMLElement>("[data-reader]")?.dataset.reader;
-if (!member || !root?.dataset.initial) throw Error("Missing writing session");
-const viewer = member;
-const prefix = "team-posts:" + viewer + ":";
-const title = byId<HTMLTextAreaElement>("title"),
-	summary = byId<HTMLTextAreaElement>("summary"),
-	topic = byId<HTMLInputElement>("topic");
-topic.setAttribute("list", "topics");
-const dialog = byId<HTMLDialogElement>("choices"),
-	answers = byId("answers");
-const os = matchMedia("(prefers-color-scheme: dark)");
-const equal = (a: unknown, b: unknown) =>
-	JSON.stringify(a) === JSON.stringify(b);
-let base: Snapshot = JSON.parse(root.dataset.initial);
-let busy = false,
-	composing = false,
-	vim = false,
-	mode = "",
-	dirty = false,
-	uploading = 0;
-let pending: Save | undefined;
-summary.value = base.fields.summary;
-title.value = base.fields.title;
-const recoveryRoot = () => prefix + "pending:" + base.id;
-// Only a write or an explicit Recover claims a slot. Never derive a
-// deletion target from the next document's ID.
-let ownedKey: string | undefined;
-function claimCopy() {
-	if (ownedKey) return ownedKey;
-	const root = recoveryRoot();
-	ownedKey =
-		sessionStorage.getItem(root) === null
-			? root
-			: root + ":" + crypto.randomUUID();
-	return ownedKey;
-}
-function releaseCopy() {
-	const key = ownedKey;
-	ownedKey = undefined;
-	if (key) sessionStorage.removeItem(key);
-}
-function notify(message: string) {
-	byId("notice").textContent = message;
-}
-function show(label: string) {
-	byId("prompt").textContent = label;
-	answers.replaceChildren();
-	if (!dialog.open) dialog.showModal();
-}
-function choice(label: string, run: () => void) {
-	const b = element("button", label);
-	b.type = "button";
-	b.onclick = run;
-	answers.append(b);
-	return b;
-}
-function fields(): Fields {
-	return {
-		title: title.value,
-		summary: summary.value,
-		topic: topic.value,
-		body: editor.getText(),
-	};
-}
-function position() {
-	const before = editor.getText().slice(0, editor.getSelection().head);
-	byId("position").textContent =
-		(mode ? mode + " · " : "") +
-		"Ln " +
-		before.split("\n").length +
-		", Col " +
-		(before.length - before.lastIndexOf("\n"));
-}
-function hint() {
-	byId("hint").textContent = base.live
-		? "Draft changes stay private until you update."
-		: base.coEditors.length
-			? "Shared with co-editors."
-			: "Drafts stay private until shared.";
-}
-function update() {
-	hint();
-	const current = fields();
-	dirty = !equal(current, base.fields) || !!pending;
-	try {
-		if (dirty)
-			sessionStorage.setItem(
-				claimCopy(),
-				JSON.stringify({ base, current, pending }),
-			);
-		else releaseCopy();
-	} catch {
-		byId("hint").textContent = "Tab recovery unavailable. Save before leaving.";
-	}
-	byId("state").textContent = dirty
-		? "Unsaved"
-		: base.version
-			? "Saved · v" + base.version
-			: "New draft";
-	byId("publish").textContent = base.live ? "Update" : "Publish";
-	byId("mount").classList.toggle("empty", !current.body);
 
-	byId("count").textContent = current.body.length + " characters";
-	const history = byId<HTMLAnchorElement>("history");
-	history.hidden = !base.id;
-	history.href =
-		"/?view=post&id=" +
-		encodeURIComponent(base.id) +
-		"&revision=" +
-		base.version;
-	position();
-	preview(byId("paper"), current);
-}
-const editor: Editor = createEditor({
-	parent: byId("mount"),
-	text: base.fields.body,
-	documentId: base.id,
-	lineNumbers: true,
-	tokenClasses: true,
-	fontFamily: "ui-monospace, monospace",
-	wrap: true,
-	dark: os.matches,
-	fontSize: "16px",
-	lineHeight: "1.76",
-	contentAttributes: { "aria-label": "Markdown body" },
-	onChange: () => {
-		notify("");
-		update();
-	},
-	onSelection: () => queueMicrotask(position),
-	onPaste: (event) => acceptImage(event.clipboardData?.files[0]),
-	onDrop: (event, offset) => acceptImage(event.dataTransfer?.files[0], offset),
-});
-os.onchange = () => editor.configure({ dark: os.matches });
-function setVim(enabled: boolean) {
-	vim = enabled;
-	mode = vim ? "normal" : "";
-	editor.configure({
-		vim: vim
-			? vimMode(
-					() => void save(false),
-					(status) => {
-						mode = status ?? "";
-						position();
-					},
-				)
-			: null,
+const member =
+	document.querySelector<HTMLElement>("[data-reader]")?.dataset.reader;
+const root = document.querySelector<HTMLElement>(".writer[data-initial]");
+const standalone = document.getElementById("editor-settings-page");
+if (!member) throw Error("Missing member session");
+if (standalone) editorSettings(standalone, member).show();
+else if (root) writer(root, member);
+
+function writer(root: HTMLElement, viewer: string) {
+	const same = (a: Fields | null, b: Fields | null) =>
+		!!a &&
+		!!b &&
+		a.title === b.title &&
+		a.summary === b.summary &&
+		a.topic === b.topic &&
+		a.body === b.body;
+	const title = byId<HTMLTextAreaElement>("title"),
+		summary = byId<HTMLTextAreaElement>("summary"),
+		topic = byId<HTMLInputElement>("topic");
+	topic.setAttribute("list", "topics");
+	const dialog = byId<HTMLDialogElement>("choices"),
+		answers = byId("answers");
+	const desk = byId("desk");
+	const panel = byId("editor-settings-panel");
+	const headerStatus = document.querySelector<HTMLButtonElement>(
+		"header [data-sync-status]",
+	);
+	const syncPanel = byId("sync-panel");
+	const menu = byId("status-menu");
+	let state: State = JSON.parse(root.dataset.initial ?? "{}");
+	const params = new URLSearchParams(location.search);
+	const requestedDraft = params.get("draft") ?? "";
+	const store = recovery(viewer);
+	const forwarded = store.forwarded(requestedDraft);
+	const moved =
+		!state.id &&
+		isNewDraft(requestedDraft) &&
+		!store.list(requestedDraft).length
+			? forwarded
+			: null;
+	if (moved) {
+		location.replace("/?view=write&id=" + encodeURIComponent(moved));
+		return;
+	}
+	let post =
+		state.id || (isNewDraft(requestedDraft) ? requestedDraft : newDraftId());
+	let preferences: EditorPreferences = load(viewer);
+	let composing = false,
+		mode = "",
+		busy = false,
+		uploading = 0,
+		vimOn: boolean | undefined;
+	title.value = state.fields.title;
+	summary.value = state.fields.summary;
+	topic.value = state.fields.topic;
+
+	function notify(message: string) {
+		byId("notice").textContent = message;
+	}
+	function show(label: string) {
+		byId("prompt").textContent = label;
+		answers.replaceChildren();
+		if (!dialog.open) dialog.showModal();
+	}
+	function choice(label: string, run: () => void, primary = false) {
+		const b = element("button", label);
+		b.type = "button";
+		if (primary) b.className = "primary";
+		b.onclick = run;
+		answers.append(b);
+		return b;
+	}
+	function fields(): Fields {
+		return {
+			title: title.value,
+			summary: summary.value,
+			topic: topic.value,
+			body: editor.getText(),
+		};
+	}
+	const editor: Editor = createEditor({
+		parent: byId("mount"),
+		text: state.fields.body,
+		documentId: post,
+		tokenClasses: true,
+		onChange: () => {
+			notify("");
+			changed();
+		},
+		onSelection: () => queueMicrotask(status),
+		onPaste: (event) => acceptImage(event.clipboardData?.files[0]),
+		onDrop: (event, offset) =>
+			acceptImage(event.dataTransfer?.files[0], offset),
 	});
-	byId("vim").setAttribute("aria-pressed", String(vim));
-	position();
-}
-try {
-	setVim(localStorage.getItem(prefix + "vim") === "on");
-} catch {
-	setVim(false);
-}
-byId("vim").onclick = () => {
-	setVim(!vim);
-	try {
-		localStorage.setItem(prefix + "vim", vim ? "on" : "off");
-	} catch {
-		notify("Vim preference applies only in this tab.");
+	function configure() {
+		applyPreferences(editor, desk, preferences, "article", {
+			label: "Markdown body",
+			previousVim: vimOn,
+			vimSave: () => openCheckpoint(),
+			vimStatus: (value) => {
+				mode = value ?? "";
+				status();
+			},
+		});
+		if (vimOn !== preferences.vim) mode = preferences.vim ? "normal" : "";
+		vimOn = preferences.vim;
+		byId<HTMLSelectElement>("sync-delay").value = String(preferences.delay);
+		view.sync();
+		status();
 	}
-	editor.focus();
-};
-addEventListener("storage", (event) => {
-	if (event.key === prefix + "vim" || event.key === null)
-		setVim(event.newValue === "on");
-});
-layout(
-	editor,
-	() => composing,
-	() => vim,
-);
-root.addEventListener(
-	"compositionstart",
-	() => {
-		composing = true;
-	},
-	true,
-);
-root.addEventListener(
-	"compositionend",
-	() => {
-		composing = false;
-	},
-	true,
-);
-for (const field of [title, topic, summary])
-	field.oninput = () => {
-		notify("");
-		update();
-	};
-byId("undo").onclick = () => editor.undo();
-byId("redo").onclick = () => editor.redo();
-byId("heading").onclick = () => {
-	editor.insert("## ");
-	editor.focus();
-};
-byId("code").onclick = () => {
-	editor.insert("\n\x60\x60\x60\n\n\x60\x60\x60\n");
-	editor.focus();
-};
-addEventListener("beforeunload", (event) => {
-	if (dirty || busy || uploading) {
-		event.preventDefault();
-		event.returnValue = true;
-	}
-});
+	const view = layout(
+		editor,
+		() => composing,
+		() => preferences.vim,
+		(width) => splitLayout(preferences, width),
+		() => queueMicrotask(render),
+	);
 
-class Failure extends Error {
-	constructor(
-		readonly code: string,
-		message: string,
-	) {
-		super(message);
-	}
-}
-async function request<T>(action: string, data?: object): Promise<T> {
-	const response = await fetch(
-		"/?view=write&action=" + action + "&id=" + encodeURIComponent(base.id),
+	// Working draft synchronization.
+	const autosave = new Autosave(
 		{
-			signal: editor.signal,
-			...(data instanceof FormData
+			read: fields,
+			key: () => crypto.randomUUID(),
+			delay: () => preferences.delay,
+			online: () => navigator.onLine,
+			send: async (op, keepalive): Promise<SyncOutcome> => {
+				try {
+					const response = await fetch(
+						"/?view=write&action=sync&id=" + encodeURIComponent(op.id),
+						{
+							method: "POST",
+							keepalive,
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ action: "sync", ...op }),
+						},
+					);
+					if (response.ok) {
+						const result = await response.json();
+						adoptId(result.id);
+						return { ok: true, id: result.id, revision: result.revision };
+					}
+					const error = await response.json().catch(() => ({}));
+					if (response.status >= 500) return { ok: false, reason: "network" };
+					if (error.code === "stale") return { ok: false, reason: "stale" };
+					if ([401, 403, 404].includes(response.status))
+						return { ok: false, reason: "denied" };
+					return { ok: false, reason: "invalid" };
+				} catch {
+					return { ok: false, reason: "network" };
+				}
+			},
+			store: () => {
+				const selection = editor.getSelection();
+				const ok = store.write({
+					post,
+					revision: autosave.revision,
+					base: autosave.rebase,
+					acked: autosave.acked,
+					current: fields(),
+					unsent: autosave.unsent,
+					selection,
+					scrollTop: scroller()?.scrollTop,
+					expanded: view.maximized,
+				});
+				if (!state.id && !params.has("draft")) {
+					params.set("draft", post);
+					history.replaceState(history.state, "", "/?view=write&draft=" + post);
+				}
+				return ok;
+			},
+			clear: () => store.remove(post),
+			stale: () => refresh(true),
+			state: (value, detail) => showSync(value, detail),
+		},
+		{ id: state.id, revision: state.revision, fields: state.fields },
+	);
+	function adoptId(id: string) {
+		if (state.id || !id) return;
+		state = { ...state, id };
+		store.rename(post, id);
+		store.forward(post, id);
+		post = id;
+		params.delete("draft");
+		history.replaceState(
+			history.state,
+			"",
+			"/?view=write&id=" + encodeURIComponent(id),
+		);
+		render();
+	}
+	const words: Record<SyncState, [string, string]> = {
+		synced: ["cloud", "Synced"],
+		saving: ["pending", "Saving…"],
+		local: ["pending", "Saved locally"],
+		syncing: ["refresh-cw", "Syncing…"],
+		offline: ["cloud-off", "Offline"],
+		error: ["cloud-off", "Sync error"],
+	};
+	function showSync(value: SyncState, detail: string) {
+		const word = words[value][1];
+		for (const node of document.querySelectorAll<HTMLElement>(
+			"[data-sync-status]",
+		)) {
+			node.dataset.state = value;
+			node.hidden = false;
+			const label = node.querySelector("span");
+			if (label) label.textContent = word;
+			node.title = detail ? word + " · " + detail : word;
+			if (node instanceof HTMLButtonElement)
+				node.setAttribute("aria-label", "Draft sync · " + word);
+		}
+		byId("sync-caption").textContent =
+			detail ||
+			(value === "synced"
+				? "All draft changes are synced."
+				: value === "syncing"
+					? "Sending your latest edits."
+					: "Your latest edits are on this device.");
+		byId<HTMLButtonElement>("sync-now").disabled = value === "synced";
+		if (value === "synced") delete root.dataset.unsynced;
+		else root.dataset.unsynced = "";
+	}
+	function changed() {
+		autosave.changed();
+		render();
+	}
+
+	async function request<T>(
+		action: string,
+		data?: object,
+		query = "",
+	): Promise<T> {
+		const response = await fetch(
+			"/?view=write&action=" +
+				action +
+				"&id=" +
+				encodeURIComponent(state.id) +
+				query,
+			data instanceof FormData
 				? { method: "POST", body: data }
 				: data
 					? {
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify(data),
+							body: JSON.stringify({ action, ...data }),
 						}
-					: {}),
-		},
-	);
-	if (!response.ok) {
-		const error = await response.json().catch(() => ({}));
-		throw new Failure(
-			error.code ?? String(response.status),
-			error.message ?? "Request failed",
+					: {},
+		);
+		if (!response.ok) {
+			const error = await response.json().catch(() => ({}));
+			throw new Failure(
+				error.code ?? String(response.status),
+				error.message ?? "Request failed",
+			);
+		}
+		return response.json();
+	}
+	class Failure extends Error {
+		constructor(
+			readonly code: string,
+			message: string,
+		) {
+			super(message);
+		}
+	}
+	function report(error: unknown) {
+		notify(
+			error instanceof Failure &&
+				["401", "403", "unavailable", "404"].includes(error.code)
+				? "Access lost. Your changes are still here."
+				: error instanceof Failure && error.code === "codec"
+					? "Choose an 8-bit RGB or RGBA PNG."
+					: error instanceof Failure && error.code === "413"
+						? "Choose an image up to 5 MiB."
+						: error instanceof Failure &&
+								["invalid", "stale"].includes(error.code) &&
+								error.message !== "Request failed"
+							? error.message
+							: "Connection interrupted. Retry when ready.",
 		);
 	}
-	return response.json();
-}
-function report(error: unknown) {
-	if (error instanceof DOMException && error.name === "AbortError") return;
-	notify(
-		error instanceof Failure &&
-			["401", "403", "unavailable", "404"].includes(error.code)
-			? "Access lost. Your changes are still here."
-			: error instanceof Failure && error.code === "codec"
-				? "Choose an 8-bit RGB or RGBA PNG."
-				: error instanceof Failure && error.code === "413"
-					? "Choose an image up to 5 MiB."
-					: error instanceof Failure && error.code === "invalid"
-						? error.message
-						: "Connection interrupted. Retry when ready.",
-	);
-}
-function apply(next: Fields) {
-	if (composing) return false;
-	const body = editor.getText();
-	if (body !== next.body) {
-		const changes = edits(body, next.body) ?? [
-			{ from: 0, to: body.length, insert: next.body },
-		];
-		const result = editor.applyExternalChanges({
-			signal: editor.signal,
-			base: body,
-			changes,
-		});
-		if (result !== "applied") return false;
-	}
-	title.value = next.title;
-	summary.value = next.summary;
-	topic.value = next.topic;
-	return true;
-}
-function review(remote: Snapshot) {
-	const local = fields();
-	const { merged, conflicts } = reconcile(base.fields, local, remote.fields);
-	show(conflicts.length ? "Resolve concurrent edits" : "Review newer version");
-	answers.append(
-		element(
-			"p",
-			"Compare v" +
-				base.version +
-				" with v" +
-				remote.version +
-				". Review the result before saving again.",
-		),
-	);
-	const selected = new Set<string>();
-	for (const key of Object.keys(local) as (keyof Fields)[]) {
-		if (
-			base.fields[key] === remote.fields[key] &&
-			base.fields[key] === local[key]
-		)
-			continue;
-		answers.append(element("h3", key));
-		for (const [name, value] of [
-			["Base", base.fields[key]],
-			["Latest", remote.fields[key]],
-			["Yours", local[key]],
-		]) {
-			answers.append(element("strong", name), element("pre", value));
+	function apply(next: Fields) {
+		if (composing) return false;
+		const body = editor.getText();
+		if (body !== next.body) {
+			const changes = edits(body, next.body) ?? [
+				{ from: 0, to: body.length, insert: next.body },
+			];
+			const result = editor.applyExternalChanges({
+				signal: editor.signal,
+				base: body,
+				changes,
+			});
+			if (result !== "applied") return false;
 		}
-		if (conflicts.includes(key)) {
-			const select = element("select");
-			select.setAttribute("aria-label", "Resolve " + key);
-			for (const [value, label] of [
-				["", "Choose a version"],
-				["mine", "Keep mine"],
-				["remote", "Use latest"],
+		title.value = next.title;
+		summary.value = next.summary;
+		topic.value = next.topic;
+		return true;
+	}
+
+	/**
+	 * Load the server draft and fold it into the editor. Non-overlapping edits merge;
+	 * overlapping ones pause syncing until the member chooses. Resolves true when a
+	 * sync may be retried.
+	 */
+	async function refresh(reconcileEdits: boolean): Promise<boolean> {
+		const remote = await request<State>("draft");
+		const known = autosave.acked;
+		state = { ...remote };
+		render();
+		if (!reconcileEdits && remote.revision === autosave.revision) return true;
+		const local = fields();
+		const first = reconcile(known, local, remote.fields);
+		if (first.conflicts.length) {
+			review(known, local, remote, first.merged, first.conflicts);
+			return false;
+		}
+		if (!apply(first.merged)) return false;
+		autosave.adopt(remote.revision, remote.fields);
+		if (remote.base !== remote.head) return rebase(remote);
+		changed();
+		return true;
+	}
+	/** The draft fell behind a version recorded elsewhere: merge it, then sync with the new base. */
+	async function rebase(remote: State): Promise<boolean> {
+		const base = await request<Fields>(
+			"version",
+			undefined,
+			"&version=" + remote.base,
+		);
+		const head = remote.headFields ?? base;
+		const local = fields();
+		const result = reconcile(base, local, head);
+		if (result.conflicts.length) {
+			review(
+				base,
+				local,
+				{ ...remote, fields: head },
+				result.merged,
+				result.conflicts,
+				remote.head,
+			);
+			return false;
+		}
+		if (!apply(result.merged)) return false;
+		autosave.adopt(remote.revision, remote.fields, remote.head);
+		changed();
+		return true;
+	}
+	function review(
+		known: Fields,
+		local: Fields,
+		remote: State,
+		merged: Fields,
+		conflicts: (keyof Fields)[],
+		rebaseTo: number | null = null,
+	) {
+		autosave.halt("conflict");
+		show(
+			conflicts.length ? "Resolve concurrent edits" : "Review newer version",
+		);
+		answers.append(
+			element(
+				"p",
+				"Someone else changed this draft while you were editing. Choose a version for each conflict.",
+			),
+		);
+		const selected = new Set<string>();
+		for (const key of Object.keys(local) as (keyof Fields)[]) {
+			if (known[key] === remote.fields[key] && known[key] === local[key])
+				continue;
+			answers.append(element("h3", key));
+			for (const [name, value] of [
+				["Base", known[key]],
+				["Latest", remote.fields[key]],
+				["Yours", local[key]],
 			])
-				select.add(new Option(label, value));
-			select.onchange = () => {
-				merged[key] =
-					select.value === "remote" ? remote.fields[key] : local[key];
-				if (select.value) selected.add(key);
-				else selected.delete(key);
-			};
-			answers.append(select);
-		} else
-			answers.append(
-				element("strong", "Combined"),
-				element("pre", merged[key]),
-			);
-	}
-	for (const [label, snapshot] of [
-		["Base editors", base],
-		["Latest editors", remote],
-	] as const)
-		answers.append(
-			element(
-				"p",
-				label +
-					": " +
-					(snapshot.coEditors.map((person) => person.name).join(", ") ||
-						"Owner only"),
-			),
-		);
-	choice("Apply to my draft", () => {
-		if (selected.size !== conflicts.length) {
-			answers.append(element("p", "Choose a version for each conflict."));
-			return;
-		}
-		dialog.close();
-		if (!equal(local, fields()) || !apply(merged)) {
-			notify("Draft changed. Compare again.");
-			return;
-		}
-		base = remote;
-		update();
-		notify("Review changes, then save.");
-	});
-}
-// An interrupted POST may already have committed. Never replay a publication
-// to find out. A later attempt uses the same unique key until a receipt exists,
-// so even an in-flight first save cannot create a second post.
-async function reconcilePending(op: Save, publish: boolean) {
-	busy = true;
-	try {
-		const receipt = await request<Pick<
-			Snapshot,
-			"id" | "version" | "fields" | "live"
-		> | null>("receipt", { action: "receipt", key: op.key });
-		if (receipt) {
-			try {
-				releaseCopy();
-			} catch {
-				notify("Tab recovery unavailable.");
-			}
-			base = { ...base, ...receipt };
-			pending = undefined;
-			history.replaceState(
-				null,
-				"",
-				"/?view=write&id=" + encodeURIComponent(receipt.id),
-			);
-			update();
-		}
-		show("Review interrupted save");
-		answers.append(
-			element(
-				"p",
-				receipt
-					? "The earlier request was recorded as v" +
-							receipt.version +
-							". Current editor text is preserved."
-					: "No receipt yet. The earlier request may still finish. Saving a draft will not send a publication request.",
-			),
-			element(
-				"h3",
-				op.publish ? "Earlier publication attempt" : "Earlier draft attempt",
-			),
-			element("pre", Object.values(op.fields).join("\n")),
-			element("h3", "Current editor"),
-			element("pre", Object.values(fields()).join("\n")),
-		);
-		if (!equal(fields(), op.fields))
-			choice("Restore earlier text for review", () => {
-				if (!confirm("Replace the current editor text with the earlier copy?"))
-					return;
-				if (apply(op.fields)) {
-					dialog.close();
-					update();
-					notify("Restored locally. Review before saving.");
-				}
-			});
-		if (receipt && !dirty) choice("Continue editing", () => dialog.close());
-		if (!receipt || dirty) {
-			choice("Save current draft", () => {
-				dialog.close();
-				void save(false, true);
-			});
-			if (publish)
-				choice(
-					base.live ? "Update with current text" : "Publish current text",
-					() => {
-						dialog.close();
-						void save(true, true);
-					},
+				answers.append(element("strong", name), element("pre", value));
+			if (conflicts.includes(key)) {
+				const select = element("select");
+				select.setAttribute("aria-label", "Resolve " + key);
+				for (const [value, label] of [
+					["", "Choose a version"],
+					["mine", "Keep mine"],
+					["remote", "Use latest"],
+				])
+					select.add(new Option(label, value));
+				select.onchange = () => {
+					merged[key] =
+						select.value === "remote" ? remote.fields[key] : local[key];
+					if (select.value) selected.add(key);
+					else selected.delete(key);
+				};
+				answers.append(select);
+			} else
+				answers.append(
+					element("strong", "Combined"),
+					element("pre", merged[key]),
 				);
 		}
-	} catch (error) {
-		report(error);
-	} finally {
-		busy = false;
-	}
-}
-async function save(publish: boolean, reviewed = false) {
-	if (busy || composing || dialog.open) return;
-	if (uploading) {
-		notify("Wait for image insertion.");
-		return;
-	}
-	if (publish && byId("desk").classList.contains("maximized")) return;
-	const current = fields();
-	if (
-		pending &&
-		!reviewed &&
-		(publish || pending.publish || !equal(current, pending.fields))
-	) {
-		await reconcilePending(pending, publish);
-		return;
-	}
-	if (!current.title.trim()) {
-		notify("Add a post title before saving.");
-		return;
-	}
-	busy = true;
-	const op: Save = {
-		fields: current,
-		expected: base.version,
-		key: pending?.key ?? crypto.randomUUID(),
-		publish,
-		action: "save",
-	};
-	pending = op;
-	update();
-	notify("Saving…");
-	try {
-		const result = await request<{ id: string; version: number }>("save", op);
-		pending = undefined;
-		try {
-			releaseCopy();
-		} catch {}
-		base = {
-			...base,
-			...result,
-			fields: { ...op.fields, title: op.fields.title.trim() },
-			live: base.live || publish,
-		};
-		if (title.value === op.fields.title) title.value = base.fields.title;
-		history.replaceState(
-			null,
-			"",
-			"/?view=write&id=" + encodeURIComponent(result.id),
+		choice(
+			"Apply to my draft",
+			() => {
+				if (selected.size !== conflicts.length) {
+					answers.append(element("p", "Choose a version for each conflict."));
+					return;
+				}
+				dialog.close();
+				if (!same(local, fields()) || !apply(merged)) {
+					notify("Draft changed. Sync again to compare.");
+					autosave.resume();
+					return;
+				}
+				autosave.adopt(
+					state.revision,
+					state.fields,
+					rebaseTo ?? (state.base !== state.head ? state.head : null),
+				);
+				autosave.resume();
+				notify("Combined with the latest draft.");
+			},
+			true,
 		);
-		update();
-		notify(
-			(publish ? "Published" : "Saved") +
-				" v" +
-				result.version +
-				(dirty ? " · Save newer edits too." : ""),
-		);
-	} catch (error) {
-		if (
-			error instanceof Failure &&
-			["invalid", "unavailable", "stale", "400", "413"].includes(error.code)
-		)
-			pending = undefined;
-		update();
-		if (error instanceof Failure && error.code === "replay") {
-			await reconcilePending(op, publish);
-		} else if (error instanceof Failure && error.code === "stale") {
-			notify("Newer version available.");
-			try {
-				review(await request<Snapshot>("snapshot"));
-			} catch (e) {
-				report(e);
-			}
-		} else report(error);
-	} finally {
-		busy = false;
 	}
-}
-for (const id of ["save", "quick"]) byId(id).onclick = () => void save(false);
-byId("publish").onclick = () => void save(true);
-document.addEventListener(
-	"keydown",
-	(event) => {
-		if (
-			(event.ctrlKey || event.metaKey) &&
-			event.key.toLowerCase() === "s" &&
-			!event.isComposing
-		) {
-			event.preventDefault();
-			void save(false);
+
+	/** Push local edits and confirm the server draft is current and reconciled. */
+	async function settled(): Promise<boolean> {
+		if (composing) return false;
+		if (!(await autosave.flush())) {
+			notify(
+				autosave.halted === "denied"
+					? "Access lost. Your changes are still here."
+					: "Reconnect to continue. Your draft stays on this device.",
+			);
+			return false;
 		}
-	},
-	true,
-);
-// Reuse the document switch for an ordinary New post click. Preserve native
-// modified clicks so a second tab never discards the first tab's draft.
-document
-	.querySelector<HTMLAnchorElement>("header .new-post")
-	?.addEventListener("click", (event) => {
+		if (!state.id) {
+			notify("Write something first.");
+			return false;
+		}
+		const remote = await request<State>("draft");
+		if (remote.revision !== autosave.revision || remote.base !== remote.head) {
+			await refresh(true);
+			notify("The draft changed. Check it and try again.");
+			return false;
+		}
+		state = remote;
+		render();
+		return true;
+	}
+
+	// Checkpoints.
+	function openCheckpoint() {
+		if (composing || busy || dialog.open || uploading) return;
+		if (!title.value.trim()) {
+			notify("Give the post a title first.");
+			title.focus();
+			return;
+		}
+		void autosave.flush();
+		show("Save checkpoint");
+		const form = element("form");
+		form.className = "checkpoint";
+		const name = element("input");
+		name.id = "checkpoint-name";
+		name.maxLength = 100;
+		name.required = true;
+		name.autocomplete = "off";
+		name.placeholder = "What changed?";
+		const notes = element("textarea");
+		notes.id = "checkpoint-notes";
+		notes.maxLength = 1200;
+		notes.rows = 3;
+		notes.placeholder = "Why did you make this change?";
+		const nameLabel = element("label", "Checkpoint name");
+		nameLabel.append(name);
+		const notesLabel = element("label", "Notes ");
+		notesLabel.append(element("span", "(optional)"), notes);
+		const error = element("p");
+		error.setAttribute("role", "alert");
+		const submit = element("button", "Save checkpoint");
+		submit.type = "submit";
+		submit.className = "primary";
+		submit.disabled = true;
+		form.append(
+			element(
+				"p",
+				"Keep this version in the post history. Only you and your co-editors can see it.",
+			),
+			nameLabel,
+			notesLabel,
+			element("p", "This won’t change the published post."),
+			error,
+			submit,
+		);
+		answers.append(form);
+		name.oninput = () => {
+			submit.disabled = !name.value.trim();
+		};
+		notes.onkeydown = (event) => {
+			if (
+				event.key === "Enter" &&
+				(event.ctrlKey || event.metaKey) &&
+				!event.isComposing
+			) {
+				event.preventDefault();
+				form.requestSubmit();
+			}
+		};
+		let key = crypto.randomUUID(),
+			sent = "";
+		form.onsubmit = async (event) => {
+			event.preventDefault();
+			if (busy || !name.value.trim()) return;
+			busy = true;
+			submit.disabled = true;
+			error.textContent = "";
+			try {
+				if (!(await settled())) {
+					error.textContent = byId("notice").textContent ?? "";
+					return;
+				}
+				const payload = JSON.stringify([
+					name.value,
+					notes.value,
+					state.head,
+					state.revision,
+				]);
+				if (payload !== sent) key = crypto.randomUUID();
+				sent = payload;
+				const result = await request<{ id: string; version: number }>(
+					"checkpoint",
+					{
+						head: state.head,
+						revision: state.revision,
+						name: name.value,
+						notes: notes.value,
+						key,
+					},
+				);
+				dialog.close();
+				await refresh(false);
+				notify(
+					"Checkpoint saved · " + name.value.trim() + " · v" + result.version,
+				);
+			} catch (failure) {
+				report(failure);
+				error.textContent = byId("notice").textContent ?? "";
+			} finally {
+				busy = false;
+				submit.disabled = !name.value.trim();
+			}
+		};
+		name.focus();
+	}
+
+	// Publication.
+	function openPublish() {
+		if (composing || busy || dialog.open || uploading) return;
+		const current = fields();
+		const live = state.published !== null;
+		if (!current.title.trim()) {
+			notify("Give the post a title first.");
+			title.focus();
+			return;
+		}
+		if (live && same(current, state.publishedFields)) {
+			notify("The team already has this version.");
+			return;
+		}
+		void autosave.flush();
+		show(live ? "Update team post?" : "Publish to the team?");
+		const peek = element("div");
+		peek.className = "peek";
+		peek.append(
+			element("strong", current.title),
+			element("p", current.summary),
+		);
+		answers.append(
+			peek,
+			element(
+				"p",
+				live
+					? "Team members will see this draft. Existing comments stay with the post."
+					: "Team members will be able to read and comment on this post.",
+			),
+			element(
+				"p",
+				state.head && same(current, state.headFields)
+					? "Uses the latest checkpoint as the published version."
+					: "This will also create one checkpoint in the post history.",
+			),
+		);
+		let key = crypto.randomUUID(),
+			sent = "";
+		const confirm = choice(
+			live ? "Update post" : "Publish post",
+			async () => {
+				if (busy) return;
+				busy = true;
+				confirm.disabled = true;
+				try {
+					if (!(await settled())) return;
+					const payload = JSON.stringify([state.head, state.revision]);
+					if (payload !== sent) key = crypto.randomUUID();
+					sent = payload;
+					await request("publish", {
+						head: state.head,
+						revision: state.revision,
+						key,
+					});
+					dialog.close();
+					await refresh(false);
+					notify(live ? "Updated for team" : "Published to team");
+				} catch (failure) {
+					report(failure);
+				} finally {
+					busy = false;
+					confirm.disabled = false;
+				}
+			},
+			true,
+		);
+		confirm.focus();
+	}
+	function openWithdraw() {
+		if (busy || dialog.open || state.published === null) return;
+		show("Move to draft?");
+		const peek = element("div");
+		peek.className = "peek";
+		peek.append(element("strong", state.publishedFields?.title ?? ""));
+		answers.append(
+			peek,
+			element(
+				"p",
+				"This removes the post from the team feed and makes its reading links unavailable. Only you and co-editors can open the draft.",
+			),
+			element(
+				"p",
+				(same(fields(), state.publishedFields)
+					? "Your version history will stay intact."
+					: "Your unpublished edits and history will stay intact.") +
+					" Comments will be visible again when you republish.",
+			),
+		);
+		const confirm = choice(
+			"Move to draft",
+			async () => {
+				if (busy) return;
+				busy = true;
+				confirm.disabled = true;
+				try {
+					await request("withdraw", { published: state.published });
+					dialog.close();
+					await refresh(false);
+					notify("Moved to draft. The post is no longer in the team feed.");
+				} catch (failure) {
+					report(failure);
+					if (failure instanceof Failure && failure.code === "stale")
+						await refresh(false).catch(() => {});
+				} finally {
+					busy = false;
+					confirm.disabled = false;
+				}
+			},
+			true,
+		);
+		confirm.focus();
+	}
+
+	// Status menu, sync panel and in-place editor settings.
+	const stateButton = byId<HTMLButtonElement>("state");
+	function toggleMenu(open = menu.hidden) {
+		menu.hidden = !open;
+		stateButton.setAttribute("aria-expanded", String(open));
+		if (open) {
+			const bounds = stateButton.getBoundingClientRect();
+			menu.style.top = bounds.bottom + 6 + "px";
+			menu.style.left =
+				Math.max(8, Math.min(bounds.left, innerWidth - menu.offsetWidth - 8)) +
+				"px";
+			menu.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
+		}
+	}
+	stateButton.onclick = () => toggleMenu();
+	menu.addEventListener("click", (event) => {
+		const option = (event.target as Element).closest<HTMLElement>(
+			"[data-status-option]",
+		);
+		if (!option) return;
+		toggleMenu(false);
+		const live = state.published !== null;
+		if (option.dataset.statusOption === "draft" && live) openWithdraw();
+		else if (option.dataset.statusOption === "published" && !live)
+			openPublish();
+		stateButton.focus();
+	});
+	menu.addEventListener("keydown", (event) => {
+		const items = [
+			...menu.querySelectorAll<HTMLElement>("button,a:not([hidden])"),
+		];
+		const at = items.indexOf(document.activeElement as HTMLElement);
+		if (event.key === "Escape") {
+			event.preventDefault();
+			event.stopPropagation();
+			toggleMenu(false);
+			stateButton.focus();
+		} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			items[
+				(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length
+			]?.focus();
+		}
+	});
+	function toggleSync(open = syncPanel.hidden) {
+		syncPanel.hidden = !open;
+		headerStatus?.setAttribute("aria-expanded", String(open));
+		if (open && headerStatus) {
+			const bounds = headerStatus.getBoundingClientRect();
+			syncPanel.style.top = bounds.bottom + 8 + "px";
+			syncPanel.style.right = Math.max(8, innerWidth - bounds.right) + "px";
+			byId("sync-delay").focus();
+		}
+	}
+	headerStatus?.addEventListener("click", () => toggleSync());
+	syncPanel.addEventListener("keydown", (event) => {
+		if (event.key === "Escape") {
+			event.stopPropagation();
+			toggleSync(false);
+			headerStatus?.focus();
+		}
+	});
+	document.addEventListener("click", (event) => {
+		const target = event.target as Node;
+		if (!menu.hidden && !menu.contains(target) && !stateButton.contains(target))
+			toggleMenu(false);
 		if (
-			event.defaultPrevented ||
-			event.button !== 0 ||
+			!syncPanel.hidden &&
+			!syncPanel.contains(target) &&
+			!headerStatus?.contains(target)
+		)
+			toggleSync(false);
+	});
+	byId<HTMLSelectElement>("sync-delay").onchange = (event) => {
+		settings.set({
+			...preferences,
+			delay: Number((event.target as HTMLSelectElement).value) as 1,
+		});
+	};
+	byId("sync-now").onclick = () => void autosave.retryNow();
+	addEventListener("online", () => void autosave.retryNow());
+	addEventListener("offline", () => autosave.changed());
+
+	const settings = editorSettings(panel, viewer, (next) => {
+		preferences = next;
+		configure();
+	});
+	let resumeExpanded = false,
+		resumeSelection = editor.getSelection(),
+		resumeScroll = 0;
+	const scroller = () =>
+		byId("mount").querySelector<HTMLElement>(".cm-scroller");
+	function openSettings(push: boolean) {
+		resumeExpanded = view.maximized;
+		resumeSelection = editor.getSelection();
+		resumeScroll = scroller()?.scrollTop ?? 0;
+		autosave.persist();
+		if (resumeExpanded) view.maximize(false);
+		if (push)
+			history.pushState(
+				{ editorSettings: true },
+				"",
+				"/?view=settings&section=editor" +
+					(state.id ? "&from=" + encodeURIComponent(state.id) : ""),
+			);
+		root.hidden = true;
+		panel.hidden = false;
+		settings.show();
+		byId("personal-title").focus();
+		scrollTo(0, 0);
+	}
+	function closeSettings() {
+		panel.hidden = true;
+		root.hidden = false;
+		if (resumeExpanded) view.maximize(true);
+		editor.setSelection(resumeSelection);
+		const node = scroller();
+		if (node) node.scrollTop = resumeScroll;
+		editor.focus();
+	}
+	byId("editor-settings").addEventListener("click", (event) => {
+		if (
+			event.button ||
 			event.metaKey ||
 			event.ctrlKey ||
 			event.shiftKey ||
@@ -560,234 +832,438 @@ document
 		)
 			return;
 		event.preventDefault();
-		byId("fresh").click();
+		openSettings(true);
 	});
-byId("fresh").onclick = () => {
-	if (busy || composing || pending) {
-		notify("Finish the current operation first.");
-		return;
+	byId("back-to-editor").addEventListener("click", (event) => {
+		if (
+			event.button ||
+			event.metaKey ||
+			event.ctrlKey ||
+			event.shiftKey ||
+			event.altKey
+		)
+			return;
+		event.preventDefault();
+		if (history.state?.editorSettings) history.back();
+		else {
+			history.replaceState(null, "", editorHref());
+			closeSettings();
+		}
+	});
+	addEventListener("popstate", (event) => {
+		if (event.state?.editorSettings && panel.hidden) openSettings(false);
+		else if (!event.state?.editorSettings && !panel.hidden) closeSettings();
+	});
+	const editorHref = () =>
+		state.id
+			? "/?view=write&id=" + encodeURIComponent(state.id)
+			: "/?view=write" + (params.has("draft") ? "&draft=" + post : "");
+	watch(viewer, (next) => {
+		preferences = next;
+		configure();
+	});
+
+	// Rendering of status, buttons and preview.
+	function status() {
+		byId("position").textContent =
+			(mode ? mode + " · " : "") + position(editor);
 	}
-	if (
-		(dirty || uploading) &&
-		!confirm("Discard unsaved edits and pending image insertions?")
-	)
-		return;
-	try {
-		releaseCopy();
-	} catch {}
-	base = {
-		id: "",
-		owner: viewer,
-		coEditors: [],
-		live: false,
-		version: 0,
-		fields: { title: "", summary: "", topic: "", body: "" },
+	function render() {
+		const current = fields();
+		const live = state.published !== null;
+		const pending = live && !same(current, state.publishedFields);
+		stateButton.dataset.status = live ? "published" : "draft";
+		const tag = stateButton.querySelector(".status-tag");
+		if (tag) tag.textContent = live ? "Published" : "Draft";
+		stateButton.setAttribute(
+			"aria-label",
+			"Post status, " + (live ? "Published" : "Draft"),
+		);
+		const focusStatus = byId("focus-status");
+		focusStatus.textContent = live ? "Published" : "Draft";
+		focusStatus.dataset.status = live ? "published" : "draft";
+		byId("focus-title").textContent = current.title || "Untitled draft";
+		byId("pending-edits").hidden = !pending;
+		byId("focus-pending").hidden = !pending;
+		for (const option of menu.querySelectorAll<HTMLElement>(
+			"[data-status-option]",
+		))
+			option.setAttribute(
+				"aria-checked",
+				String((option.dataset.statusOption === "published") === live),
+			);
+		const id = encodeURIComponent(state.id);
+		for (const [node, target] of [
+			["history", "/?view=history&id=" + id],
+			["pending-edits", "/?view=history&id=" + id + "&compare=published"],
+			["compare-menu", "/?view=history&id=" + id + "&compare=published"],
+			["view-published", "/?view=post&id=" + id],
+			["view-published-menu", "/?view=post&id=" + id],
+			[
+				"editor-settings",
+				"/?view=settings&section=editor" + (id ? "&from=" + id : ""),
+			],
+			["back-to-editor", editorHref()],
+		] as const)
+			byId<HTMLAnchorElement>(node).href = target;
+		byId("history").hidden = !state.head;
+		byId("view-published").hidden = !live;
+		byId("view-published-menu").hidden = !live;
+		byId("compare-menu").hidden = !pending;
+		const publish = byId<HTMLButtonElement>("publish");
+		publish.textContent = live ? "Update" : "Publish";
+		publish.disabled = live && !pending;
+		publish.title = live
+			? pending
+				? "Publish your latest edits"
+				: "Already up to date"
+			: "Publish this draft to the team";
+		byId("hint").textContent = !live
+			? state.coEditors.length
+				? "Only you and your co-editors can see this draft."
+				: "Only you can see this draft until you share or publish it."
+			: pending
+				? "Your team sees the last published version until you update."
+				: "Your team sees this version.";
+		byId("mount").classList.toggle("empty", !current.body);
+		byId("count").textContent = current.body.length + " characters";
+		status();
+		preview(byId("paper"), current);
+	}
+
+	// Editing events.
+	root.addEventListener(
+		"compositionstart",
+		() => {
+			composing = true;
+			autosave.setComposing(true);
+		},
+		true,
+	);
+	root.addEventListener(
+		"compositionend",
+		() => {
+			composing = false;
+			autosave.setComposing(false);
+		},
+		true,
+	);
+	for (const field of [title, topic, summary])
+		field.oninput = () => {
+			notify("");
+			changed();
+		};
+	byId("undo").onclick = () => editor.undo();
+	byId("redo").onclick = () => editor.redo();
+	byId("heading").onclick = () => {
+		editor.insert("## ");
+		editor.focus();
 	};
-	editor.switchDocument(crypto.randomUUID(), "");
-	history.replaceState(null, "", "/?view=write");
-	title.value = topic.value = summary.value = "";
-	update();
-	notify("");
-	title.focus();
-};
-async function sharing() {
-	if (!base.id || pending) {
-		notify("Save a draft first.");
-		return;
+	byId("code").onclick = () => {
+		editor.insert("\n\x60\x60\x60\n\n\x60\x60\x60\n");
+		editor.focus();
+	};
+	for (const id of ["save", "quick"]) byId(id).onclick = () => openCheckpoint();
+	byId("publish").onclick = () => openPublish();
+	document.addEventListener(
+		"keydown",
+		(event) => {
+			if (
+				(event.ctrlKey || event.metaKey) &&
+				!event.altKey &&
+				event.key.toLowerCase() === "s" &&
+				!root.hidden &&
+				(event.target === document.body || root.contains(event.target as Node))
+			) {
+				event.preventDefault();
+				if (!event.isComposing) openCheckpoint();
+			}
+		},
+		true,
+	);
+
+	// Lifecycle: keep a local copy and push what we can before the page goes away.
+	function leave() {
+		if (!autosave.pending) return true;
+		autosave.persist();
+		if (state.id) void autosave.flush(true);
+		return autosave.status !== "error" || autosave.halted !== "";
 	}
-	if (busy || composing || uploading) return;
-	busy = true;
-	try {
-		const remote = await request<Snapshot>("snapshot");
-		if (remote.version !== base.version) {
-			review(remote);
+	addEventListener("pagehide", () => void leave());
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "hidden") leave();
+	});
+	addEventListener("beforeunload", (event) => {
+		if ((!leave() && autosave.pending) || uploading) {
+			event.preventDefault();
+			event.returnValue = true;
+		}
+	});
+	document.addEventListener("zfb:before-preparation", (event) => {
+		if (!leave() && autosave.pending) event.preventDefault();
+	});
+	byId("fresh").onclick = () => {
+		if (uploading && !confirm("Discard pending image insertions?")) return;
+		leave();
+		location.assign("/?view=write");
+	};
+
+	// Co-editors.
+	async function sharing() {
+		if (!state.id) {
+			notify("Write something first.");
 			return;
 		}
-		const owner = remote.owner === viewer;
-		const members = owner
-			? await request<Person[]>("members")
-			: remote.coEditors;
-		show("Co-editors");
-		if (!members.length)
-			answers.append(element("p", "No other editors available."));
-		for (const person of members) {
-			const shared = remote.coEditors.some((p) => p.id === person.id);
-			if (!owner) {
-				answers.append(element("p", person.name));
-				continue;
-			}
-			choice((shared ? "Remove " : "Invite ") + person.name, async () => {
-				dialog.close();
-				busy = true;
-				try {
-					await request("share", {
-						action: "share",
-						target: person.id,
-						allow: !shared,
-						expected: base.version,
-					});
-					const latest = await request<Snapshot>("snapshot");
-					if (latest.version === base.version + 1) {
-						base = latest;
-						update();
-						notify("Editors updated.");
-					} else review(latest);
-				} catch (error) {
-					if (error instanceof Failure && error.code === "stale")
-						notify("Editors changed. Open Co-editors again.");
-					else report(error);
-				} finally {
-					busy = false;
+		if (busy || composing || uploading) return;
+		busy = true;
+		try {
+			if (!(await settled())) return;
+			const owner = state.owner === viewer;
+			const members = owner
+				? await request<Person[]>("members")
+				: state.coEditors;
+			show("Co-editors");
+			if (!members.length)
+				answers.append(element("p", "No other editors available."));
+			for (const person of members) {
+				const shared = state.coEditors.some((p) => p.id === person.id);
+				if (!owner) {
+					answers.append(element("p", person.name));
+					continue;
 				}
-			});
+				choice((shared ? "Remove " : "Invite ") + person.name, async () => {
+					dialog.close();
+					busy = true;
+					try {
+						await request("share", {
+							target: person.id,
+							allow: !shared,
+							expected: state.head,
+						});
+						await refresh(false);
+						notify("Editors updated.");
+					} catch (error) {
+						if (error instanceof Failure && error.code === "stale")
+							notify("Editors changed. Open Co-editors again.");
+						else report(error);
+					} finally {
+						busy = false;
+					}
+				});
+			}
+		} catch (error) {
+			report(error);
+		} finally {
+			busy = false;
 		}
-	} catch (error) {
-		report(error);
-	} finally {
-		busy = false;
 	}
-}
-byId("share").onclick = () => void sharing();
-function anchor(offset?: number | null) {
-	const { anchor, head } = editor.getSelection();
-	return editor.trackRange({
-		from: offset ?? Math.min(anchor, head),
-		to: offset ?? Math.max(anchor, head),
-	});
-}
-type Anchor = ReturnType<typeof anchor>;
-function insertImage(asset: Asset, range: Anchor) {
-	const at = range.get();
-	range.dispose();
-	if (!at || composing) {
-		notify("Location changed. Choose a position and reopen Insert image.");
-		return;
-	}
-	const label = asset.label.replace(/[\[\]<>{}]/g, "").trim() || "Image";
-	editor.replace(
-		at.from,
-		at.to,
-		"\n![" + label + "](asset:" + asset.id + ")\n",
-	);
-	editor.focus();
-}
-async function upload(file: File, range: Anchor) {
-	const signal = editor.signal;
-	uploading++;
-	try {
-		const form = new FormData();
-		form.set("file", file);
-		notify("Uploading…");
-		const asset = await request<Asset>("upload", form);
-		if (!signal.aborted) {
-			notify("");
-			insertImage(asset, range);
-		}
-	} catch (error) {
-		if (!signal.aborted) report(error);
-	} finally {
-		range.dispose();
-		uploading--;
-	}
-}
-function acceptImage(file?: File, offset?: number | null) {
-	if (!file?.type.startsWith("image/")) return false;
-	void upload(file, anchor(offset));
-	return true;
-}
-byId("assets").onclick = async () => {
-	const range = anchor(),
-		signal = editor.signal;
-	let transferred = false;
-	show("Insert image");
-	dialog.addEventListener(
-		"close",
-		() => {
-			if (!transferred) range.dispose();
-		},
-		{ once: true },
-	);
-	const file = element("input");
-	file.type = "file";
-	file.accept = "image/png";
-	file.setAttribute("aria-label", "Upload PNG");
-	file.onchange = () => {
-		const picked = file.files?.[0];
-		if (!picked) return;
-		transferred = true;
-		dialog.close();
-		void upload(picked, range);
-	};
-	answers.append(
-		element(
-			"p",
-			"Upload a PNG up to 5 MiB and two megapixels, or choose an existing image.",
-		),
-		file,
-	);
-	try {
-		const assets = await request<Asset[]>("assets");
-		if (signal.aborted || !file.isConnected || !dialog.open) return;
-		for (const asset of assets) {
-			const b = choice(asset.label, () => {
-				dialog.close();
-				insertImage(asset, range);
-			});
-			const img = element("img");
-			img.src = "/?view=media&id=" + encodeURIComponent(asset.id);
-			img.alt = "";
-			img.width = 40;
-			b.prepend(img);
-		}
-	} catch (error) {
-		report(error);
-	}
-};
-function recover() {
-	try {
-		const root = recoveryRoot();
-		const keys = Object.keys(sessionStorage)
-			.filter((k) => k === root || k.startsWith(root + ":"))
-			.sort();
-		if (!keys.length) return;
-		show("Recover unsaved changes?");
-		for (const key of keys) {
-			const data = JSON.parse(sessionStorage.getItem(key) ?? "null");
-			if (!data || data.base.id !== base.id) continue;
-			answers.append(
-				element(
-					"p",
-					"Tab copy from version " +
-						data.base.version +
-						" · " +
-						data.current.title,
-				),
-				element("pre", data.current.body),
-			);
-			choice("Recover draft", () => {
-				if (!apply(data.current)) return;
-				ownedKey = key;
-				base = data.base;
-				pending = data.pending;
-				update();
-				notify("Recovered. Save to check for newer edits.");
-				dialog.close();
-			});
-			choice("Discard tab copy", () => {
-				sessionStorage.removeItem(key);
-				dialog.close();
-				if (keys.length > 1) recover();
-			});
-		}
-	} catch {
-		notify("Tab recovery unavailable.");
-	}
-}
+	byId("share").onclick = () => void sharing();
 
-hint();
-byId("mount").classList.toggle("empty", !editor.getText());
-position();
-preview(byId("paper"), fields());
-byId("count").textContent = editor.getText().length + " characters";
-recover();
-if (!dialog.open && !base.id) title.focus({ preventScroll: true });
+	// Images.
+	function anchor(offset?: number | null) {
+		const { anchor, head } = editor.getSelection();
+		return editor.trackRange({
+			from: offset ?? Math.min(anchor, head),
+			to: offset ?? Math.max(anchor, head),
+		});
+	}
+	type Anchor = ReturnType<typeof anchor>;
+	function insertImage(asset: Asset, range: Anchor) {
+		const at = range.get();
+		range.dispose();
+		if (!at || composing) {
+			notify("Location changed. Choose a position and reopen Insert image.");
+			return;
+		}
+		const label = asset.label.replace(/[\[\]<>{}]/g, "").trim() || "Image";
+		editor.replace(
+			at.from,
+			at.to,
+			"\n![" + label + "](asset:" + asset.id + ")\n",
+		);
+		editor.focus();
+	}
+	async function upload(file: File, range: Anchor) {
+		const signal = editor.signal;
+		uploading++;
+		try {
+			const form = new FormData();
+			form.set("file", file);
+			notify("Uploading…");
+			const asset = await request<Asset>("upload", form);
+			if (!signal.aborted) {
+				notify("");
+				insertImage(asset, range);
+			}
+		} catch (error) {
+			if (!signal.aborted) report(error);
+		} finally {
+			range.dispose();
+			uploading--;
+		}
+	}
+	function acceptImage(file?: File, offset?: number | null) {
+		if (!file?.type.startsWith("image/")) return false;
+		void upload(file, anchor(offset));
+		return true;
+	}
+	byId("assets").onclick = async () => {
+		const range = anchor();
+		let transferred = false;
+		show("Insert image");
+		dialog.addEventListener(
+			"close",
+			() => {
+				if (!transferred) range.dispose();
+			},
+			{ once: true },
+		);
+		const file = element("input");
+		file.type = "file";
+		file.accept = "image/png";
+		file.setAttribute("aria-label", "Upload PNG");
+		file.onchange = () => {
+			const picked = file.files?.[0];
+			if (!picked) return;
+			transferred = true;
+			dialog.close();
+			void upload(picked, range);
+		};
+		answers.append(
+			element(
+				"p",
+				"Upload a PNG up to 5 MiB and two megapixels, or choose an existing image.",
+			),
+			file,
+		);
+		try {
+			const assets = await request<Asset[]>("assets");
+			if (!file.isConnected || !dialog.open) return;
+			for (const asset of assets) {
+				const b = choice(asset.label, () => {
+					dialog.close();
+					insertImage(asset, range);
+				});
+				const img = element("img");
+				img.src = "/?view=media&id=" + encodeURIComponent(asset.id);
+				img.alt = "";
+				img.width = 40;
+				b.prepend(img);
+			}
+		} catch (error) {
+			report(error);
+		}
+	};
+
+	// Recovery of unsynchronized edits from this device.
+	function restoreCopy(copy: ReturnType<typeof store.list>[number]) {
+		const local = copy.current;
+		let known = copy.acked,
+			knownRevision = copy.revision;
+		if (
+			copy.unsent &&
+			state.revision === copy.unsent.revision + 1 &&
+			same(copy.unsent.fields, state.fields)
+		) {
+			known = state.fields;
+			knownRevision = state.revision;
+		}
+		if (knownRevision === state.revision && same(known, state.fields)) {
+			if (!apply(local)) return false;
+			autosave.adopt(state.revision, state.fields, copy.base);
+		} else {
+			const result = reconcile(known, local, state.fields);
+			if (result.conflicts.length) {
+				apply(local);
+				review(known, local, state, result.merged, result.conflicts);
+				return true;
+			}
+			if (!apply(result.merged)) return false;
+			autosave.adopt(state.revision, state.fields);
+		}
+		if (copy.unsent && copy.unsent.revision === autosave.revision)
+			autosave.replay(copy.unsent);
+		if (copy.selection) {
+			const length = editor.getText().length;
+			editor.setSelection({
+				anchor: Math.min(copy.selection.anchor, length),
+				head: Math.min(copy.selection.head, length),
+			});
+		}
+		if (copy.expanded) view.maximize(true);
+		changed();
+		return true;
+	}
+	function recover() {
+		const copies = store
+			.list(post)
+			.filter((copy) => !same(copy.current, state.fields));
+		for (const stale of store.list(post))
+			if (same(stale.current, state.fields)) store.removeKey(stale.key);
+		const mine = copies.find((copy) => copy.tab === store.tab);
+		if (mine && restoreCopy(mine)) {
+			notify("Recovered unsynced edits from this device.");
+			if (mine.scrollTop)
+				requestAnimationFrame(() => {
+					const node = scroller();
+					if (node) node.scrollTop = mine.scrollTop ?? 0;
+				});
+		}
+		const others = copies.filter((copy) => copy !== mine);
+		const unfinished =
+			state.id || requestedDraft
+				? []
+				: store.list().filter((copy) => isNewDraft(copy.post));
+		const offered = [...others, ...unfinished];
+		if (!offered.length || dialog.open) return;
+		show(
+			unfinished.length && !others.length
+				? "Recover unfinished post?"
+				: "Recover unsynced changes?",
+		);
+		for (const copy of offered) {
+			const item = element("div");
+			item.className = "recovery";
+			item.append(
+				element("strong", copy.current.title || "Untitled draft"),
+				element("small", new Date(copy.at).toLocaleString()),
+				element("pre", copy.current.body.slice(0, 400)),
+			);
+			answers.append(item);
+			const recoverButton = choice("Recover draft", () => {
+				dialog.close();
+				if (isNewDraft(copy.post) && copy.post !== post) {
+					location.assign("/?view=write&draft=" + copy.post);
+					return;
+				}
+				store.removeKey(copy.key);
+				if (restoreCopy(copy)) notify("Recovered. Syncing…");
+			});
+			recoverButton.className = "primary";
+			choice("Discard", () => {
+				store.removeKey(copy.key);
+				item.remove();
+				recoverButton.remove();
+				if (!answers.querySelector(".recovery")) dialog.close();
+			});
+		}
+	}
+	// Restore a copy from this tab under a new-draft id, even if written by another tab.
+	if (!state.id && requestedDraft) {
+		const copy = store.list(requestedDraft)[0];
+		if (copy && copy.tab !== store.tab) {
+			store.removeKey(copy.key);
+			restoreCopy(copy);
+		}
+	}
+
+	configure();
+	render();
+	showSync(autosave.status, "");
+	recover();
+	if (state.id && state.base !== state.head && !dialog.open)
+		void rebase(state).catch(report);
+	if (!dialog.open && !state.id) title.focus({ preventScroll: true });
+	if (new URLSearchParams(location.search).get("view") === "settings")
+		openSettings(false);
+}

@@ -1,0 +1,282 @@
+import type { Fields } from "./merge.js";
+
+export type SyncState =
+	| "synced"
+	| "saving"
+	| "local"
+	| "syncing"
+	| "offline"
+	| "error";
+export interface SyncOp {
+	id: string;
+	revision: number;
+	fields: Fields;
+	key: string;
+	base?: number;
+}
+export type SyncOutcome =
+	| { ok: true; id: string; revision: number }
+	| { ok: false; reason: "network" | "stale" | "denied" | "invalid" };
+export interface SyncHost {
+	read(): Fields;
+	send(op: SyncOp, keepalive: boolean): Promise<SyncOutcome>;
+	/** Persist the local recovery copy; false when storage is unavailable. */
+	store(): boolean;
+	/** Drop the local recovery copy after the server acknowledged everything. */
+	clear(): void;
+	/** Refresh the server draft and reconcile; resolves true when a retry may follow. */
+	stale(): Promise<boolean>;
+	delay(): number;
+	online(): boolean;
+	state(state: SyncState, detail: string): void;
+	key(): string;
+}
+export const localDelay = 500;
+export const maxDelay = 60000;
+const same = (a: Fields, b: Fields) =>
+	a.title === b.title &&
+	a.summary === b.summary &&
+	a.topic === b.topic &&
+	a.body === b.body;
+const empty = (f: Fields) => !f.title && !f.summary && !f.topic && !f.body;
+
+/**
+ * Working-draft autosave: a local recovery copy after a short pause, a server
+ * write after the chosen delay (bounded by maxDelay while typing), no unchanged
+ * writes, and a retry of the exact request after an unknown outcome.
+ */
+export class Autosave {
+	id: string;
+	revision: number;
+	acked: Fields;
+	rebase: number | null = null;
+	#retry: SyncOp | null = null;
+	#localTimer: ReturnType<typeof setTimeout> | undefined;
+	#serverTimer: ReturnType<typeof setTimeout> | undefined;
+	#firstChange = 0;
+	#inflight: Promise<void> | null = null;
+	#again = false;
+	#composing = false;
+	#stored = true;
+	#halted: "" | "denied" | "conflict" = "";
+	#failures = 0;
+	#stale = 0;
+	#current: SyncState = "synced";
+	readonly host: SyncHost;
+	readonly now: () => number;
+	constructor(
+		host: SyncHost,
+		start: { id: string; revision: number; fields: Fields },
+		now: () => number = Date.now,
+	) {
+		this.host = host;
+		this.now = now;
+		this.id = start.id;
+		this.revision = start.revision;
+		this.acked = start.fields;
+	}
+	get status() {
+		return this.#current;
+	}
+	get halted() {
+		return this.#halted;
+	}
+	/** True while edits exist that the server has not acknowledged. */
+	get pending() {
+		return (
+			!!this.#retry ||
+			this.rebase !== null ||
+			!same(this.host.read(), this.acked)
+		);
+	}
+	#emit(state: SyncState, detail = "") {
+		this.#current = state;
+		this.host.state(state, detail);
+	}
+	#report() {
+		if (this.#halted === "denied")
+			return this.#emit(
+				"error",
+				"Access lost. Your changes are kept on this device.",
+			);
+		if (this.#halted === "conflict")
+			return this.#emit(
+				"error",
+				"Review concurrent edits to continue syncing.",
+			);
+		if (this.#inflight) return this.#emit("syncing");
+		if (!this.pending) return this.#emit("synced");
+		if (!this.#stored)
+			return this.#emit(
+				"error",
+				"Local recovery unavailable. Sync before leaving.",
+			);
+		if (!this.host.online())
+			return this.#emit("offline", "Your changes are on this device.");
+		if (this.#failures)
+			return this.#emit("error", "Sync failed. Retrying soon.");
+		this.#emit(this.#localTimer ? "saving" : "local");
+	}
+	setComposing(on: boolean) {
+		this.#composing = on;
+		if (!on) this.changed();
+	}
+	/** Call after every local edit. */
+	changed() {
+		clearTimeout(this.#localTimer);
+		this.#localTimer = setTimeout(() => {
+			this.#localTimer = undefined;
+			this.persist();
+		}, localDelay);
+		if (!this.pending) {
+			this.#firstChange = 0;
+			clearTimeout(this.#serverTimer);
+			this.#serverTimer = undefined;
+			this.host.clear();
+		} else {
+			if (!this.#firstChange) this.#firstChange = this.now();
+			this.#schedule(this.host.delay() * 1000);
+		}
+		this.#report();
+	}
+	#schedule(wait: number) {
+		clearTimeout(this.#serverTimer);
+		const deadline = this.#firstChange
+			? this.#firstChange + maxDelay - this.now()
+			: wait;
+		this.#serverTimer = setTimeout(
+			() => {
+				this.#serverTimer = undefined;
+				void this.flush();
+			},
+			Math.max(0, Math.min(wait, deadline)),
+		);
+	}
+	persist() {
+		clearTimeout(this.#localTimer);
+		this.#localTimer = undefined;
+		if (this.pending) this.#stored = this.host.store();
+		else this.host.clear();
+		this.#report();
+	}
+	/** Clear a conflict or revocation hold, e.g. after the user resolved it. */
+	resume() {
+		this.#halted = "";
+		this.#failures = 0;
+		this.changed();
+	}
+	halt(reason: "denied" | "conflict") {
+		this.#halted = reason;
+		clearTimeout(this.#serverTimer);
+		this.#report();
+	}
+	/** The request whose outcome is unknown, kept so a reload can replay it. */
+	get unsent() {
+		return this.#retry;
+	}
+	/** Replay a request recorded before a reload before sending newer edits. */
+	replay(op: SyncOp) {
+		this.#retry = op;
+		this.changed();
+	}
+	/** Adopt a newer server draft (after reconciliation or an operation). */
+	adopt(revision: number, fields: Fields, rebase: number | null = null) {
+		this.revision = revision;
+		this.acked = fields;
+		this.rebase = rebase;
+		this.#retry = null;
+		this.#report();
+	}
+	/**
+	 * Send pending edits now. Resolves once the server acknowledged the edits
+	 * current at the time of the call, or when that is impossible right now.
+	 */
+	async flush(keepalive = false): Promise<boolean> {
+		clearTimeout(this.#serverTimer);
+		this.#serverTimer = undefined;
+		if (this.#inflight) {
+			this.#again = true;
+			await this.#inflight;
+			return this.flush(keepalive);
+		}
+		if (this.#halted || this.#composing) {
+			this.#report();
+			return !this.pending;
+		}
+		if (!this.pending) {
+			this.host.clear();
+			this.#firstChange = 0;
+			this.#report();
+			return true;
+		}
+		const fields = this.host.read();
+		if (!this.id && empty(fields) && !this.#retry) {
+			this.#report();
+			return true;
+		}
+		const op: SyncOp = this.#retry ?? {
+			id: this.id,
+			revision: this.revision,
+			fields,
+			key: this.host.key(),
+			...(this.rebase === null ? {} : { base: this.rebase }),
+		};
+		this.#retry = op;
+		let retry = false;
+		this.#inflight = (async () => {
+			await null;
+			const result = await this.host.send(op, keepalive);
+			if (result.ok) {
+				this.#failures = 0;
+				this.#stale = 0;
+				this.#retry = null;
+				this.id = result.id;
+				this.revision = result.revision;
+				this.acked = op.fields;
+				if (op.base !== undefined && this.rebase === op.base)
+					this.rebase = null;
+				retry = this.pending;
+				if (!retry) this.#firstChange = 0;
+				return;
+			}
+			if (result.reason === "network") {
+				this.#failures++;
+				return;
+			}
+			this.#retry = null;
+			if (result.reason === "denied") this.#halted = "denied";
+			else if (result.reason === "invalid") this.#halted = "conflict";
+			else if (++this.#stale > 3) this.#halted = "conflict";
+			else retry = await this.host.stale().catch(() => false);
+		})();
+		this.#report();
+		try {
+			await this.#inflight;
+		} finally {
+			this.#inflight = null;
+		}
+		if (this.#failures && !this.#halted) {
+			this.#schedule(Math.min(maxDelay, 2000 * 2 ** (this.#failures - 1)));
+			this.persist();
+			return false;
+		}
+		if (this.#again || retry) {
+			this.#again = false;
+			if (retry && this.pending) return this.flush(keepalive);
+			if (this.pending) this.#schedule(this.host.delay() * 1000);
+		}
+		if (!this.pending) this.host.clear();
+		else this.persist();
+		this.#report();
+		return !this.pending;
+	}
+	/** Sync now, skipping the backoff. */
+	retryNow() {
+		this.#failures = 0;
+		return this.flush();
+	}
+	dispose() {
+		clearTimeout(this.#localTimer);
+		clearTimeout(this.#serverTimer);
+	}
+}

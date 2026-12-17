@@ -272,6 +272,16 @@ function account({
 				{me ? (
 					<>
 						<h1>Personal settings</h1>
+						<nav class="pref-tabs" aria-label="Personal settings sections">
+							<a href="/account" aria-current="page">
+								<Icon name="settings" />
+								General
+							</a>
+							<a href="/?view=settings&section=editor">
+								<Icon name="code" />
+								Editor
+							</a>
+						</nav>
 						<a href="/connections">Manage connected apps</a>
 						{google === "connected" ? (
 							<p>Google sign-in connected</p>
@@ -306,7 +316,7 @@ function account({
 									Vim mode
 									<em id="vim-status">
 										On this device, use i to insert, Esc for normal mode and :w
-										to save a draft.
+										to save a checkpoint. More options are under Editor.
 									</em>
 								</span>
 								<input
