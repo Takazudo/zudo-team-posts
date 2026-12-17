@@ -56,10 +56,20 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			},
 			{ signal },
 		);
+		// Swapped navigation never unloads, so the entry is updated before leaving and while reading.
+		document.addEventListener(
+			"zfb:before-preparation",
+			(event) => {
+				if (event.navigationType !== "traverse") remember();
+			},
+			{ signal },
+		);
+		addEventListener("scrollend", remember, { signal });
 		signal.addEventListener("abort", () => observer?.disconnect());
 		function watch() {
 			observer?.disconnect();
 			if (
+				!signal.aborted &&
 				!failed &&
 				automatic.checked &&
 				more &&
@@ -83,7 +93,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			watch();
 		});
 		async function append() {
-			if (loading || !more || more.hidden) return false;
+			if (loading || signal.aborted || !more || more.hidden) return false;
 			loading = true;
 			observer?.disconnect();
 			status.textContent = "Loading…";
@@ -93,6 +103,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 					mode: "same-origin",
 					redirect: "error",
 					cache: "no-store",
+					signal,
 				});
 				if (
 					!response.ok ||
@@ -116,6 +127,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				const count = batch.children.length;
 				feed.append(...batch.children);
 				pages++;
+				remember();
 				if (link) more.href = link.href;
 				else more.hidden = true;
 				status.textContent =
@@ -135,7 +147,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			const saved = history.state;
 			if (saved?.pages > 1) {
 				while (pages < saved.pages && (await append())) {}
-				scrollTo(0, saved.y);
+				if (!signal.aborted) scrollTo(0, saved.y);
 			} else watch();
 		}
 		resume();
