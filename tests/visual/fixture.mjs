@@ -61,7 +61,7 @@ export async function visualFixture(browser) {
 		key: key(),
 	});
 	await base.kit.comment(id, {
-		body: "Thanks. I will print another proof on **Friday**.",
+		body: "Thanks. I will print another proof with `--crease east` on Friday.",
 		key: key(),
 	});
 	await enableGuestReading(browser, url, cookies.admin);
