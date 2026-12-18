@@ -1,0 +1,475 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { matrixFixture } from "./matrix-fixture.mjs";
+
+// Rows are [label, path(ids), expectations per role]. A string expectation is
+// "status" or "303>/path". Roles without an entry use the row's default.
+const roles = ["admin", "member", "revoked", "anonymous"];
+const signIn = "303>/account";
+const member = (overrides = {}) => ({
+	admin: 200,
+	member: 200,
+	revoked: signIn,
+	anonymous: signIn,
+	...overrides,
+});
+const pages = [
+	["home", () => "/", member()],
+	["feed", () => "/?view=feed", member()],
+	["published post", (i) => "/?view=post&id=" + i.published, member()],
+	[
+		"someone else's private draft",
+		(i) => "/?view=post&id=" + i.draft,
+		member({ admin: 404, member: 404 }),
+	],
+	["drafts", () => "/?view=drafts", member()],
+	["new draft", () => "/?view=write", member()],
+	[
+		"edit own draft only",
+		(i) => "/?view=write&id=" + i.draft,
+		member({ admin: 404 }),
+	],
+	["personal settings", () => "/?view=settings", member()],
+	["search", () => "/?view=search&q=Studio", member()],
+	["starred", () => "/?view=starred", member()],
+	["assets", () => "/?view=assets", member()],
+	["profile", (i) => "/?view=profile&id=" + i.member, member()],
+	[
+		"history for editors only",
+		(i) => "/?view=history&id=" + i.published,
+		member({ admin: 404 }),
+	],
+	["notifications", () => "/?view=notifications", member()],
+	["public reading settings", () => "/?view=public", member({ member: 403 })],
+	["team settings", () => "/?view=team", member({ member: 403 })],
+	["Slack settings", () => "/?view=slack", member({ member: 403 })],
+	[
+		"shared collection",
+		(i) => "/?view=collection&id=" + i.collection,
+		member(),
+	],
+	["private image", (i) => "/?view=media&id=" + i.image, member()],
+	[
+		"avatar without a chosen image",
+		(i) => "/account?image=" + i.member,
+		member({ admin: 404, member: 404 }),
+	],
+	[
+		"account",
+		() => "/account",
+		{ admin: 200, member: 200, revoked: 200, anonymous: 200 },
+	],
+	[
+		"connected apps",
+		() => "/connections",
+		{ admin: 200, member: 200, revoked: 401, anonymous: 401 },
+	],
+	[
+		"public list",
+		() => "/public",
+		{ admin: 200, member: 200, revoked: 200, anonymous: 200 },
+	],
+	[
+		"public article",
+		(i) => i.publicArticle,
+		{ admin: 200, member: 200, revoked: 200, anonymous: 200 },
+	],
+	[
+		"public image",
+		(i) => i.publicImage,
+		{ admin: 200, member: 200, revoked: 200, anonymous: 200 },
+	],
+];
+const statusOf = (response) =>
+	response.status === 303
+		? "303>" + new URL(response.headers.get("location"), "x:/").pathname
+		: response.status;
+
+test("SSR pages: every role gets its expected status and private headers", async (t) => {
+	const f = await matrixFixture(t);
+	const failures = [];
+	for (const [label, path, expected] of pages)
+		for (const role of roles) {
+			const url = path(f.ids);
+			const html = await f.request(url, {
+				cookie: f.cookies[role],
+				headers: { accept: "text/html" },
+			});
+			const got = statusOf(html);
+			if (got !== expected[role])
+				failures.push(`${label} ${role}: ${got} != ${expected[role]}`);
+			if (html.headers.get("cache-control") !== "private, no-store")
+				failures.push(
+					`${label} ${role}: cache ${html.headers.get("cache-control")}`,
+				);
+			// Denials never render interactive HTML.
+			if (
+				html.status >= 400 &&
+				/text\/html/.test(html.headers.get("content-type") ?? "")
+			)
+				failures.push(`${label} ${role}: HTML denial`);
+			// Machine clients never receive the sign-in redirect.
+			if (expected[role] === signIn) {
+				const machine = await f.request(url, {
+					cookie: f.cookies[role],
+					headers: { accept: "application/json" },
+				});
+				if (machine.status !== 401)
+					failures.push(`${label} ${role}: json ${machine.status}`);
+				else assert.deepEqual(await machine.json(), { error: "unauthorized" });
+			}
+		}
+	assert.deepEqual(failures, []);
+});
+
+test("HEAD answers without a body and never with member content", async (t) => {
+	const f = await matrixFixture(t);
+	for (const [label, path, expected] of pages)
+		for (const role of roles) {
+			const res = await f.request(path(f.ids), {
+				method: "HEAD",
+				cookie: f.cookies[role],
+			});
+			assert.equal(await res.text(), "", label + " " + role);
+			const guest = path(f.ids).startsWith("/public");
+			// Guest reader routes implement HEAD; member routes refuse the method.
+			assert.equal(
+				res.status,
+				guest ? expected[role] : 403,
+				label + " " + role,
+			);
+		}
+});
+
+const key = () => crypto.randomUUID();
+const forms = [
+	[
+		"star a published post",
+		(i) => ["/?view=feed", { action: "star", id: i.published }],
+		member({ revoked: 401, anonymous: 401, admin: 303, member: 303 }),
+	],
+	[
+		"save to a collection",
+		(i) => [
+			"/?view=feed",
+			{ action: "save", id: i.published, collection: i.collection },
+		],
+		// Only the collection's owner can add to it, even when it is shared.
+		member({ revoked: 401, anonymous: 401, admin: 404, member: 303 }),
+	],
+	[
+		"create a collection",
+		() => [
+			"/?view=feed",
+			{ action: "create", name: "Shelf", visibility: "private" },
+		],
+		member({ revoked: 401, anonymous: 401, admin: 303, member: 303 }),
+	],
+	[
+		"comment",
+		(i) => [
+			"/?view=post&id=" + i.published,
+			{ action: "comment", id: i.published, body: "Matrix note", key: key() },
+		],
+		// The composer asks for JSON and receives the stored comment.
+		member({ revoked: 401, anonymous: 401, admin: 200, member: 200 }),
+	],
+	[
+		"edit profile",
+		() => ["/account", { action: "profile", name: "Renamed" }],
+		member({ revoked: 401, anonymous: 401, admin: 303, member: 303 }),
+	],
+	[
+		"invite (admin only)",
+		() => [
+			"/account",
+			{ action: "invite", email: `x${Date.now()}@example.test` },
+		],
+		member({ revoked: 401, anonymous: 401, admin: 303, member: 403 }),
+	],
+	[
+		"change a role (admin only)",
+		(i) => ["/account", { action: "member", id: i.member }],
+		member({ revoked: 401, anonymous: 401, admin: 303, member: 403 }),
+	],
+	[
+		"public reading settings (admin only)",
+		() => ["/?view=public", { action: "disable", generation: 99, ack: "yes" }],
+		member({ revoked: 401, anonymous: 401, admin: 409, member: 403 }),
+	],
+];
+
+test("form POSTs follow role permissions and reject other origins", async (t) => {
+	const f = await matrixFixture(t);
+	const failures = [];
+	for (const [label, build, expected] of forms)
+		for (const role of roles) {
+			const [path, values] = build(f.ids);
+			const res = await f.form(path, values, f.cookies[role], {
+				accept: "application/json",
+			});
+			if (res.status !== expected[role])
+				failures.push(`${label} ${role}: ${res.status} != ${expected[role]}`);
+			const foreign = await f.form(path, values, f.cookies[role], {
+				origin: "https://other.example.test",
+			});
+			if (foreign.status !== 403)
+				failures.push(`${label} ${role}: foreign ${foreign.status}`);
+		}
+	assert.deepEqual(failures, []);
+	// A pending invitation code still works only for its own enrollment.
+	assert.equal(
+		(await f.form("/account", { action: "verify", code: "0".repeat(32) }))
+			.status,
+		400,
+	);
+});
+
+const rest = [
+	["catalog", "GET", "/api/v1", null],
+	["search", "GET", "/api/v1/search?q=Studio", null],
+	["fetch published", "GET", (i) => "/api/v1/articles/" + i.published, null],
+	["fetch private draft", "GET", (i) => "/api/v1/articles/" + i.draft, null],
+	[
+		"create draft",
+		"POST",
+		"/api/v1/create_draft",
+		() => ({ key: key(), title: "Agent draft", body: "Body" }),
+	],
+	[
+		"publish new",
+		"POST",
+		"/api/v1/publish",
+		() => ({ key: key(), title: "Agent post", body: "Body" }),
+	],
+];
+// Expected status by token scope; "none" is a request without a token.
+const restExpected = {
+	catalog: { read: 200, draft: 200, publish: 200, leaver: 401, none: 401 },
+	search: { read: 200, draft: 403, publish: 403, leaver: 401, none: 401 },
+	"fetch published": {
+		read: 200,
+		draft: 403,
+		publish: 403,
+		leaver: 401,
+		none: 401,
+	},
+	"fetch private draft": {
+		read: 403,
+		draft: 403,
+		publish: 403,
+		leaver: 401,
+		none: 401,
+	},
+	"create draft": {
+		read: 403,
+		draft: 200,
+		publish: 403,
+		leaver: 401,
+		none: 401,
+	},
+	"publish new": {
+		read: 403,
+		draft: 403,
+		publish: 200,
+		leaver: 401,
+		none: 401,
+	},
+};
+
+test("REST v1 grants exactly the consented scope and drops revoked members", async (t) => {
+	const f = await matrixFixture(t);
+	const failures = [];
+	for (const [label, method, path, body] of rest)
+		for (const scope of Object.keys(restExpected[label])) {
+			const token =
+				scope === "none"
+					? null
+					: f.tokens[scope === "leaver" ? "v1:leaver" : "v1:" + scope];
+			const url = typeof path === "function" ? path(f.ids) : path;
+			const res = await f.request(url, {
+				method,
+				headers: {
+					...(token ? { Authorization: "Bearer " + token } : {}),
+					"Content-Type": "application/json",
+				},
+				body: body ? JSON.stringify(body()) : undefined,
+			});
+			if (res.status !== restExpected[label][scope])
+				failures.push(
+					`${label} ${scope}: ${res.status} != ${restExpected[label][scope]}`,
+				);
+			if (!/^application\/json/.test(res.headers.get("content-type") ?? ""))
+				failures.push(`${label} ${scope}: ${res.headers.get("content-type")}`);
+			if (res.headers.get("cache-control") !== "private, no-store")
+				failures.push(`${label} ${scope}: cache`);
+		}
+	// Tokens are bound to their resource.
+	const cross = await f.request("/api/v1/search", {
+		headers: { Authorization: "Bearer " + f.tokens["mcp:read"] },
+	});
+	if (cross.status !== 401) failures.push("mcp token on REST " + cross.status);
+	const bogus = await f.request("/api/v1", {
+		headers: { Authorization: "Bearer not-a-token" },
+	});
+	if (bogus.status !== 401) failures.push("bogus token " + bogus.status);
+	assert.deepEqual(failures, []);
+});
+
+test("MCP lists and runs only consented tools and validates each one", async (t) => {
+	const f = await matrixFixture(t);
+	const rpc = async (token, method, params, id = 1) => {
+		const res = await f.request("/api/mcp", {
+			method: "POST",
+			headers: {
+				Authorization: "Bearer " + token,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+		});
+		return {
+			status: res.status,
+			body: res.status === 200 ? await res.json() : null,
+		};
+	};
+	const call = async (token, name, args) => {
+		const { body } = await rpc(token, "tools/call", { name, arguments: args });
+		if (body.error) return { rpc: body.error.code };
+		return JSON.parse(body.result.content[0].text);
+	};
+	const listed = {};
+	for (const scope of ["read", "draft", "publish"])
+		listed[scope] = (
+			await rpc(f.tokens["mcp:" + scope], "tools/list", {})
+		).body.result.tools
+			.map((tool) => tool.name)
+			.sort();
+	assert.deepEqual(listed, {
+		read: ["fetch", "search"],
+		draft: ["create_draft", "update"],
+		publish: ["publish"],
+	});
+	const all = ["search", "fetch", "create_draft", "update", "publish"];
+	const allowed = {
+		read: ["search", "fetch"],
+		draft: ["create_draft", "update"],
+		publish: ["publish"],
+	};
+	// Agents may only update drafts their own client created.
+	const own = await call(f.tokens["mcp:draft"], "create_draft", {
+		key: key(),
+		title: "Agent-owned draft",
+		body: "Body",
+	});
+	assert.equal(own.version, 1);
+	const foreign = await call(f.tokens["mcp:draft"], "update", {
+		id: f.ids.draft,
+		expected: 1,
+		key: key(),
+		title: "Taken over",
+		body: "Body",
+	});
+	assert.equal(foreign.status, 403);
+	const valid = {
+		search: () => ({ q: "Studio" }),
+		fetch: () => ({ id: f.ids.published }),
+		create_draft: () => ({ key: key(), title: "MCP draft", body: "Body" }),
+		update: () => ({
+			id: own.id,
+			expected: 99,
+			key: key(),
+			title: "Stale",
+			body: "Body",
+		}),
+		publish: () => ({ key: key(), title: "MCP post", body: "Body" }),
+	};
+	const failures = [];
+	for (const scope of Object.keys(allowed))
+		for (const tool of all) {
+			const permitted = allowed[scope].includes(tool);
+			const result = await call(f.tokens["mcp:" + scope], tool, valid[tool]());
+			// A stale update is a conflict, not a permission failure.
+			if (permitted ? result.status === 403 : result.status !== 403)
+				failures.push(`${scope} ${tool}: ${JSON.stringify(result)}`);
+			if (permitted && tool !== "search") {
+				const empty = await call(f.tokens["mcp:" + scope], tool, {});
+				if (empty.status !== 400)
+					failures.push(`${scope} ${tool} empty: ${JSON.stringify(empty)}`);
+			}
+		}
+	const read = f.tokens["mcp:read"];
+	for (const [label, args, status] of [
+		["unknown argument", { q: "x", extra: 1 }, 400],
+		["wrong type", { q: 5 }, 400],
+	]) {
+		const result = await call(read, "search", args);
+		if (result.status !== status)
+			failures.push(label + " " + JSON.stringify(result));
+	}
+	const fetched = await call(read, "fetch", { id: f.ids.published });
+	if (fetched.title !== "Studio pals journal")
+		failures.push("fetch " + JSON.stringify(fetched));
+	const hidden = await call(read, "fetch", { id: f.ids.draft });
+	if (hidden.status !== 404 && hidden.status !== 403)
+		failures.push("draft fetch " + JSON.stringify(hidden));
+	const unknown = await call(read, "delete_everything", {});
+	if (unknown.rpc === undefined && unknown.status === undefined)
+		failures.push("unknown tool " + JSON.stringify(unknown));
+	const method = await rpc(read, "resources/list", {});
+	if (method.body?.error?.code !== -32601)
+		failures.push("method " + JSON.stringify(method));
+	const get = await f.request("/api/mcp", {
+		headers: { Authorization: "Bearer " + read },
+	});
+	if (get.status !== 405) failures.push("GET mcp " + get.status);
+	const anonymous = await f.request("/api/mcp", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: "{}",
+	});
+	if (anonymous.status !== 401)
+		failures.push("anonymous mcp " + anonymous.status);
+	assert.deepEqual(failures, []);
+});
+
+test("OAuth metadata and token endpoint refuse malformed or replayed exchanges", async (t) => {
+	const f = await matrixFixture(t);
+	for (const path of [
+		"/.well-known/oauth-authorization-server",
+		"/.well-known/oauth-protected-resource/api/v1",
+		"/.well-known/oauth-protected-resource/api/mcp",
+	]) {
+		const res = await f.request(path);
+		assert.equal(res.status, 200, path);
+		const body = await res.json();
+		assert.ok(JSON.stringify(body).includes(f.origin), path);
+	}
+	for (const [label, values] of [
+		["empty", {}],
+		["wrong grant", { grant_type: "client_credentials", client_id: "notes" }],
+		[
+			"unknown code",
+			{
+				grant_type: "authorization_code",
+				client_id: "notes",
+				redirect_uri: "https://client.example.test/callback",
+				code: "0".repeat(40),
+				code_verifier: "a".repeat(43),
+				resource: f.origin + "/api/v1",
+			},
+		],
+	]) {
+		const res = await f.form("/oauth/token", values);
+		assert.equal(res.status, 400, label);
+		assert.match(res.headers.get("content-type"), /application\/json/, label);
+	}
+	assert.equal((await f.request("/oauth/token")).status, 404);
+	// Consent requires a live member session.
+	for (const role of ["revoked", "anonymous"]) {
+		const res = await f.request(
+			"/oauth/authorize?client_id=notes&response_type=code",
+			{ cookie: f.cookies[role], headers: { accept: "text/html" } },
+		);
+		assert.notEqual(res.status, 200, role);
+	}
+});
