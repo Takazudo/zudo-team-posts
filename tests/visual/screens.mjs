@@ -5,9 +5,11 @@ export const sideWidths = [390, 768, 1440];
 export const schemes = ["light", "dark"];
 
 /**
- * id: baseline folder name. role: admin | coeditor | reader | guest.
- * path: key in fixture.paths. widths: viewport widths captured in both schemes.
- * state: optional interaction applied after load (no navigation).
+ * id: baseline folder name. role: admin | member | editor (Studio pals
+ * people) or guest. path: key in fixture.paths. widths: viewport widths
+ * captured in both schemes. state: optional interaction applied after load.
+ * status: expected HTTP status (default 200). server: "gate" for the
+ * password-gated worker.
  */
 export const screens = [
 	{ id: "sign-in", role: "guest", path: "home", widths: allWidths },
@@ -21,12 +23,19 @@ export const screens = [
 		state: "drawer",
 	},
 	{ id: "article", role: "admin", path: "article", widths: allWidths },
-	{ id: "article-ja", role: "coeditor", path: "articleJa", widths: sideWidths },
-	{ id: "article-reader", role: "reader", path: "article", widths: sideWidths },
+	{ id: "article-ja", role: "editor", path: "articleJa", widths: sideWidths },
+	{ id: "article-member", role: "member", path: "article", widths: sideWidths },
+	{
+		id: "not-found",
+		role: "admin",
+		path: "notFound",
+		widths: sideWidths,
+		status: 404,
+	},
 	{ id: "editor", role: "admin", path: "editor", widths: allWidths },
 	{ id: "editor-new", role: "admin", path: "editorNew", widths: sideWidths },
 	{ id: "history", role: "admin", path: "history", widths: allWidths },
-	{ id: "drafts", role: "admin", path: "drafts", widths: sideWidths },
+	{ id: "drafts", role: "member", path: "drafts", widths: sideWidths },
 	{
 		id: "notifications",
 		role: "admin",
@@ -51,6 +60,11 @@ export const screens = [
 		path: "searchEmpty",
 		widths: sideWidths,
 	},
+	{ id: "assets", role: "admin", path: "assets", widths: sideWidths },
+	{ id: "assets-empty", role: "editor", path: "assets", widths: sideWidths },
+	{ id: "profile", role: "admin", path: "profile", widths: sideWidths },
+	{ id: "collection", role: "member", path: "collection", widths: sideWidths },
+	{ id: "starred", role: "member", path: "starred", widths: sideWidths },
 	{ id: "guest-list", role: "guest", path: "guestList", widths: sideWidths },
 	{
 		id: "guest-article",
@@ -58,11 +72,37 @@ export const screens = [
 		path: "guestArticle",
 		widths: sideWidths,
 	},
+	{
+		id: "gate",
+		role: "guest",
+		server: "gate",
+		path: "gate",
+		widths: allWidths,
+		status: 401,
+	},
+	{
+		id: "gate-error",
+		role: "guest",
+		server: "gate",
+		path: "gate",
+		widths: sideWidths,
+		status: 401,
+		state: "gate-error",
+	},
+	{
+		id: "gate-logout",
+		role: "guest",
+		server: "gate",
+		path: "gate",
+		widths: sideWidths,
+		status: 401,
+		state: "gate-logout",
+	},
 ];
 
 /** Routes that must refuse a role. Checked by status, not screenshot. */
 export const denied = [
-	{ role: "reader", path: "editor" },
-	{ role: "reader", path: "publicSettings" },
+	{ role: "member", path: "editor" },
+	{ role: "member", path: "publicSettings" },
 	{ role: "guest", path: "feed", status: [200, 302, 303, 401] },
 ];
