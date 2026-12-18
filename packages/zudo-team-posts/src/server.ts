@@ -14,7 +14,7 @@ export {
 	simulateNext,
 } from "./notifications.js";
 
-import { articlePage } from "./reader.js";
+import { articlePage, typeAsset } from "./reader.js";
 import { siteGate, siteGateEnabled } from "./gate.js";
 export {
 	gateView,
@@ -80,14 +80,21 @@ const headers = {
 	"Referrer-Policy": "same-origin",
 	"X-Content-Type-Options": "nosniff",
 	"Content-Security-Policy":
-		"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+		"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 };
 const reply = (status: number) => new Response(null, { status, headers });
+// Account and home pages load the bundled Inter face like the reader shell does.
 const html = (body: string, status = 200) =>
-	new Response(body, {
-		status,
-		headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
-	});
+	new Response(
+		body.replace(
+			"</head>",
+			'<link rel="stylesheet" href="/?view=typography"></head>',
+		),
+		{
+			status,
+			headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+		},
+	);
 function redirect(location: string, source?: Response) {
 	const response = new Response(null, {
 		status: 303,
@@ -427,6 +434,8 @@ async function route_(
 		if (route === "account") return await settings(request, env, views);
 		if (route !== "home") return reply(404);
 		const view = new URL(request.url).searchParams.get("view");
+		if ((view === "typography" || view === "font") && request.method === "GET")
+			return typeAsset(view);
 		if (view !== null) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
 			const required =
@@ -462,7 +471,7 @@ async function route_(
 										commentHash +
 										"'; style-src-elem 'self' 'unsafe-inline'"
 									: "")) +
-						"; connect-src 'self'; font-src 'self'",
+						"; connect-src 'self'",
 				);
 			}
 			return result;

@@ -120,8 +120,10 @@ export function Byline({
 	agent?: Person;
 	profile?: string;
 }) {
+	// The name repeats the visible text (spaces between the flex items keep
+	// it readable as one phrase), so voice users can say what they see.
 	const label = agent
-		? (agent.name ? agent.name + ", " : "") + "AI agent for " + member.name
+		? (agent.name ? agent.name + " " : "") + "AI via " + member.name
 		: member.name;
 	return (
 		<a
@@ -147,9 +149,7 @@ export function Byline({
 			</span>
 			{agent && (
 				<>
-					<bdi>{agent.name}</bdi>
-					<small>AI</small>
-					<span>via</span>
+					<bdi>{agent.name}</bdi> <small>AI</small> <span>via</span>{" "}
 				</>
 			)}
 			<bdi>{member.name}</bdi>

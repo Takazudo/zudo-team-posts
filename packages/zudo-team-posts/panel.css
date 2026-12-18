@@ -57,6 +57,8 @@ body:has(.tp) {
 	background: var(--base);
 	color: var(--text);
 	font: 15px / 1.5 var(--font-sans, Inter, system-ui, sans-serif);
+	/* The header bar sits inside the minimum height, so short pages do not scroll. */
+	box-sizing: border-box;
 	min-height: 100vh;
 	padding: var(--bar) 0 0 var(--rail);
 	overflow-wrap: anywhere;
@@ -1341,6 +1343,20 @@ body:has(.tp) {
 .tp.account main a {
 	color: var(--key);
 	text-decoration: underline;
+}
+/* Inline link rows such as the signed-in home, not the rail navigation. */
+.tp.account main > nav:not([class]) {
+	display: block;
+	height: auto;
+	padding: 0;
+	overflow: visible;
+}
+.tp.account main > nav:not([class]) a {
+	display: inline;
+	padding: 0;
+}
+.tp.account .fields button:not(.primary) {
+	border-color: var(--rule);
 }
 .tp.account section {
 	margin-top: 24px;
@@ -3165,7 +3181,8 @@ html.writing-full {
 .writer dialog .recovery small {
 	color: var(--sub);
 }
-@media (max-width: 740px) {
+/* Compact editor bar: below ~800px the actions overflow one row, so the publication controls take their own row. */
+@media (max-width: 820px) {
 	.writer .actions {
 		flex-wrap: wrap;
 		row-gap: 10px;
@@ -3627,7 +3644,8 @@ html.writing-full {
 }
 #historyScreen {
 	--lines: color-mix(in srgb, var(--text) 20%, transparent);
-	--green: light-dark(#13804f, #6fd7a3);
+	/* #127a4b keeps 4.5:1 on the light Published badge (#e4f6ed). */
+	--green: light-dark(#127a4b, #6fd7a3);
 	--red: light-dark(#c03b3b, #ff9a9a);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) clamp(330px, 26vw, 386px);
@@ -5043,4 +5061,99 @@ html.writing-full {
 	.tp header:has(.sync-status:not([hidden])) a:first-of-type {
 		font-size: 0;
 	}
+}
+
+.tp main .search-form {
+	gap: 8px;
+}
+.tp main .search-form input[type="search"] {
+	flex: 1 1 auto;
+	border-color: var(--rule);
+	background: var(--soft);
+}
+.tp main .search-form button {
+	border-color: var(--rule);
+}
+
+/* Article footer controls: the header bookmark opens "Save to collection" (#save). */
+.tp main > details {
+	margin-top: 16px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-surface);
+	padding: 0 16px;
+	background: var(--soft);
+	font-size: 14px;
+}
+.tp main > details + details {
+	margin-top: -1px;
+}
+.tp main > details > summary {
+	border: none;
+	min-height: 45px;
+	display: flex;
+	align-items: center;
+	font-weight: 600;
+}
+.tp main > details[open] {
+	padding-bottom: 12px;
+}
+.tp main > details form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 0;
+}
+.tp main > details form button {
+	border-color: var(--rule);
+	padding: 4px 10px;
+}
+.tp main > footer {
+	margin-top: 32px;
+	padding-top: 14px;
+	border-top: 1px solid var(--rule);
+	color: var(--sub);
+	font-size: 14px;
+}
+.tp main > footer a {
+	display: inline;
+	color: inherit;
+}
+
+/* Private images upload form and collection visibility toggle. */
+.tp main > form[data-upload] {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin: 8px 0 20px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-surface);
+	padding: 12px 16px;
+	background: var(--soft);
+	font-size: 14px;
+}
+.tp main > form[data-upload] output {
+	flex: 1 0 100%;
+	color: var(--sub);
+}
+.tp main > form[data-upload] input:not([type="file"]) {
+	flex: 1 1 160px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-surface);
+	padding: 6px 10px;
+	background: var(--base);
+	color: var(--text);
+}
+.tp main > form[data-upload] input[type="file"] {
+	flex: 1 1 100%;
+	min-width: 0;
+}
+.tp main > form[data-upload] button,
+.tp main > form:has(> button[value="visibility"]) button {
+	border-color: var(--rule);
+	padding: 4px 10px;
+}
+.tp main > form:has(> button[value="visibility"]) {
+	margin: 4px 0 16px;
 }

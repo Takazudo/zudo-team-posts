@@ -23,6 +23,13 @@ export const screens = [
 		state: "drawer",
 	},
 	{ id: "article", role: "admin", path: "article", widths: allWidths },
+	{
+		id: "article-end",
+		role: "admin",
+		path: "article",
+		widths: [390, 1440],
+		state: "end",
+	},
 	{ id: "article-ja", role: "editor", path: "articleJa", widths: sideWidths },
 	{ id: "article-member", role: "member", path: "article", widths: sideWidths },
 	{
@@ -32,7 +39,13 @@ export const screens = [
 		widths: sideWidths,
 		status: 404,
 	},
-	{ id: "editor", role: "admin", path: "editor", widths: allWidths },
+	// The editor also covers the compact action bar boundary (#73).
+	{
+		id: "editor",
+		role: "admin",
+		path: "editor",
+		widths: [360, 390, 741, 768, 800, 820, 821, 1023, 1024, 1279, 1280, 1440],
+	},
 	{ id: "editor-new", role: "admin", path: "editorNew", widths: sideWidths },
 	{ id: "history", role: "admin", path: "history", widths: allWidths },
 	{ id: "drafts", role: "member", path: "drafts", widths: sideWidths },

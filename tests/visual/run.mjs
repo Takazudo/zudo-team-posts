@@ -145,14 +145,15 @@ async function compare(actual, baseline) {
 	);
 }
 
-async function settle(page) {
-	await page.evaluate(async () => {
+async function settle(page, state) {
+	await page.evaluate(async (end) => {
 		await document.fonts.ready;
-		window.scrollTo(0, 0);
+		// "end" shows the fixed shell as a reader sees it after scrolling.
+		window.scrollTo(0, end ? document.documentElement.scrollHeight : 0);
 		await new Promise((done) =>
 			requestAnimationFrame(() => requestAnimationFrame(done)),
 		);
-	});
+	}, state === "end");
 }
 
 async function applyState(page, state) {
@@ -288,10 +289,10 @@ try {
 					`${screen.id} ${width}`,
 				);
 				if (screen.state) await applyState(page, screen.state);
-				await settle(page);
+				await settle(page, screen.state);
 				const name = `${screen.id}/${scheme}-${width}.png`;
 				const shot = await page.screenshot({
-					fullPage: true,
+					fullPage: screen.state !== "end",
 					animations: "disabled",
 					caret: "hide",
 				});
