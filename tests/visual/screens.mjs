@@ -21,6 +21,13 @@ export const screens = [
 		state: "drawer",
 	},
 	{ id: "article", role: "admin", path: "article", widths: allWidths },
+	{
+		id: "article-end",
+		role: "admin",
+		path: "article",
+		widths: [390, 1440],
+		state: "end",
+	},
 	{ id: "article-ja", role: "coeditor", path: "articleJa", widths: sideWidths },
 	{ id: "article-reader", role: "reader", path: "article", widths: sideWidths },
 	{ id: "editor", role: "admin", path: "editor", widths: allWidths },

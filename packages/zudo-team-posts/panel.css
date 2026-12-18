@@ -5073,3 +5073,48 @@ html.writing-full {
 .tp main .search-form button {
 	border-color: var(--rule);
 }
+
+/* Article footer controls: the header bookmark opens "Save to collection" (#save). */
+.tp main > details {
+	margin-top: 16px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-surface);
+	padding: 0 16px;
+	background: var(--soft);
+	font-size: 14px;
+}
+.tp main > details + details {
+	margin-top: -1px;
+}
+.tp main > details > summary {
+	border: none;
+	min-height: 45px;
+	display: flex;
+	align-items: center;
+	font-weight: 600;
+}
+.tp main > details[open] {
+	padding-bottom: 12px;
+}
+.tp main > details form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 0;
+}
+.tp main > details form button {
+	border-color: var(--rule);
+	padding: 4px 10px;
+}
+.tp main > footer {
+	margin-top: 32px;
+	padding-top: 14px;
+	border-top: 1px solid var(--rule);
+	color: var(--sub);
+	font-size: 14px;
+}
+.tp main > footer a {
+	display: inline;
+	color: inherit;
+}

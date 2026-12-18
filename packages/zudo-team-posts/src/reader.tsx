@@ -345,20 +345,11 @@ export async function articlePage(
 							headers: { Location: location },
 						});
 		}
-		if (view === "typography")
-			return new Response(
-				'@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url("/?view=font") format("woff2")}',
-				{ headers: { "Content-Type": "text/css" } },
-			);
+		if (view === "typography" || view === "font") return typeAsset(view);
 		if (view === "navigation")
 			return new Response(navigationCode, {
 				headers: { "Content-Type": "text/javascript; charset=utf-8" },
 			});
-		if (view === "font")
-			return new Response(
-				Uint8Array.from(atob(font), (ch) => ch.charCodeAt(0)),
-				{ headers: { "Content-Type": "font/woff2" } },
-			);
 		if (view === "media") return await media.get(id);
 		const mine = await api.profile(me.id);
 		const unread = await unreadCount(env, request);
@@ -1268,4 +1259,17 @@ export async function articlePage(
 			error.code === "invalid" ? 400 : 409,
 		);
 	}
+}
+
+/** The bundled Inter face and its stylesheet. Public, so signed-out pages share the type. */
+export function typeAsset(view: "typography" | "font") {
+	return view === "typography"
+		? new Response(
+				'@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url("/?view=font") format("woff2")}',
+				{ headers: { "Content-Type": "text/css" } },
+			)
+		: new Response(
+				Uint8Array.from(atob(font), (ch) => ch.charCodeAt(0)),
+				{ headers: { "Content-Type": "font/woff2" } },
+			);
 }

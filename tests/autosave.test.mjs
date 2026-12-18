@@ -64,7 +64,10 @@ test("autosave stores locally after 500 ms and syncs after the chosen delay", as
 	assert.equal(h.log.filter((e) => e[0] === "store").length, 0);
 	t.mock.timers.tick(1);
 	assert.equal(h.autosave.status, "local");
-	assert.deepEqual(h.log.findLast((e) => e[0] === "store"), ["store", "a"]);
+	assert.deepEqual(
+		h.log.findLast((e) => e[0] === "store"),
+		["store", "a"],
+	);
 	t.mock.timers.tick(2499);
 	assert.equal(h.sends().length, 0);
 	t.mock.timers.tick(1);
@@ -126,7 +129,11 @@ test("a lost acknowledgement retries the same request key before newer edits", a
 	h.online = true;
 	assert.equal(await h.autosave.retryNow(), true);
 	const sends = h.sends();
-	assert.deepEqual(sends[1].slice(1, 4), ["k0", 3, "first"], "same key and payload");
+	assert.deepEqual(
+		sends[1].slice(1, 4),
+		["k0", 3, "first"],
+		"same key and payload",
+	);
 	assert.deepEqual(sends[2].slice(2, 4), [4, "first and second"]);
 	assert.equal(h.autosave.status, "synced");
 });
@@ -170,7 +177,8 @@ test("a rebase is sent even when the text is unchanged", async () => {
 test("failure backoff keeps growing after the 60 second typing bound", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	const h = harness({ delay: 1 });
-	for (let i = 0; i < 200; i++) h.responses.push({ ok: false, reason: "network" });
+	for (let i = 0; i < 200; i++)
+		h.responses.push({ ok: false, reason: "network" });
 	t.mock.timers.tick(5000); // a first edit at clock 0 would read as "no deadline"
 	h.edit("offline edit");
 	for (let i = 0; i < 300; i++) {
