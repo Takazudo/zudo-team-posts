@@ -19,6 +19,10 @@ Screen-level checks of the real routes on the local Miniflare installation (issu
 
 Run `pnpm build` first. `VISUAL_SHARD=2/3` runs one shard; the gallery merges every `report-*.json` in the folder.
 
+## Fonts
+
+Latin text uses the bundled Inter. Japanese falls back to system fonts, so `fonts.sh` installs the pinned `fonts-noto-cjk=1:20230817+repack1-3` (Noto Sans CJK JP), removes the image's Chinese default and runs in both CI and `visual:container`. The run records the matched font in the report and gallery, and fails if any fixture kanji renders as a missing-glyph box.
+
 ## Tolerance policy
 
 A pixel differs when any colour channel moves by more than 16 of 255. A capture fails when more than 8 pixels differ, or when its size changes. The pinned image renders identically, and a single changed glyph moves about 90 pixels, so this catches text changes while ignoring isolated rasterisation noise.

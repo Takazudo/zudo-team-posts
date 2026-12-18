@@ -23,6 +23,7 @@ exec docker run --rm --init --ipc=host "${mounts[@]}" -w /work \
 		fi
 	fi
 	export PATH="$node_dir/bin:$PATH"
+	bash tests/visual/fonts.sh
 	status=0
 	node tests/visual/run.mjs "$@" || status=$?
 	node scripts/gallery/build.mjs

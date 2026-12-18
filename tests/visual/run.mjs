@@ -7,6 +7,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { chromium } from "playwright";
@@ -53,6 +54,30 @@ const report = {
 const fail = (message) => report.failures.push(message);
 const cookieOf = (role) => (role === "guest" ? null : fixture.cookies[role]);
 const comparer = await browser.newPage();
+
+// Japanese falls back to system fonts, so record which one rendered the
+// baselines and refuse to capture when it would draw missing-glyph boxes.
+try {
+	report.cjkFont = execFileSync(
+		"fc-match",
+		["-f", "%{family[0]} %{fontversion} %{file}", ":lang=ja"],
+		{ encoding: "utf8" },
+	);
+} catch {
+	report.cjkFont = "unknown (fc-match unavailable)";
+}
+const tofu = await comparer.evaluate((text) => {
+	const draw = (ch) => {
+		const canvas = new OffscreenCanvas(40, 40);
+		const context = canvas.getContext("2d");
+		context.font = "32px Inter, sans-serif";
+		context.fillText(ch, 2, 32);
+		return context.getImageData(0, 0, 40, 40).data.join();
+	};
+	const missing = draw("\u{10FFFD}");
+	return [...text].filter((ch) => draw(ch) === missing);
+}, "春の展示準備搬入金曜日午前中折り目良くなりました桟橋東側移");
+if (tofu.length) fail(`CJK glyphs render as missing boxes: ${tofu.join("")}`);
 
 async function compare(actual, baseline) {
 	return comparer.evaluate(
