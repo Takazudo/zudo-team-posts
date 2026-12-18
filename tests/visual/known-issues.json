@@ -1,12 +1,7 @@
 {
 	"note": "Known findings, each tracked by an issue. Remove an entry when its fix lands; any finding not listed fails the visual run.",
 	"a11y": {
-		"editor|label-content-name-mismatch": "#69",
-		"editor|link-name": "#69",
 		"editor|scrollable-region-focusable": "#69",
-		"editor-new|label-content-name-mismatch": "#69",
-		"history|color-contrast": "#69",
-		"history|label-content-name-mismatch": "#69",
 		"settings|scrollable-region-focusable": "#69"
 	},
 	"keyboard": {}

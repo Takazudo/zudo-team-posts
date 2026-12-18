@@ -708,7 +708,7 @@ export async function articlePage(
 			return shell(
 				<>
 					<h1>Search</h1>
-					<form action="/" class="line">
+					<form action="/" class="line search-form">
 						<input type="hidden" name="view" value="feed" />
 						<input
 							type="search"

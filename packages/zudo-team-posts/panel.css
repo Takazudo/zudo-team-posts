@@ -57,6 +57,8 @@ body:has(.tp) {
 	background: var(--base);
 	color: var(--text);
 	font: 15px / 1.5 var(--font-sans, Inter, system-ui, sans-serif);
+	/* The header bar sits inside the minimum height, so short pages do not scroll. */
+	box-sizing: border-box;
 	min-height: 100vh;
 	padding: var(--bar) 0 0 var(--rail);
 	overflow-wrap: anywhere;
@@ -1341,6 +1343,20 @@ body:has(.tp) {
 .tp.account main a {
 	color: var(--key);
 	text-decoration: underline;
+}
+/* Inline link rows such as the signed-in home, not the rail navigation. */
+.tp.account main > nav:not([class]) {
+	display: block;
+	height: auto;
+	padding: 0;
+	overflow: visible;
+}
+.tp.account main > nav:not([class]) a {
+	display: inline;
+	padding: 0;
+}
+.tp.account .fields button:not(.primary) {
+	border-color: var(--rule);
 }
 .tp.account section {
 	margin-top: 24px;
@@ -3627,7 +3643,8 @@ html.writing-full {
 }
 #historyScreen {
 	--lines: color-mix(in srgb, var(--text) 20%, transparent);
-	--green: light-dark(#13804f, #6fd7a3);
+	/* #127a4b keeps 4.5:1 on the light Published badge (#e4f6ed). */
+	--green: light-dark(#127a4b, #6fd7a3);
 	--red: light-dark(#c03b3b, #ff9a9a);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) clamp(330px, 26vw, 386px);
@@ -5043,4 +5060,16 @@ html.writing-full {
 	.tp header:has(.sync-status:not([hidden])) a:first-of-type {
 		font-size: 0;
 	}
+}
+
+.tp main .search-form {
+	gap: 8px;
+}
+.tp main .search-form input[type="search"] {
+	flex: 1 1 auto;
+	border-color: var(--rule);
+	background: var(--soft);
+}
+.tp main .search-form button {
+	border-color: var(--rule);
 }
