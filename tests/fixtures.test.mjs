@@ -4,8 +4,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	rmSync,
+	statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { packPair } from "../scripts/release/pack.mjs";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
 import {
 	agentClients,
@@ -13,7 +23,9 @@ import {
 	seeded,
 	studioPals,
 } from "../scripts/fixtures/studio-pals.mjs";
-import { signIn } from "../scripts/fixtures/quick-signin.mjs";
+import { quickSignIn, signIn } from "../scripts/fixtures/quick-signin.mjs";
+import { callback, googleSimulation } from "../scripts/fixtures/google.mjs";
+import { drainSlack, formatSlack } from "../scripts/fixtures/slack.mjs";
 
 const migrations = "packages/zudo-team-posts/migrations/";
 const ids = readdirSync(migrations)
@@ -221,6 +233,33 @@ test("quick sign-in creates real sessions for active synthetic members only", as
 	assert.doesNotMatch(await anonymous.text(), /Kit Vale/);
 });
 
+test("Slack sink delivers each first publication through the runtime simulation", async () => {
+	const { mf, db } = await studio();
+	const delivered = await drainSlack(mf);
+	const texts = delivered
+		.filter((d) => d.status.startsWith("simulated:"))
+		.map((d) => d.message.text.split("\n")[0])
+		.sort();
+	assert.ok(texts.length >= 3, JSON.stringify(delivered));
+	for (const d of delivered.filter((d) => d.message)) {
+		assert.equal(d.message.channel, "fixture-news");
+		assert.match(d.message.link, /^http:\/\/127\.0\.0\.1:\d+\/\?view=post&id=/);
+		assert.equal(d.message.mrkdwn, false);
+	}
+	assert.ok(
+		delivered.some((d) => / · AI · /.test(d.message?.text ?? "")),
+		"agent post attributed",
+	);
+	assert.equal(
+		await db
+			.prepare("SELECT count(*) n FROM tp_outbox WHERE status='pending'")
+			.first("n"),
+		0,
+	);
+	assert.deepEqual(await drainSlack(mf), []);
+	assert.match(formatSlack(delivered[0]), /^Slack #fixture-news/);
+});
+
 test("revision, publication and public-release triggers", async () => {
 	// Runs after the read-only fixture checks: it revokes and disables public reading.
 	const { db, fixture } = await studio();
@@ -309,36 +348,110 @@ test("outbound requests fail closed unless a test supplies a simulated provider"
 	);
 });
 
-test("fixture and quick sign-in never reach packaged or generated output", () => {
-	const roots = [
-		"packages/zudo-team-posts/dist",
-		"packages/zudo-team-posts/migrations",
-		"packages/create-zudo-team-posts/template",
-		"examples/local/.cloudflare/output",
-		"examples/local/pages",
-	];
+test("dev-server Google simulation connects, then signs in, through the helper", async (t) => {
+	const google = googleSimulation();
+	const mf = await worker(false, undefined, [], google);
+	t.after(() => mf.dispose());
+	await migrate(await mf.getD1Database("DB"));
+	const { origin } = await mf.ready;
+	const admin = await seed(mf, people.admin.name);
+	const helper = new URL(await quickSignIn(mf, { google }));
+	t.after(() => mf.quickSignIn.close());
+	const jar = (res) => res.headers.getSetCookie().map((c) => c.split(";")[0]);
+	const via = async (path, cookie = "") => {
+		const hop = await fetch(new URL(path, helper), {
+			redirect: "manual",
+			headers: { cookie },
+		});
+		assert.equal(hop.status, 303, await hop.clone().text());
+		const location = hop.headers.get("location");
+		assert.ok(location.startsWith(origin + callback), location);
+		return fetch(location, {
+			redirect: "manual",
+			headers: { cookie: [cookie, ...jar(hop)].filter(Boolean).join("; ") },
+		});
+	};
+	assert.match(
+		await (await fetch(helper)).text(),
+		/Google sign-in \(simulated\)/,
+	);
+	assert.equal(
+		(await via("/google/as/admin")).headers.get("location"),
+		"/account?google=failed",
+	);
+	assert.equal(
+		(await via("/google/connect/admin", admin)).headers.get("location"),
+		"/account",
+	);
+	const signedIn = await via("/google/as/admin");
+	assert.equal(signedIn.headers.get("location"), "/");
+	const session = jar(signedIn).join("; ");
+	assert.match(session, /session_token/);
+	assert.match(
+		await (await fetch(origin + "/", { headers: { cookie: session } })).text(),
+		/Kit Vale/,
+	);
+	assert.equal(
+		(await fetch(new URL("/google/as/revoked", helper))).status,
+		400,
+	);
+});
+
+test("fixture helpers never reach the packed tarballs or a generated app", () => {
 	const markers = [
 		/tp-local-quick-signin/,
 		/quick-signin/,
+		/Local quick sign-in/,
+		/\/google\/(?:as|connect)\//,
 		/studio-pals/,
+		/Studio pals/,
 		/scripts\/fixtures/,
+		/drainSlack|googleSimulation/,
 		/sora@example\.test/,
 	];
-	const walk = (dir) =>
-		readdirSync(dir).flatMap((name) => {
-			const path = join(dir, name);
-			return statSync(path).isDirectory() ? walk(path) : [path];
-		});
-	let scanned = 0;
-	for (const root of roots)
-		for (const file of walk(root)) {
-			const text = readFileSync(file, "latin1");
-			scanned++;
-			for (const marker of markers) assert.doesNotMatch(text, marker, file);
+	const work = mkdtempSync(join(tmpdir(), "fixture-boundary-"));
+	try {
+		const scan = (root) => {
+			const walk = (dir) =>
+				readdirSync(dir).flatMap((name) => {
+					const path = join(dir, name);
+					return statSync(path).isDirectory() ? walk(path) : [path];
+				});
+			const files = walk(root);
+			for (const file of files) {
+				const text = readFileSync(file, "latin1");
+				for (const marker of markers) assert.doesNotMatch(text, marker, file);
+			}
+			return files.length;
+		};
+		// Exactly what release packing stages and verifies (scripts/release/pack.mjs).
+		const out = join(work, "out");
+		mkdirSync(out);
+		const pair = packPair(out);
+		let scanned = 0;
+		for (const pack of pair) {
+			const dir = join(work, pack.name.split("/").at(-1));
+			mkdirSync(dir);
+			execFileSync("tar", ["-xzf", join(out, pack.filename), "-C", dir]);
+			scanned += scan(dir);
 		}
-	assert.ok(scanned > 10);
-	const manifest = JSON.parse(
-		readFileSync("packages/zudo-team-posts/package.json", "utf8"),
-	);
-	assert.ok(!manifest.files.some((f) => f.includes("scripts")));
+		execFileSync(
+			process.execPath,
+			[
+				join(
+					work,
+					"create-zudo-team-posts/package/bin/create-zudo-team-posts.js",
+				),
+				"generated",
+				"--yes",
+				"--no-install",
+				"--no-git",
+			],
+			{ cwd: work, stdio: "ignore" },
+		);
+		const generated = scan(join(work, "generated"));
+		assert.ok(generated > 5 && scanned > 50, `${scanned} ${generated}`);
+	} finally {
+		rmSync(work, { recursive: true, force: true });
+	}
 });

@@ -141,6 +141,26 @@ export async function studioPals(mf) {
 			.bind(p.email)
 			.first("id");
 
+	// Slack notifications on before any publish, so each first publication
+	// leaves one outbox row for the local sink (scripts/fixtures/slack.mjs).
+	expect(
+		await fetch(new URL("/?view=slack", url), {
+			method: "POST",
+			redirect: "manual",
+			headers: { cookie: cookies.admin, origin: url.origin },
+			body: new URLSearchParams({
+				action: "enable",
+				version: "0",
+				authors: "all",
+				excerpt: "80",
+				destination: "fixture-news",
+				ack: "yes",
+			}),
+		}),
+		303,
+		"slack policy",
+	);
+
 	const request = (cookie) =>
 		new Request(url, {
 			method: "POST",

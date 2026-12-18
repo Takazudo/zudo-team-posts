@@ -23,13 +23,18 @@ For a populated local team instead of an empty one:
 pnpm build
 pnpm db:reset:local   # erase .local/state, migrate, seed the fixture
 pnpm dev:fixture      # serve; seeds first if the database is empty
+pnpm dev:fixture -- --google   # also simulate Google sign-in
 ```
 
 `pnpm dev:fixture` prints two loopback addresses: the Worker and a **quick sign-in** page. The quick sign-in page lists the synthetic identities: Kit Vale (admin), Mina Sato (member) and 空 Sora (member, co-editor). Choosing one runs the normal email-code sign-in on the server side and hands the session cookie to your browser. Ren Ito is revoked and cannot sign in, and `aki@example.test` holds a pending invitation. For the guest reader, open `/public` in a private window.
 
 The fixture is written through the product's own forms, member services and triggers (`scripts/fixtures/studio-pals.mjs`). It contains English and Japanese articles in every lifecycle state: published with co-edited history and an image, draft only, withdrawn, and agent-written through the registered `notes` client. It also has comments, a star, a shared collection, inbox notifications, and guest reading with two approved releases. Content is fixed, while ids, codes and timestamps come from the product. Stop the server, then run `pnpm db:reset:local` to return to the fixture.
 
-Quick sign-in and the fixture exist only in `scripts/fixtures/`. They are not part of the runtime package, the example Worker or the initializer, and `tests/fixtures.test.mjs` fails if either reaches packaged or generated output. Every local Worker blocks outbound requests: only a test's simulated provider (for example the Google fixture in `tests/google.test.mjs`) can answer, and anything else fails closed and is recorded in `mf.blocked`. Mail and Slack stay in the in-memory sinks described above.
+The fixture turns on Slack notifications for the synthetic `fixture-news` channel, so each first publication leaves one outbox event. While `pnpm dev:fixture` runs, it delivers due events every two seconds through the runtime's own simulation (`simulateNext` with `FakeNotifications`, see [notification simulation](notification-simulation.md)). It prints each message and lists it on the quick sign-in page. Nothing is sent to Slack.
+
+With `--google`, the Worker gets Google credentials that only a local provider answers, which is the same simulation as `tests/google.test.mjs`. The quick sign-in page then offers **connect** and **sign in with Google** for each active identity. The helper starts the product's Google form action, approves the synthetic account and returns your browser to the real callback with a mock code. Google sign-in is invite-only, so connect while signed in first, then sign out and sign in with Google.
+
+Quick sign-in and the fixture exist only in `scripts/fixtures/`. They are not part of the runtime package, the example Worker or the initializer, and `tests/fixtures.test.mjs` packs both packages the way the release does, generates an app with the packed initializer, and fails if any fixture marker appears in them. Every local Worker blocks outbound requests: only a simulated provider (the Google fixture in `tests/google.test.mjs` or `--google`) can answer, and anything else fails closed and is recorded in `mf.blocked`. Mail and Slack stay in the in-memory sinks described above.
 
 ## Verify the package
 
