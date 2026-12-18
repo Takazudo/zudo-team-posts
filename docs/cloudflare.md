@@ -38,6 +38,17 @@ For a sign-in-enabled installation, check the mail Worker's bindings separately:
 | MAIL_MODE | Set to `disabled` only in the non-enrollment mail manifest; do not deploy that mail bundle. Omit it from sign-in-enabled inventories. |
 | OUTBOUND | The authorized [Send Email binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) belongs only on this private Worker. Review the single destination and allowed sender before serving auth traffic. |
 
+A site protected by the [optional password gate](setup.md#optional-site-password-gate) replaces `ASSETS` with these app bindings. Use it only where the environment plan asks for it, for example staging, and keep it off elsewhere:
+
+| Gate binding | Value and where to verify it |
+| --- | --- |
+| SITE_ASSETS | The same static files as ASSETS. `ASSETS` must be absent. |
+| SITE_GATE | Text `password`. |
+| SITE_PASSWORD | Worker secret of at least 12 characters, unique to this environment. Share it with reviewers privately. |
+| SITE_GATE_LIMIT | Rate limit binding, 10 requests per 60 seconds, with a namespace id unique in the account. |
+
+The manifest must also show `runWorkerFirst: true`. Changing SITE_PASSWORD signs every visitor out of the gate without a redeploy. This is the only way to revoke passes: Lock site clears one browser's cookie, but a copied pass stays valid until its 12-hour expiry. Rotate after removing a reviewer or suspecting a leak. To lift the gate, rebuild with `siteGate` off and delete the SITE_PASSWORD secret.
+
 Use **Settings → Variables and Secrets** or the equivalent secret input of the verified deploy command. Never use a public variable, log, repository secret dump, or example file for a real signing secret. A no-enrollment QA build deliberately omits MAIL and BOOTSTRAP_EMAIL; this is not a full installation.
 
 ## Build, review and deploy

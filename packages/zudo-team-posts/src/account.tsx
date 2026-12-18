@@ -85,6 +85,8 @@ export interface AccountProps {
 	invitations?: InvitationPage;
 	google?: "available" | "connected";
 	googleError?: boolean;
+	/** True when the shared site password gate is active. */
+	siteGate?: boolean;
 	feedback: {
 		code: AccountError;
 		message: string;
@@ -227,6 +229,7 @@ function account({
 	invitations,
 	google,
 	googleError,
+	siteGate,
 	feedback,
 }: AccountProps) {
 	return (
@@ -450,6 +453,13 @@ function account({
 							</button>
 						</form>
 					</>
+				)}
+				{siteGate && (
+					<form class="fields" method="post" action="/__site-gate/logout">
+						<h2>Site access</h2>
+						<p>Lock this browser to require the shared site password again.</p>
+						<button type="submit">Lock site</button>
+					</form>
 				)}
 			</main>
 		</div>

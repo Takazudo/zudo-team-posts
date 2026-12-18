@@ -15,6 +15,16 @@ export {
 } from "./notifications.js";
 
 import { articlePage } from "./reader.js";
+import { siteGate, siteGateEnabled } from "./gate.js";
+export {
+	gateView,
+	siteGate,
+	siteGateEnabled,
+	siteGateProblem,
+	siteGateType,
+	type SiteGateBindings,
+	type SiteGateType,
+} from "./gate.js";
 import { integrity } from "./resources.js";
 
 export * from "./domain.js";
@@ -180,6 +190,7 @@ async function renderAccount(
 					: {}),
 				members,
 				back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
+				siteGate: siteGateEnabled(env),
 				sent: !me && !error && url.searchParams.has("sent"),
 				invitations: list,
 				invitationCancelled: me?.role === "admin" && notice === "cancelled",
@@ -386,6 +397,14 @@ export async function handle(
 	env: Bindings,
 	route: "home" | "ready" | "account",
 	views: Partial<TeamViews> = teamViews,
+) {
+	return siteGate(request, env, () => route_(request, env, route, views));
+}
+async function route_(
+	request: Request,
+	env: Bindings,
+	route: "home" | "ready" | "account",
+	views: Partial<TeamViews>,
 ) {
 	try {
 		if (route === "ready") {

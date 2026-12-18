@@ -4,6 +4,7 @@ import "./public.test.mjs";
 import "./publication-v1.test.mjs";
 import "./notifications.test.mjs";
 import "./articles.test.mjs";
+import "./site-gate.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
