@@ -43,6 +43,7 @@ export const screens = [
 		path: "publicSettings",
 		widths: sideWidths,
 	},
+	{ id: "search-form", role: "admin", path: "searchForm", widths: sideWidths },
 	{ id: "search", role: "admin", path: "search", widths: sideWidths },
 	{
 		id: "search-empty",
