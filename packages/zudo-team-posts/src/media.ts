@@ -25,7 +25,7 @@ export function memberMedia(
 		const assets = (
 			await db
 				.prepare(`SELECT a.id,a.label,a.folder,a.bytes,
- (SELECT count(*) FROM tp_references WHERE asset=a.id) uses
+ (SELECT count(DISTINCT v.post) FROM tp_references r JOIN tp_versions v ON v.seq=r.revision WHERE r.asset=a.id) uses
  FROM tp_assets a WHERE owner=? AND purpose='article' ORDER BY folder,label`)
 				.bind(member)
 				.all<{

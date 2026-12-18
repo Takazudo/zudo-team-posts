@@ -480,3 +480,103 @@ test("cloud heading IDs inherit resolved parents across duplicates and skipped l
 		"alpha-2",
 	]);
 });
+test("assets count referencing posts; hidden and missing views share one not-found page", async (t) => {
+	const mf = await worker();
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const env = await mf.getBindings(),
+		url = await mf.ready;
+	const admin = await seed(mf, "Yuki Mori");
+	await post(mf, { action: "invite", email: "member@example.test" }, admin);
+	const other = (
+		await post(mf, { action: "verify", code: mf.messages.at(-1).code })
+	).headers
+		.get("set-cookie")
+		.split(";")[0];
+	const request = new Request(url, {
+		method: "POST",
+		headers: { cookie: admin, origin: url.origin },
+	});
+	const api = memberArticles(env, request),
+		media = memberMedia(env, request);
+	const page = async (path, cookie, accept = "text/html") => {
+		const res = await fetch(new URL("/?view=" + path, url), {
+			headers: { cookie, accept },
+			redirect: "manual",
+		});
+		return { status: res.status, headers: res.headers, body: await res.text() };
+	};
+	const assets = async (cookie = admin) => {
+		const res = await page("assets", cookie);
+		assert.equal(res.status, 200);
+		return res.body;
+	};
+	// Empty states for a member with no images and no companions.
+	assert.match(await assets(other), /No private images yet\./);
+	assert.match(await assets(other), /No AI companions yet\./);
+	const png = new File(
+		[readFileSync("scripts/studio/zudo-team-posts-slack.png")],
+		"logo.png",
+		{ type: "image/png" },
+	);
+	const asset = await media.upload(png, "Logo", "Work");
+	const uses = async () =>
+		(await media.list()).assets.find((a) => a.id === asset).uses;
+	assert.equal(await uses(), 0);
+	assert.match(await assets(), /Work \/ Logo · Not used/);
+	assert.doesNotMatch(await assets(), /No private images yet/);
+	const body = "![Logo](asset:" + asset + ")";
+	const first = await api.save({ ...article, body }, fresh(false));
+	await api.save(
+		{ ...article, title: "Second version", body },
+		{ ...fresh(false), id: first.id, expected: first.version },
+	);
+	// Two versions of one post are one use; history keeps it counted (article-contract).
+	assert.equal(
+		await db
+			.prepare("SELECT count(*) n FROM tp_references WHERE asset=?")
+			.bind(asset)
+			.first("n"),
+		2,
+	);
+	assert.equal(await uses(), 1);
+	assert.match(await assets(), /Work \/ Logo · Used in 1 post\b/);
+	await api.save({ ...article, title: "Another", body }, fresh(false));
+	assert.equal(await uses(), 2);
+	assert.match(await assets(), /Work \/ Logo · Used in 2 posts/);
+	assert.doesNotMatch(await assets(), /\d+ references/);
+
+	// A private collection and an unknown id render the same not-found page.
+	const hidden = await api.organize({
+		action: "create",
+		name: "Hidden shelf",
+		shared: false,
+	});
+	const notFound = (body) =>
+		body.match(/<section class="empty-list"[\s\S]*?<\/section>/)?.[0];
+	const pages = [];
+	for (const path of [
+		"collection&id=" + hidden,
+		"collection&id=missing",
+		"profile&id=missing",
+		"post&id=" + first.id,
+	]) {
+		const res = await page(path, other);
+		assert.equal(res.status, 404, path);
+		assert.match(res.headers.get("content-type"), /^text\/html/);
+		assert.equal(res.headers.get("cache-control"), "private, no-store");
+		assert.match(res.headers.get("content-security-policy"), /script-src/);
+		assert.match(res.body, /Not available/);
+		assert.match(res.body, /href="\/\?view=feed"/);
+		assert.doesNotMatch(res.body, /Hidden shelf|Second version|Yuki Mori/);
+		pages.push(notFound(res.body));
+	}
+	assert.ok(pages[0]);
+	assert.equal(new Set(pages).size, 1);
+	// Machine requests keep an empty 404.
+	const machine = await page("collection&id=" + hidden, other, "*/*");
+	assert.equal(machine.status, 404);
+	assert.equal(machine.body, "");
+	assert.equal((await page("media&id=" + asset, other, "image/*")).body, "");
+});

@@ -54,6 +54,14 @@ use the off inventory and remove both app Worker secrets through the
 authorized operator workflow. Omitting them from a manifest alone does not
 prove already provisioned secrets were removed. Email-code access is unchanged.
 
+The optional site password gate is off by default. Set `"siteGate": "password"`
+together with `"siteGateLimitNamespace"` (an account-unique decimal id) in the
+private inventory to declare `SITE_ASSETS`, `SITE_GATE`, the `SITE_PASSWORD`
+secret and the `SITE_GATE_LIMIT` rate limit, and to run the Worker first. The
+inventory never carries the password. Run `node ops/isolated/build.mjs --fixture-gate`
+for the credential-free gated review: it checks the manifest, the form, the
+secure `__Host-` pass cookie and then repeats the full fixture behind the gate.
+
 ## Operator handoff
 
 Use a fresh, private inventory outside Git. Only after target approval, run

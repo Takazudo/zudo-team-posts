@@ -30,11 +30,16 @@ export const protocolPaths = [
 	"/api/v1/publish",
 ] as const;
 
+export const staticPath = "/[...path]";
+
 export default {
 	name: "team-posts-protocol",
 	setup({ injectRoute }) {
 		for (const path of protocolPaths)
 			injectRoute(path, "./protocol.tsx", { prerender: false });
+		// Unclaimed paths reach the protocol handler so the optional site gate
+		// covers static files too. With the gate off it answers a bare 404.
+		injectRoute(staticPath, "./protocol.tsx", { prerender: false });
 	},
 } satisfies import("@takazudo/zfb/plugins").ZfbPlugin;
 
