@@ -1,23 +1,33 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createRequire } from "node:module";
 import {
 	appendFileSync,
 	readFileSync,
 	realpathSync,
 	writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { api, evidence, owner, repo, repositoryId, source } from "./gate.mjs";
-import { digest, names, verifyBytes } from "./pack.mjs";
+import { digest, names, verifyBytes, version } from "./pack.mjs";
 import { checkOwner } from "./review.mjs";
 
 export const workflow = ".github/workflows/publish-team-posts.yml";
-export const version = "0.1.0";
+export { version };
 const phaseNames = ["runtime", "initializer"];
 const hex = /^[a-f0-9]{64}$/;
 const registry = "https://registry.npmjs.org/";
 const slsa = "https://slsa.dev/provenance/v1";
+
+const semver = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+const reservation = /^0\.0\.0-[a-z0-9-]+$/;
+const markerName =
+	/^refs\/tags\/team-posts-attempt\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/(?:runtime|initializer)$/;
+const older = (a, b) => {
+	const [x, y] = [a, b].map((v) => v.match(semver).slice(1).map(Number));
+	const i = x.findIndex((n, j) => n !== y[j]);
+	return i >= 0 && x[i] < y[i];
+};
 
 const natural = (s) => {
 	assert.match(s, /^[1-9][0-9]*$/);
@@ -25,22 +35,28 @@ const natural = (s) => {
 	return Number(s);
 };
 
-export function config(input) {
+export function config(input, expected = version) {
 	assert.equal(typeof input, "string");
 	const result = JSON.parse(input);
 	assert.deepEqual(Object.keys(result).sort(), [
 		"acceptance",
 		"approval",
 		"archive",
-		"bootstrap",
 		"environment",
 		"manifest",
+		"previous",
 		"receipt",
 		"rehearsal",
 		"ruleUpdated",
 		"sha",
 		"tagRule",
+		"version",
 	]);
+	assert.equal(
+		result.version,
+		expected,
+		"Release setup must name the version in the reviewed package.json",
+	);
 	assert.match(result.sha, /^[a-f0-9]{40}$/);
 	for (const k of ["archive", "manifest", "receipt"])
 		assert.match(result[k], hex);
@@ -58,19 +74,24 @@ export function config(input) {
 		/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/,
 	);
 	assert.ok(Number.isFinite(Date.parse(result.ruleUpdated)));
-	assert.ok(Array.isArray(result.bootstrap));
-	assert.equal(result.bootstrap.length, 2);
-	for (const item of result.bootstrap) {
+	assert.ok(Array.isArray(result.previous));
+	assert.equal(result.previous.length, 2);
+	for (const item of result.previous) {
 		assert.deepEqual(Object.keys(item).sort(), ["integrity", "version"]);
-		assert.match(item.version, /^0\.0\.0-[a-z0-9-]+$/);
+		assert.ok(
+			reservation.test(item.version) ||
+				(semver.test(item.version) && older(item.version, expected)),
+			"previous must be the reviewed reservation or an older release",
+		);
 		assert.match(item.integrity, /^sha512-[a-zA-Z0-9+/]{86}==$/);
 	}
 	return result;
 }
 
-export const marker = (phase) => "team-posts-attempt/0.1.0/" + phase;
+export const marker = (phase, v = version) =>
+	"team-posts-attempt/" + v + "/" + phase;
 export function runtimeContext(env, request = api) {
-	const c = config(env.TEAM_POSTS_010_RELEASE);
+	const c = config(env.TEAM_POSTS_RELEASE);
 	assert.equal(env.GITHUB_REPOSITORY, repo);
 	assert.equal(env.GITHUB_REPOSITORY_ID, String(repositoryId));
 	assert.equal(env.GITHUB_REF, "refs/heads/main");
@@ -106,10 +127,13 @@ export function runtimeContext(env, request = api) {
 	assert.equal(rule.target, "tag");
 	assert.equal(rule.updated_at, c.ruleUpdated);
 	assert.equal(rule.enforcement, "active");
-	assert.deepEqual(
-		rule.conditions.ref_name.include.slice().sort(),
-		phaseNames.map((p) => "refs/tags/" + marker(p)).sort(),
-	);
+	// One ruleset may keep protecting earlier versions' markers, but it must
+	// name exact marker tags only and include both markers of this version.
+	const include = rule.conditions.ref_name.include;
+	assert.equal(new Set(include).size, include.length);
+	for (const name of include) assert.match(name, markerName);
+	for (const p of phaseNames)
+		assert.ok(include.includes("refs/tags/" + marker(p)));
 	assert.deepEqual(rule.conditions.ref_name.exclude, []);
 	assert.deepEqual(rule.rules.map((r) => r.type).sort(), [
 		"deletion",
@@ -164,7 +188,7 @@ export function runtimeContext(env, request = api) {
 	assert.equal(approval.updated_at, approval.created_at);
 	assert.equal(
 		approval.body,
-		`authorize-release ${c.sha} ${c.rehearsal}.1 ${c.receipt} ${c.archive} latest @takazudo/zudo-team-posts@0.1.0 create-zudo-team-posts@0.1.0`,
+		`authorize-release ${c.sha} ${c.rehearsal}.1 ${c.receipt} ${c.archive} latest @takazudo/zudo-team-posts@${c.version} create-zudo-team-posts@${c.version}`,
 	);
 	return { c, runId, rehearsal };
 }
@@ -230,9 +254,20 @@ async function request(url) {
 	});
 }
 
-export function assertBootstrap(record, name, entry) {
+export function assertPrevious(record, name, entry, target = version) {
 	assert.equal(record.name, name);
-	assert.deepEqual(Object.keys(record.versions), [entry.version]);
+	if (reservation.test(entry.version))
+		assert.deepEqual(Object.keys(record.versions), [entry.version]);
+	assert.ok(!Object.hasOwn(record.versions, target), "Version is taken");
+	assert.ok(
+		Object.keys(record.versions).every(
+			(v) =>
+				v === entry.version ||
+				reservation.test(v) ||
+				(semver.test(v) && older(v, target)),
+		),
+		"Registry holds an unexpected or newer version",
+	);
 	assert.equal(record["dist-tags"].latest, entry.version);
 	const item = record.versions[entry.version];
 	assert.equal(item.name, name);
@@ -245,14 +280,14 @@ export function assertBootstrap(record, name, entry) {
 	);
 }
 
-async function bootstrap(name, entry) {
+async function previous(name, entry) {
 	const response = await request(registry + pkgPath(name));
 	assert.equal(
 		response.status,
 		200,
-		"Expected independently verified first-use name reservation",
+		"Expected the independently verified reservation or previous release",
 	);
-	assertBootstrap(await response.json(), name, entry);
+	assertPrevious(await response.json(), name, entry);
 }
 
 export function proofClaims(name, sha, run, archive) {
@@ -330,7 +365,7 @@ async function readback(pack, context, output) {
 		if (
 			record["dist-tags"].latest !== version &&
 			record["dist-tags"].latest ===
-				context.c.bootstrap[names.indexOf(name)].version
+				context.c.previous[names.indexOf(name)].version
 		)
 			continue;
 		assert.equal(record["dist-tags"].latest, version);
@@ -416,7 +451,7 @@ if (import.meta.main) {
 		assert.ok(Date.parse(artifact.expires_at) > Date.now());
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`artifact=${artifact.id}\narchive=${context.c.archive}\n`,
+			`artifact=${artifact.id}\narchive=${context.c.archive}\nversion=${context.c.version}\n`,
 		);
 	} else {
 		const idx = phaseNames.indexOf(phase);
@@ -439,7 +474,7 @@ if (import.meta.main) {
 				undefined,
 				"Existing or uncertain attempt: reconcile; no retry",
 			);
-			await bootstrap(pack.name, context.c.bootstrap[idx]);
+			await previous(pack.name, context.c.previous[idx]);
 			if (idx === 1) requireMarker("runtime", context);
 			assert.deepEqual(runtimeContext(process.env), context);
 			const newTag = post("git/tags", {
@@ -452,7 +487,7 @@ if (import.meta.main) {
 			requireMarker(phase, context);
 		} else if (action === "submit") {
 			requireMarker(phase, context);
-			await bootstrap(pack.name, context.c.bootstrap[idx]);
+			await previous(pack.name, context.c.previous[idx]);
 			if (idx === 1) requireMarker("runtime", context);
 			assert.deepEqual(runtimeContext(process.env), context);
 			appendFileSync(

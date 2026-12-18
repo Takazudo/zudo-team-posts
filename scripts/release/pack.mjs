@@ -17,6 +17,24 @@ import { dirname, join, resolve } from "node:path";
 export const runtime = "@takazudo/zudo-team-posts";
 export const initializer = "create-zudo-team-posts";
 export const names = [runtime, initializer];
+const manifestVersion = (dir) =>
+	JSON.parse(
+		readFileSync(
+			new URL("../../packages/" + dir + "/package.json", import.meta.url),
+		),
+	).version;
+// The release version is whatever the reviewed package manifests at this
+// commit say; both packages always ship as one pair with the same version.
+export function releaseVersion(read = manifestVersion) {
+	const pair = [read("zudo-team-posts"), read("create-zudo-team-posts")];
+	assert.equal(pair[0], pair[1], "Both packages must share one version");
+	assert.match(
+		pair[0],
+		/^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/,
+	);
+	return pair[0];
+}
+export const version = releaseVersion();
 export const digest = (data, algorithm = "sha256", format = "hex") =>
 	createHash(algorithm).update(data).digest(format);
 export function verifyBytes(bytes, pack) {
@@ -33,10 +51,9 @@ const inventory = [
 		..."account appearance auth blocks commentmarkup comments connections content domain gate google history icons images inbox index inter invitations lifecycle media notifications notificationview protocol publication publicview reader registry resources routes server studio writer writerbundle"
 			.split(" ")
 			.flatMap((name) => ["dist/" + name + ".js", "dist/" + name + ".d.ts"]),
-		...["0001", "0002", "0003", "0005", "0006", "0007", "0008"].flatMap((id) => [
-			"migrations/" + id + ".sql",
-			"migrations/" + id + ".down.sql",
-		]),
+		...["0001", "0002", "0003", "0005", "0006", "0007", "0008"].flatMap(
+			(id) => ["migrations/" + id + ".sql", "migrations/" + id + ".down.sql"],
+		),
 	],
 	[
 		...shared,
@@ -93,7 +110,7 @@ export function packPair(out) {
 				),
 			);
 			assert.equal(pack.name, name);
-			assert.equal(pack.version, "0.1.0");
+			assert.equal(pack.version, version);
 			assert.deepEqual(pack.files.map((f) => f.path).sort(), files);
 			const archive = join(out, pack.filename);
 			const bytes = readFileSync(archive);

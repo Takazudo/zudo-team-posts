@@ -1,12 +1,14 @@
-import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import test from "node:test";
+import { releaseVersion } from "../scripts/release/pack.mjs";
 import {
-	assertBootstrap,
+	assertPrevious,
 	config,
 	marker,
 	proofClaims,
 	runtimeContext,
+	version,
 } from "../scripts/release/publish-pair.mjs";
 
 const sha = "a".repeat(40);
@@ -25,7 +27,8 @@ const approved = {
 	tagRule: 4,
 	approval: 5,
 	ruleUpdated: "2026-12-17T00:00:00Z",
-	bootstrap: [bootstrap, bootstrap],
+	version,
+	previous: [bootstrap, bootstrap],
 };
 const meta = () => ({
 	name,
@@ -47,22 +50,57 @@ test("only exact release setup accepted", () => {
 		["sha", "main"],
 		["rehearsal", "1"],
 		["ruleUpdated", "invalid"],
-		["bootstrap", [bootstrap]],
+		["previous", [bootstrap]],
+		["previous", [{ version, integrity }, bootstrap]],
+		["previous", [{ version: "99.0.0", integrity }, bootstrap]],
+		["version", "99.0.0"],
+		["version", undefined],
 		["extra", "value"],
 	])
 		assert.throws(() => config(JSON.stringify({ ...approved, [key]: value })));
 	assert.throws(() => config(undefined));
 	assert.throws(() => config(""));
+	const later = { ...approved, version: "1.2.0" };
+	later.previous = [
+		{ version: "1.1.9", integrity },
+		{ version: "0.9.0", integrity },
+	];
+	assert.deepEqual(config(JSON.stringify(later), "1.2.0"), later);
+	assert.throws(() => config(JSON.stringify(later)), /reviewed package.json/);
+});
+
+test("release version comes from both reviewed package manifests", () => {
+	const manifest = (dir) =>
+		JSON.parse(readFileSync("packages/" + dir + "/package.json", "utf8"))
+			.version;
+	assert.equal(version, manifest("zudo-team-posts"));
+	assert.equal(version, manifest("create-zudo-team-posts"));
+	assert.equal(
+		releaseVersion(() => "1.2.3"),
+		"1.2.3",
+	);
+	for (const read of [
+		(dir) => (dir === "zudo-team-posts" ? "1.2.3" : "1.2.4"),
+		() => "1.2",
+		() => "1.2.3-rc.1",
+		() => "01.2.3",
+		() => undefined,
+	])
+		assert.throws(() => releaseVersion(read));
+	assert.equal(marker("runtime"), "team-posts-attempt/" + version + "/runtime");
 });
 
 test("refuse occupied targets, drifted reservation, or unknown owner", () => {
-	assert.doesNotThrow(() => assertBootstrap(meta(), name, bootstrap));
+	assert.doesNotThrow(() => assertPrevious(meta(), name, bootstrap));
 	for (const change of [
 		(r) => {
-			r.versions["0.1.0"] = {};
+			r.versions[version] = {};
 		},
 		(r) => {
-			r["dist-tags"].latest = "0.1.0";
+			r["dist-tags"].latest = version;
+		},
+		(r) => {
+			r.versions["0.0.1"] = {};
 		},
 		(r) => {
 			r.versions[bootstrap.version].dist.integrity = "sha512-unexpected";
@@ -73,8 +111,31 @@ test("refuse occupied targets, drifted reservation, or unknown owner", () => {
 	]) {
 		const r = meta();
 		change(r);
-		assert.throws(() => assertBootstrap(r, name, bootstrap));
+		assert.throws(() => assertPrevious(r, name, bootstrap));
 	}
+});
+
+test("a later release requires the reviewed previous release as latest", () => {
+	const prior = { version: "1.1.0", integrity };
+	const later = (extra = {}) => ({
+		name,
+		versions: {
+			[bootstrap.version]: { version: bootstrap.version },
+			"1.0.0": { version: "1.0.0" },
+			[prior.version]: { name, version: prior.version, dist: { integrity } },
+			...extra,
+		},
+		"dist-tags": { latest: prior.version },
+		maintainers: [{ name: "takazudo" }],
+	});
+	assert.doesNotThrow(() => assertPrevious(later(), name, prior, "1.2.0"));
+	for (const record of [
+		later({ "1.2.0": {} }),
+		later({ "1.3.0": {} }),
+		later({ "1.2.0-rc.1": {} }),
+		{ ...later(), "dist-tags": { latest: "1.0.0" } },
+	])
+		assert.throws(() => assertPrevious(record, name, prior, "1.2.0"));
 });
 
 test("two marker namespaces and provenance bind exact per-package published bytes", () => {
@@ -83,11 +144,11 @@ test("two marker namespaces and provenance bind exact per-package published byte
 	const b = proofClaims("create-zudo-team-posts", sha, 12, "22".repeat(64));
 	assert.equal(
 		a.statement.subject[0].name,
-		"pkg:npm/%40takazudo/zudo-team-posts@0.1.0",
+		"pkg:npm/%40takazudo/zudo-team-posts@" + version,
 	);
 	assert.equal(
 		b.statement.subject[0].name,
-		"pkg:npm/create-zudo-team-posts@0.1.0",
+		"pkg:npm/create-zudo-team-posts@" + version,
 	);
 	assert.notEqual(
 		a.statement.subject[0].digest.sha512,
@@ -221,11 +282,11 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 		"issues/comments/5": comment(
 			5,
 			14,
-			`authorize-release ${sha} 1.1 ${hex} ${hex} latest @takazudo/zudo-team-posts@0.1.0 create-zudo-team-posts@0.1.0`,
+			`authorize-release ${sha} 1.1 ${hex} ${hex} latest @takazudo/zudo-team-posts@${version} create-zudo-team-posts@${version}`,
 		),
 	});
 	const env = {
-		TEAM_POSTS_010_RELEASE: JSON.stringify(approved),
+		TEAM_POSTS_RELEASE: JSON.stringify(approved),
 		GITHUB_REPOSITORY: repo,
 		GITHUB_REPOSITORY_ID: String(pid),
 		GITHUB_REF: ref,

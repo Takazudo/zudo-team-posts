@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { digest, names, verifyBytes } from "./pack.mjs";
+import { digest, names, verifyBytes, version } from "./pack.mjs";
 
 export const repo = "Takazudo/zudo-team-posts";
 export const repositoryId = 1498986557;
@@ -154,7 +154,7 @@ export function evidence(
 		names,
 	);
 	for (const p of m.packages) {
-		assert.equal(p.version, "0.1.0");
+		assert.equal(p.version, version);
 		assert.equal(
 			p.filename,
 			p.name.replace("@", "").replace("/", "-") + "-" + p.version + ".tgz",
