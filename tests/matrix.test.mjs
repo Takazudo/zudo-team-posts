@@ -114,10 +114,17 @@ matrix(
 					failures.push(
 						`${label} ${role}: cache ${html.headers.get("cache-control")}`,
 					);
-				// Denials never render interactive HTML.
+				// A denial renders no resource HTML. The only HTML allowed is the shared
+				// reader not-found page (#74), which is the same for hidden and missing.
 				if (
 					html.status >= 400 &&
-					/text\/html/.test(html.headers.get("content-type") ?? "")
+					/text\/html/.test(html.headers.get("content-type") ?? "") &&
+					!(
+						html.status === 404 &&
+						(await html.clone().text()).includes(
+							'<h1 id="not-found">Not available</h1>',
+						)
+					)
 				)
 					failures.push(`${label} ${role}: HTML denial`);
 				// Machine clients never receive the sign-in redirect.

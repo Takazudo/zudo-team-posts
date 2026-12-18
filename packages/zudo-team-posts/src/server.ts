@@ -437,7 +437,8 @@ async function route_(
 				articlePage(request, env, me),
 			);
 			if (
-				result.status === 200 &&
+				// The not-found page reuses the scripted reader shell.
+				(result.status === 200 || result.status === 404) &&
 				result.headers.get("Content-Type")?.startsWith("text/html")
 			) {
 				const writing = view === "write" || view === "settings";
