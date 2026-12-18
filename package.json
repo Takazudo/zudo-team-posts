@@ -48,7 +48,7 @@
 		"catalog": "node scripts/catalog.mjs",
 		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs",
 		"boundary": "node scripts/boundary.mjs",
-		"browser": "node tests/browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs",
+		"browser": "node tests/browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs",
 		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm catalog && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }
