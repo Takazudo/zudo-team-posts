@@ -97,9 +97,10 @@ try {
 					);
 			assert.equal(initial.main.width, expected.main.width, tag);
 			assert.equal(initial.main.left, expected.main.left, tag);
-			assert.equal(
-				await page.evaluate(() => document.activeElement?.id),
-				"site-password",
+			await page.waitForFunction(
+				() => document.activeElement?.id === "site-password",
+				null,
+				{ timeout: 5000 },
 			);
 			// Keyboard-only submission of a wrong password keeps the form usable.
 			await page.keyboard.type("incorrect password");
@@ -107,9 +108,11 @@ try {
 			await page.waitForLoadState();
 			const alert = page.getByRole("alert");
 			assert.match(await alert.innerText(), /did not match/);
-			assert.equal(
-				await page.evaluate(() => document.activeElement?.id),
-				"feedback",
+			// Chromium applies autofocus in a later task than the load event.
+			await page.waitForFunction(
+				() => document.activeElement?.id === "feedback",
+				null,
+				{ timeout: 5000 },
 			);
 			await page.screenshot({ path: `${out}/gate-error-${tag}.png` });
 			await page.getByLabel("Password").fill(password);
