@@ -1,0 +1,32 @@
+# Visual regression, accessibility and screen gallery
+
+Screen-level checks of the real routes on the local Miniflare installation (issue #65).
+
+- `fixture.mjs` builds a synthetic team on top of `tests/history-fixture.mjs`: three members (admin, co-editor, reader), en/ja articles, a draft, checkpoints, a publication, comments, inbox items and guest reading with one approved release. All visible timestamps are moved onto 2025-03-14 12:00 UTC, keeping their hourly spacing, and the browser clock is frozen. Captures are byte-identical across runs.
+- `screens.mjs` is the data-only screen matrix (21 screens, light and dark, 174 captures). Core screens use every breakpoint side (360, 390, 768, 1023, 1024, 1279, 1280, 1440); the rest use 390, 768 and 1440. A different fixture only has to provide the same `paths` keys.
+- `run.mjs` captures each screen (reduced motion, animations off, caret hidden), compares it with `baselines/`, runs axe-core (pinned, WCAG 2.0/2.1/2.2 A and AA tags) at the narrowest and widest width per scheme, walks the first 12 Tab stops checking for a visible `:focus-visible` ring, checks horizontal overflow and asserts role refusals by status.
+- `known-issues.json` lists accepted findings with their tracking issue. Anything else fails.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm visual:container` | Runs the suite in the pinned Playwright image that CI uses, then builds the gallery. Use this locally; host fonts differ. |
+| `pnpm visual` | Runs the suite with the current machine's Chromium (CI calls this inside the image). |
+| `pnpm gallery` | Builds `dist/visual/index.html` (baseline, actual and diff side by side, plus a11y, keyboard and refusal tables). |
+| `pnpm visual:container --update` | Rewrites every baseline from the current build. |
+| `node scripts/gallery/accept.mjs <dir> [screen...]` | Lists new or changed captures from a run or an unzipped CI artifact. Add `--reviewed` to copy them into `baselines/`. |
+
+Run `pnpm build` first. `VISUAL_SHARD=2/3` runs one shard; the gallery merges every `report-*.json` in the folder.
+
+## Tolerance policy
+
+A pixel differs when any colour channel moves by more than 16 of 255. A capture fails when more than 8 pixels differ, or when its size changes. The pinned image renders identically, and a single changed glyph moves about 90 pixels, so this catches text changes while ignoring isolated rasterisation noise.
+
+## Changing baselines
+
+Baselines change only in a reviewed PR. Download the `visual-gallery-*` artifact of the failing run, open `index.html`, check every changed capture, then run `accept.mjs` with `--reviewed` (or `--update` in the container) and commit the PNGs in their own commit. The PR records who reviewed which screens. The reviewer must not be the author of the change.
+
+## Why not the existing harnesses
+
+`tests/public-visual.mjs` and the rehearsal pairs prove parity between two builds for a few routes and keep no baselines. The zudo-sg catalog renders component stories, not routed screens with data. This suite reuses `scripts/local.mjs` and the history fixture and leaves those checks unchanged.
