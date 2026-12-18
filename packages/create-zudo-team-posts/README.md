@@ -1,6 +1,6 @@
 # create-zudo-team-posts
 
-Private development candidate for Linux x64 and Node 26.15.0. Version 0.1.0 generates a single-team preview pinned to @takazudo/zudo-team-posts 0.1.0. Neither artifact is released by this workflow. The original initializer and bundled template are MIT licensed. Retain LICENSE with the package and TEMPLATE-LICENSE.txt with copied template code. Generated projects remain private and choose their own license for user contributions. Dependencies and third-party assets retain their own terms.
+Private development candidate for Linux x64 and Node 26.15.0. Version 0.2.0 generates a single-team preview pinned to @takazudo/zudo-team-posts 0.2.0. Neither artifact is released by this workflow. The original initializer and bundled template are MIT licensed. Retain LICENSE with the package and TEMPLATE-LICENSE.txt with copied template code. Generated projects remain private and choose their own license for user contributions. Dependencies and third-party assets retain their own terms.
 
 With the candidate pair available in an isolated registry, run one of these commands.
 
@@ -8,7 +8,7 @@ With the candidate pair available in an isolated registry, run one of these comm
 npm create zudo-team-posts@latest my-team
 npm create zudo-team-posts@latest sub/team-ci -- --yes --no-install --no-git
 pnpm create zudo-team-posts team-pnpm --yes --no-install --no-git
-npx --yes create-zudo-team-posts@0.1.0 team-exact --yes --no-install --no-git
+npx --yes create-zudo-team-posts@0.2.0 team-exact --yes --no-install --no-git
 ```
 
 Choose a new relative directory beneath a trusted working directory. Parent names may contain spaces. The final name starts with an ASCII letter or digit, may contain dots, underscores and hyphens, and becomes lowercase in package.json. Existing destinations (even empty ones), traversal and symbolic links are rejected. Use a dedicated directory without competing writers or an enclosing package workspace.

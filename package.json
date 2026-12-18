@@ -25,6 +25,7 @@
 		"@takazudo/zudo-editor": "0.1.4",
 		"@takazudo/zudo-sg": "0.15.1",
 		"@types/node": "26.6.12",
+		"axe-core": "4.14.1",
 		"cf": "1.1.0",
 		"diff": "8.0.3",
 		"esbuild": "0.28.2",
@@ -49,6 +50,10 @@
 		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs",
 		"boundary": "node scripts/boundary.mjs",
 		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs",
+		"visual": "node tests/visual/run.mjs",
+		"visual:update": "node tests/visual/run.mjs --update",
+		"visual:container": "bash tests/visual/container.sh",
+		"gallery": "node scripts/gallery/build.mjs",
 		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm catalog && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }

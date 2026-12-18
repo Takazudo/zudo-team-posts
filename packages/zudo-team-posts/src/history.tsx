@@ -864,13 +864,13 @@ export async function historyView(
 									})}
 									aria-current={chosen ? "true" : undefined}
 									aria-expanded={rows ? String(open) : undefined}
-									aria-label={label(p) + ", " + stamp(p.at)}
 								>
 									<span class="event-icon">
 										{g ? <Glyph name={g} /> : <Icon name="pending" />}
 									</span>
 									<span class="event-copy">
 										<span class="event-title">{label(p)}</span>
+										<span class="visually-hidden">{", " + stamp(p.at)}</span>
 										<span class="event-meta">
 											{who && <Portrait person={who} />}
 											{p.name && <bdi>{p.name}</bdi>}

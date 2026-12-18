@@ -525,7 +525,12 @@ export async function writingView(
 					<button type="button" id="share" aria-label="Co-editors">
 						<Icon name="users" />
 					</button>
-					<a id="history" href={historyHref(id)} hidden={!id}>
+					<a
+						id="history"
+						href={historyHref(id)}
+						hidden={!id}
+						aria-label="History"
+					>
 						<Icon name="rotate-ccw" />
 						<span>History</span>
 					</a>
@@ -617,7 +622,7 @@ export async function writingView(
 				<div id="desk" data-spacing="regular">
 					<div class="tools">
 						<div class="format">
-							<button type="button" id="heading" aria-label="Heading">
+							<button type="button" id="heading" aria-label="H₂ Heading">
 								H₂
 							</button>
 							<button type="button" id="code" aria-label="Code block">
@@ -729,6 +734,7 @@ export async function writingView(
 					<a
 						id="view-published"
 						class="view-post"
+						aria-label="View published post"
 						href={"/?view=post&id=" + encodeURIComponent(id)}
 						hidden={!live}
 					>

@@ -1,8 +1,12 @@
-# Unreleased
+# 0.2.0 (unreleased)
+
+Supersedes the unpublished 0.1.0 candidate.
 
 Optional site password gate (`SITE_GATE=password` with the `SITE_PASSWORD` secret, `SITE_ASSETS` and `SITE_GATE_LIMIT`). The gate runs before every route and static file, grants entry only, fails closed when misconfigured and stays off when `SITE_GATE` is unset. A catch-all route lets the runtime serve unclaimed static files behind the gate; with the gate off it answers a bare 404 as before.
 
-# 0.1.0 (unreleased)
+Fixes: HEAD answers like GET without a body, `GET /oauth/token` returns 405 with `Allow: POST`, and REST/MCP check token scope before validating arguments. Missing posts and hidden views share one not-found page, and the assets view counts referencing posts. Layout, control, font and accessibility fixes from the screen gallery review.
+
+# 0.1.0 (never published)
 
 First candidate with team SSR, identity, writing, REST/MCP and notifications. Migration 0006 adds opt-in guest access to individually approved revisions.
 

@@ -4,12 +4,19 @@ import { resolve } from "node:path";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { StudioMark } from "../packages/zudo-team-posts/dist/index.js";
+import { typeAsset } from "../packages/zudo-team-posts/dist/reader.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
-const catalog = createServer((req, res) => {
+const catalog = createServer(async (req, res) => {
+	if (req.url === "/?view=typography" || req.url === "/?view=font") {
+		const asset = typeAsset(req.url.slice(7));
+		res.setHeader("content-type", asset.headers.get("content-type"));
+		res.end(Buffer.from(await asset.arrayBuffer()));
+		return;
+	}
 	if (req.url === "/authenticated-home.html") {
 		res.setHeader("content-type", "text/html");
 		res.end(
-			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/team.css"><title>Authenticated home</title><body><div class="tp account"><header><span class="line">' +
+			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/team.css"><link rel="stylesheet" href="/?view=typography"><title>Authenticated home</title><body><div class="tp account"><header><span class="line">' +
 				renderToString(StudioMark()) +
 				'Team Posts</span></header><main class="flex"><h1>Welcome, Yuki Mori</h1><nav aria-label="Team"><a href="/account">Your account</a> · <a href="/?view=feed">Team feed</a> · <a href="/?view=write">New post</a></nav></main></div></body></html>',
 		);
