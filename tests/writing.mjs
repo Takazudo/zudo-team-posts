@@ -245,7 +245,9 @@ try {
 	await body.click();
 	await page.keyboard.insertText("A\nbody\nZ");
 	assert.equal(await syncState(page), "saving");
-	await page.locator('header [data-sync-status][data-state="local"]').waitFor();
+	await page
+		.locator('header [data-sync-status][data-state="local"]')
+		.waitFor();
 	assert.match(page.url(), /[?&]draft=new-[0-9a-f-]{36}$/);
 	await shot(page, "saved-locally");
 	await page.reload();
@@ -261,17 +263,16 @@ try {
 	await page.keyboard.press("Escape");
 	const id = idOf(page);
 	assert.ok(id);
-	assert.deepEqual(await page.evaluate(() => window.syncStates.slice(-2)), [
-		"syncing",
-		"synced",
-	]);
+	assert.deepEqual(
+		await page.evaluate(() => window.syncStates.slice(-2)),
+		["syncing", "synced"],
+	);
 	assert.equal((await draftRow(id)).body, "A\nbody\nZ");
 	assert.equal(
 		await page.evaluate(
 			() =>
 				Object.keys(localStorage).filter(
-					(k) =>
-						k.startsWith("team-posts:recovery:") && k.includes(":article:"),
+					(k) => k.startsWith("team-posts:recovery:") && k.includes(":article:"),
 				).length,
 		),
 		0,
@@ -283,16 +284,14 @@ try {
 	await body.click();
 	await page.keyboard.press("Control+End");
 	await page.keyboard.insertText("!");
-	await page
-		.locator('header [data-sync-status][data-state="saving"]')
-		.waitFor({ state: "attached" });
+	await page.locator('header [data-sync-status][data-state="saving"]').waitFor({ state: "attached" });
 	await synced(page);
-	assert.deepEqual(
-		await page.evaluate(() => window.syncStates),
-		["saving", "local", "syncing", "synced"].filter(
-			(s, i, all) => i < all.length,
-		),
-	);
+	assert.deepEqual(await page.evaluate(() => window.syncStates), [
+		"saving",
+		"local",
+		"syncing",
+		"synced",
+	].filter((s, i, all) => i < all.length));
 
 	// Checkpoints by button, keyboard shortcut and Vim :w. Autosaves stay grouped.
 	await page.click("#save");
@@ -335,15 +334,9 @@ try {
 		checkpoints.results.map((r) => r.name),
 		["First outline", "Shortcut", "From Vim"],
 	);
-	assert.equal(
-		checkpoints.results[0].notes,
-		"Private reasoning for co-editors",
-	);
+	assert.equal(checkpoints.results[0].notes, "Private reasoning for co-editors");
 	assert.ok(
-		(await db
-			.prepare("SELECT count(*) n FROM tp_saves WHERE post=?")
-			.bind(id)
-			.first("n")) <= 5,
+		(await db.prepare("SELECT count(*) n FROM tp_saves WHERE post=?").bind(id).first("n")) <= 5,
 		"autosaves are grouped, not one per keystroke",
 	);
 
@@ -391,10 +384,7 @@ try {
 	await page.getByText("This removes the post from the team feed").waitFor();
 	await page.getByRole("button", { name: "Move to draft" }).click();
 	await notice(page, "Moved to draft");
-	assert.equal(
-		await page.locator("#state").getAttribute("data-status"),
-		"draft",
-	);
+	assert.equal(await page.locator("#state").getAttribute("data-status"), "draft");
 	await assert.rejects(api.read(id), (e) => e.code === "unavailable");
 	const reading = await fetch(url.href + "?view=post&id=" + id, {
 		headers: { cookie: admin },
@@ -427,16 +417,18 @@ try {
 	await second
 		.locator('.post-tabs a[aria-current="page"]', { hasText: "Drafts" })
 		.waitFor();
-	assert.deepEqual(await second.locator(".managed-title a").allTextContents(), [
-		"Private only",
-	]);
+	assert.deepEqual(
+		await second.locator(".managed-title a").allTextContents(),
+		["Private only"],
+	);
 	await second.locator(".post-tabs a", { hasText: "Published" }).click();
 	await second
 		.locator('.post-tabs a[aria-current="page"]', { hasText: "Published" })
 		.waitFor();
-	assert.deepEqual(await second.locator(".managed-title a").allTextContents(), [
-		"Writing together · 共同編集",
-	]);
+	assert.deepEqual(
+		await second.locator(".managed-title a").allTextContents(),
+		["Writing together · 共同編集"],
+	);
 	await second.context().close();
 
 	// Offline edits stay local until the connection returns; lost acknowledgements replay.
@@ -467,11 +459,7 @@ try {
 		.locator('header [data-sync-status][data-state="error"]')
 		.waitFor({ timeout: 8000 });
 	await synced(page);
-	assert.equal(
-		(await draftRow(id)).revision,
-		before + 1,
-		"one write for a replay",
-	);
+	assert.equal((await draftRow(id)).revision, before + 1, "one write for a replay");
 
 	// IME composition holds the server write until composition ends.
 	await body.click();
@@ -616,9 +604,7 @@ try {
 	assert.equal(await peerPage.inputValue("#summary"), "Unsynced peer summary");
 	assert.ok(
 		await peerPage.evaluate(() =>
-			Object.keys(localStorage).some((k) =>
-				k.startsWith("team-posts:recovery:"),
-			),
+			Object.keys(localStorage).some((k) => k.startsWith("team-posts:recovery:")),
 		),
 	);
 	await peerPage.context().close();
@@ -652,16 +638,12 @@ try {
 	await other.goto(path);
 	await other.waitForSelector(".cm-content");
 	assert.equal(
-		await other
-			.locator("#mount .cm-content")
-			.evaluate((e) => getComputedStyle(e).fontSize),
+		await other.locator("#mount .cm-content").evaluate((e) => getComputedStyle(e).fontSize),
 		"20px",
 	);
 	await page.selectOption("#pref-size", "18");
 	await other.waitForFunction(
-		() =>
-			getComputedStyle(document.querySelector("#mount .cm-content"))
-				.fontSize === "18px",
+		() => getComputedStyle(document.querySelector("#mount .cm-content")).fontSize === "18px",
 	);
 	await other.close();
 	await page.click("#back-to-editor");
@@ -672,17 +654,11 @@ try {
 	assert.equal(await page.locator("#mount .cm-lineNumbers").count(), 0);
 	assert.ok(await page.locator("#position").isHidden());
 	const desk = await page.locator("#desk").boundingBox();
-	assert.deepEqual(
-		[desk.x, desk.y, desk.width, desk.height],
-		[0, 0, 1440, 850],
-	);
+	assert.deepEqual([desk.x, desk.y, desk.width, desk.height], [0, 0, 1440, 850]);
 	await shot(page, "back-to-editor");
 	await page.keyboard.press("Control+z");
 	await page.waitForFunction(
-		() =>
-			!document
-				.querySelector("#mount .cm-content")
-				.innerText.includes("undoable"),
+		() => !document.querySelector("#mount .cm-content").innerText.includes("undoable"),
 	);
 	await page.goForward();
 	await page.waitForSelector("#editor-settings-panel:not([hidden])");
