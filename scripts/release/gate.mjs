@@ -154,7 +154,7 @@ export function evidence(
 		names,
 	);
 	for (const p of m.packages) {
-		assert.equal(p.version, "0.1.0");
+		assert.equal(p.version, "0.2.0");
 		assert.equal(
 			p.filename,
 			p.name.replace("@", "").replace("/", "-") + "-" + p.version + ".tgz",
