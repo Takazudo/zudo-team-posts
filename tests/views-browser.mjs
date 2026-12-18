@@ -75,6 +75,8 @@ try {
 	await pressUntil(mina, "My profile");
 	await mina.keyboard.press("Enter");
 	await mina.waitForURL(new RegExp(`view=profile&id=${fixture.ids.member}`));
+	// The client router can update the URL before it swaps the page body.
+	await mina.locator("main h1", { hasText: people.member.name }).waitFor();
 	assert.equal(await mina.locator("h1").innerText(), people.member.name);
 	let profile = await text(mina);
 	assert.match(profile, /Member · 1 post\b/);
