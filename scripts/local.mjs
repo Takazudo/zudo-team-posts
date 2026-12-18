@@ -9,6 +9,7 @@ export async function worker(
 	mailStatus = () => 204,
 	clients = [],
 	googleFixture,
+	gate,
 ) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (
@@ -51,7 +52,28 @@ export async function worker(
 			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
 			BOOTSTRAP_EMAIL: "admin@example.test",
 			AGENT_CLIENTS: JSON.stringify(clients),
+			// The packaged bundle is identical; only the gated bindings differ.
+			...(gate
+				? {
+						SITE_GATE: gate.type ?? "password",
+						...(gate.password === undefined
+							? {}
+							: { SITE_PASSWORD: gate.password }),
+					}
+				: {}),
 		},
+		...(gate?.limit === false
+			? {}
+			: gate
+				? {
+						ratelimits: {
+							SITE_GATE_LIMIT: {
+								namespace_id: "1001",
+								simple: { limit: gate.limit ?? 10, period: 60 },
+							},
+						},
+					}
+				: {}),
 		serviceBindings: {
 			MAIL: async (request) => {
 				const message = await request.json();
@@ -79,8 +101,10 @@ export async function worker(
 		r2Buckets: ["MEDIA"],
 		assets: {
 			directory: root + "/assets",
-			routerConfig: { has_user_worker: true },
-			binding: "ASSETS",
+			routerConfig: gate
+				? { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }
+				: { has_user_worker: true },
+			binding: gate && !gate.assetsBinding ? "SITE_ASSETS" : "ASSETS",
 		},
 	});
 	if (persist) opts.resourcePersistencePath = resolve(".local/state");
