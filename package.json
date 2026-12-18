@@ -37,6 +37,8 @@
 		"prepare": "node scripts/writer.mjs",
 		"build": "node scripts/writer.mjs && tsc -p packages/zudo-team-posts && node scripts/routes.mjs && pnpm --filter local-installation build",
 		"dev": "node scripts/local.mjs serve",
+		"dev:fixture": "node scripts/fixtures/cli.mjs serve",
+		"db:reset:local": "node scripts/fixtures/cli.mjs reset",
 		"db:migrate:local": "node scripts/local.mjs up",
 		"db:rollback:local": "node scripts/local.mjs down",
 		"dry-run": "pnpm --filter local-installation dry-run",
@@ -44,9 +46,9 @@
 		"typecheck": "tsc -p examples/local && tsc -p scripts/writing",
 		"docs": "node scripts/docs.mjs",
 		"catalog": "node scripts/catalog.mjs",
-		"test": "node --test tests/foundation.test.mjs",
+		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs",
 		"boundary": "node scripts/boundary.mjs",
-		"browser": "node tests/browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs",
+		"browser": "node tests/browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs",
 		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm catalog && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }
