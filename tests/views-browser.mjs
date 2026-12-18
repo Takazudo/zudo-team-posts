@@ -136,16 +136,29 @@ try {
 		await kit.getByRole("link", { name: "View as teammate" }).count(),
 		0,
 	);
-	// Denied: a private collection and a revoked member's profile.
-	// (An empty 404 body aborts a navigation, so these use the context's request API.)
+	// Denied: a private collection, a revoked member and an unknown id all get
+	// the same not-found page inside the reader shell (#74).
+	const notFound = [];
+	for (const path of [
+		`/?view=collection&id=${privateId}`,
+		`/?view=profile&id=${fixture.ids.revoked}`,
+		"/?view=profile&id=nobody",
+	]) {
+		assert.equal((await kit.goto(origin + path))?.status(), 404, path);
+		await kit.getByRole("heading", { name: "Not available" }).waitFor();
+		assert.ok(await kit.getByRole("link", { name: "My profile" }).isVisible());
+		const body = await text(kit);
+		assert.doesNotMatch(body, /夜の校正|Ren Ito/, path);
+		notFound.push(await kit.locator("main section.empty-list").innerText());
+	}
+	assert.equal(new Set(notFound).size, 1);
+	await kit
+		.locator("main section.empty-list")
+		.getByRole("link", { name: "Team feed" })
+		.click();
+	await kit.waitForURL(/view=feed/);
 	const status = async (page, path) =>
 		(await page.request.get(origin + path, { maxRedirects: 0 })).status();
-	assert.equal(await status(kit, `/?view=collection&id=${privateId}`), 404);
-	assert.equal(
-		await status(kit, `/?view=profile&id=${fixture.ids.revoked}`),
-		404,
-	);
-	assert.equal(await status(kit, "/?view=profile&id=nobody"), 404);
 	// The shared collection lists its bookmarked Japanese article for a teammate.
 	await kit.goto(`${origin}/?view=collection&id=${fixture.collection}`);
 	assert.equal(await kit.locator("main h1").first().innerText(), "Print shop");
@@ -271,12 +284,14 @@ try {
 		await kit.locator("main h1").first().innerText(),
 		"Private images",
 	);
-	const used = kit.locator("main article", { hasText: "references" });
+	// One post uses it across three versions: counted once (#75).
+	const used = kit.locator("main article", { hasText: "Harbour proof" });
 	assert.equal(await used.count(), 1);
 	assert.match(
 		await used.innerText(),
-		/^Maps \/ Harbour proof · [1-9]\d* references/,
+		/^Maps \/ Harbour proof · Used in 1 post\n/,
 	);
+	assert.equal(await kit.getByText("No private images yet.").count(), 0);
 	assert.equal(await used.getByRole("button", { name: "Delete" }).count(), 0);
 	// Native validation keeps an unlabeled upload on the page.
 	const uploader = kit.locator("main form[data-upload]").first();
@@ -304,10 +319,7 @@ try {
 	await uploader.getByRole("button", { name: "Upload image" }).click();
 	const fresh = kit.locator("main article", { hasText: "港の校正 second" });
 	await fresh.waitFor();
-	assert.match(
-		await fresh.innerText(),
-		/proofs \/ 港の校正 second · 0 references/,
-	);
+	assert.match(await fresh.innerText(), /proofs \/ 港の校正 second · Not used/);
 	assert.match(
 		await fresh.locator("code").innerText(),
 		/^!\[港の校正 second\]\(asset:[\w-]+\)$/,
@@ -321,13 +333,11 @@ try {
 	// Error: a file that is not really a JPEG fails local conversion, in place.
 	const bad = kit.locator("main form[data-upload]").first();
 	await bad.getByLabel("Image label").fill("not a jpeg");
-	await bad
-		.getByLabel("Choose image")
-		.setInputFiles({
-			name: "fake.jpg",
-			mimeType: "image/jpeg",
-			buffer: Buffer.from("not a jpeg"),
-		});
+	await bad.getByLabel("Choose image").setInputFiles({
+		name: "fake.jpg",
+		mimeType: "image/jpeg",
+		buffer: Buffer.from("not a jpeg"),
+	});
 	await bad.getByRole("button", { name: "Upload image" }).click();
 	await bad
 		.locator("output", { hasText: "Cannot convert this image" })
@@ -339,13 +349,11 @@ try {
 	);
 	// Error: a non-PNG body labelled PNG reaches the server and is refused.
 	await bad.getByLabel("Image label").fill("not an image");
-	await bad
-		.getByLabel("Choose image")
-		.setInputFiles({
-			name: "fake.png",
-			mimeType: "image/png",
-			buffer: Buffer.from("not a png"),
-		});
+	await bad.getByLabel("Choose image").setInputFiles({
+		name: "fake.png",
+		mimeType: "image/png",
+		buffer: Buffer.from("not a png"),
+	});
 	const [rejected] = await Promise.all([
 		kit.waitForResponse((r) => r.request().method() === "POST"),
 		bad.getByRole("button", { name: "Upload image" }).click(),
@@ -380,6 +388,12 @@ try {
 	// Empty: Sora has no images and no companions.
 	await sora.goto(origin + "/?view=assets");
 	assert.equal(await sora.locator("main article").count(), 0);
+	await sora
+		.locator(".empty-list", { hasText: "No private images yet." })
+		.waitFor();
+	await sora
+		.locator(".empty-list", { hasText: "No AI companions yet." })
+		.waitFor();
 
 	// Search: Japanese, agent name, empty result, drafts hidden, long query refused.
 	await sora.goto(origin + "/?view=search");
