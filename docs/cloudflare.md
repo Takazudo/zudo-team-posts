@@ -47,7 +47,7 @@ A site protected by the [optional password gate](setup.md#optional-site-password
 | SITE_PASSWORD | Worker secret of at least 12 characters, unique to this environment. Share it with reviewers privately. |
 | SITE_GATE_LIMIT | Rate limit binding, 10 requests per 60 seconds, with a namespace id unique in the account. |
 
-The manifest must also show `runWorkerFirst: true`. Changing SITE_PASSWORD signs every visitor out of the gate without a redeploy. To lift the gate, rebuild with `siteGate` off and delete the SITE_PASSWORD secret.
+The manifest must also show `runWorkerFirst: true`. Changing SITE_PASSWORD signs every visitor out of the gate without a redeploy. This is the only way to revoke passes: Lock site clears one browser's cookie, but a copied pass stays valid until its 12-hour expiry. Rotate after removing a reviewer or suspecting a leak. To lift the gate, rebuild with `siteGate` off and delete the SITE_PASSWORD secret.
 
 Use **Settings → Variables and Secrets** or the equivalent secret input of the verified deploy command. Never use a public variable, log, repository secret dump, or example file for a real signing secret. A no-enrollment QA build deliberately omits MAIL and BOOTSTRAP_EMAIL; this is not a full installation.
 
