@@ -97,6 +97,33 @@ function query(overrides = {}) {
 }
 test("manual rehearsal requires exact workflow, owner, attempt and protected main", () => {
 	assert.equal(gate(env, query()).foundation, "11.1");
+	const verifyJobs = (...extra) => ({
+		"actions/runs/11/attempts/1/jobs": {
+			jobs: [
+				{
+					name: "foundation",
+					conclusion: "success",
+					steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+				},
+				...extra,
+			],
+		},
+	});
+	assert.equal(
+		gate(env, query(verifyJobs({ name: "visual", conclusion: "success" })))
+			.foundation,
+		"11.1",
+	);
+	for (const extra of [
+		{ name: "visual", conclusion: "failure" },
+		{ name: "visual", conclusion: "skipped" },
+		{
+			name: "foundation",
+			conclusion: "success",
+			steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+		},
+	])
+		assert.throws(() => gate(env, query(verifyJobs(extra))));
 	for (const field of Object.keys(env))
 		assert.throws(() => gate({ ...env, [field]: undefined }, query()), field);
 	for (const changes of [
