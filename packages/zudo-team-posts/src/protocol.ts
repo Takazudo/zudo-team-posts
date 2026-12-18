@@ -205,6 +205,9 @@ async function mcp(
 					content: [{ type: "text", text: JSON.stringify(data) }],
 					isError,
 				});
+			// Scope is checked before arguments, so a refusal reveals nothing.
+			if (!grant.scopes.includes(operation.scope))
+				return content(failure(new ArticleError("unavailable")), true);
 			try {
 				return content(
 					await execute(env, grant, operation, params.arguments ?? {}),
@@ -297,6 +300,10 @@ async function route(
 		(t) => t.definition.name === name && get === (t.scope === "read"),
 	);
 	if (!operation) return error(404, "not_found");
+	if (!grant.scopes.includes(operation.scope)) {
+		const result = failure(new ArticleError("unavailable"));
+		return Response.json(result, { status: result.status, headers });
+	}
 	try {
 		return json(await execute(env, grant, operation, input));
 	} catch (e) {
@@ -308,7 +315,20 @@ export async function handleProtocol(
 	request: Request,
 	env: Bindings,
 	clients?: readonly Client[],
-) {
+): Promise<Response> {
+	// HEAD answers exactly like GET, without a body.
+	if (request.method === "HEAD") {
+		const response = await handleProtocol(
+			new Request(request, { method: "GET" }),
+			env,
+			clients,
+		);
+		return new Response(null, {
+			status: response.status,
+			statusText: response.statusText,
+			headers: response.headers,
+		});
+	}
 	try {
 		const path = new URL(request.url).pathname;
 		if (path === "/api/auth/callback/google")

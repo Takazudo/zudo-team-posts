@@ -122,23 +122,39 @@ test("SSR pages: every role gets its expected status and private headers", async
 	assert.deepEqual(failures, []);
 });
 
-test("HEAD answers without a body and never with member content", async (t) => {
+test("HEAD answers exactly like GET, without a body", async (t) => {
 	const f = await matrixFixture(t);
+	const failures = [];
 	for (const [label, path, expected] of pages)
-		for (const role of roles) {
-			const res = await f.request(path(f.ids), {
-				method: "HEAD",
-				cookie: f.cookies[role],
-			});
-			assert.equal(await res.text(), "", label + " " + role);
-			const guest = path(f.ids).startsWith("/public");
-			// Guest reader routes implement HEAD; member routes refuse the method.
-			assert.equal(
-				res.status,
-				guest ? expected[role] : 403,
-				label + " " + role,
-			);
-		}
+		for (const role of roles)
+			for (const accept of ["text/html", "application/json"]) {
+				const init = { cookie: f.cookies[role], headers: { accept } };
+				const head = await f.request(path(f.ids), { ...init, method: "HEAD" });
+				const get = await f.request(path(f.ids), init);
+				await get.arrayBuffer();
+				if ((await head.text()) !== "")
+					failures.push(`${label} ${role} ${accept}: body`);
+				for (const name of ["cache-control", "content-type", "location"])
+					if (head.headers.get(name) !== get.headers.get(name))
+						failures.push(`${label} ${role} ${accept}: ${name}`);
+				if (head.status !== get.status)
+					failures.push(
+						`${label} ${role} ${accept}: ${head.status} != ${get.status}`,
+					);
+				if (accept === "text/html" && statusOf(head) !== expected[role])
+					failures.push(`${label} ${role}: ${statusOf(head)}`);
+			}
+	for (const path of [
+		"/ready",
+		"/.well-known/oauth-authorization-server",
+		"/.well-known/oauth-protected-resource/api/v1",
+	]) {
+		const head = await f.request(path, { method: "HEAD" });
+		const get = await f.request(path);
+		if (head.status !== get.status || (await head.text()) !== "")
+			failures.push(`${path}: ${head.status} != ${get.status}`);
+	}
+	assert.deepEqual(failures, []);
 });
 
 const key = () => crypto.randomUUID();
@@ -304,6 +320,17 @@ test("REST v1 grants exactly the consented scope and drops revoked members", asy
 			if (res.headers.get("cache-control") !== "private, no-store")
 				failures.push(`${label} ${scope}: cache`);
 		}
+	// Scope is checked before the request body.
+	const malformed = await f.request("/api/v1/publish", {
+		method: "POST",
+		headers: {
+			Authorization: "Bearer " + f.tokens["v1:read"],
+			"Content-Type": "application/json",
+		},
+		body: JSON.stringify({ unexpected: true }),
+	});
+	if (malformed.status !== 403)
+		failures.push("malformed out of scope " + malformed.status);
 	// Tokens are bound to their resource.
 	const cross = await f.request("/api/v1/search", {
 		headers: { Authorization: "Bearer " + f.tokens["mcp:read"] },
@@ -391,6 +418,14 @@ test("MCP lists and runs only consented tools and validates each one", async (t)
 			// A stale update is a conflict, not a permission failure.
 			if (permitted ? result.status === 403 : result.status !== 403)
 				failures.push(`${scope} ${tool}: ${JSON.stringify(result)}`);
+			// Scope is checked before arguments.
+			if (!permitted) {
+				const malformed = await call(f.tokens["mcp:" + scope], tool, { x: 1 });
+				if (malformed.status !== 403)
+					failures.push(
+						`${scope} ${tool} malformed: ${JSON.stringify(malformed)}`,
+					);
+			}
 			if (permitted && tool !== "search") {
 				const empty = await call(f.tokens["mcp:" + scope], tool, {});
 				if (empty.status !== 400)
@@ -463,7 +498,9 @@ test("OAuth metadata and token endpoint refuse malformed or replayed exchanges",
 		assert.equal(res.status, 400, label);
 		assert.match(res.headers.get("content-type"), /application\/json/, label);
 	}
-	assert.equal((await f.request("/oauth/token")).status, 404);
+	const wrongMethod = await f.request("/oauth/token");
+	assert.equal(wrongMethod.status, 405);
+	assert.equal(wrongMethod.headers.get("allow"), "POST");
 	// Consent requires a live member session.
 	for (const role of ["revoked", "anonymous"]) {
 		const res = await f.request(

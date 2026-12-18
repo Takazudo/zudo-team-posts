@@ -130,6 +130,13 @@ export async function withMember(
 		return reply(503);
 	}
 }
+export function withoutBody(response: Response) {
+	return new Response(null, {
+		status: response.status,
+		statusText: response.statusText,
+		headers: response.headers,
+	});
+}
 export function documentHtml(name: string) {
 	return page(home(name));
 }
@@ -386,7 +393,12 @@ export async function handle(
 	env: Bindings,
 	route: "home" | "ready" | "account",
 	views: Partial<TeamViews> = teamViews,
-) {
+): Promise<Response> {
+	// HEAD answers exactly like GET, without a body.
+	if (request.method === "HEAD")
+		return withoutBody(
+			await handle(new Request(request, { method: "GET" }), env, route, views),
+		);
 	try {
 		if (route === "ready") {
 			if (request.method !== "GET") return reply(405);
