@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { migrate, post, seed, worker } from "../scripts/local.mjs";
+import { migrate, worker } from "../scripts/local.mjs";
 import {
 	memberArticles,
 	memberMedia,
@@ -15,17 +15,42 @@ const png = readFileSync(
 );
 
 // One packaged Worker with every role the matrix needs. Synthetic data only.
-export async function matrixFixture(t) {
-	const mf = await worker(false, undefined, clients);
+// With `gate`, the site password gate is on and every request below carries a
+// valid site pass, so each table must give the same answers as without it.
+export const gatePassword = "synthetic matrix passphrase";
+export async function matrixFixture(t, { gate = false } = {}) {
+	const mf = await worker(
+		false,
+		undefined,
+		clients,
+		undefined,
+		gate ? { password: gatePassword, limit: 100 } : undefined,
+	);
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
 	const { origin } = await mf.ready;
+	let pass = "";
+	if (gate) {
+		const entry = await fetch(origin + "/__site-gate", {
+			method: "POST",
+			redirect: "manual",
+			headers: { origin },
+			body: new URLSearchParams({ password: gatePassword }),
+		});
+		assert.equal(entry.status, 303);
+		pass = entry.headers.get("set-cookie").split(";")[0];
+	}
 	const request = (path, { cookie = "", headers = {}, ...init } = {}) =>
 		fetch(origin + path, {
 			redirect: "manual",
 			...init,
-			headers: { ...(cookie ? { cookie } : {}), ...headers },
+			headers: {
+				...(cookie || pass
+					? { cookie: [cookie, pass].filter(Boolean).join("; ") }
+					: {}),
+				...headers,
+			},
 		});
 	const form = (path, values, cookie = "", headers = {}) =>
 		request(path, {
@@ -34,7 +59,18 @@ export async function matrixFixture(t) {
 			headers: { origin, ...headers },
 			body: new URLSearchParams(values),
 		});
-	const admin = await seed(mf, "Synthetic Admin");
+	const post = (_, values, cookie = "") => form("/account", values, cookie);
+	await post(mf, { action: "request", email: "admin@example.test" });
+	const admin = (
+		await post(mf, { action: "verify", code: mf.messages.at(-1).code })
+	).headers
+		.get("set-cookie")
+		.split(";")[0];
+	assert.equal(
+		(await post(mf, { action: "profile", name: "Synthetic Admin" }, admin))
+			.status,
+		303,
+	);
 	async function join(email, name) {
 		assert.equal(
 			(await post(mf, { action: "invite", email }, admin)).status,
@@ -198,6 +234,7 @@ export async function matrixFixture(t) {
 		mf,
 		db,
 		origin,
+		pass,
 		request,
 		form,
 		cookies: { admin, member, revoked: leaver, anonymous: "" },
