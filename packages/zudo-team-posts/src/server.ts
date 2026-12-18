@@ -15,6 +15,16 @@ export {
 } from "./notifications.js";
 
 import { articlePage } from "./reader.js";
+import { siteGate, siteGateEnabled } from "./gate.js";
+export {
+	gateView,
+	siteGate,
+	siteGateEnabled,
+	siteGateProblem,
+	siteGateType,
+	type SiteGateBindings,
+	type SiteGateType,
+} from "./gate.js";
 import { integrity } from "./resources.js";
 
 export * from "./domain.js";
@@ -130,6 +140,13 @@ export async function withMember(
 		return reply(503);
 	}
 }
+export function withoutBody(response: Response) {
+	return new Response(null, {
+		status: response.status,
+		statusText: response.statusText,
+		headers: response.headers,
+	});
+}
 export function documentHtml(name: string) {
 	return page(home(name));
 }
@@ -180,6 +197,7 @@ async function renderAccount(
 					: {}),
 				members,
 				back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
+				siteGate: siteGateEnabled(env),
 				sent: !me && !error && url.searchParams.has("sent"),
 				invitations: list,
 				invitationCancelled: me?.role === "admin" && notice === "cancelled",
@@ -386,7 +404,20 @@ export async function handle(
 	env: Bindings,
 	route: "home" | "ready" | "account",
 	views: Partial<TeamViews> = teamViews,
-) {
+): Promise<Response> {
+	return siteGate(request, env, () => route_(request, env, route, views));
+}
+async function route_(
+	request: Request,
+	env: Bindings,
+	route: "home" | "ready" | "account",
+	views: Partial<TeamViews>,
+): Promise<Response> {
+	// HEAD answers exactly like GET, without a body. The gate already ran.
+	if (request.method === "HEAD")
+		return withoutBody(
+			await route_(new Request(request, { method: "GET" }), env, route, views),
+		);
 	try {
 		if (route === "ready") {
 			if (request.method !== "GET") return reply(405);

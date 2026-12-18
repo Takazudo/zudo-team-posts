@@ -8,6 +8,31 @@ import { plan, ledger } from "./ledger.mjs";
 
 const disabled = process.argv[3] === "--fixture-qa";
 const google = process.argv[3] === "--fixture-google";
+const gated = process.argv[3] === "--fixture-gate";
+const gatePassword = randomBytes(18).toString("base64url");
+assert.equal(validate(fixture, true).siteGate, "off");
+assert.deepEqual(
+	Object.entries(
+		validate(
+			{ ...fixture, siteGate: "password", siteGateLimitNamespace: "1001" },
+			true,
+		),
+	).filter(([key]) => key.startsWith("siteGate")),
+	[
+		["siteGate", "password"],
+		["siteGateLimitNamespace", "1001"],
+	],
+);
+for (const patch of [
+	{ siteGate: "password" },
+	{ siteGate: "password", siteGateLimitNamespace: "0" },
+	{ siteGate: "password", siteGateLimitNamespace: 1001 },
+	{ siteGate: "off", siteGateLimitNamespace: "1001" },
+	{ siteGate: "on" },
+	{ siteGate: true },
+	{ siteGate: "password", siteGateLimitNamespace: "1001", SITE_PASSWORD: "x" },
+])
+	assert.throws(() => validate({ ...fixture, ...patch }, true));
 assert.equal(validate(fixture, true).googleSignIn, false);
 assert.equal(
 	validate({ ...fixture, googleSignIn: false }, true).googleSignIn,
@@ -103,7 +128,18 @@ assert.deepEqual(app.env, {
 	DB: { type: "d1", id: fixture.database },
 	MEDIA: { type: "r2", name: fixture.bucket },
 	...(disabled ? {} : { MAIL: { type: "worker", worker: mail.name } }),
-	ASSETS: { type: "assets" },
+	...(gated
+		? {
+				SITE_ASSETS: { type: "assets" },
+				SITE_GATE: { type: "text", value: "password" },
+				SITE_PASSWORD: { type: "secret" },
+				SITE_GATE_LIMIT: {
+					type: "rate-limit",
+					namespace: "1001",
+					simple: { limit: 10, period: 60 },
+				},
+			}
+		: { ASSETS: { type: "assets" } }),
 	BETTER_AUTH_URL: { type: "text", value: fixture.origin },
 	...(disabled ? {} : { BOOTSTRAP_EMAIL: { type: "secret" } }),
 	BETTER_AUTH_SECRET: { type: "secret" },
@@ -114,6 +150,7 @@ assert.deepEqual(app.env, {
 			}
 		: {}),
 });
+assert.equal(app.assets.runWorkerFirst, gated);
 const directory = `${output("app")}/assets`;
 assert.deepEqual(readdirSync(directory, { recursive: true }).sort(), [
 	"__zfb",
@@ -254,11 +291,25 @@ const mf = new Miniflare(
 		r2Buckets: ["MEDIA"],
 		assets: {
 			directory,
-			binding: "ASSETS",
-			routerConfig: { has_user_worker: true },
+			binding: gated ? "SITE_ASSETS" : "ASSETS",
+			routerConfig: {
+				has_user_worker: true,
+				invoke_user_worker_ahead_of_assets: gated,
+			},
 		},
+		...(gated
+			? {
+					ratelimits: {
+						SITE_GATE_LIMIT: {
+							namespace_id: "1001",
+							simple: { limit: 10, period: 60 },
+						},
+					},
+				}
+			: {}),
 		bindings: {
 			BETTER_AUTH_URL: fixture.origin,
+			...(gated ? { SITE_GATE: "password", SITE_PASSWORD: gatePassword } : {}),
 			...(google
 				? {
 						GOOGLE_CLIENT_ID: "fixture.apps.googleusercontent.com",
@@ -275,6 +326,47 @@ const mf = new Miniflare(
 	}),
 );
 try {
+	if (gated) {
+		const raw = mf.dispatchFetch.bind(mf);
+		const html = { headers: { Accept: "text/html" }, redirect: "manual" };
+		const page = await raw(`${fixture.origin}/account`, html);
+		assert.equal(page.status, 401);
+		assert.match(await page.text(), /<h1>Site password<\/h1>/);
+		assert.equal((await raw(`${fixture.origin}/team.css`)).status, 200);
+		assert.equal(
+			(await raw(`${fixture.origin}/__zfb/routes.json`, html)).status,
+			401,
+		);
+		const enter = (password) =>
+			raw(`${fixture.origin}/__site-gate`, {
+				method: "POST",
+				headers: {
+					Origin: fixture.origin,
+					"Content-Type": "application/x-www-form-urlencoded",
+				},
+				body: new URLSearchParams({ password, back: "/account" }).toString(),
+				redirect: "manual",
+			});
+		assert.equal((await enter("incorrect password")).status, 401);
+		const entry = await enter(gatePassword);
+		assert.equal(entry.status, 303);
+		assert.equal(entry.headers.get("location"), "/account");
+		const pass = entry.headers.get("set-cookie");
+		assert.match(
+			pass,
+			/^__Host-tp-site-gate=v1\.\d{10}\.[\w-]{43}; Path=\/; Max-Age=43200; HttpOnly; SameSite=Lax; Secure$/,
+		);
+		// Every following check runs as a visitor who already passed the gate.
+		const cookie = pass.split(";")[0];
+		mf.dispatchFetch = (url, init = {}) => {
+			const headers = new Headers(init.headers);
+			headers.set(
+				"Cookie",
+				[headers.get("Cookie"), cookie].filter(Boolean).join("; "),
+			);
+			return raw(url, { ...init, headers });
+		};
+	}
 	const db = await mf.getD1Database("DB");
 	const get = (path, headers = {}) =>
 		mf.dispatchFetch(fixture.origin + path, { headers, redirect: "manual" });

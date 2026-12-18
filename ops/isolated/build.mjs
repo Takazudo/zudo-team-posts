@@ -17,7 +17,8 @@ import { validate, fixture, firstInstall } from "./target.mjs";
 const input = process.argv[2];
 const qa = input === "--fixture-qa";
 const google = input === "--fixture-google";
-const synthetic = qa || google || input === "--fixture";
+const gate = input === "--fixture-gate";
+const synthetic = qa || google || gate || input === "--fixture";
 function privateInventory() {
 	try {
 		return JSON.parse(readFileSync(input, "utf8"));
@@ -29,7 +30,13 @@ const target = validate(
 	synthetic
 		? qa
 			? firstInstall
-			: { ...fixture, ...(google ? { googleSignIn: true } : {}) }
+			: {
+					...fixture,
+					...(google ? { googleSignIn: true } : {}),
+					...(gate
+						? { siteGate: "password", siteGateLimitNamespace: "1001" }
+						: {}),
+				}
 		: privateInventory(),
 	synthetic,
 );
@@ -51,6 +58,8 @@ for (const [kind, values] of Object.entries({
 		bootstrap,
 		disabled,
 		googleSignIn: target.googleSignIn,
+		siteGate: target.siteGate,
+		siteGateLimitNamespace: target.siteGateLimitNamespace,
 	},
 })) {
 	const cwd = resolve(root, kind);

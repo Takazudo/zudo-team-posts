@@ -1,4 +1,5 @@
 import { validRegistry } from "./registry.js";
+import { type SiteGateBindings, siteGateProblem } from "./gate.js";
 import { betterAuth } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -12,7 +13,7 @@ interface Statement {
 	}>;
 	run(): Promise<{ meta: { changes: number } }>;
 }
-export interface Bindings {
+export interface Bindings extends SiteGateBindings {
 	DB: {
 		prepare(sql: string): Statement;
 		batch<T>(
@@ -60,6 +61,7 @@ export async function ready(request: Request, env: Bindings) {
 	if (
 		!sameOrigin(request, env) ||
 		!hasSecret(env) ||
+		siteGateProblem(env) !== null ||
 		!validRegistry(JSON.parse(env.AGENT_CLIENTS ?? "[]")) ||
 		typeof env.MAIL?.fetch !== "function"
 	)

@@ -1,0 +1,193 @@
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import {
+	readFileSync,
+	writeFileSync,
+	appendFileSync,
+	lstatSync,
+} from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+const root = resolve(".cloudflare/output/v1/workers/default");
+import { protocolSource, routeSource } from "@takazudo/zudo-team-posts/routes";
+function prepare(action) {
+	if (action === "css") {
+		appendFileSync("public/team.css", readFileSync("app.css"));
+	} else if (action === "routes") {
+		if (readFileSync("protocol.tsx", "utf8") !== protocolSource)
+			throw Error("Review protocol.tsx before upgrading");
+		for (const [file, key] of [
+			["index", "home"],
+			["ready", "ready"],
+			["account", "account"],
+		]) {
+			if (readFileSync("pages/" + file + ".tsx", "utf8") !== routeSource(key))
+				throw Error(
+					"Review route changes for " + file + ".tsx. No files changed.",
+				);
+		}
+	} else if (action === "setup") {
+		const old = lstatSync(".dev.vars", { throwIfNoEntry: false });
+		if (!old)
+			writeFileSync(
+				".dev.vars",
+				"BETTER_AUTH_SECRET=" + randomBytes(32).toString("hex") + "\n",
+				{ flag: "wx", mode: 0o600 },
+			);
+		else if (!old.isFile() || old.mode & 0o077)
+			throw Error("Check local file permissions");
+		console.log(
+			"Local preview only. Run db:migrate:local then dev. Visit /account and use admin@example.test with the local terminal code.",
+		);
+	} else return false;
+	return true;
+}
+import { createServer } from "node:net";
+export async function worker(displayCodes = false, clients) {
+	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
+	if (
+		Object.keys(config.env).some(
+			(key) => !["DB", "MEDIA", "ASSETS"].includes(key),
+		)
+	)
+		throw Error("Unexpected local fixture binding");
+	const info = lstatSync(".dev.vars");
+	if (!info.isFile() || info.mode & 0o077)
+		throw Error("Check local file permissions");
+	const secret = /^BETTER_AUTH_SECRET=([a-f0-9]{64})$/m.exec(
+		readFileSync(".dev.vars", "utf8"),
+	)?.[1];
+	if (!secret) throw Error("Run setup:local first");
+
+	const listener = createServer();
+	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
+	const port = listener.address().port;
+	await new Promise((done) => listener.close(done));
+	const messages = [];
+
+	for (const [key, type] of Object.entries({
+		DB: "d1",
+		MEDIA: "r2",
+		ASSETS: "assets",
+	})) {
+		if (config.env[key]?.type !== type)
+			throw Error("Packaged binding mismatch: " + key);
+	}
+	const opts = convertV4MiniflareOptions({
+		host: "127.0.0.1",
+		port,
+		bindings: {
+			BETTER_AUTH_URL: "http://127.0.0.1:" + port,
+			BETTER_AUTH_SECRET: secret,
+			BOOTSTRAP_EMAIL: "admin@example.test",
+			AGENT_CLIENTS: clients
+				? JSON.stringify(clients)
+				: (/^AGENT_CLIENTS=(.+)$/m.exec(
+						readFileSync(".dev.vars", "utf8"),
+					)?.[1] ?? "[]"),
+		},
+		serviceBindings: {
+			MAIL: async (request) => {
+				const message = await request.json();
+				if (
+					message.origin !== "http://127.0.0.1:" + port ||
+					!message.email.endsWith("@example.test")
+				)
+					return new Response(null, { status: 400 });
+				messages.push(message);
+				if (displayCodes)
+					console.log("Local code for", message.email, message.code);
+				return new Response(null, { status: 204 });
+			},
+		},
+		compatibilityDate: config.compatibilityDate,
+		compatibilityFlags: config.compatibilityFlags,
+		modulesRoot: root + "/bundle",
+		modules: Object.keys(config.manifest.modules).map((path) => ({
+			type: "ESModule",
+			path: root + "/bundle/" + path,
+		})),
+		d1Databases: ["DB"],
+		r2Buckets: ["MEDIA"],
+		assets: {
+			directory: root + "/assets",
+			routerConfig: { has_user_worker: true },
+			binding: "ASSETS",
+		},
+	});
+	opts.resourcePersistencePath = resolve(".local/state");
+	return Object.assign(new Miniflare(opts), { messages });
+}
+export async function migrate(db, down = false) {
+	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008"];
+	const statements = [];
+	await db
+		.prepare(
+			"CREATE TABLE IF NOT EXISTS tp_migrations(id TEXT PRIMARY KEY, checksum TEXT NOT NULL)",
+		)
+		.run();
+	for (const id of down ? ids.reverse() : ids) {
+		const sql = (suffix) =>
+			readFileSync(
+				new URL(
+					import.meta.resolve(
+						"@takazudo/zudo-team-posts/migrations/" + id + suffix + ".sql",
+					),
+				),
+				"utf8",
+			);
+		const digest = createHash("sha256")
+			.update(sql(""))
+			.update(sql(".down"))
+			.digest("hex");
+		const row = await db
+			.prepare("SELECT checksum FROM tp_migrations WHERE id=?")
+			.bind(id)
+			.first();
+		if (row && row.checksum !== digest)
+			throw Error("Migration checksum mismatch");
+		if (Boolean(row) === !down) continue;
+		statements.push(
+			...sql(down ? ".down" : "")
+				.split("\n-- next\n")
+				.map((s) => db.prepare(s)),
+			down
+				? db.prepare("DELETE FROM tp_migrations WHERE id=?").bind(id)
+				: db.prepare("INSERT INTO tp_migrations VALUES (?,?)").bind(id, digest),
+		);
+	}
+	if (statements.length) await db.batch(statements);
+}
+if (import.meta.main && !prepare(process.argv[2])) {
+	const mf =
+		process.argv[2] === "serve"
+			? await worker(true)
+			: new Miniflare({
+					...convertV4MiniflareOptions({
+						host: "127.0.0.1",
+						modules: true,
+						script:
+							"export default {fetch(){return new Response(null,{status:404})}}",
+						d1Databases: ["DB"],
+					}),
+					resourcePersistencePath: resolve(".local/state"),
+				});
+	try {
+		const db = await mf.getD1Database("DB");
+		switch (process.argv[2]) {
+			case "up":
+				await migrate(db);
+				break;
+			case "down":
+				await migrate(db, true);
+				break;
+			case "serve":
+				console.log("Local preview", String(await mf.ready));
+				await new Promise((resolve) => process.once("SIGINT", resolve));
+				break;
+			default:
+				throw Error("Expected up, down or serve");
+		}
+	} finally {
+		await mf.dispose();
+	}
+}
