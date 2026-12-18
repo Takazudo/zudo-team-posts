@@ -22,7 +22,8 @@ export async function worker(
 	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
 	const port = listener.address().port;
 	await new Promise((done) => listener.close(done));
-	const messages = [];
+	const messages = [],
+		blocked = [];
 
 	for (const [key, type] of Object.entries({
 		DB: "d1",
@@ -35,7 +36,13 @@ export async function worker(
 	const opts = convertV4MiniflareOptions({
 		host: "127.0.0.1",
 		port,
-		outboundService: googleFixture?.fetch,
+		// Local runs never reach the network: only a test's simulated provider may answer.
+		outboundService:
+			googleFixture?.fetch ??
+			(async (request) => {
+				blocked.push(new URL(request.url).host);
+				throw Error("Local fixture blocks outbound requests");
+			}),
 		bindings: {
 			...(googleFixture?.id ? { GOOGLE_CLIENT_ID: googleFixture.id } : {}),
 			...(googleFixture?.secret
@@ -101,7 +108,7 @@ export async function worker(
 		},
 	});
 	if (persist) opts.resourcePersistencePath = resolve(".local/state");
-	return Object.assign(new Miniflare(opts), { messages });
+	return Object.assign(new Miniflare(opts), { messages, blocked });
 }
 export async function migrate(db, down = false, until = "0008") {
 	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008"].filter(
