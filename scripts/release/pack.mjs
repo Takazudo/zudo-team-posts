@@ -93,7 +93,7 @@ export function packPair(out) {
 				),
 			);
 			assert.equal(pack.name, name);
-			assert.equal(pack.version, "0.1.0");
+			assert.equal(pack.version, "0.2.0");
 			assert.deepEqual(pack.files.map((f) => f.path).sort(), files);
 			const archive = join(out, pack.filename);
 			const bytes = readFileSync(archive);

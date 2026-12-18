@@ -12,8 +12,8 @@ assert Path(path).stat().st_size <= 8_000_000
 assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == expected
 names = {
     "manifest.json",
-    "takazudo-zudo-team-posts-0.1.0.tgz",
-    "create-zudo-team-posts-0.1.0.tgz",
+    "takazudo-zudo-team-posts-0.2.0.tgz",
+    "create-zudo-team-posts-0.2.0.tgz",
 }
 with zipfile.ZipFile(path) as archive:
     entries = archive.infolist()

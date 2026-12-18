@@ -147,8 +147,8 @@ test("manual rehearsal requires exact workflow, owner, attempt and protected mai
 const bytes = Buffer.from("candidate");
 const packages = names.map((name) => ({
 	name,
-	filename: `${name.replace("@", "").replace("/", "-")}-0.1.0.tgz`,
-	version: "0.1.0",
+	filename: `${name.replace("@", "").replace("/", "-")}-0.2.0.tgz`,
+	version: "0.2.0",
 	size: bytes.length,
 	sha256: digest(bytes),
 	integrity: `sha512-${digest(bytes, "sha512", "base64")}`,
@@ -474,7 +474,7 @@ test("interruption permits only the missing phase after exact runtime readback",
 	const p = packages[0];
 	const dist = {
 		tarball:
-			"https://registry.npmjs.org/@takazudo/zudo-team-posts/-/zudo-team-posts-0.1.0.tgz",
+			"https://registry.npmjs.org/@takazudo/zudo-team-posts/-/zudo-team-posts-0.2.0.tgz",
 		integrity: p.integrity,
 		attestations: { provenance: {} },
 	};
