@@ -64,6 +64,7 @@ export async function exerciseReading(mf, context, cookie) {
 	await page.getByRole("link", { name: "Exit preview" }).click();
 	assert.equal(await page.locator("main [data-private=true]").count(), 1);
 	await page.getByRole("link", { name: "Assets" }).click();
+	await page.getByText("No private images yet.").waitFor();
 	await page.locator("input[name=label]").fill("Team icon");
 	await page
 		.locator("input[type=file]")
@@ -74,6 +75,19 @@ export async function exerciseReading(mf, context, cookie) {
 		await page.getByAltText("Team icon").evaluate((img) => img.naturalWidth),
 		1024,
 	);
+	await page.getByText(" / Team icon · Not used").waitFor();
+	assert.equal(await page.getByText("No private images yet.").count(), 0);
+	// Missing and hidden views share a not-found page inside the reader shell (#74).
+	const missing = await page.goto(url.href + "?view=collection&id=missing");
+	assert.equal(missing.status(), 404);
+	await page.getByRole("heading", { name: "Not available" }).waitFor();
+	await page.getByRole("link", { name: "My profile" }).waitFor();
+	await page
+		.locator("main")
+		.getByRole("link", { name: "Team feed" })
+		.first()
+		.click();
+	await page.waitForURL(/view=feed/);
 	await page.close();
 	await exerciseNavigation(context, url);
 	await exerciseEnhancements(context, articles, url);
