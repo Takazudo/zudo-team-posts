@@ -62,6 +62,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      axe-core:
+        specifier: 4.14.1
+        version: 4.14.1
       cf:
         specifier: 1.1.0
         version: 1.1.0(@types/node@26.6.12)
@@ -1194,6 +1197,10 @@ packages:
 
   '@types/ws@8.5.10':
     resolution: {integrity: sha512-vmQSUcfalpIq0R9q7uTo2lXs6eGIpt9wtnLdMv9LVpIjCA/+ufZRozlVoVelIYixx1ugCBKDhn89vnsEGOCx9A==}
+
+  axe-core@4.14.1:
+    resolution: {integrity: sha512-FHfa+lmNjQZfJz1q8wKqIDwC6DExcHt/pkjNQb09a3NPjCKg2rhu5qb2S4r76ASyFNNtuFooJpZe37OgudVGtQ==}
+    engines: {node: '>=4'}
 
   better-auth@1.7.30:
     resolution: {integrity: sha512-bUt7ZTJzSMkfWRclG1BQavhI4JQnPyucsnL35e27se8n6hUcr7j08oZ7bO4jiT7A58D/4iQLF0d4+u2i/0ifeA==}
@@ -2734,6 +2741,8 @@ snapshots:
   '@types/ws@8.5.10':
     dependencies:
       '@types/node': 26.6.12
+
+  axe-core@4.14.1: {}
 
   better-auth@1.7.30:
     dependencies:
