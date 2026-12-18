@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { digest, names } from "./pack.mjs";
+import { digest, names, version } from "./pack.mjs";
 
 const [name, archive] = process.argv.slice(2);
 assert.ok(names.includes(name));
 const id = "node_modules/" + name;
-const version = "0.1.0";
 const record = JSON.parse(readFileSync("package-lock.json")).packages[id];
 assert.equal(record.version, version);
 assert.equal(

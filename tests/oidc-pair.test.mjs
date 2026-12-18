@@ -367,3 +367,45 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 		);
 	}
 });
+
+test("the publish unpacker accepts only this version's three files", async () => {
+	const { execFileSync } = await import("node:child_process");
+	const { mkdtempSync } = await import("node:fs");
+	const { tmpdir } = await import("node:os");
+	const { join } = await import("node:path");
+	const { createHash } = await import("node:crypto");
+	const dir = mkdtempSync(join(tmpdir(), "unpack-"));
+	const zip = (files) => {
+		const path = join(dir, files.join("+").replace(/\//g, "_") + ".zip");
+		execFileSync("python3", [
+			"-I",
+			"-c",
+			"import sys, zipfile\nwith zipfile.ZipFile(sys.argv[1], 'w') as z:\n    for n in sys.argv[2:]: z.writestr(n, b'x')",
+			path,
+			...files,
+		]);
+		return [
+			path,
+			createHash("sha256").update(readFileSync(path)).digest("hex"),
+		];
+	};
+	const unpack = ([path, sum], out) =>
+		execFileSync(
+			"python3",
+			[
+				"-I",
+				"scripts/release/unpack-publish-pair.py",
+				path,
+				sum,
+				join(dir, out),
+			],
+			{ stdio: "pipe" },
+		);
+	const pair = (v) => [
+		"manifest.json",
+		`takazudo-zudo-team-posts-${v}.tgz`,
+		`create-zudo-team-posts-${v}.tgz`,
+	];
+	assert.doesNotThrow(() => unpack(zip(pair(version)), "ok"));
+	assert.throws(() => unpack(zip(pair("99.0.0")), "other"));
+});

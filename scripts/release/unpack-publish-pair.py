@@ -1,19 +1,27 @@
 """Extract only the three adjudicated files from a known immutable Actions ZIP."""
 
 import hashlib
+import json
 from pathlib import Path
+import re
 import stat
 import sys
 import zipfile
 
 path, expected, target = sys.argv[1:]
+root = Path(__file__).resolve().parents[2] / "packages"
+version = json.loads((root / "zudo-team-posts/package.json").read_text())["version"]
+assert version == json.loads(
+    (root / "create-zudo-team-posts/package.json").read_text()
+)["version"]
+assert re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version)
 target = Path(target)
 assert Path(path).stat().st_size <= 8_000_000
 assert hashlib.sha256(Path(path).read_bytes()).hexdigest() == expected
 names = {
     "manifest.json",
-    "takazudo-zudo-team-posts-0.1.0.tgz",
-    "create-zudo-team-posts-0.1.0.tgz",
+    f"takazudo-zudo-team-posts-{version}.tgz",
+    f"create-zudo-team-posts-{version}.tgz",
 }
 with zipfile.ZipFile(path) as archive:
     entries = archive.infolist()
