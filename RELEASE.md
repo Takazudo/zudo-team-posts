@@ -79,13 +79,24 @@ After any timeout inspect run logs, registry records, both tags, attestations an
 
 For data recovery stop writers, snapshot the database, media and user-owned config together, rehearse restoration in isolation and verify migration checksums and membership before returning service. Local rollback drops data. The consumer test uses disposable state and checks a restored synthetic row. An npm rollback cannot recover user data.
 
-### Initial 0.1.0 OIDC setup (inactive until N2/V1/N3)
+### OIDC publication setup (inactive until N2/V1/N3)
+
+`publish-team-posts.yml` publishes whichever version the reviewed
+`package.json` files carry at the dispatched SHA. Both packages must carry the
+same plain `MAJOR.MINOR.PATCH` version; a mismatch, a prerelease suffix or a
+setup naming another version fails closed before any write. Nothing in the
+workflow names a version, so each release reuses the same reviewed workflow
+under the same gates. The first release and every later release follow this
+section in full.
 
 `publish-team-posts.yml` never runs on a merge or push. An owner-only first
 dispatch from protected main is the only ingress, and execution fails closed
-without `TEAM_POSTS_010_RELEASE`. Do not configure this variable, tag rules,
+without `TEAM_POSTS_RELEASE`. Do not configure this variable, tag rules,
 environment or npm trust simply to test this workflow. Do not activate until
-the existing rights, independent V1 and explicit N3 gates are satisfied.
+the existing rights, independent V1 and explicit N3 gates are satisfied for the
+exact version being released. Clear the variable after each release so a stale
+setup can never meet a later candidate; a leftover value still fails closed
+because its `sha` and `version` cannot match a new candidate.
 
 Use the **same** trusted publisher entry for each of
 `@takazudo/zudo-team-posts` and `create-zudo-team-posts`:
@@ -98,24 +109,30 @@ Use the **same** trusted publisher entry for each of
 | Environment | `npm-release` |
 | Allowed additional actions | Direct `npm publish` only; no dist-tag administration |
 
-Both names must already have an independently reviewed first-use reservation.
-This workflow will neither reserve names nor send a staged 0.1.0. A name
-reservation, including any public placeholder, requires separate explicit
-scope. Do not overwrite any preexisting name/version. Save npm trust only once
+For the first release both names must already have an independently reviewed
+first-use reservation, and the registry must hold only that placeholder. For a
+later release the registry's `latest` must be the reviewed previous release,
+and no version newer than or equal to the candidate may exist. This workflow
+will neither reserve names nor send a staged version. A name reservation,
+including any public placeholder, requires separate explicit scope. Do not
+overwrite any preexisting name/version. Save npm trust only once
 the reviewed workflow exists in the repository and an activation time within
 npm's first-use two-day window is realistic. No repository npm secret is used.
 
 Before recording the setup, independently confirm classic main, both exact npm
 entries, the full GitHub tag rule with no bypass actors, and the deployment
-environment. Use one active tag ruleset covering **only**
-`refs/tags/team-posts-attempt/0.1.0/runtime` and
-`refs/tags/team-posts-attempt/0.1.0/initializer`, requiring restrictions on
-update and deletion, no exclusions and no bypass. Do not restrict initial ref
-creation. Create `npm-release` with an exact `main` branch deployment policy,
+environment. Use one active tag ruleset whose include list holds **only** exact
+attempt markers of the form `refs/tags/team-posts-attempt/<version>/runtime`
+and `refs/tags/team-posts-attempt/<version>/initializer`. It must include both
+markers of the version being released; it may keep earlier versions' markers
+so they stay protected, but no pattern, wildcard or other ref. Require
+restrictions on update and deletion, no exclusions and no bypass. Do not
+restrict initial ref creation. Adding the new version's markers updates the
+ruleset, so record its new `updated_at` in the setup. Create `npm-release` with an exact `main` branch deployment policy,
 the sole owner as its required reviewer, self-review allowed, and admin bypass
-disabled, as required by N3 above. The first release retains these existing
-explicit approval gates; retiring one for later releases requires a separate
-reviewed policy change, not an environment toggle.
+disabled, as required by N3 above. Every release retains these explicit
+approval gates; retiring one requires a separate reviewed policy change, not an
+environment toggle.
 
 The JSON below specifies the **schema**, not a value to copy live. Populate
 only from the independent record. Retain the original approval and the exact
@@ -135,9 +152,10 @@ A repository variable is not an alternative to the owner decision.
   "environment": 0,
   "tagRule": 0,
   "ruleUpdated": "<exact tag ruleset updated_at>",
-  "bootstrap": [
-    {"version": "<authorized runtime placeholder version>", "integrity": "<its exact npm SHA-512 integrity>"},
-    {"version": "<authorized initializer placeholder version>", "integrity": "<its exact npm SHA-512 integrity>"}
+  "version": "<the exact version in both reviewed package.json files>",
+  "previous": [
+    {"version": "<runtime placeholder, or the runtime release currently on latest>", "integrity": "<its exact npm SHA-512 integrity>"},
+    {"version": "<initializer placeholder, or the initializer release currently on latest>", "integrity": "<its exact npm SHA-512 integrity>"}
   ]
 }
 ```
@@ -148,18 +166,23 @@ owner must personally record the unedited line below on #14, only after
 reviewing the approved exact candidate and publication consequences:
 
 ```text
-authorize-release <full-sha> <rehearsal-run>.1 <receipt-sha256> <artifact-zip-sha256> latest @takazudo/zudo-team-posts@0.1.0 create-zudo-team-posts@0.1.0
+authorize-release <full-sha> <rehearsal-run>.1 <receipt-sha256> <artifact-zip-sha256> latest @takazudo/zudo-team-posts@<version> create-zudo-team-posts@<version>
 ```
+
+`<version>` is the exact release version, the same in both package names and in
+the setup. A line for one version never authorizes another.
 
 Neither a rehearsal acknowledgement nor an environment approval alone is
 sufficient. The workflow downloads the original Actions ZIP
 and checks the three expected entries and their SHA-256/SHA-512 proofs. There
 is no build in the write path. The protected environment remains an
-independent GitHub gate for each publish job. Do not copy this 0.1.0 setup to a
-subsequent release or renew it to bypass a changed candidate.
+independent GitHub gate for each publish job. Never copy one release's setup,
+acceptance or authorization to a subsequent release, or renew it to bypass a
+changed candidate; each release needs its own fresh N2, V1 and N3 records.
 
-Each package gets one durable create-only annotated tag tied to the run and
-setup. Only the isolated publish jobs receive `id-token: write`; claim and
+Each package gets one durable create-only annotated tag per version, tied to
+the run and setup. Publishes of any version share one concurrency group, so
+two releases can never run at once. Only the isolated publish jobs receive `id-token: write`; claim and
 registry verification cannot obtain OIDC. Publishing sets `latest` directly.
 Separate readback verifies public download bytes, signed provenance and GitHub
 identity, then performs a fresh public-registry installation. The initializer

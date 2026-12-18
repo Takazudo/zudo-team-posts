@@ -1,12 +1,12 @@
 name: Publish Team Posts candidate pair
-run-name: Publish Team Posts 0.1.0 from reviewed main
+run-name: Publish the reviewed Team Posts pair from main
 on: workflow_dispatch
 concurrency:
-  group: team-posts-npm-0.1.0
+  group: team-posts-npm-publish
   cancel-in-progress: false
 permissions: {}
 env:
-  TEAM_POSTS_010_RELEASE: ${{ vars.TEAM_POSTS_010_RELEASE }}
+  TEAM_POSTS_RELEASE: ${{ vars.TEAM_POSTS_RELEASE }}
 jobs:
   claim-runtime:
     if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1'
@@ -135,11 +135,13 @@ jobs:
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
         run: node scripts/release/publish-pair.mjs verify runtime "$RUNNER_TEMP/pair" "$RUNNER_TEMP/verified.tgz"
       - name: Install afresh from the public registry
+        env:
+          VERSION: ${{ steps.locate.outputs.version }}
         run: |
           mkdir "$RUNNER_TEMP/consumer"
           cd "$RUNNER_TEMP/consumer"
           printf '{"private":true,"type":"module"}\n' > package.json
-          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org @takazudo/zudo-team-posts@0.1.0
+          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org "@takazudo/zudo-team-posts@$VERSION"
           node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" @takazudo/zudo-team-posts "$RUNNER_TEMP/verified.tgz"
           node --input-type=module -e 'await import("@takazudo/zudo-team-posts")'
   claim-initializer:
@@ -270,15 +272,17 @@ jobs:
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
         run: node scripts/release/publish-pair.mjs verify initializer "$RUNNER_TEMP/pair" "$RUNNER_TEMP/verified.tgz"
       - name: Install afresh from the public registry
+        env:
+          VERSION: ${{ steps.locate.outputs.version }}
         run: |
           mkdir "$RUNNER_TEMP/consumer"
           cd "$RUNNER_TEMP/consumer"
           printf '{"private":true,"type":"module"}\n' > package.json
-          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org create-zudo-team-posts@0.1.0
+          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org "create-zudo-team-posts@$VERSION"
           node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" create-zudo-team-posts "$RUNNER_TEMP/verified.tgz"
           node node_modules/create-zudo-team-posts/bin/create-zudo-team-posts.js generated --yes --no-git --no-install
           cd generated
-          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; assert.equal(JSON.parse(readFileSync("package.json")).dependencies["@takazudo/zudo-team-posts"],"0.1.0")'
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; assert.equal(JSON.parse(readFileSync("package.json")).dependencies["@takazudo/zudo-team-posts"],process.env.VERSION)'
           node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
-          node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" @takazudo/zudo-team-posts "$RUNNER_TEMP/pair/takazudo-zudo-team-posts-0.1.0.tgz"
+          node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" @takazudo/zudo-team-posts "$RUNNER_TEMP/pair/takazudo-zudo-team-posts-$VERSION.tgz"
           node --input-type=module -e 'await import("@takazudo/zudo-team-posts")'
