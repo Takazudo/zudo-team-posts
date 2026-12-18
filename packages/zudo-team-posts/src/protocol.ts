@@ -2,6 +2,7 @@ import { googleCallback } from "./google.js";
 import { guest } from "./publicview.js";
 import { validRegistry, type Client } from "./registry.js";
 import type { Bindings } from "./auth.js";
+import { siteGate, staticAsset } from "./gate.js";
 import {
 	agentArticles,
 	ArticleError,
@@ -311,14 +312,23 @@ async function route(
 		return Response.json(result, { status: result.status, headers });
 	}
 }
-export async function handleProtocol(
+const protocolRoute =
+	/^\/(?:api\/(?:mcp|v1(?:\/.*)?)|oauth\/(?:authorize|token)|connections|\.well-known\/oauth-(?:authorization-server|protected-resource\/api\/(?:mcp|v1)))$/;
+export function handleProtocol(
+	request: Request,
+	env: Bindings,
+	clients?: readonly Client[],
+) {
+	return siteGate(request, env, () => protocol(request, env, clients));
+}
+async function protocol(
 	request: Request,
 	env: Bindings,
 	clients?: readonly Client[],
 ): Promise<Response> {
 	// HEAD answers exactly like GET, without a body.
 	if (request.method === "HEAD") {
-		const response = await handleProtocol(
+		const response = await protocol(
 			new Request(request, { method: "GET" }),
 			env,
 			clients,
@@ -335,6 +345,8 @@ export async function handleProtocol(
 			return await googleCallback(request, env);
 		if (path === "/public" || path.startsWith("/public/"))
 			return guest(request, env);
+		// The catch-all route reaches here for paths no Team Posts route claims.
+		if (!protocolRoute.test(path)) return await staticAsset(request, env);
 		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");
 		if (!validRegistry(registry)) return error(503, "unavailable");
 		return await route(request, env, registry);

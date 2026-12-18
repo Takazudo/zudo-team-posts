@@ -74,9 +74,24 @@ function disjoint(p, resources) {
 export function validate(input, synthetic = false) {
 	if (!input || typeof input !== "object" || Array.isArray(input))
 		throw Error("Incomplete isolated inventory");
-	const { googleSignIn = false, ...t } = input;
+	const {
+		googleSignIn = false,
+		siteGate = "off",
+		siteGateLimitNamespace,
+		...t
+	} = input;
 	if (typeof googleSignIn !== "boolean")
 		throw Error("googleSignIn must be true or false");
+	// The password itself is a Worker secret and never part of the inventory.
+	if (
+		siteGate === "password"
+			? typeof siteGateLimitNamespace !== "string" ||
+				!/^[1-9][0-9]{0,9}$/.test(siteGateLimitNamespace)
+			: siteGate !== "off" || siteGateLimitNamespace !== undefined
+	)
+		throw Error(
+			"siteGate must be off, or password with siteGateLimitNamespace",
+		);
 	const disabled = exact(t, firstInstall);
 	const {
 		app,
@@ -115,5 +130,10 @@ export function validate(input, synthetic = false) {
 				[origin, ...envelope].some((x) => x.endsWith(".test"))))
 	)
 		throw Error("Incomplete or overlapping isolated inventory");
-	return { ...t, googleSignIn };
+	return {
+		...t,
+		googleSignIn,
+		siteGate,
+		...(siteGate === "password" ? { siteGateLimitNamespace } : {}),
+	};
 }

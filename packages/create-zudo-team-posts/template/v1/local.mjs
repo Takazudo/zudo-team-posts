@@ -44,18 +44,27 @@ function prepare(action) {
 import { createServer } from "node:net";
 export async function worker(displayCodes = false, clients) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
-	if (
-		Object.keys(config.env).some(
-			(key) => !["DB", "MEDIA", "ASSETS"].includes(key),
-		)
-	)
+	const gate = config.env.SITE_GATE?.value === "password";
+	const assets = gate ? "SITE_ASSETS" : "ASSETS";
+	const expected = gate
+		? {
+				DB: "d1",
+				MEDIA: "r2",
+				SITE_ASSETS: "assets",
+				SITE_GATE: "text",
+				SITE_PASSWORD: "secret",
+				SITE_GATE_LIMIT: "rate-limit",
+			}
+		: { DB: "d1", MEDIA: "r2", ASSETS: "assets" };
+	if (Object.keys(config.env).some((key) => !Object.hasOwn(expected, key)))
 		throw Error("Unexpected local fixture binding");
 	const info = lstatSync(".dev.vars");
 	if (!info.isFile() || info.mode & 0o077)
 		throw Error("Check local file permissions");
-	const secret = /^BETTER_AUTH_SECRET=([a-f0-9]{64})$/m.exec(
-		readFileSync(".dev.vars", "utf8"),
-	)?.[1];
+	const vars = readFileSync(".dev.vars", "utf8");
+	const secret = /^BETTER_AUTH_SECRET=([a-f0-9]{64})$/m.exec(vars)?.[1];
+	// Without a local SITE_PASSWORD line the gated preview stays closed.
+	const sitePassword = /^SITE_PASSWORD=(.+)$/m.exec(vars)?.[1];
 	if (!secret) throw Error("Run setup:local first");
 
 	const listener = createServer();
@@ -64,11 +73,7 @@ export async function worker(displayCodes = false, clients) {
 	await new Promise((done) => listener.close(done));
 	const messages = [];
 
-	for (const [key, type] of Object.entries({
-		DB: "d1",
-		MEDIA: "r2",
-		ASSETS: "assets",
-	})) {
+	for (const [key, type] of Object.entries(expected)) {
 		if (config.env[key]?.type !== type)
 			throw Error("Packaged binding mismatch: " + key);
 	}
@@ -79,6 +84,12 @@ export async function worker(displayCodes = false, clients) {
 			BETTER_AUTH_URL: "http://127.0.0.1:" + port,
 			BETTER_AUTH_SECRET: secret,
 			BOOTSTRAP_EMAIL: "admin@example.test",
+			...(gate
+				? {
+						SITE_GATE: "password",
+						...(sitePassword ? { SITE_PASSWORD: sitePassword } : {}),
+					}
+				: {}),
 			AGENT_CLIENTS: clients
 				? JSON.stringify(clients)
 				: (/^AGENT_CLIENTS=(.+)$/m.exec(
@@ -108,10 +119,23 @@ export async function worker(displayCodes = false, clients) {
 		})),
 		d1Databases: ["DB"],
 		r2Buckets: ["MEDIA"],
+		...(gate
+			? {
+					ratelimits: {
+						SITE_GATE_LIMIT: {
+							namespace_id: config.env.SITE_GATE_LIMIT.namespace,
+							simple: config.env.SITE_GATE_LIMIT.simple,
+						},
+					},
+				}
+			: {}),
 		assets: {
 			directory: root + "/assets",
-			routerConfig: { has_user_worker: true },
-			binding: "ASSETS",
+			routerConfig: {
+				has_user_worker: true,
+				invoke_user_worker_ahead_of_assets: config.assets.runWorkerFirst,
+			},
+			binding: assets,
 		},
 	});
 	opts.resourcePersistencePath = resolve(".local/state");

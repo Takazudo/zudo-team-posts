@@ -1,3 +1,7 @@
+# Unreleased
+
+Generated `cloudflare.config.ts` declares `siteGate.type` (`off` by default) and `local.mjs` previews a gated build with a local `SITE_PASSWORD`.
+
 # 0.1.0 (unreleased)
 
 Generate a private app pinned to runtime 0.1.0 with local setup, route checks and reversible migrations.
