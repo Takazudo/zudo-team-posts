@@ -3181,7 +3181,8 @@ html.writing-full {
 .writer dialog .recovery small {
 	color: var(--sub);
 }
-@media (max-width: 740px) {
+/* Compact editor bar: below ~800px the actions overflow one row, so the publication controls take their own row. */
+@media (max-width: 820px) {
 	.writer .actions {
 		flex-wrap: wrap;
 		row-gap: 10px;

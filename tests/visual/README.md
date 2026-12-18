@@ -3,7 +3,7 @@
 Screen-level checks of the real routes on the local Miniflare installation (issue #65).
 
 - `fixture.mjs` builds a synthetic team on top of `tests/history-fixture.mjs`: three members (admin, co-editor, reader), en/ja articles, a draft, checkpoints, a publication, comments, inbox items and guest reading with one approved release. All visible timestamps are moved onto 2025-03-14 12:00 UTC, keeping their hourly spacing, and the browser clock is frozen. Captures are byte-identical across runs.
-- `screens.mjs` is the data-only screen matrix (21 screens, light and dark, 174 captures). Core screens use every breakpoint side (360, 390, 768, 1023, 1024, 1279, 1280, 1440); the rest use 390, 768 and 1440. A different fixture only has to provide the same `paths` keys.
+- `screens.mjs` is the data-only screen matrix (21 screens, light and dark, 174 captures). Core screens use every breakpoint side (360, 390, 768, 1023, 1024, 1279, 1280, 1440), the editor adds the compact action bar boundary (741, 800, 820, 821); the rest use 390, 768 and 1440. A different fixture only has to provide the same `paths` keys.
 - `run.mjs` captures each screen (reduced motion, animations off, caret hidden), compares it with `baselines/`, runs axe-core (pinned, WCAG 2.0/2.1/2.2 A and AA tags) at the narrowest and widest width per scheme, walks the first 12 Tab stops checking for a visible `:focus-visible` ring, checks horizontal overflow and asserts role refusals by status.
 - `known-issues.json` lists accepted findings with their tracking issue. Anything else fails.
 

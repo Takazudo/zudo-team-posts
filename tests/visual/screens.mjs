@@ -30,7 +30,13 @@ export const screens = [
 	},
 	{ id: "article-ja", role: "coeditor", path: "articleJa", widths: sideWidths },
 	{ id: "article-reader", role: "reader", path: "article", widths: sideWidths },
-	{ id: "editor", role: "admin", path: "editor", widths: allWidths },
+	// The editor also covers the compact action bar boundary (#73).
+	{
+		id: "editor",
+		role: "admin",
+		path: "editor",
+		widths: [360, 390, 741, 768, 800, 820, 821, 1023, 1024, 1279, 1280, 1440],
+	},
 	{ id: "editor-new", role: "admin", path: "editorNew", widths: sideWidths },
 	{ id: "history", role: "admin", path: "history", widths: allWidths },
 	{ id: "drafts", role: "admin", path: "drafts", widths: sideWidths },
