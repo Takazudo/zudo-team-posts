@@ -268,6 +268,8 @@ export async function authorization(
 			{ headers },
 		);
 	}
+	if (path === "/oauth/token")
+		return error(405, "method_not_allowed", { Allow: "POST" });
 	if (!["/oauth/authorize", "/connections"].includes(path))
 		return error(404, "not_found");
 	if (!sameOrigin(request, env) || (!get && request.method !== "POST"))

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
 	copyFileSync,
 	existsSync,
@@ -7,11 +8,10 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { chromium } from "playwright";
-import { frozen, signedIn, visualFixture } from "./fixture.mjs";
+import { frozen, gatePassword, signedIn, visualFixture } from "./fixture.mjs";
 import { denied, schemes, screens } from "./screens.mjs";
 
 // Tolerance policy (docs: tests/visual/README.md). A pixel differs when any
@@ -40,7 +40,7 @@ const started = Date.now();
 const browser = await chromium.launch({
 	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 });
-const fixture = await visualFixture(browser);
+const fixture = await visualFixture();
 const report = {
 	tolerance,
 	shard: `${shard}/${shards}`,
@@ -53,6 +53,10 @@ const report = {
 };
 const fail = (message) => report.failures.push(message);
 const cookieOf = (role) => (role === "guest" ? null : fixture.cookies[role]);
+const originOf = (screen) =>
+	screen.server === "gate" ? fixture.gateUrl : fixture.url;
+const urlOf = (screen) =>
+	new URL(fixture.paths[screen.path], originOf(screen)).href;
 const comparer = await browser.newPage();
 
 // Japanese falls back to system fonts, so record which one rendered the
@@ -76,7 +80,7 @@ const tofu = await comparer.evaluate((text) => {
 	};
 	const missing = draw("\u{10FFFD}");
 	return [...text].filter((ch) => draw(ch) === missing);
-}, "春の展示準備搬入金曜日午前中折り目良くなりました桟橋東側移");
+}, "海と川を刷り分ける生成りの紙で青を二色に記録折り目は桟橋東側移空");
 if (tofu.length) fail(`CJK glyphs render as missing boxes: ${tofu.join("")}`);
 
 async function compare(actual, baseline) {
@@ -156,6 +160,19 @@ async function applyState(page, state) {
 	if (state === "drawer") {
 		await page.getByRole("button", { name: "Open navigation" }).click();
 		await page.locator("dialog[data-drawer][open]").waitFor();
+	}
+	if (state === "gate-error") {
+		await page.getByLabel("Password").fill("incorrect password");
+		await page.getByRole("button", { name: "Enter site" }).click();
+		await page.getByRole("alert").waitFor();
+	}
+	if (state === "gate-logout") {
+		await page.getByLabel("Password").fill(gatePassword);
+		await page.getByRole("button", { name: "Enter site" }).click();
+		await page.waitForURL(/\/account\?back=/);
+		await page.getByRole("button", { name: "Lock site" }).click();
+		await page.waitForURL(/\/__site-gate$/);
+		await page.waitForLoadState("networkidle");
 	}
 }
 
@@ -246,7 +263,7 @@ try {
 	for (const screen of mine) {
 		const context = await signedIn(
 			browser,
-			fixture.url,
+			originOf(screen),
 			cookieOf(screen.role),
 			{
 				reducedMotion: "reduce",
@@ -263,11 +280,14 @@ try {
 			await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
 			for (const width of screen.widths) {
 				await page.setViewportSize({ width, height: 900 });
-				const response = await page.goto(
-					new URL(fixture.paths[screen.path], fixture.url).href,
-					{ waitUntil: "networkidle" },
+				const response = await page.goto(urlOf(screen), {
+					waitUntil: "networkidle",
+				});
+				assert.equal(
+					response.status(),
+					screen.status ?? 200,
+					`${screen.id} ${width}`,
 				);
-				assert.equal(response.status(), 200, `${screen.id} ${width}`);
 				if (screen.state) await applyState(page, screen.state);
 				await settle(page, screen.state);
 				const name = `${screen.id}/${scheme}-${width}.png`;
@@ -338,9 +358,7 @@ try {
 			width: screen.state ? screen.widths[0] : 1440,
 			height: 900,
 		});
-		await page.goto(new URL(fixture.paths[screen.path], fixture.url).href, {
-			waitUntil: "networkidle",
-		});
+		await page.goto(urlOf(screen), { waitUntil: "networkidle" });
 		if (screen.state) await applyState(page, screen.state);
 		await keyboard(page, screen);
 		for (const message of errors)
@@ -356,6 +374,7 @@ try {
 	);
 	await browser.close();
 	await fixture.mf.dispose();
+	await fixture.gate.dispose();
 }
 console.log(
 	`Visual shard ${shard}/${shards}: ${report.captures.length} captures, ${report.a11y.length} a11y findings, ${report.failures.length} failures in ${report.seconds}s`,

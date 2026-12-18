@@ -15,6 +15,27 @@ Open the printed loopback address. Sign in as `admin@example.test` and enter the
 
 Open `/ready` on the canonical origin. A bodyless 204 requires the migrated schema, private storage, a signing secret, the mail binding and a valid bootstrap address before enrollment or an active administrator afterward. Missing configuration gives a bodyless 503. Readiness never sends mail. It cannot verify remote delivery. Stop the server before changing the local database. Run `pnpm db:rollback:local` to erase all local members, sessions, codes and audit history, then `pnpm db:migrate:local` to recreate the schema. The server and these commands use the same ignored `.local/state` directory. Tests use temporary storage.
 
+## Start with the Studio pals fixture
+
+For a populated local team instead of an empty one:
+
+```sh
+pnpm build
+pnpm db:reset:local   # erase .local/state, migrate, seed the fixture
+pnpm dev:fixture      # serve; seeds first if the database is empty
+pnpm dev:fixture -- --google   # also simulate Google sign-in
+```
+
+`pnpm dev:fixture` prints two loopback addresses: the Worker and a **quick sign-in** page. The quick sign-in page lists the synthetic identities: Kit Vale (admin), Mina Sato (member) and 空 Sora (member, co-editor). Choosing one runs the normal email-code sign-in on the server side and hands the session cookie to your browser. Ren Ito is revoked and cannot sign in, and `aki@example.test` holds a pending invitation. For the guest reader, open `/public` in a private window.
+
+The fixture is written through the product's own forms, member services and triggers (`scripts/fixtures/studio-pals.mjs`). It contains English and Japanese articles in every lifecycle state: published with co-edited history and an image, draft only, withdrawn, and agent-written through the registered `notes` client. It also has comments, a star, a shared collection, inbox notifications, and guest reading with two approved releases. Content is fixed, while ids, codes and timestamps come from the product. Stop the server, then run `pnpm db:reset:local` to return to the fixture.
+
+The fixture turns on Slack notifications for the synthetic `fixture-news` channel, so each first publication leaves one outbox event. While `pnpm dev:fixture` runs, it delivers due events every two seconds through the runtime's own simulation (`simulateNext` with `FakeNotifications`, see [notification simulation](notification-simulation.md)). It prints each message and lists it on the quick sign-in page. Nothing is sent to Slack.
+
+With `--google`, the Worker gets Google credentials that only a local provider answers, which is the same simulation as `tests/google.test.mjs`. The quick sign-in page then offers **connect** and **sign in with Google** for each active identity. The helper starts the product's Google form action, approves the synthetic account and returns your browser to the real callback with a mock code. Google sign-in is invite-only, so connect while signed in first, then sign out and sign in with Google.
+
+Quick sign-in and the fixture exist only in `scripts/fixtures/`. They are not part of the runtime package, the example Worker or the initializer, and `tests/fixtures.test.mjs` packs both packages the way the release does, generates an app with the packed initializer, and fails if any fixture marker appears in them. Every local Worker blocks outbound requests: only a simulated provider (the Google fixture in `tests/google.test.mjs` or `--google`) can answer, and anything else fails closed and is recorded in `mf.blocked`. Mail and Slack stay in the in-memory sinks described above.
+
 ## Verify the package
 
 ```sh
@@ -121,6 +142,30 @@ Use a browser with native dialog command support. Open Edit profile or Invite me
 To review locally, run `pnpm verify` with Chromium installed. Inspect `dist/evidence` for profile and invite captures, focused errors, and member and administrator states. For manual review run `pnpm db:migrate:local`, then `pnpm dev`. Use only the printed loopback address, `admin@example.test` and the synthetic code printed locally. Navigate from Your account to Edit profile or Invite member. The local fixture accepts only example.test mail and never forwards delivery.
 
 Compile the shell styles into the existing same-origin `/team.css`. Use classes, server-rendered markup and guarded same-origin images. Keep the default deny policy, same-origin form and asset restrictions, frame protection and private response headers intact. Do not inject inline styles, scripts or serialized account data. If a future enhancement needs a new asset type, review that directive and its exact sources separately and test with the packaged Worker. Check keyboard recovery, native form submission, CSP violations and the public asset inventory before integration.
+
+## Optional site password gate
+
+A host can put the whole site behind one shared password, for example on a staging installation reviewed by people outside the team. Configure it in `cloudflare.config.ts` with `siteGate.type`:
+
+| `siteGate.type` | Behavior |
+| --- | --- |
+| `off` (default) | Unchanged. Static files use the `ASSETS` binding and the platform serves them before the Worker. |
+| `password` | Every request needs a site pass first. Static files move to the `SITE_ASSETS` binding and `runWorkerFirst` is on, so the runtime checks the pass before it serves `/team.css`, images, guest pages, account pages, REST, MCP and OAuth routes. |
+
+Password mode needs four Worker bindings, all produced by the generated `cloudflare.config.ts`: `SITE_GATE` (text `password`), `SITE_PASSWORD` (Worker secret, at least 12 characters), `SITE_ASSETS` (static assets) and `SITE_GATE_LIMIT` (a Workers rate limit of 10 attempts per minute per client address; choose a namespace id that is unique in the account). Never put the password in the config, the repository, a URL or a log. If any binding is missing or unsafe, or an `ASSETS` binding is still present, the gate fails closed: pages answer 503 with a short notice, machine paths answer a JSON 503 and `/ready` returns 503.
+
+What the password grants:
+
+- Entry to the site and, at most, content already eligible for guest reading. Public reading still needs its own administrator approval, and revoking an approval removes the article and its images at once.
+- Never a member identity, management rights, drafts, writing, agent permissions, REST tokens or MCP access. Members still sign in with their own code or Google account after passing the gate. A member session without a site pass is still stopped at the gate.
+
+The pass is an `HttpOnly`, `SameSite=Lax`, host-only cookie named `__Host-tp-site-gate` (`tp-site-gate` on the plain-HTTP loopback preview). It lasts 12 hours, is bound to the password and the canonical origin, and becomes invalid when `SITE_PASSWORD` changes or when presented to another environment. The pass is a bearer value: **Lock site** removes it from that browser only and cannot revoke a copy taken elsewhere before its 12-hour expiry. To revoke every outstanding pass at once, rotate `SITE_PASSWORD`. Gate responses and every gated response are `private, no-store` with `Vary: Cookie`.
+
+Only three paths answer without a pass: the form at `/__site-gate` (GET shows it, POST checks the password), its stylesheet `/team.css`, and `/ready`, which reports readiness only. `POST /__site-gate/logout` clears the pass; signed-in or not, Your account shows **Lock site** while the gate is on. Login and logout accept only same-origin form posts, and the return address is limited to a path on the same site. Browsers asking for HTML receive the form with status 401; API, OAuth discovery, MCP, image and other non-HTML requests receive `401 {"error":"site_password_required"}` and never interactive HTML. Requests for any other host name, such as `workers.dev`, receive 403.
+
+Google sign-in keeps working because the Lax pass accompanies the top-level callback navigation. Custom host pages that do not go through `handle` or `handleProtocol` must wrap their response with `siteGate(request, env, next)` from `@takazudo/zudo-team-posts/server`; prefer keeping all routes on the runtime wrappers.
+
+For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic value of at least 12 characters to `.dev.vars`, then rebuild and preview. The workspace test `node --test tests/site-gate.test.mjs` covers disabled mode, correct and incorrect passwords, the missing secret, expiry, rotation, logout, redirects, assets, images and caching.
 
 ## Optional guest reader
 

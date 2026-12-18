@@ -2,8 +2,8 @@
 
 Screen-level checks of the real routes on the local Miniflare installation (issue #65).
 
-- `fixture.mjs` builds a synthetic team on top of `tests/history-fixture.mjs`: three members (admin, co-editor, reader), en/ja articles, a draft, checkpoints, a publication, comments, inbox items and guest reading with one approved release. All visible timestamps are moved onto 2025-03-14 12:00 UTC, keeping their hourly spacing, and the browser clock is frozen. Captures are byte-identical across runs.
-- `screens.mjs` is the data-only screen matrix (21 screens, light and dark, 174 captures). Core screens use every breakpoint side (360, 390, 768, 1023, 1024, 1279, 1280, 1440), the editor adds the compact action bar boundary (741, 800, 820, 821); the rest use 390, 768 and 1440. A different fixture only has to provide the same `paths` keys.
+- `fixture.mjs` loads the shared Studio pals fixture (`scripts/fixtures/studio-pals.mjs`: admin, members, a co-editor, a revoked member and a pending invitation; en/ja articles, a draft, a withdrawn post, an agent-written post, checkpoints, an image, comments, stars, a shared collection and guest reading with two approved releases). Post and media ids are made sequential while it seeds, every visible timestamp is moved onto 2025-03-14 12:00 UTC, keeping its hourly spacing, and the browser clock is frozen. A second local worker runs with the password site gate for the gate screens. Captures are byte-identical across runs.
+- `screens.mjs` is the data-only screen matrix (32 screens, light and dark, 256 captures), including the site gate (initial, wrong password, after locking), the shared not-found page, private images with and without images, profile, collection and starred views. Core screens use every breakpoint side (360, 390, 768, 1023, 1024, 1279, 1280, 1440), the editor adds the compact action bar boundary (741, 800, 820, 821); the rest use 390, 768 and 1440. A different fixture only has to provide the same `paths` keys.
 - `run.mjs` captures each screen (reduced motion, animations off, caret hidden), compares it with `baselines/`, runs axe-core (pinned, WCAG 2.0/2.1/2.2 A and AA tags) at the narrowest and widest width per scheme, walks the first 12 Tab stops checking for a visible `:focus-visible` ring, checks horizontal overflow and asserts role refusals by status.
 - `known-issues.json` lists accepted findings with their tracking issue. Anything else fails.
 
@@ -33,4 +33,4 @@ Baselines change only in a reviewed PR. Download the `visual-gallery-*` artifact
 
 ## Why not the existing harnesses
 
-`tests/public-visual.mjs` and the rehearsal pairs prove parity between two builds for a few routes and keep no baselines. The zudo-sg catalog renders component stories, not routed screens with data. This suite reuses `scripts/local.mjs` and the history fixture and leaves those checks unchanged.
+`tests/public-visual.mjs` and the rehearsal pairs prove parity between two builds for a few routes and keep no baselines. The zudo-sg catalog renders component stories, not routed screens with data. This suite reuses `scripts/local.mjs` and the Studio pals fixture and leaves those checks unchanged.

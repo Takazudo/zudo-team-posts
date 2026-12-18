@@ -214,6 +214,28 @@ const html = (
 			headers: { "Content-Type": "text/html; charset=utf-8" },
 		},
 	);
+// One page for missing and hidden resources alike, so it reveals neither.
+function notFound(
+	request: Request,
+	framed?: (inside: Parameters<typeof page>[0]) => Response,
+) {
+	const browser =
+		request.method === "GET" &&
+		(request.headers.get("accept") ?? "").includes("text/html");
+	if (!browser) return new Response(null, { status: 404 });
+	const inside = (
+		<section class="empty-list" aria-labelledby="not-found">
+			<h1 id="not-found">Not available</h1>
+			<p>This page does not exist, or you do not have access to it.</p>
+			<a href="/?view=feed">
+				<Icon name="house" />
+				Team feed
+			</a>
+		</section>
+	);
+	const res = framed ? framed(inside) : html(<main>{inside}</main>, 404);
+	return new Response(res.body, { status: 404, headers: res.headers });
+}
 export async function articlePage(
 	request: Request,
 	env: Bindings,
@@ -231,6 +253,8 @@ export async function articlePage(
 		q.set(key, value);
 		return "/?" + q;
 	};
+	// Assigned once the reader shell exists, so a refusal can reuse it.
+	let framed: ((inside: Parameters<typeof page>[0]) => Response) | undefined;
 	try {
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
@@ -557,6 +581,7 @@ export async function articlePage(
 					view !== "write" && view !== "settings",
 				),
 			);
+		framed = (inside) => shell(inside);
 		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write")
 			return shell(
@@ -717,11 +742,19 @@ export async function articlePage(
 				<>
 					<h1>Private images</h1>
 					{upload()}
+					{!library.assets.length && (
+						<div class="empty-list">
+							<p>No private images yet.</p>
+						</div>
+					)}
 					{library.assets.map((a) => (
 						<article>
 							<img width="96" src={href("media", a.id)} alt={a.label} />
 							<p>
-								{a.folder} / {a.label} · {a.uses} references
+								{a.folder} / {a.label} ·{" "}
+								{a.uses
+									? `Used in ${a.uses} ${a.uses === 1 ? "post" : "posts"}`
+									: "Not used"}
 							</p>
 							<code>
 								![{a.label}](asset:{a.id})
@@ -737,6 +770,11 @@ export async function articlePage(
 						</article>
 					))}
 					<h2>AI companions</h2>
+					{!library.companions.length && (
+						<div class="empty-list">
+							<p>No AI companions yet.</p>
+						</div>
+					)}
 					{library.companions.map((c) => (
 						<article>
 							<Portrait
@@ -1100,7 +1138,11 @@ export async function articlePage(
 				)}
 				<FeedToolbar
 					title={
-						profile ? "Posts" : view === "starred" ? "Starred" : "Team feed"
+						profile || collection
+							? "Posts"
+							: view === "starred"
+								? "Starred"
+								: "Team feed"
 					}
 				>
 					<form class="push sort" action="/">
@@ -1248,8 +1290,7 @@ export async function articlePage(
 		);
 	} catch (error) {
 		if (!(error instanceof ArticleError)) throw error;
-		if (error.code === "unavailable")
-			return new Response(null, { status: 404 });
+		if (error.code === "unavailable") return notFound(request, framed);
 		return html(
 			<main>
 				<h1>Could not complete the request</h1>

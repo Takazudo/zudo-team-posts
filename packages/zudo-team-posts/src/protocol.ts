@@ -2,6 +2,7 @@ import { googleCallback } from "./google.js";
 import { guest } from "./publicview.js";
 import { validRegistry, type Client } from "./registry.js";
 import type { Bindings } from "./auth.js";
+import { siteGate, staticAsset } from "./gate.js";
 import {
 	agentArticles,
 	ArticleError,
@@ -205,6 +206,9 @@ async function mcp(
 					content: [{ type: "text", text: JSON.stringify(data) }],
 					isError,
 				});
+			// Scope is checked before arguments, so a refusal reveals nothing.
+			if (!grant.scopes.includes(operation.scope))
+				return content(failure(new ArticleError("unavailable")), true);
 			try {
 				return content(
 					await execute(env, grant, operation, params.arguments ?? {}),
@@ -297,6 +301,10 @@ async function route(
 		(t) => t.definition.name === name && get === (t.scope === "read"),
 	);
 	if (!operation) return error(404, "not_found");
+	if (!grant.scopes.includes(operation.scope)) {
+		const result = failure(new ArticleError("unavailable"));
+		return Response.json(result, { status: result.status, headers });
+	}
 	try {
 		return json(await execute(env, grant, operation, input));
 	} catch (e) {
@@ -304,17 +312,41 @@ async function route(
 		return Response.json(result, { status: result.status, headers });
 	}
 }
-export async function handleProtocol(
+const protocolRoute =
+	/^\/(?:api\/(?:mcp|v1(?:\/.*)?)|oauth\/(?:authorize|token)|connections|\.well-known\/oauth-(?:authorization-server|protected-resource\/api\/(?:mcp|v1)))$/;
+export function handleProtocol(
 	request: Request,
 	env: Bindings,
 	clients?: readonly Client[],
 ) {
+	return siteGate(request, env, () => protocol(request, env, clients));
+}
+async function protocol(
+	request: Request,
+	env: Bindings,
+	clients?: readonly Client[],
+): Promise<Response> {
+	// HEAD answers exactly like GET, without a body.
+	if (request.method === "HEAD") {
+		const response = await protocol(
+			new Request(request, { method: "GET" }),
+			env,
+			clients,
+		);
+		return new Response(null, {
+			status: response.status,
+			statusText: response.statusText,
+			headers: response.headers,
+		});
+	}
 	try {
 		const path = new URL(request.url).pathname;
 		if (path === "/api/auth/callback/google")
 			return await googleCallback(request, env);
 		if (path === "/public" || path.startsWith("/public/"))
 			return guest(request, env);
+		// The catch-all route reaches here for paths no Team Posts route claims.
+		if (!protocolRoute.test(path)) return await staticAsset(request, env);
 		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");
 		if (!validRegistry(registry)) return error(503, "unavailable");
 		return await route(request, env, registry);

@@ -1,8 +1,8 @@
-import { Icon } from "./icons.js";
 import { page } from "./account.js";
 import type { Bindings, Identity } from "./auth.js";
-import { StudioMark } from "./studio.js";
+import { Icon } from "./icons.js";
 import { channels, notificationPreview, type Policy } from "./notifications.js";
+import { StudioMark } from "./studio.js";
 
 function SlackMark() {
 	return (
@@ -207,7 +207,11 @@ export async function notificationSettings(
 						</div>
 						<a
 							class="push"
-							aria-label="Configure Slack notifications"
+							aria-label={
+								current.enabled
+									? "Simulation enabled, Slack notifications"
+									: "Configure Slack notifications"
+							}
 							href="/?view=slack"
 						>
 							{current.enabled ? "Simulation enabled" : "Configure"}{" "}

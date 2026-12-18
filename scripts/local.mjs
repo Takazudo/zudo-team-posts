@@ -9,6 +9,7 @@ export async function worker(
 	mailStatus = () => 204,
 	clients = [],
 	googleFixture,
+	gate,
 ) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (
@@ -21,7 +22,8 @@ export async function worker(
 	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
 	const port = listener.address().port;
 	await new Promise((done) => listener.close(done));
-	const messages = [];
+	const messages = [],
+		blocked = [];
 
 	for (const [key, type] of Object.entries({
 		DB: "d1",
@@ -34,7 +36,13 @@ export async function worker(
 	const opts = convertV4MiniflareOptions({
 		host: "127.0.0.1",
 		port,
-		outboundService: googleFixture?.fetch,
+		// Local runs never reach the network: only a test's simulated provider may answer.
+		outboundService:
+			googleFixture?.fetch ??
+			(async (request) => {
+				blocked.push(new URL(request.url).host);
+				throw Error("Local fixture blocks outbound requests");
+			}),
 		bindings: {
 			...(googleFixture?.id ? { GOOGLE_CLIENT_ID: googleFixture.id } : {}),
 			...(googleFixture?.secret
@@ -44,7 +52,28 @@ export async function worker(
 			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
 			BOOTSTRAP_EMAIL: "admin@example.test",
 			AGENT_CLIENTS: JSON.stringify(clients),
+			// The packaged bundle is identical; only the gated bindings differ.
+			...(gate
+				? {
+						SITE_GATE: gate.type ?? "password",
+						...(gate.password === undefined
+							? {}
+							: { SITE_PASSWORD: gate.password }),
+					}
+				: {}),
 		},
+		...(gate?.limit === false
+			? {}
+			: gate
+				? {
+						ratelimits: {
+							SITE_GATE_LIMIT: {
+								namespace_id: "1001",
+								simple: { limit: gate.limit ?? 10, period: 60 },
+							},
+						},
+					}
+				: {}),
 		serviceBindings: {
 			MAIL: async (request) => {
 				const message = await request.json();
@@ -72,12 +101,14 @@ export async function worker(
 		r2Buckets: ["MEDIA"],
 		assets: {
 			directory: root + "/assets",
-			routerConfig: { has_user_worker: true },
-			binding: "ASSETS",
+			routerConfig: gate
+				? { has_user_worker: true, invoke_user_worker_ahead_of_assets: true }
+				: { has_user_worker: true },
+			binding: gate && !gate.assetsBinding ? "SITE_ASSETS" : "ASSETS",
 		},
 	});
 	if (persist) opts.resourcePersistencePath = resolve(".local/state");
-	return Object.assign(new Miniflare(opts), { messages });
+	return Object.assign(new Miniflare(opts), { messages, blocked });
 }
 export async function migrate(db, down = false, until = "0008") {
 	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008"].filter(

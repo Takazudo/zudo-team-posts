@@ -1,9 +1,14 @@
-import { historyFixture } from "../history-fixture.mjs";
-import { memberArticles } from "../../packages/zudo-team-posts/dist/server.js";
+import {
+	agentClients,
+	studioPals,
+} from "../../scripts/fixtures/studio-pals.mjs";
+import { migrate, worker } from "../../scripts/local.mjs";
 
 // Every visible timestamp is moved onto this fixed hour, keeping the
 // fixture's relative spacing, so screenshots never depend on the wall clock.
 export const frozen = Date.UTC(2025, 2, 14, 12) / 1000;
+/** Site password of the gated worker; synthetic, like tests/site-gate-browser.mjs. */
+export const gatePassword = "synthetic gate passphrase";
 // Credentials and expiry clocks stay real so sessions keep working.
 const live = new Set([
 	"session",
@@ -22,63 +27,59 @@ const live = new Set([
 const hour = 3600;
 
 /**
- * Synthetic Studio pals team for screen-level visual review. It builds on the
- * history fixture (owner, co-editor, reader, one article with checkpoints and
- * a publication) and adds en/ja articles, a draft, comments and an inbox item.
- * Keep the shape data-driven: screens.mjs only reads `fixture.paths`.
+ * The shared Studio pals fixture (scripts/fixtures/studio-pals.mjs) plus a
+ * second, password-gated worker for the site gate screens. Roles are the
+ * fixture's people keys (admin, member, editor) or guest. Keep the shape
+ * data-driven: screens.mjs only reads `fixture.paths`.
  */
-export async function visualFixture(browser) {
-	const base = await historyFixture();
-	const { db, env, url, id, cookies } = base;
-	const request = (cookie) =>
-		new Request(url, {
-			method: "POST",
-			headers: { cookie, origin: url.origin },
-		});
-	const articles = (cookie) => memberArticles(env, request(cookie));
-	const key = () => crypto.randomUUID();
-	const ja = await articles(cookies.coeditor).save(
-		{
-			title: "春の展示準備 · Spring show",
-			summary: "展示の段取りと搬入スケジュールをまとめました。",
-			topic: "News",
-			body: "## 搬入\n\n金曜日の午前中に搬入します。パネルは六枚です。\n\n## Lighting\n\nWe will borrow two clamp lights from the print room.",
-		},
-		{ expected: 0, key: key(), publish: true },
-	);
-	const draft = await articles(cookies.admin).save(
-		{
-			title: "Notes for the next zine",
-			summary: "Unpublished ideas.",
-			topic: "Design",
-			body: "## Paper\n\nRecycled 90 gsm, cream.",
-		},
-		{ expected: 0, key: key(), publish: false },
-	);
-	const reader = base.as(cookies.reader);
-	await reader.comment(id, {
-		body: "The fold looks much better now. 折り目、良くなりました！",
-		key: key(),
-	});
-	await base.kit.comment(id, {
-		body: "Thanks. I will print another proof with `--crease east` on Friday.",
-		key: key(),
-	});
-	await enableGuestReading(browser, url, cookies.admin);
+export async function visualFixture() {
+	const mf = await worker(false, undefined, agentClients);
+	// Post and media ids are minted in this process and show up as text (the
+	// editor's asset reference, the assets page), so make them sequential.
+	const randomUUID = crypto.randomUUID;
+	let next = 0;
+	crypto.randomUUID = () =>
+		`00000000-0000-4000-8000-${(++next).toString(16).padStart(12, "0")}`;
+	let pals;
+	try {
+		pals = await studioPals(mf);
+	} finally {
+		crypto.randomUUID = randomUUID;
+	}
+	const { ids, posts, collection, cookies } = pals;
+	const db = await mf.getD1Database("DB");
+	const url = new URL(await mf.ready);
 	const listing = await (await fetch(new URL("/public", url))).text();
 	const guestArticle = listing.match(/href="(\/public\/articles\/[^"]+)"/)[1];
 	await normalizeClock(db);
+	// The gate screens submit the form many times a minute; the rate limit
+	// itself is covered by tests/site-gate.test.mjs.
+	const gate = await worker(false, undefined, [], undefined, {
+		password: gatePassword,
+		limit: 1000,
+	});
+	await migrate(await gate.getD1Database("DB"));
 	return {
-		...base,
-		posts: { history: id, ja: ja.id, draft: draft.id },
+		mf,
+		gate,
+		url,
+		gateUrl: new URL(await gate.ready),
+		ids,
+		posts,
+		cookies: {
+			admin: cookies.admin,
+			member: cookies.member,
+			editor: cookies.editor,
+		},
 		paths: {
 			home: "/",
 			feed: "/?view=feed",
-			article: `/?view=post&id=${id}`,
-			articleJa: `/?view=post&id=${ja.id}`,
-			editor: `/?view=write&id=${id}`,
+			article: `/?view=post&id=${posts.harbour}`,
+			articleJa: `/?view=post&id=${posts.tide}`,
+			notFound: "/?view=post&id=missing",
+			editor: `/?view=write&id=${posts.harbour}`,
 			editorNew: "/?view=write",
-			history: `/?view=history&id=${id}`,
+			history: `/?view=history&id=${posts.harbour}`,
 			drafts: "/?view=drafts",
 			notifications: "/?view=notifications",
 			account: "/account",
@@ -88,9 +89,14 @@ export async function visualFixture(browser) {
 			searchForm: "/?view=search",
 			search: "/?view=feed&q=fold",
 			searchEmpty: "/?view=feed&q=zzzz",
+			assets: "/?view=assets",
+			profile: `/?view=profile&id=${ids.member}`,
+			collection: `/?view=collection&id=${collection}`,
+			starred: "/?view=starred",
 			publicSettings: "/?view=public",
 			guestList: "/public",
 			guestArticle,
+			gate: "/?view=feed",
 		},
 	};
 }
@@ -107,23 +113,6 @@ export async function signedIn(browser, url, cookie, options = {}) {
 			},
 		]);
 	return context;
-}
-
-/** Turns on guest reading and approves the history article, as an admin would. */
-async function enableGuestReading(browser, url, cookie) {
-	const context = await signedIn(browser, url, cookie, {
-		javaScriptEnabled: false,
-	});
-	const page = await context.newPage();
-	const settings = new URL("/?view=public", url).href;
-	await page.goto(settings);
-	await page.check('input[name="ack"]');
-	await page.click('button[value="enable"]');
-	await page.goto(settings);
-	await page.click('a[href*="&review="]');
-	await page.check('input[name="ack"]');
-	await page.click('button[value="approve"]');
-	await context.close();
 }
 
 async function normalizeClock(db) {
