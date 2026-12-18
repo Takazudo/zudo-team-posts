@@ -46,7 +46,7 @@
 		"catalog": "node scripts/catalog.mjs",
 		"test": "node --test tests/foundation.test.mjs",
 		"boundary": "node scripts/boundary.mjs",
-		"browser": "node tests/browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs",
+		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs",
 		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm catalog && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }

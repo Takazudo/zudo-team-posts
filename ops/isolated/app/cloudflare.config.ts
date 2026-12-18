@@ -2,6 +2,8 @@ import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./dist/_worker.js" with { type: "cf-worker" };
 import target from "./target.json" with { type: "json" };
 
+const gated = target.siteGate === "password";
+
 export default defineConfig({
 	worker: {
 		name: target.app,
@@ -12,7 +14,18 @@ export default defineConfig({
 		previewUrls: false,
 		domains: [new URL(target.origin).hostname],
 		env: {
-			ASSETS: bindings.assets(),
+			// A gated site serves static files only through the gate.
+			...(gated
+				? {
+						SITE_ASSETS: bindings.assets(),
+						SITE_GATE: bindings.text("password"),
+						SITE_PASSWORD: bindings.secret(),
+						SITE_GATE_LIMIT: bindings.rateLimit({
+							namespace: target.siteGateLimitNamespace as string,
+							simple: { limit: 10, period: 60 },
+						}),
+					}
+				: { ASSETS: bindings.assets() }),
 			DB: bindings.d1({ id: target.database }),
 			MEDIA: bindings.r2({ name: target.bucket }),
 			...(target.disabled
@@ -28,6 +41,6 @@ export default defineConfig({
 				: {}),
 			...(target.bootstrap ? { BOOTSTRAP_EMAIL: bindings.secret() } : {}),
 		},
-		assets: { notFoundHandling: "404-page", runWorkerFirst: false },
+		assets: { notFoundHandling: "404-page", runWorkerFirst: gated },
 	},
 });

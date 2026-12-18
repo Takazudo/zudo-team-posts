@@ -122,6 +122,30 @@ To review locally, run `pnpm verify` with Chromium installed. Inspect `dist/evid
 
 Compile the shell styles into the existing same-origin `/team.css`. Use classes, server-rendered markup and guarded same-origin images. Keep the default deny policy, same-origin form and asset restrictions, frame protection and private response headers intact. Do not inject inline styles, scripts or serialized account data. If a future enhancement needs a new asset type, review that directive and its exact sources separately and test with the packaged Worker. Check keyboard recovery, native form submission, CSP violations and the public asset inventory before integration.
 
+## Optional site password gate
+
+A host can put the whole site behind one shared password, for example on a staging installation reviewed by people outside the team. Configure it in `cloudflare.config.ts` with `siteGate.type`:
+
+| `siteGate.type` | Behavior |
+| --- | --- |
+| `off` (default) | Unchanged. Static files use the `ASSETS` binding and the platform serves them before the Worker. |
+| `password` | Every request needs a site pass first. Static files move to the `SITE_ASSETS` binding and `runWorkerFirst` is on, so the runtime checks the pass before it serves `/team.css`, images, guest pages, account pages, REST, MCP and OAuth routes. |
+
+Password mode needs four Worker bindings, all produced by the generated `cloudflare.config.ts`: `SITE_GATE` (text `password`), `SITE_PASSWORD` (Worker secret, at least 12 characters), `SITE_ASSETS` (static assets) and `SITE_GATE_LIMIT` (a Workers rate limit of 10 attempts per minute per client address; choose a namespace id that is unique in the account). Never put the password in the config, the repository, a URL or a log. If any binding is missing or unsafe, or an `ASSETS` binding is still present, the gate fails closed: pages answer 503 with a short notice, machine paths answer a JSON 503 and `/ready` returns 503.
+
+What the password grants:
+
+- Entry to the site and, at most, content already eligible for guest reading. Public reading still needs its own administrator approval, and revoking an approval removes the article and its images at once.
+- Never a member identity, management rights, drafts, writing, agent permissions, REST tokens or MCP access. Members still sign in with their own code or Google account after passing the gate. A member session without a site pass is still stopped at the gate.
+
+The pass is an `HttpOnly`, `SameSite=Lax`, host-only cookie named `__Host-tp-site-gate` (`tp-site-gate` on the plain-HTTP loopback preview). It lasts 12 hours, is bound to the password and the canonical origin, and becomes invalid when `SITE_PASSWORD` changes or when presented to another environment. Gate responses and every gated response are `private, no-store` with `Vary: Cookie`.
+
+Only three paths answer without a pass: the form at `/__site-gate` (GET shows it, POST checks the password), its stylesheet `/team.css`, and `/ready`, which reports readiness only. `POST /__site-gate/logout` clears the pass; signed-in or not, Your account shows **Lock site** while the gate is on. Login and logout accept only same-origin form posts, and the return address is limited to a path on the same site. Browsers asking for HTML receive the form with status 401; API, OAuth discovery, MCP, image and other non-HTML requests receive `401 {"error":"site_password_required"}` and never interactive HTML. Requests for any other host name, such as `workers.dev`, receive 403.
+
+Google sign-in keeps working because the Lax pass accompanies the top-level callback navigation. Custom host pages that do not go through `handle` or `handleProtocol` must wrap their response with `siteGate(request, env, next)` from `@takazudo/zudo-team-posts/server`; prefer keeping all routes on the runtime wrappers.
+
+For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic value of at least 12 characters to `.dev.vars`, then rebuild and preview. The workspace test `node --test tests/site-gate.test.mjs` covers disabled mode, correct and incorrect passwords, the missing secret, expiry, rotation, logout, redirects, assets, images and caching.
+
 ## Optional guest reader
 
 Apply the complete [migration sequence](article-contract.md) through 0008 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.

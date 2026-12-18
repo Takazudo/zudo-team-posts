@@ -125,7 +125,7 @@ try {
 	const pair = candidate
 		? JSON.parse(readFileSync(join(candidate, "manifest.json"))).packages
 		: packPair(root);
-	assert.equal(pair[0].files.length, 84);
+	assert.equal(pair[0].files.length, 86);
 	for (const path of [
 		"dist/google.js",
 		"dist/google.d.ts",
@@ -142,6 +142,8 @@ try {
 		"dist/comments.js",
 		"dist/inbox.js",
 		"dist/commentmarkup.js",
+		"dist/gate.js",
+		"dist/gate.d.ts",
 	])
 		assert.ok(
 			pair[0].files.some((file) => file.path === path),
@@ -411,6 +413,100 @@ try {
 		const { compareHosts } = await import("./browser.js");
 		await compareHosts(app);
 	}
+	// A 0.1.0-generated host keeps its files and stays open on the new runtime.
+	const fixtures = new URL("./fixtures/0.1.0/", import.meta.url);
+	const current = Object.fromEntries(
+		["cloudflare.config.ts", "local.mjs"].map((file) => [
+			file,
+			readFileSync(join(app, file), "utf8"),
+		]),
+	);
+	for (const file of Object.keys(current))
+		copyFileSync(new URL(file, fixtures), join(app, file));
+	for (const task of ["routes:check", "typecheck", "build"])
+		await run("npm", ["run", task], app);
+	writeFileSync(
+		join(app, "upgrade.mjs"),
+		`
+ import {worker,migrate} from "./local.mjs";
+ import assert from "node:assert/strict";
+ const mf=await worker();
+ try{
+ await migrate(await mf.getD1Database("DB"));
+ const url=await mf.ready;
+ const get=(path,accept="text/html")=>fetch(new URL(path,url),{headers:{Accept:accept},redirect:"manual"});
+ assert.equal((await get("/","application/json")).status,401);
+ assert.equal((await get("/")).status,303);
+ assert.equal((await get("/ready")).status,204);
+ assert.equal((await get("/team.css","text/css")).status,200);
+ const gate=await get("/__site-gate");
+ assert.equal(gate.status,404);
+ assert.doesNotMatch(await gate.text(),/Site password/);
+ assert.doesNotMatch(await (await get("/account")).text(),/Lock site/);
+ }finally{await mf.dispose()}
+ `,
+	);
+	await run("node", ["upgrade.mjs"], app);
+	// Opt in to the password gate with the current template files.
+	for (const [file, text] of Object.entries(current))
+		writeFileSync(join(app, file), text);
+	writeFileSync(
+		join(app, "cloudflare.config.ts"),
+		current["cloudflare.config.ts"].replace(
+			'type: "off",',
+			'type: "password",',
+		),
+	);
+	await run("npm", ["run", "typecheck"], app);
+	await run("npm", ["run", "build"], app);
+	writeFileSync(
+		join(app, "gate.mjs"),
+		`
+ import {readFileSync,writeFileSync} from "node:fs";
+ import {worker,migrate} from "./local.mjs";
+ import assert from "node:assert/strict";
+ const config=JSON.parse(readFileSync(".cloudflare/output/v1/workers/default/worker.config.json"));
+ assert.equal(config.assets.runWorkerFirst,true);
+ assert.deepEqual(Object.keys(config.env).sort(),["DB","MEDIA","SITE_ASSETS","SITE_GATE","SITE_GATE_LIMIT","SITE_PASSWORD"]);
+ assert.deepEqual(config.env.SITE_PASSWORD,{type:"secret"});
+ const vars=readFileSync(".dev.vars","utf8");
+ async function check(password){
+ const mf=await worker();
+ try{
+ await migrate(await mf.getD1Database("DB"));
+ const url=await mf.ready;
+ const get=(path,cookie="",accept="text/html")=>fetch(new URL(path,url),{headers:{Accept:accept,Cookie:cookie},redirect:"manual"});
+ const enter=(value)=>fetch(new URL("/__site-gate",url),{method:"POST",headers:{Origin:url.origin},body:new URLSearchParams({password:value,back:"/account"}),redirect:"manual"});
+ if(!password){
+ assert.equal((await get("/")).status,503);
+ assert.equal((await get("/ready")).status,503);
+ assert.equal((await enter("")).status,503);
+ return;
+ }
+ const page=await get("/");
+ assert.equal(page.status,401);
+ assert.match(await page.text(),/Site password/);
+ assert.equal((await get("/team.css","","text/css")).status,200);
+ assert.equal((await get("/__zfb/routes.json","","application/json")).status,401);
+ assert.equal((await get("/ready")).status,204);
+ assert.equal((await enter("incorrect password")).status,401);
+ const entry=await enter(password);
+ assert.equal(entry.status,303);
+ assert.equal(entry.headers.get("location"),"/account");
+ const cookie=entry.headers.get("set-cookie").split(";")[0];
+ assert.equal((await get("/",cookie)).status,303);
+ assert.match(await (await get("/account",cookie)).text(),/Lock site/);
+ const out=await fetch(new URL("/__site-gate/logout",url),{method:"POST",headers:{Origin:url.origin,Cookie:cookie},redirect:"manual"});
+ assert.match(out.headers.get("set-cookie"),/Max-Age=0/);
+ }finally{await mf.dispose()}
+ }
+ await check("");
+ writeFileSync(".dev.vars",vars+"SITE_PASSWORD=synthetic local gate passphrase\n",{mode:0o600});
+ await check("synthetic local gate passphrase");
+ writeFileSync(".dev.vars",vars,{mode:0o600});
+ `,
+	);
+	await run("node", ["gate.mjs"], app);
 	assert.equal(writes, 0);
 	console.log("External consumer passed, zero registry writes");
 } finally {
