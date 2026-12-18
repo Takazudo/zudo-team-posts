@@ -501,7 +501,7 @@ try {
  }finally{await mf.dispose()}
  }
  await check("");
- writeFileSync(".dev.vars",vars+"SITE_PASSWORD=synthetic local gate passphrase\n",{mode:0o600});
+ writeFileSync(".dev.vars",vars+"SITE_PASSWORD=synthetic local gate passphrase\\n",{mode:0o600});
  await check("synthetic local gate passphrase");
  writeFileSync(".dev.vars",vars,{mode:0o600});
  `,
