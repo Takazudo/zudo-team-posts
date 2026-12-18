@@ -1,0 +1,344 @@
+// Local fixture environment (#63): schema ledger, triggers, Better Auth's D1
+// pragmas, the Studio pals seed, the outbound guard, quick sign-in and the
+// packaging boundary. Transferred from the demo mock work (demo PR #22).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { migrate, post, seed, worker } from "../scripts/local.mjs";
+import {
+	agentClients,
+	people,
+	seeded,
+	studioPals,
+} from "../scripts/fixtures/studio-pals.mjs";
+import { signIn } from "../scripts/fixtures/quick-signin.mjs";
+
+const migrations = "packages/zudo-team-posts/migrations/";
+const ids = readdirSync(migrations)
+	.filter((f) => /^\d{4}\.sql$/.test(f))
+	.map((f) => f.slice(0, 4))
+	.sort();
+const schema = async (db) =>
+	(
+		await db
+			.prepare(
+				"SELECT type,name,sql FROM sqlite_schema WHERE name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%' ORDER BY type,name",
+			)
+			.all()
+	).results;
+
+// One seeded Worker shared by the fixture, sign-in and trigger tests (seeding costs ~10 s).
+let shared;
+async function studio() {
+	if (!shared) {
+		const mf = await worker(false, undefined, agentClients);
+		shared = {
+			mf,
+			db: await mf.getD1Database("DB"),
+			fixture: await studioPals(mf),
+		};
+	}
+	return shared;
+}
+test.after(() => shared?.mf.dispose());
+
+async function fresh(t, clients = []) {
+	const mf = await worker(false, undefined, clients);
+	t.after(() => mf.dispose());
+	return { mf, db: await mf.getD1Database("DB") };
+}
+
+test("every migration applies once, records its checksum, and a second run is a no-op", async (t) => {
+	const { db } = await fresh(t);
+	await migrate(db);
+	const ledger = (
+		await db.prepare("SELECT id,checksum FROM tp_migrations ORDER BY id").all()
+	).results;
+	assert.deepEqual(
+		ledger,
+		ids.map((id) => ({
+			id,
+			checksum: createHash("sha256")
+				.update(readFileSync(migrations + id + ".sql"))
+				.update(readFileSync(migrations + id + ".down.sql"))
+				.digest("hex"),
+		})),
+	);
+	const before = await schema(db);
+	await migrate(db);
+	assert.deepEqual(await schema(db), before);
+	assert.equal(
+		await db.prepare("SELECT count(*) n FROM tp_migrations").first("n"),
+		ids.length,
+	);
+	await migrate(db, true);
+	assert.deepEqual(await schema(db), [
+		{
+			type: "table",
+			name: "tp_migrations",
+			sql: "CREATE TABLE tp_migrations(id TEXT PRIMARY KEY, checksum TEXT NOT NULL)",
+		},
+	]);
+	await migrate(db);
+	assert.deepEqual(await schema(db), before);
+	await db
+		.prepare("UPDATE tp_migrations SET checksum='drift' WHERE id='0003'")
+		.run();
+	await assert.rejects(migrate(db), /Migration checksum mismatch/);
+});
+
+test("Better Auth's D1 introspection batch sees the auth tables and unique indexes", async (t) => {
+	const { db } = await fresh(t);
+	await migrate(db);
+	const tables = ["user", "session", "account", "verification"];
+	const info = await db.batch(
+		tables.map((name) =>
+			db.prepare("SELECT * FROM pragma_table_info(?)").bind(name),
+		),
+	);
+	for (const [i, result] of info.entries())
+		assert.ok(result.results.length > 0, tables[i]);
+	assert.ok(info[0].results.some((c) => c.name === "email"));
+	const [indexes] = await db.batch([db.prepare("PRAGMA index_list('user')")]);
+	const unique = indexes.results
+		.filter((r) => r.unique === 1)
+		.map((r) => r.name);
+	const [columns] = await db.batch(
+		unique.map((name) => db.prepare(`PRAGMA index_info('${name}')`)),
+	);
+	assert.ok(columns.results.some((c) => c.name === "email"));
+});
+
+test("Studio pals fixture covers every role and lifecycle state and seeds once", async (t) => {
+	const empty = await fresh(t);
+	assert.equal(await seeded(empty.db), false);
+	await migrate(empty.db);
+	assert.equal(await seeded(empty.db), false);
+	const { mf, db, fixture } = await studio();
+	const all = (sql) =>
+		db
+			.prepare(sql)
+			.all()
+			.then((r) => r.results);
+	assert.deepEqual(
+		await all(
+			"SELECT role,count(*) n FROM tp_members GROUP BY role ORDER BY role",
+		),
+		[
+			{ role: "admin", n: 1 },
+			{ role: "member", n: 2 },
+			{ role: "revoked", n: 1 },
+		],
+	);
+	assert.deepEqual(
+		await all("SELECT u.email,u.name FROM user u ORDER BY email"),
+		Object.values(people)
+			.filter((p) => p.name)
+			.map(({ email, name }) => ({ email, name }))
+			.sort((a, b) => a.email.localeCompare(b.email)),
+	);
+	const state = Object.fromEntries(
+		(await all("SELECT id,published,head,client,agent FROM tp_posts")).map(
+			(r) => [r.id, r],
+		),
+	);
+	const { posts } = fixture;
+	assert.equal(state[posts.harbour].published, 3);
+	assert.equal(state[posts.tide].published, 1);
+	assert.equal(state[posts.samples].published, null);
+	assert.equal(state[posts.timetable].published, null);
+	assert.deepEqual(
+		[state[posts.agent].client, state[posts.agent].agent],
+		["notes", "Pico"],
+	);
+	const count = (sql) => db.prepare(sql).first("n");
+	assert.equal(
+		await count(
+			"SELECT count(*) n FROM tp_publications WHERE action='withdraw'",
+		),
+		1,
+	);
+	assert.equal(await count("SELECT count(*) n FROM tp_checkpoints"), 5);
+	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 2);
+	assert.equal(await count("SELECT count(*) n FROM tp_stars"), 1);
+	assert.equal(await count("SELECT count(*) n FROM tp_bookmarks"), 1);
+	assert.equal(await count("SELECT count(*) n FROM tp_editors"), 1);
+	assert.equal(await count("SELECT count(*) n FROM tp_assets"), 1);
+	assert.ok((await count("SELECT count(*) n FROM tp_inbox")) > 0);
+	assert.equal(
+		await count(
+			"SELECT count(*) n FROM tp_invitations WHERE accepted IS NULL AND cancelled IS NULL",
+		),
+		1,
+	);
+	assert.equal(await count("SELECT count(*) n FROM tp_public_releases"), 2);
+	assert.equal(await seeded(db), true);
+	const tables = (
+		await all(
+			"SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%'",
+		)
+	).map((r) => r.name);
+	const snapshot = async () =>
+		Object.fromEntries(
+			await Promise.all(
+				tables.map(async (n) => [
+					n,
+					await count(`SELECT count(*) n FROM "${n}"`),
+				]),
+			),
+		);
+	const before = await snapshot();
+	assert.equal(await studioPals(mf), null);
+	assert.deepEqual(await snapshot(), before);
+	const { origin } = await mf.ready;
+	const guest = await fetch(origin + "/public");
+	assert.equal(guest.status, 200);
+	const listing = await guest.text();
+	assert.match(listing, /A fold through the harbour/);
+	assert.match(listing, /海と川を刷り分ける/);
+	assert.doesNotMatch(
+		listing,
+		/Paper samples|Old ferry timetable|Weekly print queue/,
+	);
+});
+
+test("quick sign-in creates real sessions for active synthetic members only", async () => {
+	const { mf } = await studio();
+	const { origin } = await mf.ready;
+	for (const who of ["admin", "member", "editor"]) {
+		const cookie = (await signIn(mf, who))
+			.map((c) => c.split(";")[0])
+			.join("; ");
+		const home = await fetch(origin + "/", { headers: { cookie } });
+		assert.equal(home.status, 200);
+		assert.match(await home.text(), new RegExp(people[who].name));
+	}
+	await assert.rejects(signIn(mf, "revoked"), /Unknown identity/);
+	await assert.rejects(signIn(mf, "nobody"), /Unknown identity/);
+	const anonymous = await fetch(origin + "/", { redirect: "manual" });
+	assert.doesNotMatch(await anonymous.text(), /Kit Vale/);
+});
+
+test("revision, publication and public-release triggers", async () => {
+	// Runs after the read-only fixture checks: it revokes and disables public reading.
+	const { db, fixture } = await studio();
+	const harbour = fixture.posts.harbour;
+	const insert = (version, actor) =>
+		db
+			.prepare(
+				"INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live) VALUES(?,?,?,'t','','','b','[]',0)",
+			)
+			.bind(harbour, version, actor)
+			.run();
+	await assert.rejects(insert(9, fixture.ids.admin), /stale revision/);
+	await assert.rejects(insert(4, fixture.ids.revoked), /unavailable/);
+	await assert.rejects(
+		insert(3, fixture.ids.admin),
+		/UNIQUE constraint failed: tp_versions/,
+	);
+	const firsts = (
+		await db
+			.prepare(
+				"SELECT first_seq FROM tp_posts WHERE first_seq IS NOT NULL ORDER BY first_seq",
+			)
+			.all()
+	).results.map((r) => r.first_seq);
+	assert.deepEqual(firsts, [1, 2, 3, 4]);
+	const releases = () =>
+		db.prepare("SELECT count(*) n FROM tp_public_releases").first("n");
+	assert.equal(await releases(), 2);
+	const seq = await db
+		.prepare("SELECT seq FROM tp_versions WHERE post=? AND version=3")
+		.bind(harbour)
+		.first("seq");
+	const log = (generation, action, revision = null) =>
+		db
+			.prepare(
+				"INSERT INTO tp_public_log(generation,actor,action,revision) VALUES(?,?,?,?)",
+			)
+			.bind(generation, fixture.ids.admin, action, revision)
+			.run();
+	const generation = await db
+		.prepare("SELECT generation FROM tp_public_site")
+		.first("generation");
+	await log(generation + 1, "revoke", seq);
+	assert.equal(await releases(), 1);
+	await log(generation + 2, "disable");
+	assert.equal(await releases(), 0);
+	assert.deepEqual(
+		await db.prepare("SELECT enabled,generation FROM tp_public_site").first(),
+		{
+			enabled: 0,
+			generation: generation + 2,
+		},
+	);
+});
+
+test("outbound requests fail closed unless a test supplies a simulated provider", async (t) => {
+	const mf = await worker(false, undefined, [], {
+		id: "fixture.apps.googleusercontent.com",
+		secret: "fixture-only",
+	});
+	t.after(() => mf.dispose());
+	await migrate(await mf.getD1Database("DB"));
+	const { origin } = await mf.ready;
+	await seed(mf, "Synthetic Admin");
+	const start = await post(mf, { action: "google", back: "/" });
+	assert.equal(start.status, 303);
+	const params = new URL(start.headers.get("location")).searchParams;
+	const callback = await fetch(
+		origin +
+			"/api/auth/callback/google?" +
+			new URLSearchParams({ state: params.get("state"), code: "mock-code" }),
+		{
+			redirect: "manual",
+			headers: {
+				cookie: start.headers
+					.getSetCookie()
+					.map((c) => c.split(";")[0])
+					.join("; "),
+			},
+		},
+	);
+	assert.equal(callback.headers.get("location"), "/account?google=failed");
+	assert.ok(
+		mf.blocked.includes("oauth2.googleapis.com"),
+		JSON.stringify(mf.blocked),
+	);
+});
+
+test("fixture and quick sign-in never reach packaged or generated output", () => {
+	const roots = [
+		"packages/zudo-team-posts/dist",
+		"packages/zudo-team-posts/migrations",
+		"packages/create-zudo-team-posts/template",
+		"examples/local/.cloudflare/output",
+		"examples/local/pages",
+	];
+	const markers = [
+		/tp-local-quick-signin/,
+		/quick-signin/,
+		/studio-pals/,
+		/scripts\/fixtures/,
+		/sora@example\.test/,
+	];
+	const walk = (dir) =>
+		readdirSync(dir).flatMap((name) => {
+			const path = join(dir, name);
+			return statSync(path).isDirectory() ? walk(path) : [path];
+		});
+	let scanned = 0;
+	for (const root of roots)
+		for (const file of walk(root)) {
+			const text = readFileSync(file, "latin1");
+			scanned++;
+			for (const marker of markers) assert.doesNotMatch(text, marker, file);
+		}
+	assert.ok(scanned > 10);
+	const manifest = JSON.parse(
+		readFileSync("packages/zudo-team-posts/package.json", "utf8"),
+	);
+	assert.ok(!manifest.files.some((f) => f.includes("scripts")));
+});
