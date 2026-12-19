@@ -1027,25 +1027,25 @@ export async function historyView(
 		>
 			{(message || (git?.owner && git.problem)) && (
 				<div class="history-notices">
-				{message && (
-					<p
-						class={
-							"history-notice" +
-							(notice === "stale" || notice === "invalid" || notice === "gitNoRetry" ? " warn" : "")
-						}
-						role={notice === "stale" || notice === "invalid" ? "alert" : "status"}
-					>
-						{message}
-					</p>
-				)}
-				{git?.owner && git.problem && (
-					<div class="history-notice warn git-problem" role="alert">
-						<p>{gitProblem(git.problem, me.role === "admin")}</p>
-						{retryable(git.problem) && (
-							<GitForm id={id} action="git-retry" label="Try again" />
-						)}
-					</div>
-				)}
+					{message && (
+						<p
+							class={
+								"history-notice" +
+								(notice === "stale" || notice === "invalid" || notice === "gitNoRetry" ? " warn" : "")
+							}
+							role={notice === "stale" || notice === "invalid" ? "alert" : "status"}
+						>
+							{message}
+						</p>
+					)}
+					{git?.owner && git.problem && (
+						<div class="history-notice warn git-problem" role="alert">
+							<p>{gitProblem(git.problem, me.role === "admin")}</p>
+							{retryable(git.problem) && (
+								<GitForm id={id} action="git-retry" label="Try again" />
+							)}
+						</div>
+					)}
 				</div>
 			)}
 			{!rows && (
