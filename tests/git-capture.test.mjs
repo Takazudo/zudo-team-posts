@@ -316,3 +316,41 @@ test("0009 rolls back and reapplies cleanly", async (t) => {
 		64,
 	);
 });
+
+test("explicit lifecycle operations still work on opted-in posts", async (t) => {
+	const { kit, db, ids, intents, optIn, env, request, admin } = await setup(t);
+	const { id } = await kit.sync(undefined, {
+		revision: 0,
+		fields: fields("Lifecycle"),
+		key: key(),
+	});
+	await optIn(id);
+	await kit.checkpoint(id, { head: 0, revision: 1, name: "One", key: key() });
+	await kit.publish(id, { head: 1, revision: 1, key: key() });
+	// Move to draft and republish only move the publication pointer.
+	await kit.withdraw(id, { published: 1 });
+	await kit.publish(id, { head: 1, revision: 1, key: key() });
+	// Restore creates a draft state, never a version or intent.
+	const state = await kit.draft(id);
+	await kit.restore(id, { from: { version: 1 }, revision: state.revision, key: key() });
+	assert.equal((await intents(id)).length, 1);
+	// Sharing and revoking a co-editor keep versions and intents.
+	const articles = memberArticles(env, request(admin));
+	await articles.share(id, ids.coeditor, true, 1);
+	await db
+		.prepare("UPDATE tp_members SET role='revoked',changed_by=? WHERE id=?")
+		.bind(ids.owner, ids.coeditor)
+		.run();
+	assert.equal(
+		await db.prepare("SELECT count(*) n FROM tp_versions WHERE post=?").bind(id).first("n"),
+		2,
+	);
+	// The local fixture reset rolls every migration back and reapplies it.
+	await migrate(db, true);
+	assert.equal(
+		await db.prepare("SELECT count(*) n FROM sqlite_schema WHERE name IN ('tp_versions','tp_git_intents')").first("n"),
+		0,
+	);
+	await migrate(db);
+	assert.equal(await db.prepare("SELECT count(*) n FROM tp_git_intents").first("n"), 0);
+});
