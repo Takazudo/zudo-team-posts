@@ -123,17 +123,31 @@ const notices = {
 		"Git history is paused. The repository and the versions already copied are kept.",
 	gitRetry: "Git history will try those versions again.",
 	gitUnavailable: "Git history isn’t set up for this team.",
+	gitNoRetry: "Git history can’t try again until the problem shown above is resolved.",
 } as const;
-const gitProblems: Record<GitHistoryProblem, string> = {
-	conflict:
-		"Git history stopped: the repository was changed outside Team Posts. Nothing was overwritten. Ask an admin before you try again.",
-	"repository-capacity":
-		"Git history stopped: this post’s repository is full. New versions are kept here and wait.",
-	"account-capacity":
-		"Git history stopped: the team’s Git storage is full. Ask an admin. New versions are kept here and wait.",
-	failed:
-		"Git history couldn’t copy some versions. They are kept here. You can try again.",
-};
+/** Owner banner copy; an admin owner is never told to ask an admin. */
+function gitProblem(problem: GitHistoryProblem, admin: boolean) {
+	switch (problem) {
+		case "conflict":
+			return (
+				"Git history stopped: the repository was changed outside Team Posts. Nothing was overwritten, and every version is kept here. " +
+				(admin
+					? "Check the repository outside Team Posts. Git history won’t continue for this post until it is resolved."
+					: "Ask an admin to check the repository.")
+			);
+		case "repository-capacity":
+			return "Git history stopped: this post’s repository is full. Every version is kept here. You can pause Git history for this post.";
+		case "account-capacity":
+			return (
+				"Git history stopped: the team’s Git storage is full. Every version is kept here. " +
+				(admin ? "Add storage, then try again." : "Ask an admin to add storage, then try again.")
+			);
+		case "failed":
+			return "Git history couldn’t copy some versions. They are kept here. You can try again.";
+	}
+}
+const retryable = (problem: GitHistoryProblem) =>
+	problem === "failed" || problem === "account-capacity";
 
 const day = (at: number) =>
 	new Date(at * 1000).toLocaleDateString("en-US", {
@@ -416,8 +430,7 @@ export async function historyRequest(
 				await setGitHistory(env, me.id, id, false);
 				return back("gitPaused");
 			case "git-retry":
-				await retryGitHistory(env, me.id, id);
-				return back("gitRetry");
+				return back((await retryGitHistory(env, me.id, id)) === null ? "gitNoRetry" : "gitRetry");
 			default:
 				return new Response(null, { status: 400 });
 		}
@@ -450,7 +463,11 @@ function GitPanel({ git, id }: { git: GitHistoryState; id: string }) {
 			? "Copy the versions you save to a private Git repository. Only you and your co-editors can read it."
 			: git.state === "paused"
 				? "Git history is paused. Versions saved now are not copied."
-				: git.pending > 0
+				: git.problem
+					? git.owner
+						? "Git history is on, but copying has stopped. Every version is kept here."
+						: "Git history has stopped copying this post. Every version is kept here, and the post’s owner can see what to do."
+					: git.pending > 0
 					? `Git history is on. ${git.pending} ${git.pending === 1 ? "version is" : "versions are"} waiting to be copied.`
 					: "Git history is on. Saved versions are copied to a private Git repository.";
 	return (
@@ -1014,7 +1031,7 @@ export async function historyView(
 					<p
 						class={
 							"history-notice" +
-							(notice === "stale" || notice === "invalid" ? " warn" : "")
+							(notice === "stale" || notice === "invalid" || notice === "gitNoRetry" ? " warn" : "")
 						}
 						role={notice === "stale" || notice === "invalid" ? "alert" : "status"}
 					>
@@ -1023,8 +1040,8 @@ export async function historyView(
 				)}
 				{git?.owner && git.problem && (
 					<div class="history-notice warn git-problem" role="alert">
-						<p>{gitProblems[git.problem]}</p>
-						{git.problem !== "conflict" && (
+						<p>{gitProblem(git.problem, me.role === "admin")}</p>
+						{retryable(git.problem) && (
 							<GitForm id={id} action="git-retry" label="Try again" />
 						)}
 					</div>

@@ -167,6 +167,8 @@ try {
 						assert.equal(await banner.getAttribute("role"), "alert");
 						assert.equal(await banner.getByRole("button", { name: "Try again" }).count(), state === "failed" ? 1 : 0);
 					} else assert.equal(await banner.count(), 0);
+					if (role === "coeditor" && (state === "failed" || state === "conflict"))
+						assert.match(await page.locator(".git-panel").innerText(), /owner can see what to do/);
 					await capture(page, `history-${name}-${role}-${label}-${scheme}`);
 					await audit(page, `history-${name}-${role}-${label}-${scheme}`);
 					await context.close();

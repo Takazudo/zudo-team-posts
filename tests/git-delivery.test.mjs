@@ -1,15 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
-import {
-	createMemoryArtifactsBinding,
-	createMemoryGitRemote,
-	deliveryStoreConformance,
-} from "@takazudo/zudo-artifacts-store/testing";
+import { deliveryStoreConformance } from "@takazudo/zudo-artifacts-store/testing";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import {
 	afterGitWrites,
-	deliverGitHistory,
 	gitDeliveryStore,
 	gitHistoryRoute,
 	TOKEN_WINDOW_SECONDS,
@@ -21,6 +16,7 @@ import {
 	memberMedia,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
+import { setup } from "./git-fixture.mjs";
 
 const key = () => crypto.randomUUID();
 const fields = (body, title = "Harbour notes") => ({
@@ -111,64 +107,6 @@ for (const c of deliveryStoreConformance(async () => {
 	test("conformance: " + c.name, async () => {
 		await c.run();
 	});
-
-async function setup(t, { binding = true } = {}) {
-	const mf = await worker();
-	t.after(() => mf.dispose());
-	const db = await mf.getD1Database("DB");
-	await migrate(db);
-	const url = await mf.ready;
-	const admin = await seed(mf, "Kit Vale");
-	await post(mf, { action: "invite", email: "mina@example.test" }, admin);
-	const mina = (
-		await post(mf, { action: "verify", code: mf.messages.at(-1).code })
-	).headers
-		.get("set-cookie")
-		.split(";")[0];
-	const lookup = (email) =>
-		db.prepare("SELECT id FROM user WHERE email=?").bind(email).first("id");
-	const owner = await lookup("admin@example.test");
-	const coeditor = await lookup("mina@example.test");
-	const remote = createMemoryGitRemote();
-	const env = {
-		...(await mf.getBindings()),
-		...(binding
-			? { ARTIFACTS: createMemoryArtifactsBinding(remote), ARTIFACTS_NAMESPACE: "default" }
-			: {}),
-	};
-	const request = (cookie, path = "/", method = "POST") =>
-		new Request(new URL(path, url), {
-			method,
-			headers: { cookie, origin: url.origin },
-		});
-	const kit = memberLifecycle(env, request(admin));
-	let clock = Date.now();
-	const fetch = (input, init) => remote.fetch(String(input instanceof Request ? input.url : input), init);
-	const slice = Object.assign(
-		(advance = 0) => {
-			clock += advance;
-			return deliverGitHistory(env, { now: () => clock, fetch });
-		},
-		{ fetch },
-	);
-	const repoKey = (id) => "tp-" + id.replaceAll("-", "").slice(0, 32);
-	const optIn = (id) =>
-		db
-			.prepare("INSERT INTO tp_git_repos(post,repository_key,opted_by) VALUES(?,?,?)")
-			.bind(id, repoKey(id), owner)
-			.run();
-	const commits = (id) => {
-		const name = repoKey(id);
-		const out = [];
-		for (let oid = remote.head(name); oid; ) {
-			const text = new TextDecoder().decode(remote.object(name, oid).content);
-			out.push({ oid, text });
-			oid = text.match(/^parent ([0-9a-f]{40})$/m)?.[1] ?? null;
-		}
-		return out.reverse();
-	};
-	return { mf, db, env, url, admin, mina, owner, coeditor, request, kit, remote, slice, optIn, commits, repoKey };
-}
 
 test("an opted-in Save reaches Git through the binding; autosaves do not", async (t) => {
 	const { kit, db, slice, optIn, commits, repoKey } = await setup(t);
@@ -383,21 +321,40 @@ test("stopped deliveries show the owner a banner and a retry", async (t) => {
 	await db.prepare("UPDATE tp_git_intents SET state='conflict' WHERE post=?").bind(id).run();
 	const html = await page(admin);
 	assert.match(html, /repository was changed outside Team Posts\. Nothing was overwritten/);
+	assert.match(html, /Check the repository outside Team Posts/, "an admin owner is not told to ask an admin");
 	assert.doesNotMatch(html, />Try again</, "a conflict is never retried from here");
-	for (const [state, text] of [
-		["repository-capacity", "this post’s repository is full"],
-		["account-capacity", "the team’s Git storage is full"],
+	assert.match(html, /copying has stopped/);
+	assert.doesNotMatch(html, /Saved versions are copied/);
+	assert.match(await page(mina), /the post’s owner can see what to do/);
+	assert.match((await act(admin, "git-retry")).headers.get("location"), /notice=gitNoRetry/, "the server refuses too");
+	assert.equal(await db.prepare("SELECT state FROM tp_git_intents WHERE post=?").bind(id).first("state"), "conflict");
+	for (const [state, text, retry] of [
+		["repository-capacity", "this post’s repository is full\\. Every version is kept here\\. You can pause", false],
+		["account-capacity", "the team’s Git storage is full\\. Every version is kept here\\. Add storage", true],
 	]) {
 		await db.prepare("UPDATE tp_git_intents SET state=? WHERE post=?").bind(state, id).run();
-		assert.match(await page(admin), new RegExp(text));
+		const shown = await page(admin);
+		assert.match(shown, new RegExp(text));
+		assert.equal(/>Try again</.test(shown), retry, state);
 	}
+	assert.match((await act(admin, "git-retry")).headers.get("location"), /notice=gitRetry/);
 });
 
 test("read tokens are rate limited per member and repository", async (t) => {
-	const { kit, env, admin, request, optIn } = await setup(t);
+	const { kit, env, admin, request, optIn, slice, remote } = await setup(t);
 	const { id } = await kit.sync(undefined, { revision: 0, fields: fields("Limit"), key: key() });
 	await optIn(id);
 	const access = () => gitHistoryRoute(request(admin, "/git?action=access&id=" + id), env);
+	const exported = (version) =>
+		gitHistoryRoute(request(admin, "/git?action=export&version=" + version + "&id=" + id, "GET"), env);
+	await kit.checkpoint(id, { head: 0, revision: 1, name: "Not yet in Git", key: key() });
+	for (let i = 0; i < TOKENS_PER_WINDOW + 2; i++)
+		assert.deepEqual(await (await access()).json(), { state: "empty", remote: null });
+	assert.equal(remote.requests.length, 0);
+	assert.equal(await env.ARTIFACTS.get("tp-" + id.replaceAll("-", "").slice(0, 32)).then(() => "present", () => "absent"), "absent", "no repository is created by asking");
+	assert.equal((await exported(1)).status, 404, "a waiting version is not exported");
+	await slice();
+	assert.equal((await exported(1)).status, 200);
 	for (let i = 0; i < TOKENS_PER_WINDOW; i++) assert.equal((await access()).status, 200);
 	const refused = await access();
 	assert.equal(refused.status, 429);
@@ -413,8 +370,9 @@ test("delivery starts after the response, only for writes and history views", as
 	const ctx = { waitUntil: (p) => pending.push(p) };
 	const ok = new Response(null, { status: 200 });
 	afterGitWrites(new Request(new URL("/?view=feed", url)), ok, env, ctx);
+	afterGitWrites(new Request(new URL("/?view=history&id=" + id, url)), new Response(null, { status: 404 }), env, ctx);
 	afterGitWrites(new Request(new URL("/", url), { method: "POST" }), new Response(null, { status: 409 }), env, ctx);
-	assert.equal(pending.length, 0, "reads and refused writes start nothing");
+	assert.equal(pending.length, 0, "reads, refused writes and unauthorized history views start nothing");
 	const { ARTIFACTS: _, ...unbound } = env;
 	afterGitWrites(new Request(new URL("/", url), { method: "POST" }), ok, unbound, ctx);
 	assert.equal(pending.length, 0, "no binding, no delivery");

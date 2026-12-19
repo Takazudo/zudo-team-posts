@@ -17,6 +17,7 @@ import {
 	generationRepositoryName,
 	isRetryableClass,
 	issueToken,
+	repositoryPresence,
 	nextDeliveryState,
 	type ReconciliationVerdict,
 	runDeliverySlice,
@@ -451,6 +452,12 @@ async function admitTokenMint(db: Db, member: string, repositoryKey: string) {
 }
 const READ_TTL_SECONDS = 900;
 
+async function readRemote(binding: ArtifactsBinding, name: string) {
+	if ((await repositoryPresence(binding, name)) === "absent") return null;
+	// Present, so this reads the existing repository's info and creates nothing.
+	return (await ensureRepository(binding, name)).remote;
+}
+
 function repositoryName(key: string, generation: number) {
 	const scope = /^tp-([0-9a-f]{32})$/.exec(key);
 	if (!scope) throw new TypeError("invalid-repository-key");
@@ -515,13 +522,13 @@ export function deliverGitHistory(
 	});
 }
 
-const editable = `SELECT r.repository_key,r.generation FROM tp_git_repos r JOIN tp_posts p ON p.id=r.post
+const editable = `SELECT r.repository_key,r.generation,r.head FROM tp_git_repos r JOIN tp_posts p ON p.id=r.post
  WHERE r.post=?1 AND (p.owner=?2 OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?2))`;
 
 async function editableRepository(env: GitHistoryBindings, me: Identity, post: string) {
 	return env.DB.prepare(editable)
 		.bind(post, me.id)
-		.first<{ repository_key: string; generation: number }>();
+		.first<{ repository_key: string; generation: number; head: string | null }>();
 }
 
 interface AssetObject {
@@ -534,8 +541,9 @@ interface AssetBucket {
 /** Streams a ZIP of one delivered version with its asset bytes hydrated from storage. */
 async function exportVersion(env: GitHistoryBindings, me: Identity, post: string, version: number) {
 	if (!(await editableRepository(env, me, post))) return null;
+	// Only versions already in Git are exported, so an export always matches the repository.
 	const intent = await env.DB.prepare(
-		"SELECT operation_id,captured FROM tp_git_intents WHERE post=? AND version=?",
+		"SELECT operation_id,captured FROM tp_git_intents WHERE post=? AND version=? AND state='delivered'",
 	)
 		.bind(post, version)
 		.first<{ operation_id: string; captured: number }>();
@@ -581,15 +589,18 @@ function gitHistoryMember(request: Request, env: GitHistoryBindings) {
 			const repo = await editableRepository(env, me, post);
 			if (!repo) return missing();
 			if (!env.ARTIFACTS) return Response.json({ error: "disabled" }, { status: 409 });
+			// Nothing delivered yet: no repository to read, and none is created here.
+			if (!repo.head) return Response.json({ state: "empty", remote: null });
 			if (!(await admitTokenMint(env.DB, me.id, repo.repository_key)))
 				return Response.json(
 					{ error: "rate-limited" },
 					{ status: 429, headers: { "Retry-After": String(TOKEN_WINDOW_SECONDS) } },
 				);
 			const name = repositoryName(repo.repository_key, repo.generation);
-			const { remote } = await ensureRepository(env.ARTIFACTS, name);
+			const remote = await readRemote(env.ARTIFACTS, name);
+			if (!remote) return Response.json({ state: "empty", remote: null });
 			const credential = await issueToken(env.ARTIFACTS, name, "read", READ_TTL_SECONDS);
-			return Response.json({ remote, ...credential });
+			return Response.json({ state: "ready", remote, ...credential });
 		}
 		if (action === "export" && request.method === "GET") {
 			const version = Number(url.searchParams.get("version"));
@@ -628,8 +639,11 @@ export function afterGitWrites(
 ): Response {
 	if (!env.ARTIFACTS || !env.ARTIFACTS_NAMESPACE) return response;
 	const wrote = request.method === "POST" && response.status < 400;
+	// Only a History page that rendered (an authorized viewer) sweeps.
 	const viewing =
-		request.method === "GET" && new URL(request.url).searchParams.get("view") === "history";
+		request.method === "GET" &&
+		response.status === 200 &&
+		new URL(request.url).searchParams.get("view") === "history";
 	if (wrote || viewing)
 		ctx.waitUntil(
 			(async () => {

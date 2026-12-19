@@ -367,7 +367,11 @@ export async function requeueGitDelivery(db: Bindings["DB"], repositoryKey: stri
 	return count;
 }
 
-/** The owner's explicit retry after a stopped delivery. */
+/**
+ * The owner's explicit retry after a stopped delivery. Returns null without
+ * requeuing anything while a conflict or a full repository is outstanding:
+ * retrying cannot resolve either.
+ */
 export async function retryGitHistory(env: Bindings, member: string, post: string) {
 	const repo = await env.DB.prepare(
 		`SELECT r.repository_key FROM tp_git_repos r JOIN tp_posts p ON p.id=r.post
@@ -376,5 +380,11 @@ export async function retryGitHistory(env: Bindings, member: string, post: strin
 		.bind(post, member)
 		.first<{ repository_key: string }>();
 	if (!repo) throw new ArticleError("unavailable");
+	const blocked = await env.DB.prepare(
+		"SELECT 1 FROM tp_git_intents WHERE repository_key=? AND state IN ('conflict','repository-capacity') LIMIT 1",
+	)
+		.bind(repo.repository_key)
+		.first();
+	if (blocked) return null;
 	return requeueGitDelivery(env.DB, repo.repository_key);
 }

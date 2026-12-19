@@ -49,6 +49,7 @@
 		"docs": "node scripts/docs.mjs",
 		"catalog": "node scripts/catalog.mjs",
 		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs",
+		"test:git-acceptance": "node --test tests/git-acceptance.test.mjs",
 		"boundary": "node scripts/boundary.mjs",
 		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/git-history-browser.mjs",
 		"visual": "node tests/visual/run.mjs",

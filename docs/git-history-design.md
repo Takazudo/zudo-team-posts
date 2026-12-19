@@ -159,8 +159,9 @@ The history timeline gains one per-version badge and one per-post banner. They n
 | Working draft saved | Existing Synced indicator |
 | Checkpoint saved | Existing timeline entry |
 | Git delivery pending / succeeded / failed | Badge on the version (implemented: “Waiting for Git history”, “In Git history”, “Git history needs attention”) |
-| Git destination conflict | Post banner (owner), implemented; no retry offered |
-| Repository capacity exceeded / account capacity exceeded | Post banner (owner) with a retry, implemented; an installation banner for admins is still to do |
+| Git destination conflict | Post banner (owner), implemented. There is no retry button, and the server refuses a retry |
+| Repository capacity exceeded | Post banner (owner) pointing to Pause. There is no retry, and the server refuses one |
+| Account capacity exceeded | Post banner (owner) with a retry. An admin owner is told to add storage. An installation banner for admins is still to do |
 
 ## Raw repository access
 
@@ -171,7 +172,7 @@ The repository holds every content version, including versions that were never p
 - **Mechanism:** an authenticated route re-checks the rule, then mints a **read-only** Artifacts token for that one repository with a short lifetime (target 15 minutes), and returns the remote URL and expiry. Tokens are never stored, logged or exposed to the client after the response. Write tokens never leave the delivery driver.
 - **Cost:** minting a token is a billed Artifacts operation, so the route rate-limits per member and repository and reuses nothing across members.
 - **Limit:** a clone made before access was revoked cannot be recalled. The UI says so when sharing is changed.
-- **Implemented:** `POST ?action=access&id=<post>` on `gitHistoryRoute` returns the remote, a 15-minute read token and its expiry, and `GET ?action=export&id=<post>&version=<n>` streams a ZIP of one captured version. Both answer 404 to members outside the rule and 401 without a session. Token minting is limited to 5 per member and repository every 10 minutes (`tp_git_tokens`), and the route applies the site gate.
+- **Implemented:** `POST ?action=access&id=<post>` on `gitHistoryRoute` returns the remote, a 15-minute read token and its expiry. Before anything has been delivered it returns `{"state":"empty"}`, and it neither creates a repository nor mints a token. `GET ?action=export&id=<post>&version=<n>` streams a ZIP of one version that is already in Git. A version that is still waiting answers 404, so an export always matches the repository. Both answer 404 to members outside the rule and 401 without a session. Token minting is limited to 5 per member and repository every 10 minutes (`tp_git_tokens`), and the route applies the site gate.
 - **Ejection:** the same rule allows a per-post export: a Git bundle or archive, the asset bytes from R2 verified against the manifest, and a manifest of hashes. The per-version ZIP uses the package's `createZipExport`: asset bytes come from the bucket and are checked against the manifest's size and hash, and the archive carries an export report. An installation-wide export for admins is a separate, later decision and also uses the exclusion table.
 
 ## Assets
