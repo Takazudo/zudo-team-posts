@@ -1,6 +1,6 @@
 # Git checkpoint history: domain mapping and access isolation (design)
 
-Status: **design draft with the capture seam (C2) implemented** by migration 0009. Delivery, opt-in, access and UI are not implemented yet. Nothing here changes the 0.2.0 candidate. This page maps Team Posts editing history onto optional, private, Git-backed history in Cloudflare Artifacts. It also states what the shared package `@takazudo/zudo-artifacts-store` must provide. The schema, routes and UI are proposals for a later implementation change. They need their own review, migration and release gates.
+Status: **design draft with the capture seam (C2) and the delivery driver (C3) implemented**. Migration 0009 holds the seam. The optional `@takazudo/zudo-team-posts/delivery` entry holds delivery, read access and export, and the history timeline shows each version's Git status. Opt-in, host wiring, rate limits and the owner banners are not implemented yet. Nothing here changes the 0.2.0 candidate. This page maps Team Posts editing history onto optional, private, Git-backed history in Cloudflare Artifacts. It also states what the shared package `@takazudo/zudo-artifacts-store` must provide. The schema, routes and UI are proposals for a later implementation change. They need their own review, migration and release gates.
 
 It extends [Editing history and publication](./history.md), whose section on Cloudflare Artifacts kept D1 as the history store. That decision still stands: **D1 remains the source of truth**. Git is an asynchronous, read-only mirror of the permanent checkpoints, and editing never waits for it.
 
@@ -135,7 +135,17 @@ The serializer is a local copy of the package's `canonicalJson`, pinned by confo
 
 ### Delivery (C3)
 
-- `D1DeliveryStore` implements the package port on `tp_git_intents`: `claim`, `markDispatched`, `finish`, `markUnknown`, `fail`, `release`, `due`, `needsReconciliation`, `resolveUnknown` and `operatorRetry`. Each is a conditional `UPDATE` fenced by the lease token and the stored head, the same pattern as `tp_outbox`. Transient failures back off by attempt and escalate to `failed` after a bounded number of attempts.
+The `./delivery` entry (`src/delivery.ts`) is the only module that imports `@takazudo/zudo-artifacts-store`. The package is an optional peer dependency, so an installation that does not use Git history never loads it. Until the shared package is published, the workspace resolves it from a vendored candidate archive through a pnpm override, and the tests run the package's own store conformance suite against the D1 tables.
+
+| Export | Role |
+| --- | --- |
+| `gitDeliveryStore(db)` | The `DeliveryStore` port on `tp_git_repos` (one lease per repository) and `tp_git_intents` |
+| `gitSnapshots(db)` | Loads a captured snapshot from the intent's manifest and its immutable `tp_versions` row |
+| `gitDestinations(env)` | Creates the repository on first use and issues a 5-minute write token. Without the `ARTIFACTS` binding and `ARTIFACTS_NAMESPACE`, it returns null and delivery reports `disabled` |
+| `deliverGitHistory(env, options)` | One bounded `runDeliverySlice` run, for `ctx.waitUntil` or a scheduled handler |
+| `gitHistoryRoute(request, env)` | Human-session read access and per-version export, described under raw repository access |
+
+- `gitDeliveryStore(db)` implements the package port on `tp_git_intents`: `claim`, `markDispatched`, `finish`, `markUnknown`, `fail`, `release`, `due`, `needsReconciliation`, `resolveUnknown` and `operatorRetry`. Each is a conditional `UPDATE` fenced by the lease token and the stored head, the same pattern as `tp_outbox`. Transient failures back off by attempt and escalate to `failed` after a bounded number of attempts.
 - `runDeliverySlice` runs in bounded slices: through `ctx.waitUntil` after a checkpoint or publish, as a sweep on later authenticated requests, or from an optional cron. Generated hosts have no cron today, and none is required.
 - An uncertain push is never resent blindly. Reconciliation reads the remote head. If the intended commits are present, the receipts are recorded. A resend happens only when the remote head is still the expected parent. Any other head is a destination conflict: nothing is force-pushed, and delivery for that repository stops.
 - A digest or file-hash mismatch, or a missing R2 object, is an integrity failure, and that intent is never delivered.
@@ -148,7 +158,7 @@ The history timeline gains one per-version badge and one per-post banner. They n
 | --- | --- |
 | Working draft saved | Existing Synced indicator |
 | Checkpoint saved | Existing timeline entry |
-| Git delivery pending / succeeded / failed | Badge on the version |
+| Git delivery pending / succeeded / failed | Badge on the version (implemented: “Waiting for Git history”, “In Git history”, “Git history needs attention”) |
 | Git destination conflict | Post banner (owner) |
 | Repository capacity exceeded / account capacity exceeded | Post banner (owner) or installation banner (admin) |
 
@@ -161,7 +171,8 @@ The repository holds every content version, including versions that were never p
 - **Mechanism:** an authenticated route re-checks the rule, then mints a **read-only** Artifacts token for that one repository with a short lifetime (target 15 minutes), and returns the remote URL and expiry. Tokens are never stored, logged or exposed to the client after the response. Write tokens never leave the delivery driver.
 - **Cost:** minting a token is a billed Artifacts operation, so the route rate-limits per member and repository and reuses nothing across members.
 - **Limit:** a clone made before access was revoked cannot be recalled. The UI says so when sharing is changed.
-- **Ejection:** the same rule allows a per-post export: a Git bundle or archive, the asset bytes from R2 verified against the manifest, and a manifest of hashes. An installation-wide export for admins is a separate, later decision and also uses the exclusion table.
+- **Implemented:** `POST ?action=access&id=<post>` on `gitHistoryRoute` returns the remote, a 15-minute read token and its expiry, and `GET ?action=export&id=<post>&version=<n>` streams a ZIP of one captured version. Both answer 404 to members outside the rule and 401 without a session. Rate limiting is still to do.
+- **Ejection:** the same rule allows a per-post export: a Git bundle or archive, the asset bytes from R2 verified against the manifest, and a manifest of hashes. The per-version ZIP uses the package's `createZipExport`: asset bytes come from the bucket and are checked against the manifest's size and hash, and the archive carries an export report. An installation-wide export for admins is a separate, later decision and also uses the exclusion table.
 
 ## Assets
 

@@ -17,10 +17,17 @@
 		"./server": "./dist/server.js",
 		"./routes": "./dist/routes.js",
 		"./migrations/*": "./migrations/*",
-		"./panel.css": "./panel.css"
+		"./panel.css": "./panel.css",
+		"./delivery": "./dist/delivery.js"
 	},
 	"peerDependencies": {
-		"@takazudo/zfb": "9.1.0"
+		"@takazudo/zfb": "9.1.0",
+		"@takazudo/zudo-artifacts-store": "0.0.0 || ^0.1.0"
+	},
+	"peerDependenciesMeta": {
+		"@takazudo/zudo-artifacts-store": {
+			"optional": true
+		}
 	},
 	"dependencies": {
 		"better-auth": "1.7.30",

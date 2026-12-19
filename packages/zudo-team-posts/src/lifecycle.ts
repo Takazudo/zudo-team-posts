@@ -41,7 +41,18 @@ export interface TimelineEntry {
 	label: string;
 	notes: string;
 	published: boolean;
+	/** Delivery of this version to Git history; null when the post is not opted in. */
+	git?: GitStatus | null;
 }
+export type GitStatus = "kept" | "pending" | "attention";
+const gitStatus = (state: unknown): GitStatus | null =>
+	typeof state !== "string"
+		? null
+		: state === "delivered"
+			? "kept"
+			: ["queued", "leased", "dispatched", "unknown", "retry-wait"].includes(state)
+				? "pending"
+				: "attention";
 export interface Comment {
 	id: string;
 	author: string;
@@ -727,8 +738,9 @@ export function memberLifecycle(env: Bindings, request: Request) {
 		const [versions, saves, publications] = await db.batch([
 			sql(
 				`SELECT v.version,v.seq,v.actor,u.name,v.recorded,v.live,c.name label,c.notes,c.kind,
- EXISTS(SELECT 1 FROM tp_sharing s WHERE s.post=v.post AND s.expected=v.version-1) permission
+ EXISTS(SELECT 1 FROM tp_sharing s WHERE s.post=v.post AND s.expected=v.version-1) permission,g.state git
  FROM tp_versions v JOIN user u ON u.id=v.actor LEFT JOIN tp_checkpoints c ON c.revision=v.seq
+ LEFT JOIN tp_git_intents g ON g.post=v.post AND g.version=v.version
  WHERE v.post=?2 AND EXISTS(${active}) ORDER BY v.version DESC`,
 				member,
 				id,
@@ -764,6 +776,7 @@ export function memberLifecycle(env: Bindings, request: Request) {
 					(v.live ? "Published to team" : "Saved version " + v.version),
 				notes: (v.notes as string | null) ?? "",
 				published: !!v.live || v.kind === "publish",
+				git: gitStatus(v.git),
 			});
 		}
 		for (const s of saves.results as Record<string, string | number | null>[])

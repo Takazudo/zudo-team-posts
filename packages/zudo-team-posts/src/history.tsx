@@ -5,6 +5,7 @@ import { ArticleError, parseArticle } from "./content.js";
 import { Icon } from "./icons.js";
 import {
 	type Fields,
+	type GitStatus,
 	memberLifecycle,
 	sameFields,
 	type TimelineEntry,
@@ -23,7 +24,13 @@ interface Point {
 	notes: string;
 	source: { version: number } | { save: number } | null;
 	version: number | null;
+	git?: GitStatus | null;
 }
+const gitLabels: Record<GitStatus, string> = {
+	kept: "In Git history",
+	pending: "Waiting for Git history",
+	attention: "Git history needs attention",
+};
 interface Marker {
 	kind: "publish" | "withdraw";
 	at: number;
@@ -247,6 +254,7 @@ async function collect(
 		notes: v.notes,
 		source: { version: v.version as number },
 		version: v.version,
+		git: v.git ?? null,
 	});
 	const fromSave = (s: TimelineEntry): Point => ({
 		ref: "s" + s.save,
@@ -882,6 +890,11 @@ export async function historyView(
 											)}
 											{pointMarker(p)}
 										</span>
+										{p.git && (
+											<span class="event-git" data-git={p.git}>
+												{gitLabels[p.git]}
+											</span>
+										)}
 										{p.notes && rows && (
 											<span class="event-note">{p.notes}</span>
 										)}

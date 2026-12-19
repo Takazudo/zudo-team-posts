@@ -4044,6 +4044,13 @@ html.writing-full {
 	color: var(--green);
 	background: light-dark(#e4f6ed, #193a33);
 }
+#historyScreen .event-git {
+	color: var(--sub);
+	font-size: 13px;
+}
+#historyScreen .event-git[data-git="attention"] {
+	color: var(--red);
+}
 #historyScreen .event-note {
 	color: var(--sub);
 	font-size: 14px;

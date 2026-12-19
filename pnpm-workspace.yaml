@@ -5,3 +5,6 @@ onlyBuiltDependencies:
   - esbuild
   - sharp
   - workerd
+# Unpublished shared-package candidate, replaced by the registry 0.1.0 pin.
+overrides:
+  "@takazudo/zudo-artifacts-store": "file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz"

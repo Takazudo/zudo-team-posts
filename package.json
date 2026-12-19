@@ -21,6 +21,7 @@
 		"@takazudo/zfb-adapter-cloudflare": "9.1.0",
 		"@takazudo/zfb-md-wasm": "9.1.0",
 		"@takazudo/zfb-runtime": "9.1.0",
+		"@takazudo/zudo-artifacts-store": "file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz",
 		"@takazudo/zudo-doc": "17.0.2",
 		"@takazudo/zudo-editor": "0.1.4",
 		"@takazudo/zudo-sg": "0.15.1",
