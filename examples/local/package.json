@@ -8,9 +8,9 @@
   },
   "dependencies": {
     "@takazudo/zudo-team-posts": "workspace:*",
-    "@takazudo/zfb": "9.1.0",
-    "@takazudo/zfb-adapter-cloudflare": "9.1.0",
-    "@takazudo/zfb-runtime": "9.1.0",
+    "@takazudo/zfb": "10.0.0",
+    "@takazudo/zfb-adapter-cloudflare": "10.0.0",
+    "@takazudo/zfb-runtime": "10.0.0",
     "cf": "1.1.0"
   }
 }

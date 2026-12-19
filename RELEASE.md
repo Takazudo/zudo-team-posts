@@ -6,7 +6,7 @@ The runtime includes NOTICE.txt with Lucide ISC and Feather MIT attribution and 
 
 ## Rehearse without publication
 
-Use a clean Linux x64 checkout with Node 26.15.0, pnpm 10.32.1, npm 11.9.0 and Chrome. Do not use npm credentials. Use a fresh directory for every candidate. Never overwrite a candidate to repair evidence.
+Use a clean Linux x64 checkout with mise (`mise.toml`: Node 26.15.0, pnpm 12.29.0, npm 11.9.0) and Chrome. Do not use npm credentials. Use a fresh directory for every candidate. Never overwrite a candidate to repair evidence.
 
 ```sh
 pnpm install --frozen-lockfile

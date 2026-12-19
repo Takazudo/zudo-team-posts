@@ -6,7 +6,7 @@
 # VISUAL_NODE_DIR may point at an unpacked Node for linux-x64 to skip the download.
 set -euo pipefail
 image="mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d"
-version="$(cat .node-version)"
+version="$(awk -F'"' '/^node[[:space:]]*=/{print $2; exit}' mise.toml)"
 mounts=(-v "$PWD:/work")
 if [ -n "${VISUAL_NODE_DIR:-}" ]; then
 	mounts+=(-v "$VISUAL_NODE_DIR:/opt/visual-node:ro")

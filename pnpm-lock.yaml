@@ -1,3 +1,180 @@
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.29.0
+        version: 12.29.0
+
+packages:
+
+  '@pnpm/exe.android-arm64@12.29.0':
+    resolution: {integrity: sha512-ZmPIJSxTwkYLwBTkxkv41jKaNUFL9+0u1rTSrYs+PJo+WJGYQ58LJhMZhaqFWmItcf+yczBevOAVb/FfNPe2Yw==}
+    cpu: [arm64]
+    os: [android]
+
+  '@pnpm/exe.android-x64@12.29.0':
+    resolution: {integrity: sha512-GmerSw4ZcDDwWLBovWyx9G/BW+NqMTa1a0c5shkbga/8ONTlL0zdR0cDeFoP24u2TFq8KehAEmYdyAf8W+BZNA==}
+    cpu: [x64]
+    os: [android]
+
+  '@pnpm/exe.darwin-arm64@12.29.0':
+    resolution: {integrity: sha512-TORKHG9GItCv7/14kQ6zZXSn/bygexOmhQGQnGHNVMjOZnIGO//3tgyXFJGYUhsVCst9F3JllzvWfFikxpE9HA==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@pnpm/exe.darwin-x64@12.29.0':
+    resolution: {integrity: sha512-/zm+wzVr5L3KUXobSRf7o2XKKxwF4wuD+b0XiuvvU2vRvRi8QsBgDr1YBkZekaHzl879Rnmqa1KJOxcriby0eA==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@pnpm/exe.freebsd-x64@12.29.0':
+    resolution: {integrity: sha512-XhKuxemgNKnVofGv/p0CLD16h6pCxwYmueBYEU4perAa7aGLlMlXb8LiuXozH1rDEg0TdHu1hUSGH38sX/NHsQ==}
+    cpu: [x64]
+    os: [freebsd]
+
+  '@pnpm/exe.linux-arm64-musl@12.29.0':
+    resolution: {integrity: sha512-QLxTQdIv48YhEDVpqjjWPO1DHOalo0mHKf64yxwFpItf0M1oJS9+DdGj2OKB6g65ZIB9RAsImV4rOl66Zm/VqQ==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@pnpm/exe.linux-arm64@12.29.0':
+    resolution: {integrity: sha512-tejnXtwjwGTI/vmQU5oX5ixkL0EWtLh0Hdi2o+ULaMNxMHMX4nYmV6WXOI4btYxHpC1bz3vx9XhVl4urDg5I3g==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-loong64@12.29.0':
+    resolution: {integrity: sha512-Ygo4BKonDop7DmVHOsR6WAdMQbZRGAGbfKByn1GCdpH6F34rDUnsWgife3T4llhy4eNcDMp7KDgkhs3qve+rfw==}
+    cpu: [loong64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-ppc64@12.29.0':
+    resolution: {integrity: sha512-wVfbR0Tydxj2Fpa/Cc3jQl0slz3FnPhjzuQ36qLgG1fgNLw5T4kfGjjJenXjZuJMXSKDyJM62TlFQ6aBMtoQ9g==}
+    cpu: [ppc64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-riscv64@12.29.0':
+    resolution: {integrity: sha512-NSR1TLEBufeEyMay1wJFJHcYEcUUxsmN9rtItggiXRKRf2bVI5OxEL7K+QG2PCY7vPc5Nie6Rg6AsHlw9wExnQ==}
+    cpu: [riscv64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-s390x@12.29.0':
+    resolution: {integrity: sha512-w6q9l2BTxBw1GlhYFHES8bxD8PvAFMb9EUH9ZlTkl39jowuKsOhW1buvLCGbj1U8V1mpHQ3hARG10OnxIu4n6g==}
+    cpu: [s390x]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-x64-musl@12.29.0':
+    resolution: {integrity: sha512-zUBAx9QItglXuR1ds6BYCNi/K+jYzIshfOUZca8wrbarVv9l6dsck7YDTV5Lu/I5slG5+N83wo7txij9azzdnQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@pnpm/exe.linux-x64@12.29.0':
+    resolution: {integrity: sha512-mDruKCmsGUqjfdPn8UuE8f/AyzOnM4jOOcV+biMlUwTZ2JnmZJ2z0Jn0aszNxaMiBR7np8qKvUq+hp+zHYbTQQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.netbsd-x64@12.29.0':
+    resolution: {integrity: sha512-kDApgDB2yTTGVbF8JvjdKA+hBSMLrJHImYhRoHoIgvGJw5AZ5SyVImXV3ulZxncYnUTF6390UfO5DG9Yp7seCg==}
+    cpu: [x64]
+    os: [netbsd]
+
+  '@pnpm/exe.win32-arm64@12.29.0':
+    resolution: {integrity: sha512-R5Hdr1GMPRQX6gkpYEjkkLZWCJobRKu0hfmQ+F3Fk9wlc3WXBRXYlr9w7eE7/QCAIUOIyO/UW9p8hhlzYOXiHg==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@pnpm/exe.win32-x64@12.29.0':
+    resolution: {integrity: sha512-5tZodpAuQ2IDOP3sCDBJwjeq9C0y0vycMOoAUdQzX1urqIcusSRaDy4rwooBLyXZPDbN/0z71kqLTgLfJ9k0MQ==}
+    cpu: [x64]
+    os: [win32]
+
+  pnpm@12.29.0:
+    resolution: {integrity: sha512-3q6a4pKKUXx0tiL0aCmoYSZcAk2KJvCQDVUaiU8CaVG4w6i/oJzM2hUtNUra4p/eozZn9nrWsZwHlFClI5oocQ==}
+    engines: {node: '>=18'}
+    hasBin: true
+
+snapshots:
+
+  '@pnpm/exe.android-arm64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.android-x64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.darwin-arm64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.darwin-x64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.freebsd-x64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.linux-arm64-musl@12.29.0':
+    optional: true
+
+  '@pnpm/exe.linux-arm64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.linux-loong64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.linux-ppc64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.linux-riscv64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.linux-s390x@12.29.0':
+    optional: true
+
+  '@pnpm/exe.linux-x64-musl@12.29.0':
+    optional: true
+
+  '@pnpm/exe.linux-x64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.netbsd-x64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.win32-arm64@12.29.0':
+    optional: true
+
+  '@pnpm/exe.win32-x64@12.29.0':
+    optional: true
+
+  pnpm@12.29.0:
+    optionalDependencies:
+      '@pnpm/exe.android-arm64': 12.29.0
+      '@pnpm/exe.android-x64': 12.29.0
+      '@pnpm/exe.darwin-arm64': 12.29.0
+      '@pnpm/exe.darwin-x64': 12.29.0
+      '@pnpm/exe.freebsd-x64': 12.29.0
+      '@pnpm/exe.linux-arm64': 12.29.0
+      '@pnpm/exe.linux-arm64-musl': 12.29.0
+      '@pnpm/exe.linux-loong64': 12.29.0
+      '@pnpm/exe.linux-ppc64': 12.29.0
+      '@pnpm/exe.linux-riscv64': 12.29.0
+      '@pnpm/exe.linux-s390x': 12.29.0
+      '@pnpm/exe.linux-x64': 12.29.0
+      '@pnpm/exe.linux-x64-musl': 12.29.0
+      '@pnpm/exe.netbsd-x64': 12.29.0
+      '@pnpm/exe.win32-arm64': 12.29.0
+      '@pnpm/exe.win32-x64': 12.29.0
+
+---
 lockfileVersion: '9.0'
 
 settings:
@@ -36,29 +213,29 @@ importers:
         specifier: 6.4.0
         version: 6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)
       '@takazudo/zdtp':
-        specifier: 0.11.2
-        version: 0.11.2(@takazudo/zfb@9.1.0)
+        specifier: 0.11.3
+        version: 0.11.3(@takazudo/zfb@10.0.0)
       '@takazudo/zfb':
-        specifier: 9.1.0
-        version: 9.1.0
+        specifier: 10.0.0
+        version: 10.0.0
       '@takazudo/zfb-adapter-cloudflare':
-        specifier: 9.1.0
-        version: 9.1.0(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(workerd@1.20261210.1)(yaml@2.9.1)
+        specifier: 10.0.0
+        version: 10.0.0(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(workerd@1.20261210.1)(yaml@2.9.1)
       '@takazudo/zfb-md-wasm':
-        specifier: 9.1.0
-        version: 9.1.0
+        specifier: 10.0.0
+        version: 10.0.0(supports-color@10.2.2)
       '@takazudo/zfb-runtime':
-        specifier: 9.1.0
-        version: 9.1.0(@takazudo/zfb@9.1.0)
+        specifier: 10.0.0
+        version: 10.0.0(@takazudo/zfb@10.0.0)
       '@takazudo/zudo-doc':
-        specifier: 17.0.2
-        version: 17.0.2(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb-md-wasm@9.1.0)(@takazudo/zfb-runtime@9.1.0(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6)
+        specifier: 19.0.0
+        version: 19.0.0(@takazudo/zdtp@0.11.3(@takazudo/zfb@10.0.0))(@takazudo/zfb-md-wasm@10.0.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.0.0(@takazudo/zfb@10.0.0))(@takazudo/zfb@10.0.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6)
       '@takazudo/zudo-editor':
-        specifier: 0.1.4
-        version: 0.1.4(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3))
+        specifier: 0.1.5
+        version: 0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3))
       '@takazudo/zudo-sg':
-        specifier: 0.15.1
-        version: 0.15.1(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@takazudo/zudo-doc@17.0.2(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb-md-wasm@9.1.0)(@takazudo/zfb-runtime@9.1.0(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6))
+        specifier: 0.16.1
+        version: 0.16.1(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3))(@takazudo/zdtp@0.11.3(@takazudo/zfb@10.0.0))(@takazudo/zfb@10.0.0)(@takazudo/zudo-doc@19.0.0(@takazudo/zdtp@0.11.3(@takazudo/zfb@10.0.0))(@takazudo/zfb-md-wasm@10.0.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.0.0(@takazudo/zfb@10.0.0))(@takazudo/zfb@10.0.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6))
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -90,14 +267,14 @@ importers:
   examples/local:
     dependencies:
       '@takazudo/zfb':
-        specifier: 9.1.0
-        version: 9.1.0
+        specifier: 10.0.0
+        version: 10.0.0
       '@takazudo/zfb-adapter-cloudflare':
-        specifier: 9.1.0
-        version: 9.1.0(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(workerd@1.20261210.1)(yaml@2.9.1)
+        specifier: 10.0.0
+        version: 10.0.0(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(workerd@1.20261210.1)(yaml@2.9.1)
       '@takazudo/zfb-runtime':
-        specifier: 9.1.0
-        version: 9.1.0(@takazudo/zfb@9.1.0)
+        specifier: 10.0.0
+        version: 10.0.0(@takazudo/zfb@10.0.0)
       '@takazudo/zudo-team-posts':
         specifier: workspace:*
         version: link:../../packages/zudo-team-posts
@@ -110,8 +287,8 @@ importers:
   packages/zudo-team-posts:
     dependencies:
       '@takazudo/zfb':
-        specifier: 9.1.0
-        version: 9.1.0
+        specifier: 10.0.0
+        version: 10.0.0
       better-auth:
         specifier: 1.7.30
         version: 1.7.30
@@ -1050,76 +1227,76 @@ packages:
   '@tailwindcss/browser@4.3.5':
     resolution: {integrity: sha512-jm+efl1BzNaCMLSd1gSApQjaXYbuiwUtJLVPA2JVEZqN1MluOlZLR2LVnWvokY9B6Di1uJKq4SGMS/rupr0kbg==}
 
-  '@takazudo/zdtp@0.11.2':
-    resolution: {integrity: sha512-mDJUsALe3AHJ+vXFOpiMitCkhZgDz3R5dfV9oaeJ2uzmnHk3LjnUj3Gu1lo+H8BvkeV/Tsk0mgIGUtA8dMoCxQ==}
+  '@takazudo/zdtp@0.11.3':
+    resolution: {integrity: sha512-8gHcRhjtCvDRwoZQmRciHaX8eRqVfL77tLwhHyRJLZmAWo5v1IQcRXd2Jut3cnqqoA4YOEk/EPM2BgeqIrgGjQ==}
     engines: {node: '>=24.0.0', pnpm: '>=10.0.0'}
     hasBin: true
     peerDependencies:
-      '@takazudo/zfb': ^9.0.1
+      '@takazudo/zfb': ^9.0.1 || ^10.0.0
     peerDependenciesMeta:
       '@takazudo/zfb':
         optional: true
 
-  '@takazudo/zfb-adapter-cloudflare@9.1.0':
-    resolution: {integrity: sha512-Jtp9dH2wNWOxfHbjo5lX97ajsr3z9/tw9aCMDGUzBW14eteKCy7BXUPC8UHaGCnh1CAzSb4QdvlyVxTun9gBZQ==}
+  '@takazudo/zfb-adapter-cloudflare@10.0.0':
+    resolution: {integrity: sha512-lT4hvAvbd73htHGj27ANZWyrVL3Cegrsc/a7izMC9EB+DhKC2EbAtKo/vvjUv/35Fpk1tfbp1RFIJp3z/1G+gA==}
     engines: {node: '>=24.0.0', pnpm: '>=10.0.0'}
     hasBin: true
 
-  '@takazudo/zfb-darwin-arm64@9.1.0':
-    resolution: {integrity: sha512-HgZ/tIIsw59MYf6Drpk8H5kaT2fD3RAkaAaC56mDJKLiaZBYOwwEgYClL1BZTYDow+B947gP/emBnLc0Tvgftw==}
+  '@takazudo/zfb-darwin-arm64@10.0.0':
+    resolution: {integrity: sha512-gJvNb6saM4mxm16P2Mo6escDzFvRy6wyqWkSE3g3ru/nYGepw1U7yyy3NTzyMCEoDDAn0I+To+ZZlE1eIM0cKA==}
     cpu: [arm64]
     os: [darwin]
 
-  '@takazudo/zfb-darwin-x64@9.1.0':
-    resolution: {integrity: sha512-S/YNmqP/9hJTuxE4aeTjDfVpT+7D9dYwTKftIe+T8JEnhkKIliwL1CIINwJDRdVhSzmyfBWQNc7UCRnKKkEmsw==}
+  '@takazudo/zfb-darwin-x64@10.0.0':
+    resolution: {integrity: sha512-5HwCenBzv7cT86bmp2PrlbjaTJqwmfBiJB5ZQ4pm1Tf431WAgXvxK5NpwNtytmJri3ZkDDqNPLIBVWq60vC2TQ==}
     cpu: [x64]
     os: [darwin]
 
-  '@takazudo/zfb-linux-arm64-gnu@9.1.0':
-    resolution: {integrity: sha512-pWan4wj8Ns44CnGFvTqjEhJHwEUgxYKIiG1gScXFtAxoOrm5gNYPbwOo/g9UkIXWLWg6olb4bxBKQrzSxpJjDg==}
+  '@takazudo/zfb-linux-arm64-gnu@10.0.0':
+    resolution: {integrity: sha512-oEwGmpDWk3n3hanHDNfSbi1Q0mQEJhvBJ/VKUE4fReNLLn5WMUGpmHJHSiu/6SayxvUTFNl81hKIdPyJB0HYYw==}
     cpu: [arm64]
     os: [linux]
 
-  '@takazudo/zfb-linux-x64-gnu@9.1.0':
-    resolution: {integrity: sha512-Cuv/eqD+KZTnH6IqHCi4MYLR2brPuIG9vpjei27IKDS1wiRwru3YDdbZneLt2CAaPPBJl4zOe84dM9a3gwhaQw==}
+  '@takazudo/zfb-linux-x64-gnu@10.0.0':
+    resolution: {integrity: sha512-RfIL8UuukfVQtFZzE3gNuByBmzxWxx9aNci5toEszBa0V+kkBpujdkNw3zgVnHpxysNedzO7OE3rb+vuJAbsZA==}
     cpu: [x64]
     os: [linux]
 
-  '@takazudo/zfb-md-wasm@9.1.0':
-    resolution: {integrity: sha512-TaJRwMD3RIRVDLz2bJD1rPUcwYF4WkGMnUZrCM7Yt0M8nYduq6r7Rf5ERzUpc8Vg0eKVonfTL4xTRGrtcq/ArQ==}
+  '@takazudo/zfb-md-wasm@10.0.0':
+    resolution: {integrity: sha512-5emVHbRghjVe8dYCfOhaTtHPhgCpq6kwWKdSAjk+R0pna/hE7d6hUN/gFm70xWg0FEncSckHiUxxaOXLjQUenw==}
     engines: {node: '>=20.0.0', pnpm: '>=10.0.0'}
 
-  '@takazudo/zfb-runtime@9.1.0':
-    resolution: {integrity: sha512-8lsvZzj/94F5kpzgWWQIvAWa2n0ufLjpdNHK1JLR5ISrH5Wgf+CIZr6Y5w9SIL7BI+cpnW7iV1gSbo6bxDP59A==}
+  '@takazudo/zfb-runtime@10.0.0':
+    resolution: {integrity: sha512-yyRZx+YdldYFMxPPzc01IaLdwyGwD23HlW3g/+5bwJzemh/cLxCfuzmmbVhP/mWbpWZonvwtAQ0M83oSvxXk1g==}
     engines: {node: '>=24.0.0', pnpm: '>=10.0.0'}
     peerDependencies:
-      '@takazudo/zfb': 9.1.0
+      '@takazudo/zfb': 10.0.0
 
-  '@takazudo/zfb-slugify@9.1.0':
-    resolution: {integrity: sha512-NinhQZMEpTlohhYjEmyy8WnqNSG57MNuXb9IVJsp9mtpyrkErBcNEbvA8CRZ7XdikW9tOfmBKjTdB6S4XDkS/g==}
+  '@takazudo/zfb-slugify@10.0.0':
+    resolution: {integrity: sha512-RlBLLGQN6l5ZNP5Pf6QvtNW4sZMNXYV56zUidkyXWxuRW67xte5P/TM23oePwsGm2pFTgT+jXrXM1HDZmwfvaQ==}
     engines: {node: '>=24.0.0', pnpm: '>=10.0.0'}
 
-  '@takazudo/zfb-win32-x64-msvc@9.1.0':
-    resolution: {integrity: sha512-zYU6dkcoz2pppB1jPeormQWdD6ZDVOOj5nLrdEvhTKVBeEIRlywMwVF8Ul+xNzL2fxIezE3UiY0WLWd/gHqrzQ==}
+  '@takazudo/zfb-win32-x64-msvc@10.0.0':
+    resolution: {integrity: sha512-5HwMx1Fd1vAH3HIhgnf4UgRzTysuHX+RWPuTV3Bqd5kJWm10zE+yB/awsfTYcDp4dMOAXXgsxVKS2WsG1YYBow==}
     cpu: [x64]
     os: [win32]
 
-  '@takazudo/zfb@9.1.0':
-    resolution: {integrity: sha512-GkaIawjPmOBPl3Qdq68v4fEOIbxu+zoX/cav1gz7VQpN7zVYsZYK+OTxawycF1S7X0AZ+tteguuoxcrvErL1Qg==}
+  '@takazudo/zfb@10.0.0':
+    resolution: {integrity: sha512-iiELIGFrSyeGpmHrSEaeu92xLoMuGh5uyfw7bHBuzi4tHYEyXhA6woOYO/uOxpt0qbirwMFJTeRdz7FRLuAlMA==}
     engines: {node: '>=24.0.0', pnpm: '>=10.0.0'}
     hasBin: true
 
-  '@takazudo/zudo-doc@17.0.2':
-    resolution: {integrity: sha512-If1nKnCxcnTRzOgmZsPVJw4pQ42B0PKRTuiLyhHiZZv3H2COLBZ2hq65FineocNdktC21Ac0mA+Lo+jIBPlkIQ==}
+  '@takazudo/zudo-doc@19.0.0':
+    resolution: {integrity: sha512-n4Y8INRfXnmd/pGFbv7mOeu+oMaFx6pKs86W6XVu2+VdSvVIFKRO5l3dakJX1egNnchZObyRevvsbRxfDsbjAA==}
     engines: {node: '>=26.15.0'}
     hasBin: true
     peerDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2
+      '@modelcontextprotocol/sdk': 1.32.3
       '@takazudo/zdtp': ^0.11.0
-      '@takazudo/zfb': ^9.1.0
-      '@takazudo/zfb-md-wasm': ^9.1.0
-      '@takazudo/zfb-runtime': ^9.1.0
-      '@takazudo/zudo-doc-history-server': ^17.0.0
+      '@takazudo/zfb': ^10.0.0
+      '@takazudo/zfb-md-wasm': ^10.0.0
+      '@takazudo/zfb-runtime': ^10.0.0
+      '@takazudo/zudo-doc-history-server': ^19.0.0
       diff: ^8.0.0 || ^9.0.0
       katex: ^0.18.2 || ^0.19.0
       zod: ^4.3.6
@@ -1137,8 +1314,8 @@ packages:
       katex:
         optional: true
 
-  '@takazudo/zudo-editor@0.1.4':
-    resolution: {integrity: sha512-sUSMQW8oJYHPNi7/vAwZwVeTFKuzYmn+V/izLovQWIBt1KbQfeh2jS77HisWnJOk5cu9YW0V1j2kCdR5eLcv5g==}
+  '@takazudo/zudo-editor@0.1.5':
+    resolution: {integrity: sha512-OxZyQDqURm/jQLXzVaYZPuCYXKmvifgceyAqSbBQHAs4VHYDO+ud6nRIBwYm4LKEimMZYuZkqMtrTX0puY3R6g==}
     peerDependencies:
       '@codemirror/autocomplete': ^6.20.4
       '@codemirror/commands': ^6.10.4
@@ -1159,14 +1336,22 @@ packages:
       '@replit/codemirror-vim':
         optional: true
 
-  '@takazudo/zudo-sg@0.15.1':
-    resolution: {integrity: sha512-XiCsqC3wuorW1dNjcBbz+ZQ6nvQf6vryGYOK/mGggfOls+EbZjqdt0v+ATaaLXrAsBgujtUvl+P1ifvw0CpulA==}
-    engines: {node: '>=26.13.1 <27'}
+  '@takazudo/zudo-icons@0.1.1':
+    resolution: {integrity: sha512-m3h6RqoJYWaxGZOooDG16ez0SCRxqmck00yeZfuR0TMx6xW7lHfubJbHwohiNOjchFJkzN8qZv9Av/GQ01aJjg==}
+
+  '@takazudo/zudo-sg@0.16.1':
+    resolution: {integrity: sha512-8mayrwfOWMMTYcHgSzUak12xWR0m2GRGLTi3kXtws815Dfgu7E2kySy66xr9kTRywP+MtC/LkLzcIaUd6PDqMw==}
+    engines: {node: '>=26.15.0 <27'}
     hasBin: true
     peerDependencies:
-      '@takazudo/zdtp': ^0.11.1
-      '@takazudo/zfb': ^9.0.3
-      '@takazudo/zudo-doc': ^17.0.1
+      '@codemirror/commands': ^6.10.4
+      '@codemirror/lang-markdown': ^6.5.0
+      '@codemirror/language': ^6.12.4
+      '@codemirror/state': ^6.7.1
+      '@codemirror/view': ^6.43.8
+      '@takazudo/zdtp': ^0.11.3
+      '@takazudo/zfb': ^10.0.0
+      '@takazudo/zudo-doc': ^19.0.0
 
   '@types/debug@4.1.13':
     resolution: {integrity: sha512-KSVgmQmzMwPlmtljOomayoR89W4FynCAi3E8PPs7vmDVPe84hT+vGPKkJfThkmXs0x0jAaa9U8uW8bbfyS2fWw==}
@@ -2588,15 +2773,15 @@ snapshots:
 
   '@tailwindcss/browser@4.3.5': {}
 
-  '@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0)':
+  '@takazudo/zdtp@0.11.3(@takazudo/zfb@10.0.0)':
     dependencies:
       '@tailwindcss/browser': 4.3.5
       culori: 4.0.2
       tailwind-merge: 3.7.3
     optionalDependencies:
-      '@takazudo/zfb': 9.1.0
+      '@takazudo/zfb': 10.0.0
 
-  '@takazudo/zfb-adapter-cloudflare@9.1.0(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(workerd@1.20261210.1)(yaml@2.9.1)':
+  '@takazudo/zfb-adapter-cloudflare@10.0.0(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(workerd@1.20261210.1)(yaml@2.9.1)':
     dependencies:
       '@cloudflare/build-output-utils': 1.0.2
       '@cloudflare/config': 1.1.1
@@ -2621,52 +2806,53 @@ snapshots:
       - workerd
       - yaml
 
-  '@takazudo/zfb-darwin-arm64@9.1.0':
+  '@takazudo/zfb-darwin-arm64@10.0.0':
     optional: true
 
-  '@takazudo/zfb-darwin-x64@9.1.0':
+  '@takazudo/zfb-darwin-x64@10.0.0':
     optional: true
 
-  '@takazudo/zfb-linux-arm64-gnu@9.1.0':
+  '@takazudo/zfb-linux-arm64-gnu@10.0.0':
     optional: true
 
-  '@takazudo/zfb-linux-x64-gnu@9.1.0':
+  '@takazudo/zfb-linux-x64-gnu@10.0.0':
     optional: true
 
-  '@takazudo/zfb-md-wasm@9.1.0':
+  '@takazudo/zfb-md-wasm@10.0.0(supports-color@10.2.2)':
     dependencies:
       '@types/mdast': 4.0.4
-      mdast-util-directive: 3.2.1
-      mdast-util-mdx: 3.0.0
+      mdast-util-directive: 3.2.1(supports-color@10.2.2)
+      mdast-util-mdx: 3.0.0(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
 
-  '@takazudo/zfb-runtime@9.1.0(@takazudo/zfb@9.1.0)':
+  '@takazudo/zfb-runtime@10.0.0(@takazudo/zfb@10.0.0)':
     dependencies:
-      '@takazudo/zfb': 9.1.0
+      '@takazudo/zfb': 10.0.0
       hono: 4.13.27
 
-  '@takazudo/zfb-slugify@9.1.0': {}
+  '@takazudo/zfb-slugify@10.0.0': {}
 
-  '@takazudo/zfb-win32-x64-msvc@9.1.0':
+  '@takazudo/zfb-win32-x64-msvc@10.0.0':
     optional: true
 
-  '@takazudo/zfb@9.1.0':
+  '@takazudo/zfb@10.0.0':
     dependencies:
-      '@takazudo/zfb-slugify': 9.1.0
+      '@takazudo/zfb-slugify': 10.0.0
     optionalDependencies:
-      '@takazudo/zfb-darwin-arm64': 9.1.0
-      '@takazudo/zfb-darwin-x64': 9.1.0
-      '@takazudo/zfb-linux-arm64-gnu': 9.1.0
-      '@takazudo/zfb-linux-x64-gnu': 9.1.0
-      '@takazudo/zfb-win32-x64-msvc': 9.1.0
+      '@takazudo/zfb-darwin-arm64': 10.0.0
+      '@takazudo/zfb-darwin-x64': 10.0.0
+      '@takazudo/zfb-linux-arm64-gnu': 10.0.0
+      '@takazudo/zfb-linux-x64-gnu': 10.0.0
+      '@takazudo/zfb-win32-x64-msvc': 10.0.0
 
-  '@takazudo/zudo-doc@17.0.2(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb-md-wasm@9.1.0)(@takazudo/zfb-runtime@9.1.0(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6)':
+  '@takazudo/zudo-doc@19.0.0(@takazudo/zdtp@0.11.3(@takazudo/zfb@10.0.0))(@takazudo/zfb-md-wasm@10.0.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.0.0(@takazudo/zfb@10.0.0))(@takazudo/zfb@10.0.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6)':
     dependencies:
       '@babel/parser': 7.29.20
       '@inquirer/prompts': 8.8.2(@types/node@26.6.12)
-      '@takazudo/zfb': 9.1.0
-      '@takazudo/zfb-runtime': 9.1.0(@takazudo/zfb@9.1.0)
+      '@takazudo/zfb': 10.0.0
+      '@takazudo/zfb-runtime': 10.0.0(@takazudo/zfb@10.0.0)
+      '@takazudo/zudo-icons': 0.1.1
       esbuild: 0.28.2
       fs-extra: 11.4.1
       minimist: 1.2.8
@@ -2678,37 +2864,46 @@ snapshots:
       yaml: 2.9.1
       zod: 4.6.6
     optionalDependencies:
-      '@takazudo/zdtp': 0.11.2(@takazudo/zfb@9.1.0)
-      '@takazudo/zfb-md-wasm': 9.1.0
+      '@takazudo/zdtp': 0.11.3(@takazudo/zfb@10.0.0)
+      '@takazudo/zfb-md-wasm': 10.0.0(supports-color@10.2.2)
       diff: 8.0.3
     transitivePeerDependencies:
       - '@types/node'
 
-  '@takazudo/zudo-editor@0.1.4(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3))':
+  '@takazudo/zudo-editor@0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3))':
+    dependencies:
+      '@codemirror/commands': 6.11.2
+      '@codemirror/lang-css': 6.3.1
+      '@codemirror/lang-javascript': 6.2.5
+      '@codemirror/lang-markdown': 6.5.3
+      '@codemirror/language': 6.13.1
+      '@codemirror/state': 6.7.6
+      '@codemirror/view': 6.44.3
+      '@lezer/highlight': 1.2.5
+    optionalDependencies:
+      '@codemirror/autocomplete': 6.20.4
+      '@codemirror/search': 6.7.3
+      '@replit/codemirror-vim': 6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)
+
+  '@takazudo/zudo-icons@0.1.1': {}
+
+  '@takazudo/zudo-sg@0.16.1(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3))(@takazudo/zdtp@0.11.3(@takazudo/zfb@10.0.0))(@takazudo/zfb@10.0.0)(@takazudo/zudo-doc@19.0.0(@takazudo/zdtp@0.11.3(@takazudo/zfb@10.0.0))(@takazudo/zfb-md-wasm@10.0.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.0.0(@takazudo/zfb@10.0.0))(@takazudo/zfb@10.0.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6))':
     dependencies:
       '@codemirror/commands': 6.11.2
       '@codemirror/lang-markdown': 6.5.3
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
       '@codemirror/view': 6.44.3
-    optionalDependencies:
-      '@codemirror/autocomplete': 6.20.4
-      '@codemirror/search': 6.7.3
-      '@replit/codemirror-vim': 6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)
-
-  '@takazudo/zudo-sg@0.15.1(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@takazudo/zudo-doc@17.0.2(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb-md-wasm@9.1.0)(@takazudo/zfb-runtime@9.1.0(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6))':
-    dependencies:
-      '@codemirror/commands': 6.11.2
-      '@codemirror/lang-css': 6.3.1
-      '@codemirror/lang-javascript': 6.2.5
-      '@codemirror/language': 6.13.1
-      '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3
-      '@lezer/highlight': 1.2.5
-      '@takazudo/zdtp': 0.11.2(@takazudo/zfb@9.1.0)
-      '@takazudo/zfb': 9.1.0
-      '@takazudo/zudo-doc': 17.0.2(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb-md-wasm@9.1.0)(@takazudo/zfb-runtime@9.1.0(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6)
+      '@takazudo/zdtp': 0.11.3(@takazudo/zfb@10.0.0)
+      '@takazudo/zfb': 10.0.0
+      '@takazudo/zudo-doc': 19.0.0(@takazudo/zdtp@0.11.3(@takazudo/zfb@10.0.0))(@takazudo/zfb-md-wasm@10.0.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.0.0(@takazudo/zfb@10.0.0))(@takazudo/zfb@10.0.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6)
+      '@takazudo/zudo-editor': 0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3))
       postcss: 8.5.35
+    transitivePeerDependencies:
+      - '@codemirror/autocomplete'
+      - '@codemirror/language-data'
+      - '@codemirror/search'
+      - '@replit/codemirror-vim'
 
   '@types/debug@4.1.13':
     dependencies:
@@ -2807,9 +3002,11 @@ snapshots:
 
   culori@4.0.2: {}
 
-  debug@4.4.3:
+  debug@4.4.3(supports-color@10.2.2):
     dependencies:
       ms: 2.1.3
+    optionalDependencies:
+      supports-color: 10.2.2
 
   decode-named-character-reference@1.3.0:
     dependencies:
@@ -2972,13 +3169,13 @@ snapshots:
 
   marked@17.0.1: {}
 
-  mdast-util-directive@3.2.1:
+  mdast-util-directive@3.2.1(supports-color@10.2.2):
     dependencies:
       '@types/mdast': 4.0.4
       '@types/unist': 3.0.3
       ccount: 2.0.1
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.1.0
+      mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
       mdast-util-to-markdown: 2.2.6
       micromark-util-character: 2.1.1
       parse-entities: 4.0.2
@@ -2986,14 +3183,14 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  mdast-util-from-markdown@2.1.0:
+  mdast-util-from-markdown@2.1.0(supports-color@10.2.2):
     dependencies:
       '@types/mdast': 4.0.4
       '@types/unist': 3.0.3
       decode-named-character-reference: 1.3.0
       devlop: 1.1.0
       mdast-util-to-string: 4.0.0
-      micromark: 4.0.3
+      micromark: 4.0.3(supports-color@10.2.2)
       micromark-util-decode-numeric-character-reference: 2.0.2
       micromark-util-decode-string: 2.0.1
       micromark-util-normalize-identifier: 2.0.1
@@ -3003,18 +3200,18 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  mdast-util-mdx-expression@2.0.1:
+  mdast-util-mdx-expression@2.0.1(supports-color@10.2.2):
     dependencies:
       '@types/estree-jsx': 1.0.5
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.1.0
+      mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
       mdast-util-to-markdown: 2.2.6
     transitivePeerDependencies:
       - supports-color
 
-  mdast-util-mdx-jsx@3.2.2:
+  mdast-util-mdx-jsx@3.2.2(supports-color@10.2.2):
     dependencies:
       '@types/estree-jsx': 1.0.5
       '@types/hast': 3.0.5
@@ -3022,7 +3219,7 @@ snapshots:
       '@types/unist': 3.0.3
       ccount: 2.0.1
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.1.0
+      mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
       mdast-util-to-markdown: 2.2.6
       parse-entities: 4.0.2
       stringify-entities: 4.0.5
@@ -3031,23 +3228,23 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  mdast-util-mdx@3.0.0:
+  mdast-util-mdx@3.0.0(supports-color@10.2.2):
     dependencies:
-      mdast-util-from-markdown: 2.1.0
-      mdast-util-mdx-expression: 2.0.1
-      mdast-util-mdx-jsx: 3.2.2
-      mdast-util-mdxjs-esm: 2.0.1
+      mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
+      mdast-util-mdx-expression: 2.0.1(supports-color@10.2.2)
+      mdast-util-mdx-jsx: 3.2.2(supports-color@10.2.2)
+      mdast-util-mdxjs-esm: 2.0.1(supports-color@10.2.2)
       mdast-util-to-markdown: 2.2.6
     transitivePeerDependencies:
       - supports-color
 
-  mdast-util-mdxjs-esm@2.0.1:
+  mdast-util-mdxjs-esm@2.0.1(supports-color@10.2.2):
     dependencies:
       '@types/estree-jsx': 1.0.5
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
       devlop: 1.1.0
-      mdast-util-from-markdown: 2.1.0
+      mdast-util-from-markdown: 2.1.0(supports-color@10.2.2)
       mdast-util-to-markdown: 2.2.6
     transitivePeerDependencies:
       - supports-color
@@ -3191,10 +3388,10 @@ snapshots:
 
   micromark-util-types@2.0.3: {}
 
-  micromark@4.0.3:
+  micromark@4.0.3(supports-color@10.2.2):
     dependencies:
       '@types/debug': 4.1.13
-      debug: 4.4.3
+      debug: 4.4.3(supports-color@10.2.2)
       decode-named-character-reference: 1.3.0
       devlop: 1.1.0
       micromark-core-commonmark: 2.0.4

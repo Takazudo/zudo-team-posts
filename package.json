@@ -2,7 +2,7 @@
 	"name": "team-posts-workspace",
 	"private": true,
 	"type": "module",
-	"packageManager": "pnpm@10.32.1",
+	"packageManager": "pnpm@12.29.0",
 	"engines": {
 		"node": "26.15.0"
 	},
@@ -16,14 +16,14 @@
 		"@codemirror/state": "6.7.6",
 		"@codemirror/view": "6.44.3",
 		"@replit/codemirror-vim": "6.4.0",
-		"@takazudo/zdtp": "0.11.2",
-		"@takazudo/zfb": "9.1.0",
-		"@takazudo/zfb-adapter-cloudflare": "9.1.0",
-		"@takazudo/zfb-md-wasm": "9.1.0",
-		"@takazudo/zfb-runtime": "9.1.0",
-		"@takazudo/zudo-doc": "17.0.2",
-		"@takazudo/zudo-editor": "0.1.4",
-		"@takazudo/zudo-sg": "0.15.1",
+		"@takazudo/zdtp": "0.11.3",
+		"@takazudo/zfb": "10.0.0",
+		"@takazudo/zfb-adapter-cloudflare": "10.0.0",
+		"@takazudo/zfb-md-wasm": "10.0.0",
+		"@takazudo/zfb-runtime": "10.0.0",
+		"@takazudo/zudo-doc": "19.0.0",
+		"@takazudo/zudo-editor": "0.1.5",
+		"@takazudo/zudo-sg": "0.16.1",
 		"@types/node": "26.6.12",
 		"axe-core": "4.14.1",
 		"cf": "1.1.0",
@@ -54,6 +54,6 @@
 		"visual:update": "node tests/visual/run.mjs --update",
 		"visual:container": "bash tests/visual/container.sh",
 		"gallery": "node scripts/gallery/build.mjs",
-		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm catalog && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
+		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }

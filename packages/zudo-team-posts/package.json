@@ -20,7 +20,7 @@
 		"./panel.css": "./panel.css"
 	},
 	"peerDependencies": {
-		"@takazudo/zfb": "9.1.0"
+		"@takazudo/zfb": "10.0.0"
 	},
 	"dependencies": {
 		"better-auth": "1.7.30",
