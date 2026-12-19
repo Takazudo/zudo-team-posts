@@ -143,6 +143,7 @@ The repository holds every content version, including versions that were never p
 - **Allowed:** the post owner and current co-editors (`tp_editors`) whose role is `member` or `admin`, signed in through a human session.
 - **Denied:** team readers (they see only the published version), admins who are not owner or co-editor, guests, agent grants (they cannot read history today), and revoked members.
 - **Mechanism:** an authenticated route re-checks the rule, then mints a **read-only** Artifacts token for that one repository with a short lifetime (target 15 minutes), and returns the remote URL and expiry. Tokens are never stored, logged or exposed to the client after the response. Write tokens never leave the delivery driver.
+- **Cost:** minting a token is a billed Artifacts operation, so the route rate-limits per member and repository and reuses nothing across members.
 - **Limit:** a clone made before access was revoked cannot be recalled. The UI says so when sharing is changed.
 - **Ejection:** the same rule allows a per-post export: a Git bundle or archive, the asset bytes from R2 verified against the manifest, and a manifest of hashes. An installation-wide export for admins is a separate, later decision and also uses the exclusion table.
 
