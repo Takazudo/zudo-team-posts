@@ -10,6 +10,8 @@ export async function worker(
 	clients = [],
 	googleFixture,
 	gate,
+	// Test-only plain bindings, e.g. ARTIFACTS_NAMESPACE for the Git history panel.
+	extra = {},
 ) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (
@@ -52,6 +54,7 @@ export async function worker(
 			BETTER_AUTH_SECRET: randomBytes(32).toString("hex"),
 			BOOTSTRAP_EMAIL: "admin@example.test",
 			AGENT_CLIENTS: JSON.stringify(clients),
+			...extra,
 			// The packaged bundle is identical; only the gated bindings differ.
 			...(gate
 				? {

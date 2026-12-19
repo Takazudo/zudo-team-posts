@@ -2,6 +2,14 @@ import { diffLines, diffWordsWithSpace } from "diff";
 import { block } from "./blocks.js";
 import type { Bindings, Identity } from "./auth.js";
 import { ArticleError, parseArticle } from "./content.js";
+import {
+	type GitHistoryProblem,
+	type GitHistoryState,
+	gitHistoryAvailable,
+	gitHistoryState,
+	retryGitHistory,
+	setGitHistory,
+} from "./githistory.js";
 import { Icon } from "./icons.js";
 import {
 	type Fields,
@@ -110,7 +118,22 @@ const notices = {
 		"That version could not be restored. Reload the history and try again.",
 	invalid:
 		"Name the checkpoint (1–100 characters), keep notes under 1,200 characters and fix any Markdown errors first.",
+	gitOn: "Git history is on. Versions you save from now on are copied to a private Git repository.",
+	gitPaused:
+		"Git history is paused. The repository and the versions already copied are kept.",
+	gitRetry: "Git history will try those versions again.",
+	gitUnavailable: "Git history isn’t set up for this team.",
 } as const;
+const gitProblems: Record<GitHistoryProblem, string> = {
+	conflict:
+		"Git history stopped: the repository was changed outside Team Posts. Nothing was overwritten. Ask an admin before you try again.",
+	"repository-capacity":
+		"Git history stopped: this post’s repository is full. New versions are kept here and wait.",
+	"account-capacity":
+		"Git history stopped: the team’s Git storage is full. Ask an admin. New versions are kept here and wait.",
+	failed:
+		"Git history couldn’t copy some versions. They are kept here. You can try again.",
+};
 
 const day = (at: number) =>
 	new Date(at * 1000).toLocaleDateString("en-US", {
@@ -333,7 +356,7 @@ function restoredLabel(point: Point, points: Point[]) {
 export async function historyRequest(
 	request: Request,
 	env: Bindings,
-	_me: Identity,
+	me: Identity,
 ) {
 	const url = new URL(request.url);
 	const id = url.searchParams.get("id") ?? "";
@@ -385,6 +408,16 @@ export async function historyRequest(
 					key: get("key"),
 				});
 				return back("saved");
+			case "git-on":
+				if (!gitHistoryAvailable(env)) return back("gitUnavailable");
+				await setGitHistory(env, me.id, id, true);
+				return back("gitOn");
+			case "git-pause":
+				await setGitHistory(env, me.id, id, false);
+				return back("gitPaused");
+			case "git-retry":
+				await retryGitHistory(env, me.id, id);
+				return back("gitRetry");
 			default:
 				return new Response(null, { status: 400 });
 		}
@@ -396,6 +429,47 @@ export async function historyRequest(
 		if (error.code === "invalid") return back("unrestorable");
 		return back("stale");
 	}
+}
+
+function GitForm({ id, action, label }: { id: string; action: string; label: string }) {
+	return (
+		<form method="post" action={"/?view=history&id=" + encodeURIComponent(id)}>
+			<input type="hidden" name="action" value={action} />
+			<button type="submit" class="git-action">
+				{label}
+			</button>
+		</form>
+	);
+}
+
+/** Opt-in and status of the post's Git history; hidden where it can't apply. */
+function GitPanel({ git, id }: { git: GitHistoryState; id: string }) {
+	if (git.state === "off" && !(git.owner && git.available)) return null;
+	const text =
+		git.state === "off"
+			? "Copy the versions you save to a private Git repository. Only you and your co-editors can read it."
+			: git.state === "paused"
+				? "Git history is paused. Versions saved now are not copied."
+				: git.pending > 0
+					? `Git history is on. ${git.pending} ${git.pending === 1 ? "version is" : "versions are"} waiting to be copied.`
+					: "Git history is on. Saved versions are copied to a private Git repository.";
+	return (
+		<section class="git-panel" aria-label="Git history">
+			<p>{text}</p>
+			{git.owner &&
+				(git.state === "active" ? (
+					<GitForm id={id} action="git-pause" label="Pause Git history" />
+				) : (
+					git.available && (
+						<GitForm
+							id={id}
+							action="git-on"
+							label={git.state === "off" ? "Turn on Git history" : "Resume Git history"}
+						/>
+					)
+				))}
+		</section>
+	);
 }
 
 function Snapshot({
@@ -447,12 +521,13 @@ function Snapshot({
 export async function historyView(
 	request: Request,
 	env: Bindings,
-	_me: Identity,
+	me: Identity,
 ) {
 	const params = new URL(request.url).searchParams;
 	const id = params.get("id") ?? "";
 	const lifecycle = memberLifecycle(env, request);
 	const { state, points, markers } = await collect(lifecycle, id);
+	const git = await gitHistoryState(env, me.id, id);
 	const now = Math.floor(Date.now() / 1000);
 	const published = state.published;
 	const toPublished =
@@ -802,6 +877,7 @@ export async function historyView(
 						All saves
 					</a>
 				</nav>
+				{git && <GitPanel git={git} id={id} />}
 			</div>
 			<ol class="rail-scroll" aria-labelledby="timeline-title">
 				{items.map((item) => {
@@ -932,16 +1008,28 @@ export async function historyView(
 			class={(rows ? "rows " : "") + (list ? "is-list" : "")}
 			data-post={id}
 		>
-			{message && (
-				<p
-					class={
-						"history-notice" +
-						(notice === "stale" || notice === "invalid" ? " warn" : "")
-					}
-					role={notice === "stale" || notice === "invalid" ? "alert" : "status"}
-				>
-					{message}
-				</p>
+			{(message || (git?.owner && git.problem)) && (
+				<div class="history-notices">
+				{message && (
+					<p
+						class={
+							"history-notice" +
+							(notice === "stale" || notice === "invalid" ? " warn" : "")
+						}
+						role={notice === "stale" || notice === "invalid" ? "alert" : "status"}
+					>
+						{message}
+					</p>
+				)}
+				{git?.owner && git.problem && (
+					<div class="history-notice warn git-problem" role="alert">
+						<p>{gitProblems[git.problem]}</p>
+						{git.problem !== "conflict" && (
+							<GitForm id={id} action="git-retry" label="Try again" />
+						)}
+					</div>
+				)}
+				</div>
 			)}
 			{!rows && (
 				<section id="historyPane" aria-label="Selected version">

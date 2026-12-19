@@ -30,6 +30,13 @@ CREATE TABLE tp_git_intents (
 -- next
 CREATE INDEX tp_git_due ON tp_git_intents(state,repository_key,generation,sequence)
 -- next
+CREATE TABLE tp_git_tokens (
+ member TEXT NOT NULL REFERENCES tp_members(id) ON DELETE CASCADE,
+ repository_key TEXT NOT NULL, minted INTEGER NOT NULL
+)
+-- next
+CREATE INDEX tp_git_token_window ON tp_git_tokens(member,repository_key,minted)
+-- next
 CREATE TABLE tp_asset_hashes (
  asset TEXT PRIMARY KEY, sha256 TEXT NOT NULL CHECK(length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*')
 )

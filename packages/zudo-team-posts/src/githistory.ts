@@ -252,3 +252,129 @@ export async function captureStatements(
 	);
 	return statements;
 }
+
+export type GitHistoryProblem =
+	| "conflict"
+	| "repository-capacity"
+	| "account-capacity"
+	| "failed";
+export interface GitHistoryState {
+	/** The installation has an Artifacts binding, so posts can be opted in. */
+	available: boolean;
+	state: "off" | "active" | "paused";
+	/** The member owns the post; only the owner opts in, pauses or retries. */
+	owner: boolean;
+	pending: number;
+	/** The first stopped delivery, if any; shown to the owner as a banner. */
+	problem: GitHistoryProblem | null;
+}
+const PROBLEMS = ["conflict", "repository-capacity", "account-capacity", "failed"];
+const editorOf =
+	"(p.owner=?2 OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?2)) AND EXISTS(SELECT 1 FROM tp_members m WHERE m.id=?2 AND m.role IN ('member','admin'))";
+const missingTables = (error: unknown) => {
+	if (/no such table: tp_git_/.test(String(error))) return null;
+	throw error;
+};
+export const gitHistoryAvailable = (env: Bindings) =>
+	!!env.ARTIFACTS && !!env.ARTIFACTS_NAMESPACE;
+
+/** Git history state of one post for its owner or a co-editor; null for anyone else. */
+export async function gitHistoryState(
+	env: Bindings,
+	member: string,
+	post: string,
+): Promise<GitHistoryState | null> {
+	const row = await env.DB.prepare(
+		`SELECT p.owner=?2 owner,r.state,
+ (SELECT count(*) FROM tp_git_intents i WHERE i.post=p.id AND i.state IN ('queued','leased','dispatched','unknown','retry-wait')) pending,
+ (SELECT i.state FROM tp_git_intents i WHERE i.post=p.id AND i.state IN (SELECT value FROM json_each(?3)) ORDER BY i.version LIMIT 1) problem
+ FROM tp_posts p LEFT JOIN tp_git_repos r ON r.post=p.id WHERE p.id=?1 AND ${editorOf}`,
+	)
+		.bind(post, member, JSON.stringify(PROBLEMS))
+		.first<{ owner: number; state: string | null; pending: number; problem: string | null }>()
+		.catch(missingTables);
+	if (!row) return null;
+	return {
+		available: gitHistoryAvailable(env),
+		state: (row.state as "active" | "paused" | null) ?? "off",
+		owner: !!row.owner,
+		pending: row.pending,
+		problem: (row.problem as GitHistoryProblem | null) ?? null,
+	};
+}
+
+/**
+ * The owner turns Git history on (first time: a new repository identity) or
+ * pauses it. Pausing keeps the repository and every queued version; versions
+ * saved while paused are not copied. Nothing is ever deleted here.
+ */
+export async function setGitHistory(
+	env: Bindings,
+	member: string,
+	post: string,
+	on: boolean,
+) {
+	const owned = `EXISTS(SELECT 1 FROM tp_posts p WHERE p.id=?1 AND p.owner=?2) AND EXISTS(SELECT 1 FROM tp_members m WHERE m.id=?2 AND m.role IN ('member','admin'))`;
+	if (!on) {
+		const done = await env.DB.prepare(
+			`UPDATE tp_git_repos SET state='paused' WHERE post=?1 AND ${owned}`,
+		)
+			.bind(post, member)
+			.run();
+		if (!done.meta.changes) throw new ArticleError("unavailable");
+		return;
+	}
+	if (!gitHistoryAvailable(env)) throw new ArticleError("invalid");
+	const salt = await env.DB.prepare("SELECT salt FROM tp_git_settings")
+		.first<{ salt: string }>()
+		.then((r) => r?.salt);
+	if (!salt) throw new ArticleError("unavailable");
+	const done = await env.DB.prepare(
+		`INSERT INTO tp_git_repos(post,repository_key,opted_by) SELECT ?1,?3,?2 WHERE ${owned}
+ ON CONFLICT(post) DO UPDATE SET state='active'`,
+	)
+		.bind(post, member, await repositoryKeyFor(salt, post))
+		.run();
+	if (!done.meta.changes) throw new ArticleError("unavailable");
+}
+
+/**
+ * Requeues the front of one repository's outstanding queue and every later
+ * job in a terminal or `retry-wait` state, stopping at an `unknown` or
+ * in-flight job (those wait for reconciliation). Returns the number requeued.
+ */
+export async function requeueGitDelivery(db: Bindings["DB"], repositoryKey: string) {
+	const jobs = (
+		await db
+			.prepare(
+				"SELECT operation_id,state FROM tp_git_intents WHERE repository_key=? AND state!='delivered' ORDER BY generation,sequence",
+			)
+			.bind(repositoryKey)
+			.all<{ operation_id: string; state: string }>()
+	).results;
+	let count = 0;
+	for (const job of jobs) {
+		if (["unknown", "leased", "dispatched"].includes(job.state)) break;
+		if (job.state === "queued") continue;
+		await db
+			.prepare(
+				"UPDATE tp_git_intents SET state='queued',retry_at=NULL,error_class=NULL,attempts=0 WHERE operation_id=? AND state=?",
+			)
+			.bind(job.operation_id, job.state)
+			.run();
+		count += 1;
+	}
+	return count;
+}
+
+/** The owner's explicit retry after a stopped delivery. */
+export async function retryGitHistory(env: Bindings, member: string, post: string) {
+	const repo = await env.DB.prepare(
+		`SELECT r.repository_key FROM tp_git_repos r JOIN tp_posts p ON p.id=r.post
+ WHERE r.post=?1 AND p.owner=?2 AND EXISTS(SELECT 1 FROM tp_members m WHERE m.id=?2 AND m.role IN ('member','admin'))`,
+	)
+		.bind(post, member)
+		.first<{ repository_key: string }>();
+	if (!repo) throw new ArticleError("unavailable");
+	return requeueGitDelivery(env.DB, repo.repository_key);
+}

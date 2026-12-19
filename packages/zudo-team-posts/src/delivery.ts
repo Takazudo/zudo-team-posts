@@ -25,8 +25,8 @@ import {
 	type UnknownDelivery,
 } from "@takazudo/zudo-artifacts-store";
 import type { Bindings, Identity } from "./auth.js";
-import { ARTICLE_PATH, renderArticle } from "./githistory.js";
-import { withMember } from "./server.js";
+import { ARTICLE_PATH, renderArticle, requeueGitDelivery } from "./githistory.js";
+import { siteGate, withMember } from "./server.js";
 
 export interface GitHistoryBindings extends Bindings {
 	/** The Artifacts Workers binding. Without it delivery reports `disabled`. */
@@ -55,7 +55,6 @@ interface RepoRow extends Row {
 }
 
 const ORDER = "ORDER BY generation, sequence";
-const PENDING = ["unknown", "leased", "dispatched"];
 
 function intentFromRow(row: Row): DeliveryIntent {
 	return {
@@ -400,20 +399,7 @@ export function gitDeliveryStore(db: Db): DeliveryStore {
 			return true;
 		},
 
-		async operatorRetry(key) {
-			let count = 0;
-			for (const job of await outstanding(key)) {
-				if (PENDING.includes(job.state)) break;
-				if (job.state === "queued") continue;
-				await q(
-					"UPDATE tp_git_intents SET state='queued',retry_at=NULL,error_class=NULL,attempts=0 WHERE operation_id=? AND state=?",
-					job.operation_id,
-					job.state,
-				).run();
-				count += 1;
-			}
-			return count;
-		},
+		operatorRetry: (key) => requeueGitDelivery(db, key),
 	};
 }
 
@@ -444,6 +430,25 @@ export function gitSnapshots(db: Db): SnapshotLoader {
 }
 
 const WRITE_TTL_SECONDS = 300;
+// Each read token is a billed provider operation, so minting is limited per member and repository.
+export const TOKEN_WINDOW_SECONDS = 600;
+export const TOKENS_PER_WINDOW = 5;
+
+async function admitTokenMint(db: Db, member: string, repositoryKey: string) {
+	const now = Math.floor(Date.now() / 1000);
+	const [, admitted] = await db.batch([
+		db
+			.prepare("DELETE FROM tp_git_tokens WHERE member=? AND minted<=?")
+			.bind(member, now - TOKEN_WINDOW_SECONDS),
+		db
+			.prepare(
+				`INSERT INTO tp_git_tokens(member,repository_key,minted) SELECT ?1,?2,?3
+ WHERE (SELECT count(*) FROM tp_git_tokens WHERE member=?1 AND repository_key=?2 AND minted>?4)<?5`,
+			)
+			.bind(member, repositoryKey, now, now - TOKEN_WINDOW_SECONDS, TOKENS_PER_WINDOW),
+	]);
+	return admitted.meta.changes === 1;
+}
 const READ_TTL_SECONDS = 900;
 
 function repositoryName(key: string, generation: number) {
@@ -564,6 +569,9 @@ async function exportVersion(env: GitHistoryBindings, me: Identity, post: string
  * - GET ?action=export&id=<post>&version=<n>: a ZIP of that captured version.
  */
 export function gitHistoryRoute(request: Request, env: GitHistoryBindings) {
+	return siteGate(request, env, () => gitHistoryMember(request, env));
+}
+function gitHistoryMember(request: Request, env: GitHistoryBindings) {
 	return withMember(request, env, "member", async (me) => {
 		const url = new URL(request.url);
 		const post = url.searchParams.get("id") ?? "";
@@ -573,6 +581,11 @@ export function gitHistoryRoute(request: Request, env: GitHistoryBindings) {
 			const repo = await editableRepository(env, me, post);
 			if (!repo) return missing();
 			if (!env.ARTIFACTS) return Response.json({ error: "disabled" }, { status: 409 });
+			if (!(await admitTokenMint(env.DB, me.id, repo.repository_key)))
+				return Response.json(
+					{ error: "rate-limited" },
+					{ status: 429, headers: { "Retry-After": String(TOKEN_WINDOW_SECONDS) } },
+				);
 			const name = repositoryName(repo.repository_key, repo.generation);
 			const { remote } = await ensureRepository(env.ARTIFACTS, name);
 			const credential = await issueToken(env.ARTIFACTS, name, "read", READ_TTL_SECONDS);
@@ -592,4 +605,46 @@ export function gitHistoryRoute(request: Request, env: GitHistoryBindings) {
 		}
 		return Response.json({ error: "unsupported" }, { status: 405 });
 	});
+}
+
+interface WaitUntil {
+	waitUntil(promise: Promise<unknown>): void;
+}
+const OUTSTANDING =
+	"SELECT 1 FROM tp_git_intents WHERE state IN ('queued','retry-wait','unknown','leased','dispatched') LIMIT 1";
+
+/**
+ * Starts one delivery slice after the response, never before it: after a
+ * successful write, and when someone opens a post's history (a sweep that
+ * also picks up retries and unknown pushes). Returns the response unchanged.
+ * Without the binding, or with nothing outstanding, it does nothing.
+ */
+export function afterGitWrites(
+	request: Request,
+	response: Response,
+	env: GitHistoryBindings,
+	ctx: WaitUntil,
+	options: DeliveryOptions = {},
+): Response {
+	if (!env.ARTIFACTS || !env.ARTIFACTS_NAMESPACE) return response;
+	const wrote = request.method === "POST" && response.status < 400;
+	const viewing =
+		request.method === "GET" && new URL(request.url).searchParams.get("view") === "history";
+	if (wrote || viewing)
+		ctx.waitUntil(
+			(async () => {
+				if (!(await env.DB.prepare(OUTSTANDING).first())) return;
+				await deliverGitHistory(env, options);
+			})().catch(() => {
+				// Delivery state lives in D1; a failed slice is retried by the next one.
+			}),
+		);
+	return response;
+}
+
+/** For hosts with their own Worker entry: call from a `scheduled` handler (for example every 15 minutes). */
+export async function scheduledGitDelivery(env: GitHistoryBindings, options: DeliveryOptions = {}) {
+	if (!env.ARTIFACTS || !env.ARTIFACTS_NAMESPACE) return null;
+	if (!(await env.DB.prepare(OUTSTANDING).first())) return null;
+	return deliverGitHistory(env, options);
 }
