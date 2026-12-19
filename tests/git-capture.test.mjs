@@ -132,7 +132,7 @@ test("explicit saves and publication capture exactly one intent per content vers
 	assert.equal(first.sequence, 1);
 	assert.equal(first.source_revision, "1");
 	assert.equal(first.state, "queued");
-	assert.match(first.operation_id, /^tp:tp-[0-9a-f]{32}:1:1$/);
+	assert.match(first.operation_id, /^tp:tp-[0-9a-f]{32}:0:1$/);
 	const author = JSON.parse(first.author);
 	assert.match(author.email, /^m-[0-9a-f]{32}@members\.invalid$/);
 	assert.equal(author.timezone, "+0000");

@@ -7,11 +7,11 @@ INSERT INTO tp_git_settings VALUES(1,lower(hex(randomblob(32))))
 -- next
 CREATE TABLE tp_git_repos (
  post TEXT PRIMARY KEY REFERENCES tp_posts(id), repository_key TEXT NOT NULL UNIQUE,
- generation INTEGER NOT NULL DEFAULT 1 CHECK(generation>=1),
+ generation INTEGER NOT NULL DEFAULT 0 CHECK(generation>=0),
  state TEXT NOT NULL DEFAULT 'active' CHECK(state IN ('active','paused')),
  actor_key TEXT NOT NULL DEFAULT(lower(hex(randomblob(32)))) CHECK(length(actor_key)=64),
  opted_by TEXT NOT NULL REFERENCES tp_members(id), opted_at INTEGER NOT NULL DEFAULT(unixepoch()),
- head TEXT, head_sequence INTEGER
+ head TEXT, head_sequence INTEGER, lease_token TEXT, lease_expires INTEGER
 )
 -- next
 CREATE TABLE tp_git_intents (
