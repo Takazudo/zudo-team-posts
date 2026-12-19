@@ -66,7 +66,7 @@ try {
 		"--no-fund",
 		"--ignore-scripts",
 		"./" + pack.filename,
-		"@takazudo/zfb@9.1.0",
+		"@takazudo/zfb@10.0.0",
 	]);
 	const pkg = "node_modules/@takazudo/zudo-team-posts/";
 	run("node_modules/.bin/zfb", [

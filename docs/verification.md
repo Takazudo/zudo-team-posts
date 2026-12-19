@@ -12,7 +12,7 @@ Legend: **✓** covered by an assertion in CI · **◐** partial (one path, one 
 | Runtime build + route drift | `pnpm build` (`writer.mjs`, `tsc`, `routes.mjs`, example package) | verify | fails on generated wrapper drift |
 | Host type checks | `pnpm typecheck` | verify | examples/local, scripts/writing |
 | Docs build | `pnpm run docs` | verify | build only, no content assertions |
-| Catalog (zudo-sg stories) | `pnpm catalog` (`scripts/catalog.mjs`, `scripts/studio.mjs`) | verify | builds stories; story comparisons happen in `tests/browser.mjs` |
+| Catalog (zudo-sg stories) | `pnpm run catalog` (`scripts/catalog.mjs`, `scripts/studio.mjs`) | verify | builds stories; story comparisons happen in `tests/browser.mjs` |
 | Unit + workerd integration | `pnpm test` = `node --test tests/foundation.test.mjs`, which imports every other `tests/*.test.mjs` except `release` and `oidc-pair` | verify | 51 tests; Miniflare D1/R2 via `scripts/local.mjs` |
 | Package boundary | `pnpm boundary` (`scripts/boundary.mjs`) | verify | public assets allowlist, tarball install outside the checkout, exports load |
 | Cloudflare dry run | `pnpm dry-run` | verify | `cf deploy --prebuilt --mode preview --dry-run`, no account |

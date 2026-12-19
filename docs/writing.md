@@ -5,7 +5,7 @@ The member lifecycle service checks editing rights again on every load, sync,
 checkpoint and publication. Agents never reach these surfaces. The editing
 model, storage and publication rules are described in [editing history](history.md).
 
-The host pins `@takazudo/zudo-editor` at 0.1.4. Its per-instance configuration
+The host pins `@takazudo/zudo-editor` at 0.1.5. Its per-instance configuration
 covers every preference below, so no upstream change is needed. Preview uses the
 [article contract](article-contract.md). Use headings, fenced code and standalone
 asset lines. Inline emphasis markers remain literal text, so the toolbar omits

@@ -43,6 +43,8 @@ const env = {
 	XDG_CACHE_HOME: join(root, "cache"),
 	XDG_DATA_HOME: join(root, "data"),
 	npm_config_registry: url,
+	pnpm_config_registry: url,
+	PNPM_CONFIG_REGISTRY: url,
 	npm_config_cache: join(root, "npm"),
 	npm_config_yes: "true",
 	npm_config_audit: "false",
