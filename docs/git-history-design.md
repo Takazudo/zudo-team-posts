@@ -135,7 +135,7 @@ The serializer is a local copy of the package's `canonicalJson`, pinned by confo
 
 ### Delivery (C3)
 
-The `./delivery` entry (`src/delivery.ts`) is the only module that imports `@takazudo/zudo-artifacts-store`. The package is an optional peer dependency, so an installation that does not use Git history never loads it. Until the shared package is published, the workspace resolves it from a vendored candidate archive through a pnpm override, and the tests run the package's own store conformance suite against the D1 tables.
+The `./delivery` entry (`src/delivery.ts`) is the only module that imports `@takazudo/zudo-artifacts-store`. The package is an optional peer dependency, so an installation that does not use Git history never loads it. The runtime declares it as an optional peer (`^0.1.0`). The workspace pins exactly `0.1.0` as a development dependency, and the tests run the package's own store conformance suite against the D1 tables.
 
 | Export | Role |
 | --- | --- |

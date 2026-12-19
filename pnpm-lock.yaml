@@ -4,9 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@takazudo/zudo-artifacts-store': file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz
-
 importers:
 
   .:
@@ -54,8 +51,8 @@ importers:
         specifier: 9.1.0
         version: 9.1.0(@takazudo/zfb@9.1.0)
       '@takazudo/zudo-artifacts-store':
-        specifier: file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz
-        version: file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz
+        specifier: 0.1.0
+        version: 0.1.0
       '@takazudo/zudo-doc':
         specifier: 17.0.2
         version: 17.0.2(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb-md-wasm@9.1.0)(@takazudo/zfb-runtime@9.1.0(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6)
@@ -119,8 +116,8 @@ importers:
         specifier: 9.1.0
         version: 9.1.0
       '@takazudo/zudo-artifacts-store':
-        specifier: file:../../vendor/takazudo-zudo-artifacts-store-0.0.0.tgz
-        version: file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz
+        specifier: ^0.1.0
+        version: 0.1.0
       better-auth:
         specifier: 1.7.30
         version: 1.7.30
@@ -1118,9 +1115,8 @@ packages:
     engines: {node: '>=24.0.0', pnpm: '>=10.0.0'}
     hasBin: true
 
-  '@takazudo/zudo-artifacts-store@file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz':
-    resolution: {integrity: sha512-0mo5Jvxp8EEH9HVDSEu4i726/EjCyOLAkvbGYI9rpOdq3nRe10tKPk+pVzcxgMtT7WjC8J0A3wS5dCfhk2xWIw==, tarball: file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz}
-    version: 0.0.0
+  '@takazudo/zudo-artifacts-store@0.1.0':
+    resolution: {integrity: sha512-ZaKAOo/skdIJhQvvfZB5J+8mHCj+cM7zLETPQYfr2/ogIEsc87U17AOdks2WF9Eh7QnzJvRKCMBddJpkFwOb2g==}
     engines: {node: '>=22.12.0'}
 
   '@takazudo/zudo-doc@17.0.2':
@@ -2675,7 +2671,7 @@ snapshots:
       '@takazudo/zfb-linux-x64-gnu': 9.1.0
       '@takazudo/zfb-win32-x64-msvc': 9.1.0
 
-  '@takazudo/zudo-artifacts-store@file:vendor/takazudo-zudo-artifacts-store-0.0.0.tgz': {}
+  '@takazudo/zudo-artifacts-store@0.1.0': {}
 
   '@takazudo/zudo-doc@17.0.2(@takazudo/zdtp@0.11.2(@takazudo/zfb@9.1.0))(@takazudo/zfb-md-wasm@9.1.0)(@takazudo/zfb-runtime@9.1.0(@takazudo/zfb@9.1.0))(@takazudo/zfb@9.1.0)(@types/node@26.6.12)(diff@8.0.3)(zod@4.6.6)':
     dependencies:

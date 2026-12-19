@@ -22,7 +22,7 @@
 	},
 	"peerDependencies": {
 		"@takazudo/zfb": "9.1.0",
-		"@takazudo/zudo-artifacts-store": "0.0.0 || ^0.1.0"
+		"@takazudo/zudo-artifacts-store": "^0.1.0"
 	},
 	"peerDependenciesMeta": {
 		"@takazudo/zudo-artifacts-store": {
