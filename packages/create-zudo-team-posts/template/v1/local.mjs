@@ -142,7 +142,7 @@ export async function worker(displayCodes = false, clients) {
 	return Object.assign(new Miniflare(opts), { messages });
 }
 export async function migrate(db, down = false) {
-	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008"];
+	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009"];
 	const statements = [];
 	await db
 		.prepare(

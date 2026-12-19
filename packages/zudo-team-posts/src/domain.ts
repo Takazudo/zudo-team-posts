@@ -1,5 +1,6 @@
 import { identity, sameOrigin, type Bindings } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
+import { captureStatements } from "./githistory.js";
 export { ArticleError, parseArticle };
 export type { Block } from "./content.js";
 
@@ -248,6 +249,17 @@ function service(
 						agent,
 					),
 				];
+		if (id)
+			batch.push(
+				...(await captureStatements(env, {
+					post,
+					version,
+					actor: member,
+					fields: { title, summary, topic, body },
+					assets: JSON.parse(assets) as string[],
+					kind: client ? "agent" : "version",
+				})),
+			);
 		batch.push(
 			sql(
 				"INSERT INTO tp_requests VALUES(?,?,?,?,?,?)",
@@ -277,7 +289,11 @@ function service(
 			const other = await replay();
 			if (other) return other;
 			const message = String(error);
-			if (/stale revision|UNIQUE constraint failed: tp_versions/.test(message))
+			if (
+				/stale revision|missing delivery intent|UNIQUE constraint failed: tp_versions/.test(
+					message,
+				)
+			)
 				throw new ArticleError("stale");
 			if (/invalid asset|unavailable/.test(message)) deny();
 			throw error;

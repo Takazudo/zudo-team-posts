@@ -78,6 +78,9 @@ export async function ready(request: Request, env: Bindings) {
  EXISTS(SELECT 1 FROM tp_public_site WHERE singleton=1) AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0008' AND checksum='a7850a75f37428372f2d04e8c842eb8e29ba09401f3c5b2f1e28c98426eb3ce3') AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_publish','tp_draft_open','tp_draft_edit','tp_checkpoint_notice','tp_publication_notice','tp_comment_post'))=6 AND
+ EXISTS(SELECT 1 FROM tp_migrations WHERE id='0009' AND checksum='069c3d8b3b0f0764ac5a442954c4a8822239dcde9c44837da2a4f9918a3e5276') AND
+ EXISTS(SELECT 1 FROM tp_git_settings WHERE singleton=1) AND
+ (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_git_capture','tp_version_fixed','tp_version_kept','tp_intent_fixed','tp_intent_kept','tp_asset_hash_fixed','tp_asset_hash_drop'))=7 AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0005' AND checksum='9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62') AND
  EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_connections')`).first<{
 			enrolled: number;

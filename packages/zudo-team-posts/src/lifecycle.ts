@@ -1,5 +1,6 @@
 import { identity, sameOrigin, type Bindings } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
+import { captureStatements } from "./githistory.js";
 
 export interface Fields {
 	title: string;
@@ -389,6 +390,16 @@ export function memberLifecycle(env: Bindings, request: Request) {
 			);
 		} else
 			statements.push(
+				...(await captureStatements(env, {
+					post: id,
+					version,
+					actor: member,
+					fields: state.fields,
+					assets: parseArticle(state.fields.body).assets,
+					kind: "named",
+					name: text.name,
+					notes: text.notes,
+				})),
 				versionInsert(member, id, version, state.fields, 0),
 				sql(
 					"INSERT INTO tp_checkpoints SELECT seq,?,?,'named' FROM tp_versions WHERE post=? AND version=?",
@@ -445,7 +456,7 @@ export function memberLifecycle(env: Bindings, request: Request) {
 	}
 	function translate(error: unknown) {
 		const message = String(error);
-		if (/stale revision|UNIQUE constraint failed/.test(message))
+		if (/stale revision|missing delivery intent|UNIQUE constraint failed/.test(message))
 			return new ArticleError("stale");
 		if (/invalid asset|unavailable|FOREIGN KEY/.test(message))
 			return new ArticleError("unavailable");
@@ -489,6 +500,17 @@ export function memberLifecycle(env: Bindings, request: Request) {
 		const label =
 			state.published === null ? "Published to team" : "Updated for team";
 		const statements = [
+			...(reuse
+				? []
+				: await captureStatements(env, {
+						post: id,
+						version,
+						actor: member,
+						fields: state.fields,
+						assets: parseArticle(state.fields.body).assets,
+						kind: "publish",
+						name: label,
+					})),
 			reuse
 				? sql(
 						`UPDATE tp_posts SET published=head WHERE id=?2 AND head=?3 AND ${editor.replaceAll("p.", "tp_posts.")} AND EXISTS(${active})`,

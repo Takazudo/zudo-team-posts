@@ -88,7 +88,7 @@ try {
  import {handleProtocol,handle,documentHtml,withMember} from '@takazudo/zudo-team-posts/server'
  import {routeSource} from '@takazudo/zudo-team-posts/routes'
  import {accessSync} from 'node:fs'
- for(const path of ['panel.css','migrations/0001.sql','migrations/0001.down.sql','migrations/0002.sql','migrations/0002.down.sql','migrations/0003.sql','migrations/0003.down.sql','migrations/0005.sql','migrations/0005.down.sql','migrations/0006.sql','migrations/0006.down.sql','migrations/0007.sql','migrations/0007.down.sql','migrations/0008.sql','migrations/0008.down.sql'])accessSync(new URL(import.meta.resolve('@takazudo/zudo-team-posts/'+path)))
+ for(const path of ['panel.css','migrations/0001.sql','migrations/0001.down.sql','migrations/0002.sql','migrations/0002.down.sql','migrations/0003.sql','migrations/0003.down.sql','migrations/0005.sql','migrations/0005.down.sql','migrations/0006.sql','migrations/0006.down.sql','migrations/0007.sql','migrations/0007.down.sql','migrations/0008.sql','migrations/0008.down.sql','migrations/0009.sql','migrations/0009.down.sql'])accessSync(new URL(import.meta.resolve('@takazudo/zudo-team-posts/'+path)))
  if(typeof handleProtocol!=="function"||!routeSource("account").includes('"account"') || (await withMember(new Request("https://example.test"),{BETTER_AUTH_URL:"https://example.test"},"member",async()=>new Response("private"))).status!==401)throw Error("Guard contract")
  if(!TeamPanel({name:'Local'})||!documentHtml('Local').includes('Welcome, Local')||!routeSource('home').includes('prerender = false')||(await handle(new Request('http://127.0.0.1'),{BETTER_AUTH_URL:"http://127.0.0.1"},'home')).status!==401)throw Error('Consumer contract')
  `,

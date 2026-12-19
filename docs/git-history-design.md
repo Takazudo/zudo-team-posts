@@ -1,6 +1,6 @@
 # Git checkpoint history: domain mapping and access isolation (design)
 
-Status: **design draft**. Nothing here is implemented, and nothing changes the 0.2.0 candidate. This page maps Team Posts editing history onto optional, private, Git-backed history in Cloudflare Artifacts. It also states what the shared package `@takazudo/zudo-artifacts-store` must provide. The schema, routes and UI are proposals for a later implementation change. They need their own review, migration and release gates.
+Status: **design draft with the capture seam (C2) implemented** by migration 0009. Delivery, opt-in, access and UI are not implemented yet. Nothing here changes the 0.2.0 candidate. This page maps Team Posts editing history onto optional, private, Git-backed history in Cloudflare Artifacts. It also states what the shared package `@takazudo/zudo-artifacts-store` must provide. The schema, routes and UI are proposals for a later implementation change. They need their own review, migration and release gates.
 
 It extends [Editing history and publication](./history.md), whose section on Cloudflare Artifacts kept D1 as the history store. That decision still stands: **D1 remains the source of truth**. Git is an asynchronous, read-only mirror of the permanent checkpoints, and editing never waits for it.
 
@@ -38,7 +38,7 @@ Migration 0008 defines the lifecycle. The relevant writers are:
 
 ### Repository identity
 
-- Name: `tp-` followed by a lowercase hex HMAC-SHA-256 of the post id, keyed by a per-installation secret. Post ids are already random UUIDs. The HMAC also keeps one installation's repository names unlinkable to another's and to the app's internal ids.
+- Repository key: `tp-` followed by 32 hex characters of an HMAC-SHA-256 of the post id, keyed by a random per-installation value in `tp_git_settings`. The key is unlinkable to the app's internal ids and to other installations. The shared package's `DestinationResolver` maps the key and destination generation to the actual repository name.
 - Namespace: one per installation, configured with the binding. Two installations never share one.
 - Lifecycle: the app creates the repository (idempotent ensure) on the first delivery after opt-in. Deleting a repository is an explicit owner or admin decision, and the app records it. Withdrawing a post, revoking a co-editor or revoking the owner never deletes it.
 
@@ -72,17 +72,17 @@ Agent `update` calls are explicit writes that already appear as versions in the 
 
 ### Commit content
 
-The tree is fixed and small:
+The tree is fixed and small, and follows the shared package's `SnapshotManifestV1`:
 
 ```text
-article.md                  front matter (title, summary, topic) + body, LF, UTF-8
-.team-posts/snapshot.json   {schema, version, assets:[{id, sha256, bytes, mime}]}
+article.md                    front matter (title, summary, topic) + body, LF, UTF-8
+.zudo-artifacts/assets.json   asset manifest: [{id, path, byteLength, sha256, mediaType}]
 ```
 
-- `article.md` is generated canonically: fixed key order, YAML-safe quoting, one trailing newline. Asset references stay as written in the body (`asset:<id>`).
-- Commit message: line 1 is the checkpoint name at capture time, or `Published to team` / `Updated for team`, or `Version N` for an unnamed version. Then come the checkpoint notes, if any, and the trailers `Team-Posts-Version: N`, `Team-Posts-Kind: named|publish|agent|version` and `Team-Posts-Snapshot: sha256:<hex>`. A later rename of the checkpoint changes D1 only.
-- Author and committer: `Team Posts member <m-<hmac>@members.invalid>`, where the HMAC of the member id is keyed per installation. The display names, emails and avatars stay in D1. Time is the version's `recorded` value, in UTC.
-- Parent: the commit of version N−1 from the delivery receipts (no parent for the first content version). The same inputs always give the same commit id, so a retry is byte-identical.
+- `article.md` front matter values are JSON strings (valid YAML double-quoted scalars), in a fixed order, and the body ends with exactly one newline. Asset references stay as written in the body (`asset:<id>`).
+- Message: line 1 is the checkpoint name at capture time, `Published to team` / `Updated for team`, or `Version N` for an agent or API version. Checkpoint notes follow after a blank line. Trailers are `Team-Posts-Version: N` and `Team-Posts-Kind: named|publish|agent|version`. The package adds its own `Zas-Operation` and `Zas-Snapshot` trailers. A later rename of a checkpoint changes D1 only.
+- Author and committer: name `Team Posts member`, email `m-<32 hex>@members.invalid`, under the program rule that commit addresses use the reserved `.invalid` domain. The hex is an HMAC-SHA-256 of the member id, keyed by the post's own random 32-byte `actor_key` in `tp_git_repos`. That key is stored only in D1 and kept across repository generations, so one member's address is stable within a post and unlinkable between posts. It is never a plain hash of the id and never a server-wide secret. The timestamp is fixed at capture, in `+0000`.
+- Parent: the previous receipt's commit. The package derives it from the stored head when it builds a batch. The same captured inputs always give the same commit id.
 
 ## Exclusions
 
@@ -104,25 +104,41 @@ The agent display name shown in a byline (`tp_posts.agent`) is also left out. Co
 
 ## Atomic capture
 
-### Seam
+### Seam (implemented by migration 0009)
 
-Proposed migration 0009 (additive; its down step restores 0008 exactly):
+0009 is additive. Its down step drops only what it adds.
 
-1. `tp_git_repos(post PRIMARY KEY, name, state, opted_by, opted_at, head_version, head_oid)`.
-2. `tp_git_intents(post, version, digest, kind, state, attempts, lease, retry_at, oid, PRIMARY KEY(post, version))`, with states `pending`, `leased`, `delivered`, `unknown`, `failed`, `conflict`, `repo-full`, `account-full`, `paused`.
-3. `BEFORE UPDATE` and `BEFORE DELETE` triggers on `tp_versions` that `RAISE(ABORT)`. Snapshot immutability then becomes a database rule rather than a convention.
-4. A check in `tp_commit_revision`, or a sibling `AFTER INSERT` trigger: when the post has an active `tp_git_repos` row and the new version's content differs from version−1, an intent `(post, version)` must exist or the insert aborts with `missing delivery intent`.
+| Object | Purpose |
+| --- | --- |
+| `tp_git_settings` | One random value for repository keys |
+| `tp_git_repos` | Opt-in per post: repository key, destination generation, `active`/`paused`, `actor_key`, stored head |
+| `tp_git_intents` | The shared package's `DeliveryIntent` plus the `DeliveryStore` job columns (state, attempts, lease, retry time, error class, receipt) |
+| `tp_asset_hashes` | Immutable SHA-256 per article asset. It is a separate table, so `tp_assets` keeps its column layout for older runtimes. |
+| `tp_version_fixed`, `tp_version_kept` | Content columns of `tp_versions` cannot change, and rows cannot be deleted |
+| `tp_intent_fixed`, `tp_intent_kept` | Captured intent columns cannot change, and intents cannot be deleted. Only the delivery columns move. |
+| `tp_git_capture` | A content version for an active post without its intent aborts with `missing delivery intent` |
 
-Each writer that can record a content version (`checkpoint`, `publish`, `agentArticles` save) computes `digest = sha256(canonical snapshot)` in the Worker before the batch. It then puts `INSERT INTO tp_git_intents ... SELECT ... WHERE EXISTS(active repo) AND <content differs>` **before** the version insert in the same `DB.batch`. D1 batches are transactional, so the version, its checkpoint row and its intent commit or roll back together. A writer that forgets the intent fails loudly in tests instead of silently leaving a gap. The `tp_change_editors` path needs no intent because its content always equals the previous version.
+`checkpoint`, `publish` and the agent/API `save` call `captureStatements` before their batch. It reads the post's active repository row, hashes any article asset that has no stored hash (the bytes under an id never change), and builds the canonical snapshot manifest and its digest. It then returns an `INSERT INTO tp_git_intents ... SELECT ... WHERE <repository still active at that generation> AND <content differs from version−1>`, which goes before the version insert in the same transactional `DB.batch`. The version, its checkpoint row and its intent therefore commit or roll back together. If a post is opted in between the read and the batch, the guard aborts it and the caller reports `stale`, so the client retries. A post that is not opted in, or a database before 0009, costs one indexed read and records nothing.
 
-The asset manifest is resolved from `tp_references` and `tp_assets` at capture. Both are append-only for referenced assets.
+The intent maps the shared package's fields as follows:
 
-### Delivery
+| `DeliveryIntent` | Team Posts value |
+| --- | --- |
+| `operationId` | `tp:<repository key>:<generation>:<version>` |
+| `repositoryKey`, `destinationGeneration` | From `tp_git_repos` |
+| `sequence`, `sourceRevision` | The version number (gaps where permission-only versions were skipped) |
+| `ownershipScope`, `aggregateId` | `installation`, the post id |
+| `snapshotRef` | `<post>:<version>`. The `SnapshotLoader` reads the stored manifest and re-renders `article.md` from the immutable version row. |
+| `snapshotDigest` | `canonicalDigest(manifest)`, computed in the Worker before the batch |
 
-- The driver runs in bounded slices: after a checkpoint or publish response through `ctx.waitUntil`, as a sweep on later authenticated requests, and from a cron trigger if the host configures one. Generated hosts have no cron today, and none is required.
-- A slice leases one repository: a conditional `UPDATE ... RETURNING` with an expiry, the same pattern as `tp_outbox`. It rebuilds each pending commit from the immutable version row, re-verifies its digest and pushes the ready commits in order in one push, with an expected head of `head_oid`. Any `published` ref move comes last.
-- An expired lease or a lost response moves the intent to `unknown`. Before any retry, the next slice reads the remote refs. If the intended commit is the head or an ancestor of it, the intent is marked delivered. If the remote head is neither the expected head nor the intended commit, the state is `conflict`: nothing is force-pushed and delivery stops for that repository.
-- A digest mismatch or a missing R2 object is an integrity failure. That intent is never delivered, and the failure is reported.
+The serializer is a local copy of the package's `canonicalJson`, pinned by conformance vectors in `tests/git-capture.test.mjs`. It will be replaced by an import once the package is published.
+
+### Delivery (C3)
+
+- `D1DeliveryStore` implements the package port on `tp_git_intents`: `claim`, `markDispatched`, `finish`, `markUnknown`, `fail`, `release`, `due`, `needsReconciliation`, `resolveUnknown` and `operatorRetry`. Each is a conditional `UPDATE` fenced by the lease token and the stored head, the same pattern as `tp_outbox`. Transient failures back off by attempt and escalate to `failed` after a bounded number of attempts.
+- `runDeliverySlice` runs in bounded slices: through `ctx.waitUntil` after a checkpoint or publish, as a sweep on later authenticated requests, or from an optional cron. Generated hosts have no cron today, and none is required.
+- An uncertain push is never resent blindly. Reconciliation reads the remote head. If the intended commits are present, the receipts are recorded. A resend happens only when the remote head is still the expected parent. Any other head is a destination conflict: nothing is force-pushed, and delivery for that repository stops.
+- A digest or file-hash mismatch, or a missing R2 object, is an integrity failure, and that intent is never delivered.
 
 ### User-visible states
 
@@ -152,7 +168,7 @@ The repository holds every content version, including versions that were never p
 - Article images are re-encoded PNG objects stored at `articles/<uuid>` in the private bucket. The id is new for each upload and objects are never overwritten, so an id names immutable bytes.
 - A referenced asset cannot be deleted, so every committed manifest entry stays resolvable.
 - **Gaps to close in the implementation:**
-  1. `tp_assets` has no content hash. Add `sha256` (nullable), fill it at upload, and fill historic rows on first read by delivery. The bytes are immutable, so hashing later is sound.
+  1. `tp_assets` has no content hash. Since 0009, uploads record one in `tp_asset_hashes`, and assets uploaded earlier are hashed at their first capture. The bytes are immutable, so hashing later is sound.
   2. Assets referenced only by a working draft or autosave are not protected and can be deleted. This does not affect Git, because only versions are committed. A restored autosave can still show a broken image. Track it separately.
   3. An upload whose D1 insert fails deletes its object, and `remove` deletes the R2 object after the D1 row. A missing object for a referenced id is treated as an integrity failure, never as an empty file.
   4. Portraits (`purpose='portrait'`) and the library labels and folders stay out of scope.
@@ -189,5 +205,4 @@ Not needed. Every Git operation here is a small push of a few text objects, or a
 
 - Whether the `published` ref is worth the extra delivery step, or publication stays D1-only.
 - Whether to group frequent agent `update` versions into fewer pushes, or also to cap them per post. They stay one commit per version either way.
-- Where the per-installation HMAC secret comes from. A new secret is cleaner than deriving it from `BETTER_AUTH_SECRET`.
 - Whether the owner of a post can still request export or deletion after being revoked.

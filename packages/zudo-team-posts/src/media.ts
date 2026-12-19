@@ -1,5 +1,6 @@
 import { type Bindings, identity, sameOrigin } from "./auth.js";
 import { ArticleError, check, identifier } from "./content.js";
+import { sha256Hex } from "./githistory.js";
 import { cleanImage, type ImageDecoder } from "./images.js";
 interface Bucket {
 	put(key: string, data: ArrayBuffer): Promise<unknown>;
@@ -118,6 +119,13 @@ export function memberMedia(
 					)
 					.bind(id, companion, member, old?.image, id),
 			);
+		operations.push(
+			db
+				.prepare(
+					"INSERT INTO tp_asset_hashes(asset,sha256) SELECT id,? FROM tp_assets WHERE id=?",
+				)
+				.bind(await sha256Hex(new Uint8Array(data)), id),
+		);
 		const results = await db.batch(operations);
 		if (!results[0].meta.changes) {
 			await bucket.delete("articles/" + id);

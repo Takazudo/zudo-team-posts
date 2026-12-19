@@ -110,8 +110,8 @@ export async function worker(
 	if (persist) opts.resourcePersistencePath = resolve(".local/state");
 	return Object.assign(new Miniflare(opts), { messages, blocked });
 }
-export async function migrate(db, down = false, until = "0008") {
-	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008"].filter(
+export async function migrate(db, down = false, until = "0009") {
+	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009"].filter(
 		(id) => id <= until,
 	);
 	const statements = [];
