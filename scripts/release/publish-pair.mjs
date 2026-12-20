@@ -256,8 +256,38 @@ async function request(url) {
 
 export function assertPrevious(record, name, entry, target = version) {
 	assert.equal(record.name, name);
-	if (reservation.test(entry.version))
-		assert.deepEqual(Object.keys(record.versions), [entry.version]);
+	if (reservation.test(entry.version)) {
+		const registryVersions = Object.keys(record.versions);
+		const stage = "0.0.0-stage";
+		if (
+			entry.version === "0.0.0-reserved" &&
+			Object.hasOwn(record.versions, stage)
+		) {
+			assert.deepEqual(registryVersions.sort(), [entry.version, stage]);
+			const stub = record.versions[stage];
+			assert.equal(stub.name, name);
+			assert.equal(stub.version, stage);
+			assert.equal(
+				stub.description,
+				"Temporary package placeholder for staged publishing",
+			);
+			assert.equal(
+				stub.dist.tarball,
+				registry + name + "/-/" + name.split("/").at(-1) + "-" + stage + ".tgz",
+			);
+			assert.equal(stub.dist.fileCount, 2);
+			assert.match(stub.dist.integrity, /^sha512-[a-zA-Z0-9+/]{86}==$/);
+			assert.ok(!Object.values(record["dist-tags"]).includes(stage));
+			const stagedAt = Date.parse(record.time?.[stage]);
+			const reservedAt = Date.parse(record.time?.[entry.version]);
+			assert.ok(
+				stagedAt < reservedAt,
+				"npm marker must predate the reservation",
+			);
+		} else {
+			assert.deepEqual(registryVersions, [entry.version]);
+		}
+	}
 	assert.ok(!Object.hasOwn(record.versions, target), "Version is taken");
 	assert.ok(
 		Object.keys(record.versions).every(

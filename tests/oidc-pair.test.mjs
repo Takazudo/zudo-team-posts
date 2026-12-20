@@ -115,6 +115,101 @@ test("refuse occupied targets, drifted reservation, or unknown owner", () => {
 	}
 });
 
+test("first-use reserved predecessor can coexist only with npm's untagged staging marker", () => {
+	const stage = "0.0.0-stage";
+	const reserved = { version: "0.0.0-reserved", integrity };
+	for (const packageName of [name, "create-zudo-team-posts"]) {
+		const record = () => ({
+			name: packageName,
+			versions: {
+				[stage]: {
+					name: packageName,
+					version: stage,
+					description: "Temporary package placeholder for staged publishing",
+					dist: {
+						tarball:
+							"https://registry.npmjs.org/" +
+							packageName +
+							"/-/" +
+							packageName.split("/").at(-1) +
+							"-" +
+							stage +
+							".tgz",
+						fileCount: 2,
+						integrity,
+					},
+				},
+				[reserved.version]: {
+					name: packageName,
+					...reserved,
+					dist: { integrity },
+				},
+			},
+			time: {
+				[stage]: "2026-12-20T18:48:10.410Z",
+				[reserved.version]: "2026-12-20T18:49:26.630Z",
+			},
+			"dist-tags": { latest: reserved.version },
+			maintainers: [{ name: "takazudo" }],
+		});
+		assert.doesNotThrow(() => assertPrevious(record(), packageName, reserved));
+		const noMarker = record();
+		delete noMarker.versions[stage];
+		assert.doesNotThrow(() => assertPrevious(noMarker, packageName, reserved));
+		for (const change of [
+			(r) => {
+				r.versions["0.0.0-other"] = {};
+			},
+			(r) => {
+				r.versions[version] = {};
+			},
+			(r) => {
+				delete r.versions[reserved.version];
+			},
+			(r) => {
+				r.versions[reserved.version].dist.integrity = "sha512-unexpected";
+			},
+			(r) => {
+				r.maintainers = [{ name: "unknown" }];
+			},
+			(r) => {
+				r["dist-tags"].latest = stage;
+			},
+			(r) => {
+				r["dist-tags"].other = stage;
+			},
+			(r) => {
+				r.versions[stage].name = "wrong-package";
+			},
+			(r) => {
+				r.versions[stage].version = "0.0.0-other";
+			},
+			(r) => {
+				r.versions[stage].description = "";
+			},
+			(r) => {
+				r.versions[stage].dist.tarball = "https://example.invalid/marker";
+			},
+			(r) => {
+				r.versions[stage].dist.fileCount = 3;
+			},
+			(r) => {
+				r.versions[stage].dist.integrity = "sha512-invalid";
+			},
+			(r) => {
+				r.time[stage] = r.time[reserved.version];
+			},
+			(r) => {
+				delete r.time;
+			},
+		]) {
+			const r = record();
+			change(r);
+			assert.throws(() => assertPrevious(r, packageName, reserved));
+		}
+	}
+});
+
 test("a later release requires the reviewed previous release as latest", () => {
 	const prior = { version: "1.1.0", integrity };
 	const later = (extra = {}) => ({
