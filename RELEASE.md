@@ -110,8 +110,12 @@ Use the **same** trusted publisher entry for each of
 | Allowed additional actions | Direct `npm publish` only; no dist-tag administration |
 
 For the first release both names must already have an independently reviewed
-first-use reservation, and the registry must hold only that placeholder. For a
-later release the registry's `latest` must be the reviewed previous release,
+first-use reservation. The registry must hold only the approved reservation,
+except that npm's untagged, registry-generated `0.0.0-stage` marker may coexist
+with `0.0.0-reserved` when it predates the reservation and matches the expected
+staging metadata. The marker never substitutes for that approved reservation:
+`latest`, maintainer, and the reviewed reservation integrity still have to match.
+For a later release the registry's `latest` must be the reviewed previous release,
 and no version newer than or equal to the candidate may exist. This workflow
 will neither reserve names nor send a staged version. A name reservation,
 including any public placeholder, requires separate explicit scope. Do not
