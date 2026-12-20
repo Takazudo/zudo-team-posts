@@ -7,10 +7,12 @@ import * as reference from "../../../scripts/local.mjs";
 
 // Chromium can round antialiased edges differently between identical paints.
 // Allow at most ten pixels with a single level of channel rounding.
-async function matches(page, a, b) {
-	if (a.equals(b)) return true;
+export async function matches(page, a, b) {
+	if (JSON.stringify(a.nativeLabel) !== JSON.stringify(b.nativeLabel))
+		return false;
+	if (a.png.equals(b.png)) return true;
 	return page.evaluate(
-		async (sources) => {
+		async ({ sources, nativeLabel }) => {
 			const images = await Promise.all(
 				sources.map(async (source) => {
 					const image = new Image();
@@ -28,15 +30,55 @@ async function matches(page, a, b) {
 			if (left.width !== right.width || left.height !== right.height)
 				return false;
 			let changed = 0;
+			let maxDelta = 0;
+			let x0 = left.width;
+			let y0 = left.height;
+			let x1 = -1;
+			let y1 = -1;
 			for (let i = 0; i < left.data.length; i += 4) {
 				let delta = 0;
 				for (let j = i; j < i + 4; j++)
 					delta = Math.max(delta, Math.abs(left.data[j] - right.data[j]));
-				if (delta > 1 || (delta && ++changed > 10)) return false;
+				if (!delta) continue;
+				changed++;
+				maxDelta = Math.max(maxDelta, delta);
+				const x = (i / 4) % left.width;
+				const y = Math.floor(i / 4 / left.width);
+				x0 = Math.min(x0, x);
+				y0 = Math.min(y0, y);
+				x1 = Math.max(x1, x);
+				y1 = Math.max(y1, y);
 			}
-			return true;
+			if (maxDelta <= 1 && changed <= 10) return true;
+
+			// Chromium can snap the same native select glyphs to adjacent
+			// device-pixel rows. Require unchanged geometry and selected text,
+			// no differences outside its text bounds, and an exact translation.
+			if (!nativeLabel) return false;
+			const { x, y, width, height } = nativeLabel;
+			if (x0 < x || x1 >= x + width || y0 <= y || y1 + 1 >= y + height)
+				return false;
+			const pixelEqual = (dataA, dataB, i, k) =>
+				dataA[i] === dataB[k] &&
+				dataA[i + 1] === dataB[k + 1] &&
+				dataA[i + 2] === dataB[k + 2] &&
+				dataA[i + 3] === dataB[k + 3];
+			const exactShift = (dy) => {
+				for (let row = y; row < y + height; row++) {
+					for (let col = x; col < x + width; col++) {
+						const i = (row * left.width + col) * 4;
+						const k = i + dy * left.width * 4;
+						if (!pixelEqual(left.data, right.data, i, k)) return false;
+					}
+				}
+				return true;
+			};
+			return exactShift(1) || exactShift(-1);
 		},
-		[a.toString("base64"), b.toString("base64")],
+		{
+			sources: [a.png.toString("base64"), b.png.toString("base64")],
+			nativeLabel: a.nativeLabel,
+		},
 	);
 }
 
@@ -78,7 +120,7 @@ async function capture(browser, mf) {
 	const page = await context.newPage();
 	page.setDefaultTimeout(6000);
 	const frames = [];
-	async function snap() {
+	async function snap(nativeSelect) {
 		await page.evaluate(() => document.fonts.ready);
 		await page.evaluate(() =>
 			Promise.all([...document.images].map((i) => i.decode())),
@@ -88,13 +130,41 @@ async function capture(browser, mf) {
 				() => document.documentElement.scrollWidth <= innerWidth,
 			),
 		);
+		const nativeLabel = nativeSelect
+			? await nativeSelect.evaluate((select) => {
+					const rect = select.getBoundingClientRect();
+					const css = getComputedStyle(select);
+					const text = select.selectedOptions[0]?.textContent;
+					// Only the synthetic empty avatar option in Edit profile.
+					if (
+						select.value !== "" ||
+						text !== "None" ||
+						devicePixelRatio !== 1 ||
+						rect.width < 100 ||
+						rect.height < 30
+					)
+						return null;
+					const font = `${css.fontSize} ${css.fontFamily}`;
+					const ctx = document.createElement("canvas").getContext("2d");
+					ctx.font = font;
+					return {
+						bounds: [rect.x, rect.y, rect.width, rect.height],
+						style: [font, css.color, css.backgroundColor, css.paddingLeft],
+						text,
+						x: Math.floor(rect.left + scrollX) + 10,
+						y: Math.floor(rect.top + scrollY + rect.height / 2) - 12,
+						width: Math.ceil(ctx.measureText(text).width) + 14,
+						height: 24,
+					};
+				})
+			: null;
 		// Wait for the native dialog and focus ring to finish painting.
 		const options = { fullPage: true, animations: "disabled", caret: "hide" };
 		let previous = await page.screenshot(options);
 		for (let i = 0; i < 8; i++) {
 			const next = await page.screenshot(options);
 			if (next.equals(previous)) {
-				frames.push(next);
+				frames.push({ png: next, nativeLabel });
 				return;
 			}
 			previous = next;
@@ -157,7 +227,11 @@ async function capture(browser, mf) {
 							.getByLabel(field)
 							.evaluate((el) => el === document.activeElement),
 					);
-					await snap();
+					await snap(
+						label === "Edit profile"
+							? dialog.getByLabel("Profile image")
+							: null,
+					);
 					if (colorScheme === "dark") await dialog.getByText("Cancel").click();
 					else await page.keyboard.press("Escape");
 					await dialog.waitFor({ state: "hidden" });
@@ -214,9 +288,9 @@ export async function compareHosts(app) {
 				mkdirSync(dir, { recursive: true });
 				writeFileSync(
 					join(dir, "reference-" + index + ".png"),
-					expected[index],
+					expected[index].png,
 				);
-				writeFileSync(join(dir, "generated-" + index + ".png"), frame);
+				writeFileSync(join(dir, "generated-" + index + ".png"), frame.png);
 				if (await matches(comparator, frame, expected[index])) continue;
 				assert.fail("Frame " + index + " differs");
 			}
