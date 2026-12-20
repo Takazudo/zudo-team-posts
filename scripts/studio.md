@@ -1,6 +1,6 @@
 # Team Posts presentation integration
 
-Run `pnpm build`, `pnpm catalog` and `node tests/studio.mjs` from the workspace root. The last command uses Playwright Chromium. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a system Chromium installation. Serve `dist/catalog` at the root of a local origin for manual review. Story variants are independent documents. Site links target their future app routes.
+Run `pnpm build`, `pnpm run catalog` and `node tests/studio.mjs` from the workspace root. The last command uses Playwright Chromium. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a system Chromium installation. Serve `dist/catalog` at the root of a local origin for manual review. Story variants are independent documents. Site links target their future app routes.
 
 ## Server boundary
 

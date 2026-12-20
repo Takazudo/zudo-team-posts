@@ -24,10 +24,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - id: guard
         run: node scripts/release/gate.mjs start
         env:
@@ -45,20 +42,16 @@ jobs:
         with:
           ref: ${{ env.EXPECTED_SHA }}
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - id: test
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           test -z "$(git status --porcelain)"
           test -z "${NPM_TOKEN:-}${NODE_AUTH_TOKEN:-}${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
-          npm install --global pnpm@10.32.1 npm@11.9.0
           pnpm install --frozen-lockfile
           pnpm build
           pnpm run docs
-          pnpm catalog
+          pnpm run catalog
           pnpm --filter create-zudo-team-posts test
           node --test tests/release.test.mjs tests/oidc-pair.test.mjs
           git diff --exit-code
@@ -95,10 +88,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           artifact-ids: ${{ needs.pair.outputs.artifact }}

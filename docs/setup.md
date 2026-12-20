@@ -2,7 +2,7 @@
 
 For a separate hosted QA installation, follow [Cloudflare setup](cloudflare.md). The local example below must not be deployed.
 
-Use Linux x64, Node 26.15.0 and pnpm 10.32.1. From a clean checkout run the following commands. No Cloudflare account, credentials, mail server or Slack workspace is needed.
+Use Linux x64 with [mise](https://mise.jdx.dev/). `mise.toml` pins Node 26.15.0, pnpm 12.29.0 and npm 11.9.0. From a clean checkout run `mise install`, then the following commands. No Cloudflare account, credentials, mail server or Slack workspace is needed.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -46,19 +46,19 @@ pnpm verify
 The Linux job runs lint, runtime compilation, route drift checks, example and adapter packaging, host type checking, specs, catalog, unit and workerd tests, the CSS and public asset audit, a fresh npm consumer, the Cloudflare dry run and Chromium. For an installed Chromium set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. On managed workstations run the suite through the shared heavy test guard.
 
 - `pnpm run docs` builds the zudo-doc navigation and installation page under `dist/docs`.
-- `pnpm catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. The diagnostic disclosure stays in the catalog. The authenticated home has a keyboard-accessible account link. Browser tests compare its normal and focused states against a separate fixture in both modes.
+- `pnpm run catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. The diagnostic disclosure stays in the catalog. The authenticated home has a keyboard-accessible account link. Browser tests compare its normal and focused states against a separate fixture in both modes.
 - `pnpm boundary` permits only the route manifest and compiled stylesheet as public assets. It installs a runtime tarball with its public peer in a temporary project outside the checkout and loads the exports there.
 - `pnpm dry-run` reads only the prebuilt preview with the Cloudflare CLI. The example has no deployment workflow or target IDs. Never provision the example or expose its session mechanism to a real team.
 
 ## Toolchain
 
-The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Recheck with `npm view @takazudo/zudo-doc@17.0.2 engines peerDependencies` and `npm view @takazudo/zudo-sg@0.15.1 engines peerDependencies` before upgrading.
+The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Recheck with `npm view @takazudo/zudo-doc@19.0.0 engines peerDependencies` and `npm view @takazudo/zudo-sg@0.16.1 engines peerDependencies` before upgrading.
 
 | Layer | Tested pins |
 | --- | --- |
-| ZFB, runtime, Cloudflare adapter, MD Wasm | 9.1.0 |
-| zudo-react and zudo-wind | ZFB 9.1.0 JSX/server exports and CSS compiler |
-| zudo-doc, zudo-sg, zdtp | 17.0.2, 0.15.1, 0.11.2 |
+| ZFB, runtime, Cloudflare adapter, MD Wasm | 10.0.0 |
+| zudo-react and zudo-wind | ZFB 10.0.0 JSX/server exports and CSS compiler |
+| zudo-doc, zudo-sg, zdtp | 19.0.0, 0.16.1, 0.11.3 |
 | cf, Miniflare, Worker types | 1.1.0, 5.20261210.0, 4.20260702.1 |
 | TypeScript, Playwright | 5.9.3, 1.58.2 |
 

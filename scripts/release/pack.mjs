@@ -200,7 +200,7 @@ if (import.meta.main) {
 	assert.deepEqual(toolchain, {
 		node: "v26.15.0",
 		npm: "11.9.0",
-		pnpm: "10.32.1",
+		pnpm: "12.29.0",
 	});
 	const manifest = {
 		repository: "Takazudo/zudo-team-posts",

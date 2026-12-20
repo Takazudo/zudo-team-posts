@@ -26,4 +26,4 @@ const { target, manager, runtime } = scaffold("my-team", {
 
 ## Verification
 
-After the root locked install, run `pnpm exec tsc -p packages/zudo-team-posts` at the root. From this directory run `node --test test/scaffold.test.js` and `node test/consumer.js`. Use pnpm 10.32.1 and npm 11. The latter test packs both candidates and serves them read-only over loopback to fresh external projects. Third-party dependencies download from npm. The test uses separate caches and discards its temporary projects. Repeat against the integrated runtime before release.
+After the root locked install, run `pnpm exec tsc -p packages/zudo-team-posts` at the root. From this directory run `node --test test/scaffold.test.js` and `node test/consumer.js`. Use pnpm 12.29.0 and npm 11.9.0. The latter test packs both candidates and serves them read-only over loopback to fresh external projects. Third-party dependencies download from npm. The test uses separate caches and discards its temporary projects. Repeat against the integrated runtime before release.
