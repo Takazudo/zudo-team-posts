@@ -134,14 +134,7 @@ const snapshots = () => ({
 			protected_branches: false,
 			custom_branch_policies: true,
 		},
-		protection_rules: [
-			{ type: "branch_policy" },
-			{
-				type: "required_reviewers",
-				prevent_self_review: false,
-				reviewers: [{ type: "User", reviewer: who }],
-			},
-		],
+		protection_rules: [{ type: "branch_policy" }],
 	},
 	"environments/npm-release/deployment-branch-policies": {
 		total_count: 1,

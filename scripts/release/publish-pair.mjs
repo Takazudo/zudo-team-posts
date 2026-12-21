@@ -159,17 +159,12 @@ export function releaseControls(c, request = api) {
 	});
 	if (Object.hasOwn(deployment, "can_admins_bypass"))
 		assert.equal(deployment.can_admins_bypass, false);
-	assert.deepEqual(deployment.protection_rules.map((r) => r.type).sort(), [
-		"branch_policy",
-		"required_reviewers",
-	]);
-	const reviewer = deployment.protection_rules.find(
-		(r) => r.type === "required_reviewers",
+	// The exact owner dispatch is the publication decision. Keep the
+	// trusted environment, but fail closed on unexpected protection rules.
+	assert.deepEqual(
+		deployment.protection_rules.map((r) => r.type),
+		["branch_policy"],
 	);
-	assert.equal(reviewer.prevent_self_review, false);
-	assert.equal(reviewer.reviewers.length, 1);
-	assert.equal(reviewer.reviewers[0].type, "User");
-	assert.equal(reviewer.reviewers[0].reviewer.id, owner.id);
 	const branch = request("environments/npm-release/deployment-branch-policies");
 	assert.equal(branch.total_count, 1);
 	assert.equal(branch.branch_policies.length, 1);
