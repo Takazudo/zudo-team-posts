@@ -1,4 +1,8 @@
-# 0.3.1 (unreleased)
+# 0.4.0 (unreleased)
+
+Generate a private app pinned to runtime 0.4.0. A generated host with the password gate on accepts MCP clients through OAuth without the site password. No template file changes are needed to upgrade.
+
+# 0.3.1
 
 Generate a private app pinned to runtime 0.3.1. `npm run routes:check` accepts the Git history home route and checks an optional `pages/git.tsx`.
 

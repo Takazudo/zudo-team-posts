@@ -20,12 +20,16 @@ Set the server-only AGENT_CLIENTS text binding to a JSON array. The default empt
 AGENT_CLIENTS=[{"id":"notes","redirect":"https://client.example.test/callback","scopes":["read","draft"]}]
 ```
 
-Permissions are independent. Sign into Team Posts first. Discover the issuer at `/.well-known/oauth-authorization-server` and resource metadata at `/.well-known/oauth-protected-resource/api/mcp` or `/.well-known/oauth-protected-resource/api/v1`. Request the full resource URL including the installation origin. Each transport needs its own consent and bearer token.
+General-purpose MCP clients usually request every scope the server advertises, and a request for a scope the client is not registered for is refused. Register such a client with all three scopes and let the member select fewer on the consent page. Clients that ask for a client ID accept the registered `id`; leave the client secret empty.
+
+Permissions are independent. A signed-out member is asked to sign in before consent. Discover the issuer at `/.well-known/oauth-authorization-server` and resource metadata at `/.well-known/oauth-protected-resource/api/mcp` or `/.well-known/oauth-protected-resource/api/v1`. Request the full resource URL including the installation origin. Each transport needs its own consent and bearer token.
 
 1. Generate a fresh PKCE verifier, its base64url SHA-256 challenge and random state. Open `/oauth/authorize` with response_type=code, client_id, redirect_uri, scope (space separated), resource, state, code_challenge and code_challenge_method=S256.
 2. The member chooses a subset and follows the return link. Check state and issuer against the initiating request. Stop on access_denied.
 3. Within 60 seconds POST a form to `/oauth/token` with grant_type=authorization_code, client_id, redirect_uri, resource, code and code_verifier. Use the returned scope. Send the access token only in the Authorization header as a Bearer credential. Request fresh consent after 15 minutes.
 4. Open Personal settings → Manage connected apps to see grants, last use and expiry. Choose Manage and then Cancel or Confirm revocation. Revoking a connection removes it immediately. Revoking membership removes all connections for that member.
+
+A site behind the [password gate](setup.md#mcp-behind-the-gate) accepts the MCP connection without the shared password. REST clients there still need the site pass on every request.
 
 ## Publish once across both transports
 

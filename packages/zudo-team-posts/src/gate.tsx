@@ -15,6 +15,8 @@ export interface SiteGateBindings {
 	};
 	ASSETS?: unknown;
 }
+/** How a request entered: with a site pass (or no gate), or through the MCP flow. */
+export type SiteAccess = "site" | "mcp";
 export const gatePath = "/__site-gate";
 export const gateLogoutPath = "/__site-gate/logout";
 // Login UI resources served without the gate cookie. Keep this list minimal.
@@ -31,14 +33,14 @@ const headers = {
 	"Content-Security-Policy":
 		"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 };
-const messages = {
+export const gateMessages = {
 	rejected: "That password did not match. Check it and try again.",
 	limited:
 		"Too many attempts from this connection. Wait one minute before trying again.",
 	unavailable:
 		"Site access is not configured. Ask the site operator to check the site password setting.",
 };
-type GateMessage = keyof typeof messages;
+type GateMessage = keyof typeof gateMessages;
 
 export function siteGateType(env: SiteGateBindings): SiteGateType | null {
 	const value = env.SITE_GATE;
@@ -162,7 +164,7 @@ export function gateView(props: { back: string; message?: GateMessage }) {
 			<main>
 				{props.message && (
 					<p id="feedback" role="alert" tabindex={-1} autofocus>
-						{messages[props.message]}
+						{gateMessages[props.message]}
 					</p>
 				)}
 				<h1>Site password</h1>
@@ -267,16 +269,56 @@ function privatize(response: Response) {
 	result.headers.set("Vary", vary.join(", "));
 	return result;
 }
+const mcpPath = "/api/mcp";
+// The exact requests an MCP client and its member need to connect with OAuth.
+// REST, its metadata and every page stay behind the site password.
+function mcpFlow(request: Request, url: URL) {
+	const read = request.method === "GET" || request.method === "HEAD";
+	switch (url.pathname) {
+		case mcpPath:
+			return true;
+		case "/.well-known/oauth-authorization-server":
+		case "/.well-known/oauth-protected-resource" + mcpPath:
+			return read;
+		case "/oauth/authorize": {
+			const resources = url.searchParams.getAll("resource");
+			return (
+				(read || request.method === "POST") &&
+				resources.length === 1 &&
+				resources[0] === url.origin + mcpPath
+			);
+		}
+		// The resource is in the body, so the token handler refuses REST grants.
+		case "/oauth/token":
+			return request.method === "POST";
+	}
+	return false;
+}
+/** Bounds unauthenticated MCP sign-in posts, apart from site password attempts. */
+export async function mcpSignInAllowed(
+	request: Request,
+	env: SiteGateBindings,
+) {
+	const client = request.headers.get("CF-Connecting-IP") ?? "unknown";
+	return (
+		(await env.SITE_GATE_LIMIT?.limit({ key: "mcp-sign-in:" + client }))
+			?.success === true
+	);
+}
 /**
  * Runs `next` only for requests that may enter the site. With `SITE_GATE`
  * unset or `off` this is a pass-through. With `password`, every request needs a
  * valid site pass except the gate's own form, its stylesheet and `/ready`.
  * The pass only opens the site; member identity and permissions are unchanged.
+ *
+ * `mcp`, when given, answers the MCP OAuth requests in `mcpFlow` that carry no
+ * pass. It must enforce OAuth itself and serve nothing beyond that flow.
  */
 export async function siteGate(
 	request: Request,
 	env: SiteGateBindings,
 	next: () => Promise<Response>,
+	mcp?: () => Promise<Response>,
 ): Promise<Response> {
 	const type = siteGateType(env);
 	if (type === "off") return next();
@@ -317,6 +359,7 @@ export async function siteGate(
 			await (env.SITE_ASSETS as Fetcher).fetch(new Request(url, request)),
 		);
 	if (await admitted(request, env, url)) return privatize(await next());
+	if (mcp && mcpFlow(request, url)) return privatize(await mcp());
 	if (browser(request, path))
 		return form(request, safeReturn(path + url.search), 401);
 	return head ? bare(401) : machine(401, "site_password_required", head);

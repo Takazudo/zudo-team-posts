@@ -227,16 +227,21 @@ export async function issueCode(
 		return "unknown";
 	}
 }
-export async function redeem(env: Bindings, code: string) {
+/** `memberOnly` refuses invitation and first-admin codes, which enroll someone new. */
+export async function redeem(env: Bindings, code: string, memberOnly = false) {
 	if (!/^[a-f0-9]{32}$/.test(code)) return null;
 	const row =
 		await env.DB.prepare(`UPDATE tp_codes SET consumed=unixepoch() WHERE digest=? AND consumed IS NULL
- AND expires>unixepoch() AND (
+ AND expires>unixepoch() AND (kind='login' OR ?=0) AND (
  (kind='login' AND EXISTS(SELECT 1 FROM user u JOIN tp_members m USING(id) WHERE u.email=tp_codes.email AND m.role!='revoked'))
  OR (kind='bootstrap' AND email=? AND NOT EXISTS(SELECT 1 FROM tp_installation))
  OR (kind='invite' AND EXISTS(SELECT 1 FROM tp_members WHERE id=issuer AND role='admin')
  AND NOT EXISTS(SELECT 1 FROM user u WHERE u.email=tp_codes.email))) RETURNING email`)
-			.bind(await hash(code), env.BOOTSTRAP_EMAIL?.trim().toLowerCase() ?? "")
+			.bind(
+				await hash(code),
+				memberOnly ? 1 : 0,
+				env.BOOTSTRAP_EMAIL?.trim().toLowerCase() ?? "",
+			)
 			.first<{ email: string }>();
 	if (!row) return null;
 	return auth(env, row.email).api.redeem({ asResponse: true });

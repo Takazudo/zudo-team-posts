@@ -150,7 +150,7 @@ A host can put the whole site behind one shared password, for example on a stagi
 | `siteGate.type` | Behavior |
 | --- | --- |
 | `off` (default) | Unchanged. Static files use the `ASSETS` binding and the platform serves them before the Worker. |
-| `password` | Every request needs a site pass first. Static files move to the `SITE_ASSETS` binding and `runWorkerFirst` is on, so the runtime checks the pass before it serves `/team.css`, images, guest pages, account pages, REST, MCP and OAuth routes. |
+| `password` | Every request needs a site pass first. Static files move to the `SITE_ASSETS` binding and `runWorkerFirst` is on, so the runtime checks the pass before it serves `/team.css`, images, guest pages, account pages and REST. MCP clients connect with [OAuth instead](#mcp-behind-the-gate). |
 
 Password mode needs four Worker bindings, all produced by the generated `cloudflare.config.ts`: `SITE_GATE` (text `password`), `SITE_PASSWORD` (Worker secret, at least 12 characters), `SITE_ASSETS` (static assets) and `SITE_GATE_LIMIT` (a Workers rate limit of 10 attempts per minute per client address; choose a namespace id that is unique in the account). Never put the password in the config, the repository, a URL or a log. If any binding is missing or unsafe, or an `ASSETS` binding is still present, the gate fails closed: pages answer 503 with a short notice, machine paths answer a JSON 503 and `/ready` returns 503.
 
@@ -161,11 +161,24 @@ What the password grants:
 
 The pass is an `HttpOnly`, `SameSite=Lax`, host-only cookie named `__Host-tp-site-gate` (`tp-site-gate` on the plain-HTTP loopback preview). It lasts 12 hours, is bound to the password and the canonical origin, and becomes invalid when `SITE_PASSWORD` changes or when presented to another environment. The pass is a bearer value: **Lock site** removes it from that browser only and cannot revoke a copy taken elsewhere before its 12-hour expiry. To revoke every outstanding pass at once, rotate `SITE_PASSWORD`. Gate responses and every gated response are `private, no-store` with `Vary: Cookie`.
 
-Only four paths answer without a pass: the form at `/__site-gate` (GET shows it, POST checks the password), its stylesheet `/team.css`, the adaptive `/favicon.svg`, and `/ready`, which reports readiness only. `POST /__site-gate/logout` clears the pass; signed-in or not, Your account shows **Lock site** while the gate is on. Login and logout accept only same-origin form posts, and the return address is limited to a path on the same site. Browsers asking for HTML receive the form with status 401; API, OAuth discovery, MCP, image and other non-HTML requests receive `401 {"error":"site_password_required"}` and never interactive HTML. Requests for any other host name, such as `workers.dev`, receive 403.
+Apart from the [MCP flow](#mcp-behind-the-gate), only four paths answer without a pass: the form at `/__site-gate` (GET shows it, POST checks the password), its stylesheet `/team.css`, the adaptive `/favicon.svg`, and `/ready`, which reports readiness only. `POST /__site-gate/logout` clears the pass; signed-in or not, Your account shows **Lock site** while the gate is on. Login and logout accept only same-origin form posts, and the return address is limited to a path on the same site. Browsers asking for HTML receive the form with status 401; REST, image and other non-HTML requests receive `401 {"error":"site_password_required"}` and never interactive HTML. Requests for any other host name, such as `workers.dev`, receive 403.
 
 Google sign-in keeps working because the Lax pass accompanies the top-level callback navigation. Custom host pages that do not go through `handle` or `handleProtocol` must wrap their response with `siteGate(request, env, next)` from `@takazudo/zudo-team-posts/server`; prefer keeping all routes on the runtime wrappers.
 
-For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic value of at least 12 characters to `.dev.vars`, then rebuild and preview. The workspace test `node --test tests/site-gate.test.mjs` covers disabled mode, correct and incorrect passwords, the missing secret, expiry, rotation, logout, redirects, assets, images and caching.
+### MCP behind the gate
+
+An MCP client cannot type a shared password, so its connection is protected by OAuth instead. These exact requests skip the site pass, and nothing under or beside them does:
+
+| Request | What still protects it |
+| --- | --- |
+| `/api/mcp` | A valid, unexpired, unrevoked MCP token on every call, then the scope of each tool. Cookies are ignored. |
+| `GET /.well-known/oauth-protected-resource/api/mcp` and `GET /.well-known/oauth-authorization-server` | Public metadata only. |
+| `GET` and `POST /oauth/authorize` when `resource` is this site's `/api/mcp` | A registered client, exact callback, PKCE, then the member's own sign-in and consent. |
+| `POST /oauth/token` | A one-time code with its PKCE verifier. Exchanges for the REST resource still need the pass. |
+
+A member without a site pass signs in with an email code on the authorization page itself. It accepts existing members only: invitations, first enrollment and Google sign-in stay on Your account, behind the password. Code requests and attempts there are limited by `SITE_GATE_LIMIT`, 10 per minute per client address, counted apart from password attempts. The member session it creates does not open any other page without the site password. `/connections` also stays behind the password; a grant expires after 15 minutes in any case. Register each client in `AGENT_CLIENTS` as described in [Connect a Team Posts client](agent-protocol.md). With the default empty list no client can connect.
+
+For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic value of at least 12 characters to `.dev.vars`, then rebuild and preview. `node --test tests/mcp-gate.test.mjs` covers the MCP flow. The workspace test `node --test tests/site-gate.test.mjs` covers disabled mode, correct and incorrect passwords, the missing secret, expiry, rotation, logout, redirects, assets, images and caching.
 
 ## Optional Git history
 

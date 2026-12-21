@@ -518,10 +518,16 @@ try {
  await check("");
  writeFileSync(".dev.vars",vars+"SITE_PASSWORD=synthetic local gate passphrase\\n",{mode:0o600});
  await check("synthetic local gate passphrase");
- writeFileSync(".dev.vars",vars,{mode:0o600});
  `,
 	);
+	const vars = readFileSync(join(app, ".dev.vars"), "utf8");
 	await run("node", ["gate.mjs"], app);
+	// The gated generated host connects MCP clients through OAuth alone.
+	await run("npm", ["run", "db:rollback:local"], app);
+	await run("npm", ["run", "db:migrate:local"], app);
+	const mcpGate = new URL("../../../tests/mcp-gate.test.mjs", import.meta.url);
+	console.log(await run("node", ["--test", fileURLToPath(mcpGate)], app));
+	writeFileSync(join(app, ".dev.vars"), vars, { mode: 0o600 });
 	// Opt in to Git history with the documented route sources, gate off again.
 	writeFileSync(
 		join(app, "cloudflare.config.ts"),
