@@ -59,8 +59,8 @@ The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Reche
 | ZFB, runtime, Cloudflare adapter, MD Wasm | 10.0.1 |
 | zudo-react and zudo-wind | ZFB 10.0.1 JSX/server exports and CSS compiler |
 | zudo-doc, zudo-sg, zdtp | 19.1.1, 0.16.3, 0.11.3 |
-| cf, Miniflare, Worker types | 1.2.0, 5.20261216.0, 4.20260702.1 |
-| TypeScript, Playwright | 5.9.3, 1.58.2 |
+| cf, Miniflare, Worker types | 1.2.0, 5.20261216.0, 5.20261217.1 |
+| TypeScript, Playwright | 7.1.2, 1.58.2 |
 
 ## Contracts and ownership
 

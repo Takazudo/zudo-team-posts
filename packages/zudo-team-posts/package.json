@@ -31,7 +31,7 @@
 	},
 	"dependencies": {
 		"better-auth": "1.7.31",
-		"diff": "8.0.3"
+		"diff": "9.0.0"
 	},
 	"description": "Team Posts SSR runtime, member authorization and schema migrations for Cloudflare Workers.",
 	"license": "MIT",
