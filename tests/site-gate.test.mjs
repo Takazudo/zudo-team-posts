@@ -82,9 +82,9 @@ test("the password gate guards pages, protocols, images and static files", async
 	for (const [path, init] of [
 		["/api/v1", {}],
 		["/api/v1/search?q=x", {}],
-		["/api/mcp", { method: "POST", body: "{}" }],
-		["/.well-known/oauth-authorization-server", {}],
-		["/oauth/token", { method: "POST", body: "" }],
+		["/.well-known/oauth-protected-resource/api/v1", {}],
+		["/oauth/authorize", {}],
+		["/oauth/token", {}],
 		["/public/images/0123/asset.png", { headers: { Accept: "image/*" } }],
 		["/__zfb/routes.json", {}],
 		["/", { method: "POST", headers: { Origin: origin } }],
@@ -95,6 +95,12 @@ test("the password gate guards pages, protocols, images and static files", async
 		assert.equal(res.headers.get("content-type"), "application/json", path);
 		assert.deepEqual(await res.json(), { error: "site_password_required" });
 	}
+	// The MCP OAuth flow answers for itself; tests/mcp-gate.test.mjs covers it.
+	const mcp = await request(origin, "/api/mcp", { method: "POST", body: "{}" });
+	assert.equal(mcp.status, 401);
+	closed(mcp);
+	assert.match(mcp.headers.get("www-authenticate"), /^Bearer /);
+	assert.deepEqual(await mcp.json(), { error: "unauthorized" });
 	const machineHead = await request(origin, "/api/v1", { method: "HEAD" });
 	assert.equal(machineHead.status, 401);
 	assert.equal(await machineHead.text(), "");

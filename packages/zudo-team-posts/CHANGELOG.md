@@ -1,4 +1,12 @@
-# 0.3.1 (unreleased)
+# 0.4.0 (unreleased)
+
+MCP clients connect to a site behind the password gate with OAuth alone. With `SITE_GATE=password`, `/api/mcp`, its two discovery documents, `/oauth/authorize` for the MCP resource and `POST /oauth/token` answer without a site pass. `/api/mcp` still requires a valid MCP token and scope on every call. Pages, images, static files, REST and its OAuth resource, and `/connections` stay behind the password. Installations with the gate on need no configuration change; an MCP client works only once it is registered in `AGENT_CLIENTS`.
+
+`/oauth/authorize` now lets a signed-out member sign in and return to consent. Without a site pass the page itself takes an email code from an existing member, limited by `SITE_GATE_LIMIT`. Otherwise the browser goes to Your account and back. Non-HTML requests still get 401.
+
+`siteGate` accepts an optional fourth argument for this flow. Calls with three arguments behave as before.
+
+# 0.3.1
 
 `routeSource("home", { gitHistory: true })` and `gitRouteSource` give the exact `pages/index.tsx` and `pages/git.tsx` a host copies to turn on Git history, so the generated route check accepts them. In 0.3.0 the documented wrapper failed `npm run routes:check`.
 

@@ -556,7 +556,7 @@ matrix(
 	},
 );
 
-test("gate on, without a pass: every matrix route is closed and machine paths get JSON", async (t) => {
+test("gate on, without a pass: every matrix route is closed, machine paths get JSON and only MCP answers its token", async (t) => {
 	const f = await matrixFixture(t, { gate: true });
 	const bare = (path, init = {}) =>
 		fetch(f.origin + path, { redirect: "manual", ...init });
@@ -594,6 +594,12 @@ test("gate on, without a pass: every matrix route is closed and machine paths ge
 		},
 		body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
 	});
-	if (mcp.status !== 401) failures.push("MCP " + mcp.status);
+	if (mcp.status !== 200) failures.push("MCP " + mcp.status);
+	const restToken = await bare("/api/mcp", {
+		method: "POST",
+		headers: { Authorization: "Bearer " + f.tokens["v1:publish"] },
+		body: "{}",
+	});
+	if (restToken.status !== 401) failures.push("MCP " + restToken.status);
 	assert.deepEqual(failures, []);
 });

@@ -2,7 +2,7 @@ import { googleCallback } from "./google.js";
 import { guest } from "./publicview.js";
 import { validRegistry, type Client } from "./registry.js";
 import type { Bindings } from "./auth.js";
-import { siteGate, staticAsset } from "./gate.js";
+import { type SiteAccess, siteGate, staticAsset } from "./gate.js";
 import {
 	agentArticles,
 	ArticleError,
@@ -225,6 +225,7 @@ async function route(
 	request: Request,
 	env: Bindings,
 	clients: readonly Client[],
+	access: SiteAccess,
 ) {
 	const url = new URL(request.url),
 		path = url.pathname,
@@ -244,7 +245,7 @@ async function route(
 			: path === "/api/v1" || path.startsWith("/api/v1/")
 				? "/api/v1"
 				: null;
-	if (!resource) return authorization(request, env, clients);
+	if (!resource) return authorization(request, env, clients, access);
 	const rpc = resource === "/api/mcp";
 	const get =
 		!rpc &&
@@ -319,12 +320,18 @@ export function handleProtocol(
 	env: Bindings,
 	clients?: readonly Client[],
 ) {
-	return siteGate(request, env, () => protocol(request, env, clients));
+	return siteGate(
+		request,
+		env,
+		() => protocol(request, env, clients, "site"),
+		() => protocol(request, env, clients, "mcp"),
+	);
 }
 async function protocol(
 	request: Request,
 	env: Bindings,
-	clients?: readonly Client[],
+	clients: readonly Client[] | undefined,
+	access: SiteAccess,
 ): Promise<Response> {
 	// HEAD answers exactly like GET, without a body.
 	if (request.method === "HEAD") {
@@ -332,6 +339,7 @@ async function protocol(
 			new Request(request, { method: "GET" }),
 			env,
 			clients,
+			access,
 		);
 		return new Response(null, {
 			status: response.status,
@@ -349,7 +357,7 @@ async function protocol(
 		if (!protocolRoute.test(path)) return await staticAsset(request, env);
 		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");
 		if (!validRegistry(registry)) return error(503, "unavailable");
-		return await route(request, env, registry);
+		return await route(request, env, registry, access);
 	} catch {
 		return error(503, "unavailable");
 	}
