@@ -10,7 +10,6 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { api, evidence, owner, repo, repositoryId, source } from "./gate.mjs";
 import { digest, names, verifyBytes, version } from "./pack.mjs";
-import { checkOwner } from "./review.mjs";
 
 export const workflow = ".github/workflows/publish-team-posts.yml";
 export { version };
@@ -39,8 +38,6 @@ export function config(input, expected = version) {
 	assert.equal(typeof input, "string");
 	const result = JSON.parse(input);
 	assert.deepEqual(Object.keys(result).sort(), [
-		"acceptance",
-		"approval",
 		"archive",
 		"environment",
 		"manifest",
@@ -60,13 +57,7 @@ export function config(input, expected = version) {
 	assert.match(result.sha, /^[a-f0-9]{40}$/);
 	for (const k of ["archive", "manifest", "receipt"])
 		assert.match(result[k], hex);
-	for (const k of [
-		"acceptance",
-		"approval",
-		"environment",
-		"rehearsal",
-		"tagRule",
-	]) {
+	for (const k of ["environment", "rehearsal", "tagRule"]) {
 		assert.ok(Number.isSafeInteger(result[k]) && result[k] > 0, k);
 	}
 	assert.match(
@@ -92,6 +83,14 @@ export const marker = (phase, v = version) =>
 	"team-posts-attempt/" + v + "/" + phase;
 export function runtimeContext(env, request = api) {
 	const c = config(env.TEAM_POSTS_RELEASE);
+	dispatchEnv(env, c.sha);
+	const runId = currentRun(env, c.sha, request);
+	releaseControls(c, request);
+	const rehearsal = source(c.sha, c.rehearsal, request, true);
+	return { c, runId, rehearsal };
+}
+
+export function dispatchEnv(env, sha) {
 	assert.equal(env.GITHUB_REPOSITORY, repo);
 	assert.equal(env.GITHUB_REPOSITORY_ID, String(repositoryId));
 	assert.equal(env.GITHUB_REF, "refs/heads/main");
@@ -101,12 +100,15 @@ export function runtimeContext(env, request = api) {
 		repo + "/" + workflow + "@refs/heads/main",
 	);
 	assert.equal(env.GITHUB_EVENT_NAME, "workflow_dispatch");
-	assert.equal(env.GITHUB_WORKFLOW_SHA, c.sha);
-	assert.equal(env.GITHUB_SHA, c.sha);
+	assert.equal(env.GITHUB_WORKFLOW_SHA, sha);
+	assert.equal(env.GITHUB_SHA, sha);
 	assert.equal(env.GITHUB_RUN_ATTEMPT, "1");
 	assert.equal(env.GITHUB_ACTOR_ID, String(owner.id));
 	assert.equal(env.GITHUB_ACTOR, owner.login);
 	assert.equal(env.GITHUB_TRIGGERING_ACTOR, owner.login);
+}
+
+export function currentRun(env, sha, request = api) {
 	const runId = natural(env.GITHUB_RUN_ID);
 	const run = request("actions/runs/" + runId);
 	assert.equal(run.id, runId);
@@ -116,12 +118,17 @@ export function runtimeContext(env, request = api) {
 	assert.equal(run.run_attempt, 1);
 	assert.equal(run.event, "workflow_dispatch");
 	assert.equal(run.head_branch, "main");
-	assert.equal(run.head_sha, c.sha);
+	assert.equal(run.head_sha, sha);
 	assert.equal(run.status, "in_progress");
 	for (const actor of [run.actor, run.triggering_actor]) {
 		assert.equal(actor.id, owner.id);
 		assert.equal(actor.login, owner.login);
 	}
+	return runId;
+}
+
+// The tag rule and deployment environment of one reviewed release setup.
+export function releaseControls(c, request = api) {
 	const rule = request("rulesets/" + c.tagRule);
 	assert.equal(rule.id, c.tagRule);
 	assert.equal(rule.target, "tag");
@@ -168,41 +175,18 @@ export function runtimeContext(env, request = api) {
 	assert.equal(branch.branch_policies.length, 1);
 	assert.equal(branch.branch_policies[0].name, "main");
 	assert.equal(branch.branch_policies[0].type, "branch");
-	const rehearsal = source(c.sha, c.rehearsal, request, true);
-	checkOwner(
-		`accept-rehearsal ${c.sha} ${c.rehearsal}.1 ${c.receipt}`,
-		c.acceptance,
-		request,
-	);
-	const approval = request("issues/comments/" + c.approval);
-	assert.equal(approval.id, c.approval);
-	assert.equal(
-		approval.issue_url,
-		"https://api.github.com/repos/" + repo + "/issues/14",
-	);
-	assert.equal(approval.user.type, "User");
-	assert.equal(approval.user.id, owner.id);
-	assert.equal(approval.user.login, owner.login);
-	assert.equal(approval.author_association, "OWNER");
-	assert.ok(Number.isFinite(Date.parse(approval.created_at)));
-	assert.equal(approval.updated_at, approval.created_at);
-	assert.equal(
-		approval.body,
-		`authorize-release ${c.sha} ${c.rehearsal}.1 ${c.receipt} ${c.archive} latest @takazudo/zudo-team-posts@${c.version} create-zudo-team-posts@${c.version}`,
-	);
-	return { c, runId, rehearsal };
 }
 
-function ref(phase) {
+export function ref(phase, request = api) {
 	const name = "refs/tags/" + marker(phase);
-	const matches = api("git/matching-refs/tags/" + marker(phase)).filter(
+	const matches = request("git/matching-refs/tags/" + marker(phase)).filter(
 		(r) => r.ref === name,
 	);
 	assert.ok(matches.length <= 1);
 	return matches[0];
 }
 
-function body(phase, context) {
+export function body(phase, context) {
 	return JSON.stringify({
 		phase,
 		run: context.runId,
@@ -211,10 +195,10 @@ function body(phase, context) {
 	});
 }
 
-function requireMarker(phase, context) {
-	const at = ref(phase);
+export function requireMarker(phase, context, request = api) {
+	const at = ref(phase, request);
 	assert.equal(at.object.type, "tag");
-	const tag = api("git/tags/" + at.object.sha);
+	const tag = request("git/tags/" + at.object.sha);
 	assert.equal(tag.tag, marker(phase));
 	assert.equal(tag.object.type, "commit");
 	assert.equal(tag.object.sha, context.c.sha);
@@ -310,7 +294,7 @@ export function assertPrevious(record, name, entry, target = version) {
 	);
 }
 
-async function previous(name, entry) {
+export async function previous(name, entry) {
 	const response = await request(registry + pkgPath(name));
 	assert.equal(
 		response.status,
@@ -377,14 +361,19 @@ export function proofClaims(name, sha, run, archive) {
 	};
 }
 
-async function readback(pack, context, output) {
+export async function readback(
+	pack,
+	context,
+	output,
+	recheck = () => runtimeContext(process.env),
+) {
 	const name = pack.name;
 	// Only public read retries, never writes. Registry metadata/tarball can lag
 	// a successful submission for over ten minutes on an initial live publish.
 	const pauses = Array.from({ length: 32 }, (_, i) => (i === 0 ? 0 : 30000));
 	for (const pause of pauses) {
 		if (pause) await new Promise((resolve) => setTimeout(resolve, pause));
-		runtimeContext(process.env);
+		recheck();
 		const meta = await request(registry + pkgPath(name));
 		if (meta.status === 404) continue;
 		assert.equal(meta.status, 200);

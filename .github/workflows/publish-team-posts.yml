@@ -1,15 +1,25 @@
 name: Publish Team Posts candidate pair
 run-name: Publish the reviewed Team Posts pair from main
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: pair, or initializer-recovery (RELEASE.md "Initializer-only recovery")
+        type: choice
+        options:
+          - pair
+          - initializer-recovery
+        default: pair
 concurrency:
   group: team-posts-npm-publish
   cancel-in-progress: false
 permissions: {}
 env:
   TEAM_POSTS_RELEASE: ${{ vars.TEAM_POSTS_RELEASE }}
+  TEAM_POSTS_RECOVERY: ${{ vars.TEAM_POSTS_RECOVERY }}
 jobs:
   claim-runtime:
-    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1'
+    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1' && inputs.mode == 'pair'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -43,7 +53,7 @@ jobs:
         run: node scripts/release/publish-pair.mjs claim runtime "$RUNNER_TEMP/pair"
   publish-runtime:
     needs: claim-runtime
-    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1'
+    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1' && inputs.mode == 'pair'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: npm-release
@@ -92,7 +102,7 @@ jobs:
           node "$PINNED_NPM" publish "./$ARCHIVE" --tag latest --access public --provenance --ignore-scripts --fetch-retries=0 --registry=https://registry.npmjs.org --userconfig="$(mktemp)" --globalconfig="$(mktemp)"
   verify-runtime:
     needs: publish-runtime
-    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1'
+    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1' && inputs.mode == 'pair'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -137,7 +147,7 @@ jobs:
           node --input-type=module -e 'await import("@takazudo/zudo-team-posts")'
   claim-initializer:
     needs: verify-runtime
-    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1'
+    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1' && inputs.mode == 'pair'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -171,7 +181,7 @@ jobs:
         run: node scripts/release/publish-pair.mjs claim initializer "$RUNNER_TEMP/pair"
   publish-initializer:
     needs: claim-initializer
-    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1'
+    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1' && inputs.mode == 'pair'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: npm-release
@@ -220,7 +230,7 @@ jobs:
           node "$PINNED_NPM" publish "./$ARCHIVE" --tag latest --access public --provenance --ignore-scripts --fetch-retries=0 --registry=https://registry.npmjs.org --userconfig="$(mktemp)" --globalconfig="$(mktemp)"
   verify-initializer:
     needs: publish-initializer
-    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1'
+    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1' && inputs.mode == 'pair'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -253,6 +263,105 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
         run: node scripts/release/publish-pair.mjs verify initializer "$RUNNER_TEMP/pair" "$RUNNER_TEMP/verified.tgz"
+      - name: Install afresh from the public registry
+        env:
+          VERSION: ${{ steps.locate.outputs.version }}
+        run: |
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          printf '{"private":true,"type":"module"}\n' > package.json
+          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org "create-zudo-team-posts@$VERSION"
+          node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" create-zudo-team-posts "$RUNNER_TEMP/verified.tgz"
+          node node_modules/create-zudo-team-posts/bin/create-zudo-team-posts.js generated --yes --no-git --no-install
+          cd generated
+          node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; assert.equal(JSON.parse(readFileSync("package.json")).dependencies["@takazudo/zudo-team-posts"],process.env.VERSION)'
+          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" @takazudo/zudo-team-posts "$RUNNER_TEMP/pair/takazudo-zudo-team-posts-$VERSION.tgz"
+          node --input-type=module -e 'await import("@takazudo/zudo-team-posts")'
+  recover-initializer:
+    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1' && inputs.mode == 'initializer-recovery'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: npm-release
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - name: Verify recovery admission and locate the original rehearsed bytes
+        id: locate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/recover-initializer.mjs locate
+      - name: Download and validate the original rehearse artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
+          CANDIDATE_SHA256: ${{ steps.locate.outputs.archive }}
+        run: |
+          gh api --hostname github.com "repos/Takazudo/zudo-team-posts/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > "$RUNNER_TEMP/pair.zip"
+          python3 -I scripts/release/unpack-publish-pair.py "$RUNNER_TEMP/pair.zip" "$CANDIDATE_SHA256" "$RUNNER_TEMP/pair"
+      - run: bash scripts/release/pinned-publish-npm.sh
+      - name: Recheck the interrupted run, markers and registry
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
+        run: node scripts/release/recover-initializer.mjs submit "$RUNNER_TEMP/pair"
+      - name: Submit the original initializer once using npm OIDC
+        env:
+          ARCHIVE: ${{ steps.gate.outputs.archive }}
+        run: |
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_URL" && test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+          test -z "${NODE_AUTH_TOKEN:-}${NPM_TOKEN:-}"
+          test "$ARCHIVE" = "create-zudo-team-posts-${{ steps.locate.outputs.version }}.tgz"
+          cd "$RUNNER_TEMP/pair"
+          test ! -f .npmrc
+          for key in $(compgen -e); do
+            case "${key,,}" in npm_config_*|node_options|node_path) unset "$key" ;; esac
+          done
+          node "$PINNED_NPM" publish "./$ARCHIVE" --tag latest --access public --provenance --ignore-scripts --fetch-retries=0 --registry=https://registry.npmjs.org --userconfig="$(mktemp)" --globalconfig="$(mktemp)"
+  verify-recovered-initializer:
+    needs: recover-initializer
+    if: github.repository == 'Takazudo/zudo-team-posts' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor_id == '128233' && github.run_attempt == '1' && inputs.mode == 'initializer-recovery'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - name: Verify recovery admission and locate the original rehearsed bytes
+        id: locate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release/recover-initializer.mjs locate
+      - name: Download and validate the original rehearse artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
+          CANDIDATE_SHA256: ${{ steps.locate.outputs.archive }}
+        run: |
+          gh api --hostname github.com "repos/Takazudo/zudo-team-posts/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > "$RUNNER_TEMP/pair.zip"
+          python3 -I scripts/release/unpack-publish-pair.py "$RUNNER_TEMP/pair.zip" "$CANDIDATE_SHA256" "$RUNNER_TEMP/pair"
+      - run: bash scripts/release/pinned-publish-npm.sh
+      - name: Verify live public bytes and signed provenance
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
+        run: node scripts/release/recover-initializer.mjs verify "$RUNNER_TEMP/pair" "$RUNNER_TEMP/verified.tgz"
       - name: Install afresh from the public registry
         env:
           VERSION: ${{ steps.locate.outputs.version }}

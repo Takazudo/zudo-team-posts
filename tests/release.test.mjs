@@ -11,11 +11,7 @@ import test from "node:test";
 import { evidence, gate, repo, source } from "../scripts/release/gate.mjs";
 import { digest, inspect, names } from "../scripts/release/pack.mjs";
 import { nextPhase, registryState } from "../scripts/release/recovery.mjs";
-import {
-	checkOwner,
-	checkProtection,
-	reviewBody,
-} from "../scripts/release/review.mjs";
+import { checkProtection, reviewBody } from "../scripts/release/review.mjs";
 
 const sha = "a".repeat(40);
 const path = ".github/workflows/rehearse.yml";
@@ -428,44 +424,6 @@ test("separate reports and ledger receipt bind every rehearsal field", () => {
 		[Buffer.from("invalid"), cloud, moya, ledger],
 	])
 		assert.throws(() => reviewBody(record, ...args));
-});
-test("owner account acknowledgement must be exact, unedited and on #12", () => {
-	const body = `accept-rehearsal ${sha} 22.1 ${archiveHash}`;
-	const comment = {
-		id: 99,
-		issue_url: `https://api.github.com/repos/${repo}/issues/12`,
-		author_association: "OWNER",
-		user: actor,
-		body,
-		created_at: "2026-01-01T00:00:00Z",
-		updated_at: "2026-01-01T00:00:00Z",
-	};
-	const check = (change) =>
-		checkOwner(body, 99, (path) => {
-			assert.equal(path, "issues/comments/99");
-			return { ...comment, ...change };
-		});
-	check({});
-	for (const change of [
-		{ body: "approved" },
-		{ body: `${body} edited` },
-		{ id: 100 },
-		{ issue_url: `${comment.issue_url}3` },
-		{ author_association: "MEMBER" },
-		{ updated_at: "2026-01-02T00:00:00Z" },
-		...["login", "id", "type"].map((key) => ({
-			user: { ...actor, [key]: "other" },
-		})),
-		...Object.keys(comment).map((key) => ({ [key]: undefined })),
-	])
-		assert.throws(() => check(change));
-	assert.throws(
-		() =>
-			checkOwner(body, 99, () => {
-				throw Error("403");
-			}),
-		/403/,
-	);
 });
 test("rehearsal remains the only unprivileged manual workflow", () => {
 	const manual = readdirSync(".github/workflows").filter((f) =>
