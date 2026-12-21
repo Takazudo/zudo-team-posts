@@ -23,7 +23,7 @@ Review the synthetic artifact in pairs, reference and generated. Frame 0 is sign
 
 ## Manual rehearsal produces unapproved evidence only
 
-This revision contains no promotion workflow, npm write command, deployment environment or OIDC permission. The only npm publication simulation uses dry-run against loopback. A green workflow, environment approval, admin override or repository variable cannot approve the pair.
+The rehearsal workflow has no promotion, npm write, deployment environment or OIDC permission. The only npm publication simulation uses dry-run against loopback. A green workflow, environment approval, admin override or repository variable cannot approve the pair.
 
 The owner must protect main, disallow administrative bypass and independently confirm branch rules before dispatch. The protected flag alone cannot attest the full policy. Verify the visibility of artifacts in this public repository. No operator files or private data belong in the run.
 
@@ -63,12 +63,12 @@ Only authenticated metadata matching the pinned personal repository and owner pe
 node scripts/release/review.mjs record.json pair.zip extracted-pair receipt.json cloud-report moya-report "$LEDGER_SHA256"
 ```
 
-The verifier checks the current protection, run, artifact and package bytes, and the exact receipt and distinct report hashes. Hashes establish integrity only. Separately confirm independent custody and absence of revocation directly with the original sources. Preserve the receipt digest and verification result together. No issue comment is posted or required for acceptance; the owner's decision to publish is the `npm-release` deployment approval. Any doubt, changed evidence, expiry or missing record holds admission. This permits only V1 entry after all N2 checks. For V1 a separate Cloud verifier executes independent automated and clean-install QA while Moya owns connected browser, guide, migration and rollback checks. Record each sign-off separately.
+The verifier checks the current protection, run, artifact and package bytes, and the exact receipt and distinct report hashes. Hashes establish integrity only. Separately confirm independent custody and absence of revocation directly with the original sources. Preserve the receipt digest and verification result together. No issue comment is posted or required for acceptance; the owner's decision to publish is the explicit publish workflow dispatch. Any doubt, changed evidence, expiry or missing record holds admission. This permits only V1 entry after all N2 checks. For V1 a separate Cloud verifier executes independent automated and clean-install QA while Moya owns connected browser, guide, migration and rollback checks. Record each sign-off separately.
 
 ## N3 activation needs a separate authorized change
 
 1. Resolve distribution rights, license, name and version eligibility first. Repeat N2 and independent V1 on the final revision. Obtain specific owner authority for each public effect, including bootstrap, staging, creation of protected immutable tags and channel changes. Even a placeholder can be public.
-2. For future publication use a protected environment restricted to the release source with Takazudo as sole required reviewer and administrator bypass disabled. For an owner-dispatched job GitHub must permit the owner to approve their own deployment. This deployment approval is the owner's publication decision; no issue comment is required. Preserve independent Moya evidence separately. If existing rules prohibit that combination, keep them intact and hold activation pending a reviewed alternative such as a separately authenticated custom deployment protection rule verifying owner consent and the exact evidence. Check the effective policy at execution. Missing or unverifiable policy or approval must block activation. Bind signed approval to each distinct phase, package, version, channel, immutable tag, source, actor, triggering actor, event, workflow identity, run and attempt, pair artifact, expiration and digests. Never repurpose a rehearsal approval.
+2. The owner authorizes publication by dispatching the reviewed publish workflow once from exact protected main, after checking the independent Moya evidence and the publication consequences. No issue comment or per-job deployment approval is required. Keep the trusted environment restricted to exact main, with administrator bypass disabled and no environment secrets or variables. Missing or unverifiable policy, identity or evidence blocks admission. Bind each phase to the exact package, version, channel, immutable tag, source, actor, triggering actor, event, workflow, run and attempt, pair artifact, expiration and digests. A rehearsal is not authorization to publish.
 3. A future reviewed implementation must use GitHub-hosted Linux, SHA-pinned actions, a protected environment and [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) with provenance. Grant short-lived OIDC only to the separately authorized publisher. Never use static tokens or rebuild the tested bytes. Configure each identity separately and require fresh owner authority for any bootstrap.
 4. Publish the runtime first only under that future authority. Independently authenticate signed provenance for the exact repository, workflow and source, verify ownership, registry bytes, channel and exports before authorizing the CLI. Repeat verification for the CLI and templates. A provenance metadata field cannot establish signer identity. V2 separately tests public installation.
 
@@ -83,7 +83,7 @@ Use this only when the original pair run did all of the following:
 - claimed the initializer marker;
 - stopped before its initializer recheck and submission steps ran. For example, protected main moved while the job waited for deployment approval.
 
-It publishes the original rehearsed initializer bytes once. It reuses the original setup, and the owner's `npm-release` deployment approval is its only human gate. It never re-runs the original run, creates or moves a tag, or republishes the runtime. It also changes no npm trusted publisher, because it runs from `publish-team-posts.yml` under `npm-release`.
+It publishes the original rehearsed initializer bytes once. It reuses the original setup. The owner's explicit recovery dispatch is the publication decision. It never re-runs the original run, creates or moves a tag, or republishes the runtime. It also changes no npm trusted publisher, because it runs from `publish-team-posts.yml` under `npm-release`.
 
 The recovery runs from a later protected main. The initializer's provenance therefore names that commit and the recovery run, while the bytes stay the original rehearsed archive. The runtime keeps its original provenance.
 
@@ -103,7 +103,7 @@ The recovery runs from a later protected main. The initializer's provenance ther
    - the public runtime, including its signed provenance from the original run;
    - that the initializer version is still absent.
 
-4. After reviewing that result, the owner dispatches `publish-team-posts.yml` once on main with `mode: initializer-recovery`, then approves the `npm-release` deployment.
+4. After reviewing that result, the owner dispatches `publish-team-posts.yml` once on main with `mode: initializer-recovery`.
    - The gate refuses if any other publish run exists apart from the interrupted one, so a recovery is never retried.
    - On any doubt, reconcile read-only and stop.
 5. `verify-recovered-initializer` reads back the public bytes and the signed provenance of this run, then installs and generates a project from the public registry. Afterwards, clear both `TEAM_POSTS_RECOVERY` and `TEAM_POSTS_RELEASE`.
@@ -163,16 +163,20 @@ markers of the version being released; it may keep earlier versions' markers
 so they stay protected, but no pattern, wildcard or other ref. Require
 restrictions on update and deletion, no exclusions and no bypass. Do not
 restrict initial ref creation. Adding the new version's markers updates the
-ruleset, so record its new `updated_at` in the setup. Create `npm-release` with an exact `main` branch deployment policy,
-the sole owner as its required reviewer, self-review allowed, and admin bypass
-disabled, as required by N3 above. Every release retains this deployment
-approval gate; retiring it requires a separate reviewed policy change, not an
-environment toggle.
+ruleset, so record its new `updated_at` in the setup.
+Keep `npm-release` with only an exact `main` branch deployment policy, admin
+bypass disabled, no required reviewers or other deployment protection rules,
+and no environment secrets or variables. Keep the npm trusted publisher
+identity unchanged. When migrating from reviewer-based releases, first merge
+the reviewed policy change, then remove only the reviewer requirement in
+GitHub while no release is running and both release variables are absent.
+Verify the resulting environment before dispatch; the new validator rejects
+the old reviewer configuration and any unexpected rules.
 
 The JSON below specifies the **schema**, not a value to copy live. Populate
 only from the independent record. Retain the exact variable with that record,
-including the directly observed npm setup. A repository variable is not an
-alternative to the owner's deployment approval.
+including the directly observed npm setup. A repository variable cannot
+substitute for the exact owner dispatch.
 
 ```json
 {
@@ -194,13 +198,12 @@ alternative to the owner's deployment approval.
 
 Use attempt 1 of the approved same-SHA rehearsal. The workflow does not wait
 for or read any issue comment. The owner reviews the exact candidate and
-publication consequences, dispatches once, and approves the `npm-release`
-deployment of each publish job. The workflow downloads the original Actions ZIP
-and checks the three expected entries and their SHA-256/SHA-512 proofs. There
-is no build in the write path. The protected environment remains an
-independent GitHub gate for each publish job. Never copy one release's setup,
-acceptance or authorization to a subsequent release, or renew it to bypass a
-changed candidate; each release needs its own fresh N2 and V1 records.
+publication consequences and dispatches once from protected main. The workflow
+downloads the original Actions ZIP and checks the three expected entries and
+their SHA-256/SHA-512 proofs. There is no build in the write path. The protected
+environment restricts each publish job to exact main. Never copy one release's
+setup, acceptance or authorization to a subsequent release, or renew it to
+bypass a changed candidate; each release needs its own fresh N2 and V1 records.
 
 Each package gets one durable create-only annotated tag per version, tied to
 the run and setup. Publishes of any version share one concurrency group, so

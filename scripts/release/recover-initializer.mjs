@@ -19,7 +19,7 @@ import {
 // initializer marker and then stopped before submitting the initializer. It
 // publishes the original rehearsed initializer bytes once, from a later
 // protected main, and never touches the runtime, a tag or the original run.
-// The owner's npm-release deployment approval is the only human gate.
+// The owner's explicit protected-main recovery dispatch authorizes the job.
 
 const initializer = "create-zudo-team-posts";
 const sha40 = /^[a-f0-9]{40}$/;
