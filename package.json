@@ -51,7 +51,9 @@
 		"typecheck": "tsc -p examples/local && tsc -p scripts/writing",
 		"docs": "node scripts/docs.mjs",
 		"catalog": "node scripts/catalog.mjs",
-		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs",
+		"sites": "node scripts/sites.mjs",
+		"sites:browser": "node tests/sites-browser.mjs",
+		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs tests/sites.test.mjs",
 		"test:git-acceptance": "node --test tests/git-acceptance.test.mjs",
 		"boundary": "node scripts/boundary.mjs",
 		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/git-history-browser.mjs",
@@ -59,6 +61,6 @@
 		"visual:update": "node tests/visual/run.mjs --update",
 		"visual:container": "bash tests/visual/container.sh",
 		"gallery": "node scripts/gallery/build.mjs",
-		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
+		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run sites && pnpm run sites:browser && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }

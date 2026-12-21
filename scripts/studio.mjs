@@ -27,7 +27,11 @@ export const packs = payload.themePackRegistry.map(({ slug, meta }) => ({
 	accent: meta.preview.light.accent,
 }));
 export function studioAssets(out) {
-	cpSync("scripts/studio", out, { recursive: true });
+	// Brand source files stay out: no story uses them.
+	cpSync("scripts/studio", out, {
+		recursive: true,
+		filter: (file) => !file.includes("zudo-team-posts-"),
+	});
 	for (const { slug } of packs)
 		if (slug !== "classic") {
 			const dir = new URL(
@@ -71,8 +75,8 @@ const people = ["Yuki Mori", "Kai Sato", "Hana Ito", "Emi Lee", "Ren Park"].map(
 );
 const viewer = people[0],
 	agent = {
-		id: "moya",
-		name: "Moya",
+		id: "nori",
+		name: "Nori",
 		image: "/studio/mist.svg",
 	};
 const sections = [
@@ -90,7 +94,7 @@ const sections = [
 	title,
 	depth: [1, 2, 4, 5].includes(i) ? 3 : 2,
 	text: [
-		"When a pull request changed one page, our preview bot used to send everyone to the home page. This week Moya started linking directly to the first changed route. A reviewer can open the page and see the change before reading the rest of the thread.",
+		"When a pull request changed one page, our preview bot used to send everyone to the home page. This week Nori started linking directly to the first changed route. A reviewer can open the page and see the change before reading the rest of the thread.",
 		"The report lists up to five pages in the order they appear in the navigation. For a change that touches the entire site, the report links to the component catalog and two representative articles.",
 		"Reviewers can compare keyboard focus, wrapping, contrast and reading position across sizes. We also check the fallback when a font fails to load.",
 	][i % 3],

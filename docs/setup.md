@@ -64,6 +64,8 @@ The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Reche
 
 ## Contracts and ownership
 
+<!-- site:omit -->
+
 | Surface | Owner and rule |
 | --- | --- |
 | Root manifests, lockfile, CI, runtime exports and route map | F1 until handoff. Coordinate one writer with the integration owner afterward. |
@@ -71,6 +73,8 @@ The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Reche
 | Migrations | F1 reserves 0001 for preview only. I1 owns auth next. P1 coordinates subsequent domain allocations. Add new numbered up/down pairs and register each step in order. Keep released files immutable. Apply SQL and its ledger entry in a D1 batch. Check both directions against the recorded checksum before repeating or undoing. |
 | Data and integration routes | Reserve articles and private media for P1, editor for W1, REST and MCP for A1, Slack for S1. Keep credentials and server dependencies outside browser exports. |
 | Installation | N1 owns the initializer and generated host. M1 owns isolated bindings. M2 adds a verified operator guide here. Only the runtime and eventual initializer are candidates for publication. The initializer stays private until implemented. |
+
+<!-- /site:omit -->
 
 The browser entry exports TeamPanel. Use `/server` for request handling, `/routes` for route source, `/panel.css` for styling and `/migrations/*` for SQL. After compilation `node scripts/routes.mjs` verifies generated wrappers. Use `--create` only for a new host with no wrappers. It refuses overwrites. Review changes manually before updating existing pages.
 
