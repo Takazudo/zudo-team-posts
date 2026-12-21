@@ -17,6 +17,7 @@ minimumReleaseAgeExclude:
   - '@takazudo/zudo-doc-history-server@19.1.1'
   - '@takazudo/zudo-icons@0.1.1'
   - '@takazudo/zudo-sg@0.16.3'
+  - '@takazudo/zudo-artifacts-store@0.1.0'
 allowBuilds:
   esbuild: true
   sharp: true

@@ -1,5 +1,6 @@
 import { identity, sameOrigin, type Bindings } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
+import { captureStatements } from "./githistory.js";
 
 export interface Fields {
 	title: string;
@@ -40,7 +41,18 @@ export interface TimelineEntry {
 	label: string;
 	notes: string;
 	published: boolean;
+	/** Delivery of this version to Git history; null when the post is not opted in. */
+	git?: GitStatus | null;
 }
+export type GitStatus = "kept" | "pending" | "attention";
+const gitStatus = (state: unknown): GitStatus | null =>
+	typeof state !== "string"
+		? null
+		: state === "delivered"
+			? "kept"
+			: ["queued", "leased", "dispatched", "unknown", "retry-wait"].includes(state)
+				? "pending"
+				: "attention";
 export interface Comment {
 	id: string;
 	author: string;
@@ -389,6 +401,16 @@ export function memberLifecycle(env: Bindings, request: Request) {
 			);
 		} else
 			statements.push(
+				...(await captureStatements(env, {
+					post: id,
+					version,
+					actor: member,
+					fields: state.fields,
+					assets: parseArticle(state.fields.body).assets,
+					kind: "named",
+					name: text.name,
+					notes: text.notes,
+				})),
 				versionInsert(member, id, version, state.fields, 0),
 				sql(
 					"INSERT INTO tp_checkpoints SELECT seq,?,?,'named' FROM tp_versions WHERE post=? AND version=?",
@@ -445,7 +467,7 @@ export function memberLifecycle(env: Bindings, request: Request) {
 	}
 	function translate(error: unknown) {
 		const message = String(error);
-		if (/stale revision|UNIQUE constraint failed/.test(message))
+		if (/stale revision|missing delivery intent|UNIQUE constraint failed/.test(message))
 			return new ArticleError("stale");
 		if (/invalid asset|unavailable|FOREIGN KEY/.test(message))
 			return new ArticleError("unavailable");
@@ -489,6 +511,17 @@ export function memberLifecycle(env: Bindings, request: Request) {
 		const label =
 			state.published === null ? "Published to team" : "Updated for team";
 		const statements = [
+			...(reuse
+				? []
+				: await captureStatements(env, {
+						post: id,
+						version,
+						actor: member,
+						fields: state.fields,
+						assets: parseArticle(state.fields.body).assets,
+						kind: "publish",
+						name: label,
+					})),
 			reuse
 				? sql(
 						`UPDATE tp_posts SET published=head WHERE id=?2 AND head=?3 AND ${editor.replaceAll("p.", "tp_posts.")} AND EXISTS(${active})`,
@@ -705,8 +738,9 @@ export function memberLifecycle(env: Bindings, request: Request) {
 		const [versions, saves, publications] = await db.batch([
 			sql(
 				`SELECT v.version,v.seq,v.actor,u.name,v.recorded,v.live,c.name label,c.notes,c.kind,
- EXISTS(SELECT 1 FROM tp_sharing s WHERE s.post=v.post AND s.expected=v.version-1) permission
+ EXISTS(SELECT 1 FROM tp_sharing s WHERE s.post=v.post AND s.expected=v.version-1) permission,g.state git
  FROM tp_versions v JOIN user u ON u.id=v.actor LEFT JOIN tp_checkpoints c ON c.revision=v.seq
+ LEFT JOIN tp_git_intents g ON g.post=v.post AND g.version=v.version
  WHERE v.post=?2 AND EXISTS(${active}) ORDER BY v.version DESC`,
 				member,
 				id,
@@ -742,6 +776,7 @@ export function memberLifecycle(env: Bindings, request: Request) {
 					(v.live ? "Published to team" : "Saved version " + v.version),
 				notes: (v.notes as string | null) ?? "",
 				published: !!v.live || v.kind === "publish",
+				git: gitStatus(v.git),
 			});
 		}
 		for (const s of saves.results as Record<string, string | number | null>[])

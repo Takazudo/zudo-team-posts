@@ -84,7 +84,7 @@ The browser entry exports TeamPanel. Use `/server` for request handling, `/route
 
 Register the literal `routeSource("account")` wrapper alongside home and ready. Use `withMember(request, env, "member" | "admin", async identity => response)` from `@takazudo/zudo-team-posts/server` **before** private reads, rendering or object access. `Identity` supplies id, current role, name, introduction and optional avatar key. Admin includes member access. Check resource ownership in each domain query and repeat permissions inside mutations. The example has no generic Better Auth endpoint or sign-up route.
 
-Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0008 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
+Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0009 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
 
 For an isolated installation, M1 supplies the following additional Worker bindings through the host. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
 
@@ -167,9 +167,29 @@ Google sign-in keeps working because the Lax pass accompanies the top-level call
 
 For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic value of at least 12 characters to `.dev.vars`, then rebuild and preview. The workspace test `node --test tests/site-gate.test.mjs` covers disabled mode, correct and incorrect passwords, the missing secret, expiry, rotation, logout, redirects, assets, images and caching.
 
+## Optional Git history
+
+An installation can copy the versions people save to private Git repositories in Cloudflare Artifacts, one repository per post. Editing never waits for it, and D1 stays the source of truth. The design is in [git-history-design.md](git-history-design.md).
+
+1. Add `@takazudo/zudo-artifacts-store` to the host's dependencies. It is an optional peer of the runtime. Hosts without it never load it.
+2. Add two Worker bindings: `ARTIFACTS`, the Artifacts Workers binding, and `ARTIFACTS_NAMESPACE`, a text binding with its namespace. Without both, nothing is offered and nothing is delivered.
+3. Start delivery after responses. In `pages/index.tsx`, wrap the home response:
+
+   ```tsx
+   import {afterGitWrites,type GitHistoryBindings} from "@takazudo/zudo-team-posts/delivery"
+   // …
+   const {env,ctx}=getCloudflareContext<GitHistoryBindings>()
+   return afterGitWrites(request,await handle(request,env,"home"),env,ctx)
+   ```
+
+   This runs one bounded delivery slice through `ctx.waitUntil` after a successful write, or when someone opens a post's history. A host with its own Worker entry can also call `scheduledGitDelivery(env)` from a `scheduled` handler.
+4. Optionally add `pages/git.tsx`, which returns `gitHistoryRoute(request,env)`. It serves read tokens (`POST /git?action=access&id=<post>`) and per-version ZIP exports (`GET /git?action=export&id=<post>&version=<n>`) of versions that are already in Git. Before the first delivery, an access request answers `{"state":"empty"}` and creates nothing. Only the post's owner and its co-editors can use it, signed in as people. It is limited to 5 tokens per member and repository every 10 minutes. The route applies the site gate itself.
+
+Then a post's owner turns Git history on, pauses or resumes it from the post's History page. The page shows each version's status, and it shows the owner a banner when delivery stops. Pausing keeps the repository. Nothing in Team Posts deletes a repository.
+
 ## Optional guest reader
 
-Apply the complete [migration sequence](article-contract.md) through 0008 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.
+Apply the complete [migration sequence](article-contract.md) through 0009 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.
 
 Use the canonical origin and primary D1 reads for every request. Bypass host, CDN and service-worker caches on these paths, including redirects and errors. Preserve private, no-store and CSP headers. Never map an R2 bucket to a public origin or publish static copies. Each image URL requires an active release and its exact reference. Do not rewrite an unavailable URL to another article.
 

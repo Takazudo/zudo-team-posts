@@ -22,7 +22,7 @@ const checksum = (id) =>
 		.update(readFileSync(migrationDir + id + ".down.sql", "utf8"))
 		.digest("hex");
 
-async function setup(t, until = "0008") {
+async function setup(t, until = "0009") {
 	const mf = await worker();
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
@@ -72,9 +72,9 @@ async function setup(t, until = "0008") {
 	};
 }
 
-test("migration 0008 keeps earlier checksums and registers everywhere", () => {
+test("migrations 0008 and 0009 keep earlier checksums and register everywhere", () => {
 	const auth = readFileSync("packages/zudo-team-posts/src/auth.ts", "utf8");
-	for (const id of ["0001", "0002", "0003", "0005", "0006", "0007", "0008"])
+	for (const id of ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009"])
 		assert.ok(auth.includes(checksum(id)), "readiness pins " + id);
 	for (const file of [
 		"scripts/local.mjs",
@@ -82,7 +82,7 @@ test("migration 0008 keeps earlier checksums and registers everywhere", () => {
 		"packages/create-zudo-team-posts/template/v1/local.mjs",
 		"ops/isolated/ledger.mjs",
 	])
-		assert.match(readFileSync(file, "utf8"), /"0007", "0008"/, file);
+		assert.match(readFileSync(file, "utf8"), /"0007", "0008", "0009"/, file);
 });
 
 test("working drafts sync idempotently and reject stale writes", async (t) => {
@@ -573,8 +573,12 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 	await kit.publish(id, { head: 2, revision: 0, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
 	assert.equal(await count("SELECT count(*) n FROM tp_public_releases"), 0);
-	// Roll 0008 back: tables disappear and the original trigger returns.
+	// Roll 0009 and 0008 back: tables disappear and the original trigger returns.
 	await db.batch([
+		...readFileSync(migrationDir + "0009.down.sql", "utf8")
+			.split("\n-- next\n")
+			.map((q) => db.prepare(q)),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0009'"),
 		...readFileSync(migrationDir + "0008.down.sql", "utf8")
 			.split("\n-- next\n")
 			.map((q) => db.prepare(q)),

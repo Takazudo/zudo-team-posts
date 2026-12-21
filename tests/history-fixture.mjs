@@ -26,8 +26,8 @@ const fields = (body, summary = "Moving the crease one square east.") => ({
 });
 
 /** Synthetic members and a post with checkpoints, a publication and autosaves. */
-export async function historyFixture() {
-	const mf = await worker();
+export async function historyFixture(extra = {}) {
+	const mf = await worker(false, undefined, [], undefined, undefined, extra);
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
 	const env = await mf.getBindings(),
