@@ -190,6 +190,7 @@ function redirect(location: string, source?: Response) {
 		response.headers.append("Set-Cookie", cookie);
 	return response;
 }
+const codeRequestFloor = 2000;
 // Your account is behind the site password, so a member who arrives through the
 // MCP flow signs in on the authorization page itself. Existing members only.
 async function signIn(request: Request, env: Bindings, client: Client) {
@@ -219,8 +220,12 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	const fields = await form(request);
 	const action = fields?.get("action");
 	if (action === "request") {
-		// Public responses must be identical for every issuance outcome.
-		await issueCode(env, fields?.get("email")?.trim().toLowerCase() ?? "");
+		// Only an eligible address reaches the mail service. Anyone can post here,
+		// so hold every answer long enough that its timing does not name members.
+		await Promise.all([
+			issueCode(env, fields?.get("email")?.trim().toLowerCase() ?? ""),
+			new Promise((done) => setTimeout(done, codeRequestFloor)),
+		]);
 		return redirect(back + "&sent=1");
 	}
 	if (action !== "verify") return error(401, "unauthorized");
