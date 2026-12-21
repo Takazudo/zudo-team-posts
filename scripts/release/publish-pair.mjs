@@ -10,7 +10,6 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { api, evidence, owner, repo, repositoryId, source } from "./gate.mjs";
 import { digest, names, verifyBytes, version } from "./pack.mjs";
-import { checkOwner } from "./review.mjs";
 
 export const workflow = ".github/workflows/publish-team-posts.yml";
 export { version };
@@ -39,8 +38,6 @@ export function config(input, expected = version) {
 	assert.equal(typeof input, "string");
 	const result = JSON.parse(input);
 	assert.deepEqual(Object.keys(result).sort(), [
-		"acceptance",
-		"approval",
 		"archive",
 		"environment",
 		"manifest",
@@ -60,13 +57,7 @@ export function config(input, expected = version) {
 	assert.match(result.sha, /^[a-f0-9]{40}$/);
 	for (const k of ["archive", "manifest", "receipt"])
 		assert.match(result[k], hex);
-	for (const k of [
-		"acceptance",
-		"approval",
-		"environment",
-		"rehearsal",
-		"tagRule",
-	]) {
+	for (const k of ["environment", "rehearsal", "tagRule"]) {
 		assert.ok(Number.isSafeInteger(result[k]) && result[k] > 0, k);
 	}
 	assert.match(
@@ -136,8 +127,7 @@ export function currentRun(env, sha, request = api) {
 	return runId;
 }
 
-// The tag rule, deployment environment, #12 acceptance and #14 approval of
-// one reviewed release setup.
+// The tag rule and deployment environment of one reviewed release setup.
 export function releaseControls(c, request = api) {
 	const rule = request("rulesets/" + c.tagRule);
 	assert.equal(rule.id, c.tagRule);
@@ -185,27 +175,6 @@ export function releaseControls(c, request = api) {
 	assert.equal(branch.branch_policies.length, 1);
 	assert.equal(branch.branch_policies[0].name, "main");
 	assert.equal(branch.branch_policies[0].type, "branch");
-	checkOwner(
-		`accept-rehearsal ${c.sha} ${c.rehearsal}.1 ${c.receipt}`,
-		c.acceptance,
-		request,
-	);
-	const approval = request("issues/comments/" + c.approval);
-	assert.equal(approval.id, c.approval);
-	assert.equal(
-		approval.issue_url,
-		"https://api.github.com/repos/" + repo + "/issues/14",
-	);
-	assert.equal(approval.user.type, "User");
-	assert.equal(approval.user.id, owner.id);
-	assert.equal(approval.user.login, owner.login);
-	assert.equal(approval.author_association, "OWNER");
-	assert.ok(Number.isFinite(Date.parse(approval.created_at)));
-	assert.equal(approval.updated_at, approval.created_at);
-	assert.equal(
-		approval.body,
-		`authorize-release ${c.sha} ${c.rehearsal}.1 ${c.receipt} ${c.archive} latest @takazudo/zudo-team-posts@${c.version} create-zudo-team-posts@${c.version}`,
-	);
 }
 
 export function ref(phase, request = api) {

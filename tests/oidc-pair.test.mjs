@@ -21,11 +21,9 @@ const approved = {
 	rehearsal: 1,
 	manifest: hex,
 	archive: hex,
-	acceptance: 2,
 	receipt: hex,
 	environment: 3,
 	tagRule: 4,
-	approval: 5,
 	ruleUpdated: "2026-12-17T00:00:00Z",
 	version,
 	previous: [bootstrap, bootstrap],
@@ -287,15 +285,6 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 	const publisher = ".github/workflows/publish-team-posts.yml";
 	const rehearse = ".github/workflows/rehearse.yml";
 	const stamp = "2026-12-17T00:00:00Z";
-	const comment = (id, issue, body) => ({
-		id,
-		issue_url: "https://api.github.com/repos/" + repo + "/issues/" + issue,
-		user: who,
-		author_association: "OWNER",
-		created_at: stamp,
-		updated_at: stamp,
-		body,
-	});
 	const run = (id, path, status, conclusion) => ({
 		id,
 		repository: { id: pid, full_name: repo },
@@ -377,12 +366,6 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 			total_count: 1,
 			branch_policies: [{ type: "branch", name: "main" }],
 		},
-		"issues/comments/2": comment(2, 12, `accept-rehearsal ${sha} 1.1 ${hex}`),
-		"issues/comments/5": comment(
-			5,
-			14,
-			`authorize-release ${sha} 1.1 ${hex} ${hex} latest @takazudo/zudo-team-posts@${version} create-zudo-team-posts@${version}`,
-		),
 	});
 	const env = {
 		TEAM_POSTS_RELEASE: JSON.stringify(approved),
@@ -442,18 +425,6 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 			"environments/npm-release/deployment-branch-policies",
 			(r) => {
 				r.branch_policies[0].name = "*";
-			},
-		],
-		[
-			"issues/comments/2",
-			(r) => {
-				r.updated_at = "2026-12-17T00:01:00Z";
-			},
-		],
-		[
-			"issues/comments/5",
-			(r) => {
-				r.body = "release all";
 			},
 		],
 	]) {

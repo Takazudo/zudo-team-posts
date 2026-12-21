@@ -57,19 +57,18 @@ Only authenticated metadata matching the pinned personal repository and owner pe
 }
 ```
 
-4. Takazudo checks the original decision and receipt digest directly against the independently retained ledger and the actual artifact. For explicit rehearsal acceptance the owner personally posts one unedited line on #12, `accept-rehearsal <full-main-sha> <run-id>.1 <receipt-sha256>`. Publish only this commitment. Do not post reports or private identifiers. No automation or delegated account action may stand in for the owner's decision.
-5. From the trusted reviewed checkout, using the digest obtained independently from the ledger and the numeric issue comment ID, run
+4. From the trusted reviewed checkout, using the digest obtained independently from the ledger, run
 
 ```sh
-node scripts/release/review.mjs record.json pair.zip extracted-pair receipt.json cloud-report moya-report "$LEDGER_SHA256" "$COMMENT_ID"
+node scripts/release/review.mjs record.json pair.zip extracted-pair receipt.json cloud-report moya-report "$LEDGER_SHA256"
 ```
 
-The verifier checks the current protection, run, artifact and package bytes, exact receipt and distinct report hashes, and the live owner account acknowledgement. Hashes establish integrity only. GitHub cannot distinguish a human from delegated use of their account. Separately confirm authorship, independent custody, owner intent and absence of revocation directly with the original sources. Preserve the owner decision, receipt digest and verification result together. Any doubt, changed evidence, expiry or missing record holds admission. This permits only V1 entry after all N2 checks. For V1 a separate Cloud verifier executes independent automated and clean-install QA while Moya owns connected browser, guide, migration and rollback checks. Record each sign-off separately.
+The verifier checks the current protection, run, artifact and package bytes, and the exact receipt and distinct report hashes. Hashes establish integrity only. Separately confirm independent custody and absence of revocation directly with the original sources. Preserve the receipt digest and verification result together. No issue comment is posted or required for acceptance; the owner's decision to publish is the `npm-release` deployment approval. Any doubt, changed evidence, expiry or missing record holds admission. This permits only V1 entry after all N2 checks. For V1 a separate Cloud verifier executes independent automated and clean-install QA while Moya owns connected browser, guide, migration and rollback checks. Record each sign-off separately.
 
 ## N3 activation needs a separate authorized change
 
 1. Resolve distribution rights, license, name and version eligibility first. Repeat N2 and independent V1 on the final revision. Obtain specific owner authority for each public effect, including bootstrap, staging, creation of protected immutable tags and channel changes. Even a placeholder can be public.
-2. For future publication use a protected environment restricted to the release source with Takazudo as sole required reviewer and administrator bypass disabled. For an owner-dispatched job GitHub must permit the owner to approve their own deployment. This is explicit owner approval only. Preserve independent Moya evidence separately. If existing rules prohibit that combination, keep them intact and hold activation pending a reviewed alternative such as a separately authenticated custom deployment protection rule verifying owner consent and the exact evidence. Check the effective policy at execution. Missing or unverifiable policy or approval must block activation. Bind signed approval to each distinct phase, package, version, channel, immutable tag, source, actor, triggering actor, event, workflow identity, run and attempt, pair artifact, expiration and digests. Never repurpose a rehearsal approval.
+2. For future publication use a protected environment restricted to the release source with Takazudo as sole required reviewer and administrator bypass disabled. For an owner-dispatched job GitHub must permit the owner to approve their own deployment. This deployment approval is the owner's publication decision; no issue comment is required. Preserve independent Moya evidence separately. If existing rules prohibit that combination, keep them intact and hold activation pending a reviewed alternative such as a separately authenticated custom deployment protection rule verifying owner consent and the exact evidence. Check the effective policy at execution. Missing or unverifiable policy or approval must block activation. Bind signed approval to each distinct phase, package, version, channel, immutable tag, source, actor, triggering actor, event, workflow identity, run and attempt, pair artifact, expiration and digests. Never repurpose a rehearsal approval.
 3. A future reviewed implementation must use GitHub-hosted Linux, SHA-pinned actions, a protected environment and [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/) with provenance. Grant short-lived OIDC only to the separately authorized publisher. Never use static tokens or rebuild the tested bytes. Configure each identity separately and require fresh owner authority for any bootstrap.
 4. Publish the runtime first only under that future authority. Independently authenticate signed provenance for the exact repository, workflow and source, verify ownership, registry bytes, channel and exports before authorizing the CLI. Repeat verification for the CLI and templates. A provenance metadata field cannot establish signer identity. V2 separately tests public installation.
 
@@ -84,37 +83,30 @@ Use this only when the original pair run did all of the following:
 - claimed the initializer marker;
 - stopped before its initializer recheck and submission steps ran. For example, protected main moved while the job waited for deployment approval.
 
-It publishes the original rehearsed initializer bytes once. It reuses the original setup, acceptance and authorization, and adds one owner line. It never re-runs the original run, creates or moves a tag, or republishes the runtime. It also changes no npm trusted publisher, because it runs from `publish-team-posts.yml` under `npm-release`.
+It publishes the original rehearsed initializer bytes once. It reuses the original setup, and the owner's `npm-release` deployment approval is its only human gate. It never re-runs the original run, creates or moves a tag, or republishes the runtime. It also changes no npm trusted publisher, because it runs from `publish-team-posts.yml` under `npm-release`.
 
 The recovery runs from a later protected main. The initializer's provenance therefore names that commit and the recovery run, while the bytes stay the original rehearsed archive. The runtime keeps its original provenance.
 
 1. Merge the reviewed recovery code. From then until verification ends, keep main frozen at that merge commit `<recovery-sha>`. Keep both packages' `version` unchanged.
-2. Set the repository variable `TEAM_POSTS_RECOVERY` to compact JSON: `{"release":<the exact original TEAM_POSTS_RELEASE object>,"run":<interrupted run id>,"sha":"<recovery-sha>","approval":<#14 comment id>}`.
-3. Before the owner posts the line, an operator runs the read-only preflight. It makes no writes.
+2. Set the repository variable `TEAM_POSTS_RECOVERY` to compact JSON: `{"release":<the exact original TEAM_POSTS_RELEASE object>,"run":<interrupted run id>,"sha":"<recovery-sha>"}`. Copy the original object verbatim, including any retired `acceptance`/`approval` ids, because the original markers bind its exact digest.
+3. Before the dispatch, an operator runs the read-only preflight. It makes no writes.
    1. Download the original pair archive and run `python3 -I scripts/release/unpack-publish-pair.py pair.zip <archive> pair`.
    2. Run `bash scripts/release/pinned-publish-npm.sh` with `RUNNER_TEMP`, `GITHUB_ENV` and `GITHUB_PATH` set to scratch paths, and export the printed `PINNED_NPM`.
-   3. With `TEAM_POSTS_RECOVERY` set (any positive placeholder `approval`) and authorized read-only `gh` access, run `node scripts/release/recover-initializer.mjs preflight pair <artifact-id>`.
+   3. With `TEAM_POSTS_RECOVERY` set and authorized read-only `gh` access, run `node scripts/release/recover-initializer.mjs preflight pair <artifact-id>`.
 
    The preflight verifies:
    - protected main and its descent from the candidate;
-   - the tag rule, the environment, the #12 acceptance and the #14 authorization;
+   - the tag rule and the environment;
    - the rehearsal and the archive bytes;
    - that the interrupted run never reached the initializer submission;
    - both original markers;
    - the public runtime, including its signed provenance from the original run;
    - that the initializer version is still absent.
 
-   It prints the owner line.
-4. After reviewing that result, the owner personally posts one unedited line on #14:
-
-```text
-authorize-initializer-recovery <full-sha> <rehearsal-run>.1 <receipt-sha256> <artifact-zip-sha256> <interrupted-run>.1 <recovery-sha> create-zudo-team-posts@<version>
-```
-
-5. Update `TEAM_POSTS_RECOVERY.approval` to that comment ID. The owner dispatches `publish-team-posts.yml` once on main with `mode: initializer-recovery`, then approves the `npm-release` deployment.
+4. After reviewing that result, the owner dispatches `publish-team-posts.yml` once on main with `mode: initializer-recovery`, then approves the `npm-release` deployment.
    - The gate refuses if any other publish run exists apart from the interrupted one, so a recovery is never retried.
    - On any doubt, reconcile read-only and stop.
-6. `verify-recovered-initializer` reads back the public bytes and the signed provenance of this run, then installs and generates a project from the public registry. Afterwards, clear both `TEAM_POSTS_RECOVERY` and `TEAM_POSTS_RELEASE`.
+5. `verify-recovered-initializer` reads back the public bytes and the signed provenance of this run, then installs and generates a project from the public registry. Afterwards, clear both `TEAM_POSTS_RECOVERY` and `TEAM_POSTS_RELEASE`.
 
 For data recovery stop writers, snapshot the database, media and user-owned config together, rehearse restoration in isolation and verify migration checksums and membership before returning service. Local rollback drops data. The consumer test uses disposable state and checks a restored synthetic row. An npm rollback cannot recover user data.
 
@@ -173,15 +165,14 @@ restrictions on update and deletion, no exclusions and no bypass. Do not
 restrict initial ref creation. Adding the new version's markers updates the
 ruleset, so record its new `updated_at` in the setup. Create `npm-release` with an exact `main` branch deployment policy,
 the sole owner as its required reviewer, self-review allowed, and admin bypass
-disabled, as required by N3 above. Every release retains these explicit
-approval gates; retiring one requires a separate reviewed policy change, not an
+disabled, as required by N3 above. Every release retains this deployment
+approval gate; retiring it requires a separate reviewed policy change, not an
 environment toggle.
 
 The JSON below specifies the **schema**, not a value to copy live. Populate
-only from the independent record. Retain the original approval and the exact
-variable with that record, including the directly observed npm setup and
-verified N3 authorization, with any signatures required by the above policy.
-A repository variable is not an alternative to the owner decision.
+only from the independent record. Retain the exact variable with that record,
+including the directly observed npm setup. A repository variable is not an
+alternative to the owner's deployment approval.
 
 ```json
 {
@@ -189,8 +180,6 @@ A repository variable is not an alternative to the owner decision.
   "rehearsal": 0,
   "manifest": "<exact manifest SHA-256 from the rehearsal summary>",
   "archive": "<exact Actions ZIP SHA-256 from the same summary>",
-  "acceptance": 0,
-  "approval": 0,
   "receipt": "<independently retained exact N2 receipt SHA-256>",
   "environment": 0,
   "tagRule": 0,
@@ -203,25 +192,15 @@ A repository variable is not an alternative to the owner decision.
 }
 ```
 
-Use attempt 1 of the approved same-SHA rehearsal. The workflow reads the #12
-owner acceptance by numeric comment ID. As a separate N3 commitment, the
-owner must personally record the unedited line below on #14, only after
-reviewing the approved exact candidate and publication consequences:
-
-```text
-authorize-release <full-sha> <rehearsal-run>.1 <receipt-sha256> <artifact-zip-sha256> latest @takazudo/zudo-team-posts@<version> create-zudo-team-posts@<version>
-```
-
-`<version>` is the exact release version, the same in both package names and in
-the setup. A line for one version never authorizes another.
-
-Neither a rehearsal acknowledgement nor an environment approval alone is
-sufficient. The workflow downloads the original Actions ZIP
+Use attempt 1 of the approved same-SHA rehearsal. The workflow does not wait
+for or read any issue comment. The owner reviews the exact candidate and
+publication consequences, dispatches once, and approves the `npm-release`
+deployment of each publish job. The workflow downloads the original Actions ZIP
 and checks the three expected entries and their SHA-256/SHA-512 proofs. There
 is no build in the write path. The protected environment remains an
 independent GitHub gate for each publish job. Never copy one release's setup,
 acceptance or authorization to a subsequent release, or renew it to bypass a
-changed candidate; each release needs its own fresh N2, V1 and N3 records.
+changed candidate; each release needs its own fresh N2 and V1 records.
 
 Each package gets one durable create-only annotated tag per version, tied to
 the run and setup. Publishes of any version share one concurrency group, so

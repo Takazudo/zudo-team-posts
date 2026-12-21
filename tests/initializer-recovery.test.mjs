@@ -5,7 +5,6 @@ import { marker, version } from "../scripts/release/publish-pair.mjs";
 import {
 	recoveryConfig,
 	recoveryContext,
-	recoveryLine,
 	recoveryState,
 } from "../scripts/release/recover-initializer.mjs";
 
@@ -19,31 +18,20 @@ const release = {
 	rehearsal: 1,
 	manifest: hex,
 	archive: hex,
-	acceptance: 2,
 	receipt: hex,
 	environment: 3,
 	tagRule: 4,
-	approval: 5,
 	ruleUpdated: "2026-12-17T00:00:00Z",
 	version,
 	previous: [reserved, reserved],
 };
-const recovery = { release, run: 6, sha: later, approval: 8 };
+const recovery = { release, run: 6, sha: later };
 const repo = "Takazudo/zudo-team-posts";
 const pid = 1498986557;
 const who = { type: "User", id: 128233, login: "Takazudo" };
 const publisher = ".github/workflows/publish-team-posts.yml";
 const rehearse = ".github/workflows/rehearse.yml";
 const stamp = "2026-12-17T00:00:00Z";
-const comment = (id, issue, body, at = stamp) => ({
-	id,
-	issue_url: "https://api.github.com/repos/" + repo + "/issues/" + issue,
-	user: who,
-	author_association: "OWNER",
-	created_at: at,
-	updated_at: at,
-	body,
-});
 const run = (id, path, head, status, conclusion) => ({
 	id,
 	repository: { id: pid, full_name: repo },
@@ -159,18 +147,6 @@ const snapshots = () => ({
 		total_count: 1,
 		branch_policies: [{ type: "branch", name: "main" }],
 	},
-	"issues/comments/2": comment(2, 12, `accept-rehearsal ${sha} 1.1 ${hex}`),
-	"issues/comments/5": comment(
-		5,
-		14,
-		`authorize-release ${sha} 1.1 ${hex} ${hex} latest @takazudo/zudo-team-posts@${version} create-zudo-team-posts@${version}`,
-	),
-	"issues/comments/8": comment(
-		8,
-		14,
-		`authorize-initializer-recovery ${sha} 1.1 ${hex} ${hex} 6.1 ${later} create-zudo-team-posts@${version}`,
-		"2026-12-19T00:00:00Z",
-	),
 });
 const env = {
 	TEAM_POSTS_RECOVERY: JSON.stringify(recovery),
@@ -190,22 +166,42 @@ const env = {
 };
 
 test("recovery setup wraps the exact original release setup", () => {
-	assert.deepEqual(recoveryConfig(JSON.stringify(recovery)), recovery);
+	assert.deepEqual(recoveryConfig(JSON.stringify(recovery)), {
+		...recovery,
+		recorded: release,
+	});
+	// A setup recorded with the retired comment ids is kept verbatim for the
+	// marker digest and validated without them.
+	const legacy = {
+		sha,
+		rehearsal: 1,
+		manifest: hex,
+		archive: hex,
+		acceptance: 2,
+		approval: 5,
+		...release,
+	};
+	const parsed = recoveryConfig(
+		JSON.stringify({ ...recovery, release: legacy }),
+	);
+	assert.deepEqual(parsed.release, release);
+	assert.equal(JSON.stringify(parsed.recorded), JSON.stringify(legacy));
+	assert.throws(() =>
+		recoveryConfig(
+			JSON.stringify({ ...recovery, release: { ...legacy, approval: "5" } }),
+		),
+	);
 	for (const change of [
 		{ sha },
 		{ sha: "main" },
 		{ run: "6" },
-		{ approval: 0 },
+		{ approval: 8 },
 		{ extra: 1 },
 		{ release: { ...release, previous: [reserved] } },
 	])
 		assert.throws(() =>
 			recoveryConfig(JSON.stringify({ ...recovery, ...change })),
 		);
-	assert.equal(
-		recoveryLine(recoveryConfig(JSON.stringify(recovery))),
-		`authorize-initializer-recovery ${sha} 1.1 ${hex} ${hex} 6.1 ${later} create-zudo-team-posts@${version}`,
-	);
 });
 
 test("recovery admits only the interrupted original pair from a later protected main", () => {
@@ -214,7 +210,7 @@ test("recovery admits only the interrupted original pair from a later protected 
 	assert.deepEqual(ok.original, { c: release, runId: 6 });
 	assert.equal(ok.rehearsal.sha, sha);
 	const r = recoveryConfig(JSON.stringify(recovery));
-	assert.ok(recoveryState(r, (path) => snapshots()[path], { approval: false }));
+	assert.ok(recoveryState(r, (path) => snapshots()[path]));
 	const step = (name) => (f) => {
 		const j = f["actions/runs/6/attempts/1/jobs"].jobs.find(
 			(x) => x.name === "publish-initializer",
@@ -289,40 +285,6 @@ test("recovery admits only the interrupted original pair from a later protected 
 			"recovery from another sha",
 			(f) => {
 				f["actions/runs/9"].head_sha = sha;
-			},
-		],
-		[
-			"edited approval",
-			(f) => {
-				f["issues/comments/8"].updated_at = "2026-12-20T00:00:00Z";
-			},
-		],
-		[
-			"approval before the failure",
-			(f) => {
-				f["issues/comments/8"].created_at = stamp;
-				f["issues/comments/8"].updated_at = stamp;
-			},
-		],
-		[
-			"approval names another run",
-			(f) => {
-				f["issues/comments/8"].body = f["issues/comments/8"].body.replace(
-					" 6.1 ",
-					" 7.1 ",
-				);
-			},
-		],
-		[
-			"approval on #12",
-			(f) => {
-				f["issues/comments/8"].issue_url = f["issues/comments/2"].issue_url;
-			},
-		],
-		[
-			"original approval edited",
-			(f) => {
-				f["issues/comments/5"].updated_at = "2026-12-20T00:00:00Z";
 			},
 		],
 		[

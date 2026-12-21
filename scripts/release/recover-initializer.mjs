@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { api, evidence, owner, repo, repositoryId, source } from "./gate.mjs";
+import { api, evidence, owner, repositoryId, source } from "./gate.mjs";
 import {
 	config,
 	currentRun,
@@ -19,6 +19,7 @@ import {
 // initializer marker and then stopped before submitting the initializer. It
 // publishes the original rehearsed initializer bytes once, from a later
 // protected main, and never touches the runtime, a tag or the original run.
+// The owner's npm-release deployment approval is the only human gate.
 
 const initializer = "create-zudo-team-posts";
 const sha40 = /^[a-f0-9]{40}$/;
@@ -32,22 +33,22 @@ const positive = (n, key) => {
 export function recoveryConfig(input) {
 	assert.equal(typeof input, "string");
 	const r = JSON.parse(input);
-	assert.deepEqual(Object.keys(r).sort(), [
-		"approval",
-		"release",
-		"run",
-		"sha",
-	]);
-	const release = config(JSON.stringify(r.release));
+	assert.deepEqual(Object.keys(r).sort(), ["release", "run", "sha"]);
+	// A setup recorded before the issue-comment gates were retired still names
+	// their comment ids. They gate nothing now, but the original markers bind
+	// the digest of the setup exactly as recorded, so keep that object as-is.
+	const current = { ...r.release };
+	for (const key of ["acceptance", "approval"])
+		if (Object.hasOwn(current, key)) {
+			positive(current[key], key);
+			delete current[key];
+		}
+	const release = config(JSON.stringify(current));
 	positive(r.run, "run");
-	positive(r.approval, "approval");
 	assert.match(r.sha, sha40);
 	assert.notEqual(r.sha, release.sha, "Recovery runs from a later main");
-	return { ...r, release };
+	return { ...r, release, recorded: r.release };
 }
-
-export const recoveryLine = (r) =>
-	`authorize-initializer-recovery ${r.release.sha} ${r.release.rehearsal}.1 ${r.release.receipt} ${r.release.archive} ${r.run}.1 ${r.sha} ${initializer}@${r.release.version}`;
 
 // The original run must have verified the runtime, claimed the initializer
 // marker, and stopped before its initializer submission step ever ran.
@@ -111,28 +112,9 @@ export function onlyRecovery(r, runId, request = api) {
 	);
 }
 
-export function recoveryApproval(r, after, request = api) {
-	const comment = request("issues/comments/" + r.approval);
-	assert.equal(comment.id, r.approval);
-	assert.equal(
-		comment.issue_url,
-		"https://api.github.com/repos/" + repo + "/issues/14",
-	);
-	assert.equal(comment.user.type, "User");
-	assert.equal(comment.user.id, owner.id);
-	assert.equal(comment.user.login, owner.login);
-	assert.equal(comment.author_association, "OWNER");
-	assert.equal(comment.updated_at, comment.created_at);
-	assert.ok(
-		Date.parse(comment.created_at) > Date.parse(after),
-		"Recovery approval must follow the interrupted run",
-	);
-	assert.equal(comment.body, recoveryLine(r));
-}
-
 // Everything except the in-progress dispatch. `preflight` runs exactly this
-// read-only, from an operator checkout, before the owner posts the line.
-export function recoveryState(r, request = api, { approval = true } = {}) {
+// read-only, from an operator checkout, before the dispatch.
+export function recoveryState(r, request = api) {
 	const c = r.release;
 	const main = request("branches/main");
 	assert.equal(main.commit.sha, r.sha);
@@ -142,9 +124,8 @@ export function recoveryState(r, request = api, { approval = true } = {}) {
 	assert.equal(compare.merge_base_commit.sha, c.sha);
 	releaseControls(c, request);
 	const rehearsal = source(c.sha, c.rehearsal, request, true, r.sha);
-	const run = interruptedRun(r, request);
-	if (approval) recoveryApproval(r, run.updated_at, request);
-	return { rehearsal, original: { c, runId: r.run } };
+	interruptedRun(r, request);
+	return { rehearsal, original: { c: r.recorded, runId: r.run } };
 }
 
 export function recoveryContext(env, request = api) {
@@ -183,16 +164,13 @@ if (import.meta.main) {
 	const [action, candidate, arg] = process.argv.slice(2);
 	if (action === "preflight") {
 		const r = recoveryConfig(process.env.TEAM_POSTS_RECOVERY);
-		const state = recoveryState(r, api, { approval: false });
+		const state = recoveryState(r, api);
 		const context = { r, c: r.release, ...state };
 		const list = packs(context, positive(Number(arg), "artifact"), candidate);
 		await registryReady(context, list, resolve(candidate, "runtime.tgz"), () =>
-			recoveryState(r, api, { approval: false }),
+			recoveryState(r, api),
 		);
-		console.log(
-			"Preflight passed without writes. Owner line for #14:\n" +
-				recoveryLine(r),
-		);
+		console.log("Preflight passed without writes.");
 	} else {
 		const context = recoveryContext(process.env);
 		const recheck = () => recoveryContext(process.env);
