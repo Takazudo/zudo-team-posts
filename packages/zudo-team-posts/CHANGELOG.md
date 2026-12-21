@@ -1,4 +1,4 @@
-# 0.4.0 (unreleased)
+# 0.4.0
 
 MCP clients connect to a site behind the password gate with OAuth alone. With `SITE_GATE=password`, `/api/mcp`, its two discovery documents, `/oauth/authorize` for the MCP resource and `POST /oauth/token` answer without a site pass. `/api/mcp` still requires a valid MCP token and scope on every call. Pages, images, static files, REST and its OAuth resource, and `/connections` stay behind the password. Installations with the gate on need no configuration change; an MCP client works only once it is registered in `AGENT_CLIENTS`.
 
@@ -6,13 +6,13 @@ MCP clients connect to a site behind the password gate with OAuth alone. With `S
 
 `siteGate` accepts an optional fourth argument for this flow. Calls with three arguments behave as before.
 
-# 0.3.1
-
-`routeSource("home", { gitHistory: true })` and `gitRouteSource` give the exact `pages/index.tsx` and `pages/git.tsx` a host copies to turn on Git history, so the generated route check accepts them. In 0.3.0 the documented wrapper failed `npm run routes:check`.
-
 The runtime depends on `diff` 9.0.0.
 
 HTML pages emit the adaptive `/favicon.svg` icon and Open Graph tags for `/img/social-card.png` (`twitter:card=summary_large_image`, `og:site_name`). Hosts ship those files from `public/`. With the password gate on, `/favicon.svg` is served without a pass so the gate page can show the icon.
+
+# 0.3.1
+
+`routeSource("home", { gitHistory: true })` and `gitRouteSource` give the exact `pages/index.tsx` and `pages/git.tsx` a host copies to turn on Git history, so the generated route check accepts them. In 0.3.0 the documented wrapper failed `npm run routes:check`.
 
 # 0.3.0
 

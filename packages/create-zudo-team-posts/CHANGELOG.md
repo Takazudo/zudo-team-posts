@@ -1,14 +1,14 @@
-# 0.4.0 (unreleased)
+# 0.4.0
 
-Generate a private app pinned to runtime 0.4.0. A generated host with the password gate on accepts MCP clients through OAuth without the site password. No template file changes are needed to upgrade.
-
-# 0.3.1
-
-Generate a private app pinned to runtime 0.3.1. `npm run routes:check` accepts the Git history home route and checks an optional `pages/git.tsx`.
+Generate a private app pinned to runtime 0.4.0. A generated host with the password gate on accepts MCP clients through OAuth without the site password. The OAuth flow itself needs no template file change. When upgrading a host from 0.3.1 or earlier, copy the two public files below into it, because 0.4.0 pages link to them.
 
 The generated host pins TypeScript 7.1.2 and `@cloudflare/workers-types` 5.20261217.1.
 
 Generated hosts include `public/favicon.svg` and `public/img/social-card.png`. The initializer copies those binary and SVG files unchanged.
+
+# 0.3.1
+
+Generate a private app pinned to runtime 0.3.1. `npm run routes:check` accepts the Git history home route and checks an optional `pages/git.tsx`.
 
 # 0.3.0
 
