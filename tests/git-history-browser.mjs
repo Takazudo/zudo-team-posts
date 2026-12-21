@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { historyFixture } from "./history-fixture.mjs";
+import { docEnd } from "./browser-keys.mjs";
 
 const shots = process.env.GIT_SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
@@ -126,7 +127,7 @@ try {
 		const { page, context } = await open(f, f.cookies.admin, "/?view=write&id=" + f.id, { locale: "ja-JP" });
 		await page.waitForSelector("#mount .cm-content");
 		await page.locator("#mount .cm-content").click();
-		await page.keyboard.press("Control+End");
+		await page.keyboard.press(docEnd);
 		const cdp = await context.newCDPSession(page);
 		await cdp.send("Input.imeSetComposition", { text: "おりめ", selectionStart: 3, selectionEnd: 3 });
 		await cdp.send("Input.insertText", { text: "折り目" });

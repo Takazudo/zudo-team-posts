@@ -6,6 +6,7 @@ import {
 	memberArticles,
 	memberLifecycle,
 } from "../packages/zudo-team-posts/dist/server.js";
+import { modEnter, redo, selectAll, undo } from "./browser-keys.mjs";
 
 const fixtures = JSON.parse(
 	readFileSync(new URL("./fixtures/comment-cases.json", import.meta.url)),
@@ -185,10 +186,10 @@ try {
 		true,
 	);
 	assert.equal(await page.evaluate(() => getSelection().toString()), "r)");
-	await page.keyboard.press("Control+z");
+	await page.keyboard.press(undo);
 	assert.ok((await text(page)).startsWith("Draft line"));
 	assert.ok(!(await text(page)).includes("Harbour map"));
-	await page.keyboard.press("Control+y");
+	await page.keyboard.press(redo);
 	assert.ok((await text(page)).includes("Harbour map"));
 	await page.keyboard.press("Control+s");
 	assert.deepEqual(await comments(), []);
@@ -212,9 +213,9 @@ try {
 
 	// Unsafe input is refused before any write and the draft is kept.
 	await editor(page).click();
-	await page.keyboard.press("Control+a");
+	await page.keyboard.press(selectAll);
 	await page.keyboard.insertText(cases.unsafe);
-	await page.keyboard.press("Control+Enter");
+	await page.keyboard.press(modEnter);
 	await page.locator("[data-comment-status][role=alert]").waitFor();
 	assert.ok((await text(page)).includes("<script>"));
 	assert.deepEqual(await comments(), []);
@@ -233,11 +234,11 @@ try {
 	await page.getByRole("button", { name: "Write", exact: true }).click();
 
 	// The posted comment equals its preview.
-	await page.keyboard.press("Control+a");
+	await page.keyboard.press(selectAll);
 	await page.keyboard.insertText(cases.roundtrip);
 	await page.getByRole("button", { name: "Preview", exact: true }).click();
 	const shown = await page.locator("#answer .comment-preview").innerHTML();
-	await page.keyboard.press("Control+Enter");
+	await page.keyboard.press(modEnter);
 	await page
 		.locator("[data-comment-status]", { hasText: "Comment posted." })
 		.waitFor();
