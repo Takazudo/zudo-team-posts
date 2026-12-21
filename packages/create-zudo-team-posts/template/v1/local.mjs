@@ -8,7 +8,11 @@ import {
 import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 const root = resolve(".cloudflare/output/v1/workers/default");
-import { protocolSource, routeSource } from "@takazudo/zudo-team-posts/routes";
+import {
+	gitRouteSource,
+	protocolSource,
+	routeSource,
+} from "@takazudo/zudo-team-posts/routes";
 function prepare(action) {
 	if (action === "css") {
 		appendFileSync("public/team.css", readFileSync("app.css"));
@@ -20,11 +24,18 @@ function prepare(action) {
 			["ready", "ready"],
 			["account", "account"],
 		]) {
-			if (readFileSync("pages/" + file + ".tsx", "utf8") !== routeSource(key))
+			const page = readFileSync("pages/" + file + ".tsx", "utf8");
+			// The home route may be the documented Git history variant.
+			const accepted = [routeSource(key)];
+			if (key === "home") accepted.push(routeSource(key, { gitHistory: true }));
+			if (!accepted.includes(page))
 				throw Error(
 					"Review route changes for " + file + ".tsx. No files changed.",
 				);
 		}
+		const git = lstatSync("pages/git.tsx", { throwIfNoEntry: false });
+		if (git && readFileSync("pages/git.tsx", "utf8") !== gitRouteSource)
+			throw Error("Review route changes for git.tsx. No files changed.");
 	} else if (action === "setup") {
 		const old = lstatSync(".dev.vars", { throwIfNoEntry: false });
 		if (!old)

@@ -173,17 +173,17 @@ An installation can copy the versions people save to private Git repositories in
 
 1. Add `@takazudo/zudo-artifacts-store` to the host's dependencies. It is an optional peer of the runtime. Hosts without it never load it.
 2. Add two Worker bindings: `ARTIFACTS`, the Artifacts Workers binding, and `ARTIFACTS_NAMESPACE`, a text binding with its namespace. Without both, nothing is offered and nothing is delivered.
-3. Start delivery after responses. In `pages/index.tsx`, wrap the home response:
+3. Start delivery after responses. Replace `pages/index.tsx` with `routeSource("home", { gitHistory: true })` from `@takazudo/zudo-team-posts/routes`. It wraps the home response:
 
    ```tsx
-   import {afterGitWrites,type GitHistoryBindings} from "@takazudo/zudo-team-posts/delivery"
-   // …
    const {env,ctx}=getCloudflareContext<GitHistoryBindings>()
    return afterGitWrites(request,await handle(request,env,"home"),env,ctx)
    ```
 
    This runs one bounded delivery slice through `ctx.waitUntil` after a successful write, or when someone opens a post's history. A host with its own Worker entry can also call `scheduledGitDelivery(env)` from a `scheduled` handler.
-4. Optionally add `pages/git.tsx`, which returns `gitHistoryRoute(request,env)`. It serves read tokens (`POST /git?action=access&id=<post>`) and per-version ZIP exports (`GET /git?action=export&id=<post>&version=<n>`) of versions that are already in Git. Before the first delivery, an access request answers `{"state":"empty"}` and creates nothing. Only the post's owner and its co-editors can use it, signed in as people. It is limited to 5 tokens per member and repository every 10 minutes. The route applies the site gate itself.
+4. Optionally add `pages/git.tsx` with the exact text of `gitRouteSource` from the same module. It serves read tokens (`POST /git?action=access&id=<post>`) and per-version ZIP exports (`GET /git?action=export&id=<post>&version=<n>`) of versions that are already in Git. Before the first delivery, an access request answers `{"state":"empty"}` and creates nothing. Only the post's owner and its co-editors can use it, signed in as people. It is limited to 5 tokens per member and repository every 10 minutes. The route applies the site gate itself.
+
+`npm run routes:check` accepts either home route and, when present, requires `pages/git.tsx` to match `gitRouteSource`.
 
 Then a post's owner turns Git history on, pauses or resumes it from the post's History page. The page shows each version's status, and it shows the owner a banner when delivery stops. Pausing keeps the repository. Nothing in Team Posts deletes a repository.
 
