@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 15
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
+      # A partial re-run keeps this output, so it finds the first attempt's archive.
+      artifact: ${{ steps.pack.outputs.artifact }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -32,9 +34,10 @@ jobs:
         run: |
           tar -cf "$RUNNER_TEMP/sites.tar" -C dist sites
           echo "sha256=$(sha256sum "$RUNNER_TEMP/sites.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "artifact=sites-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: sites-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ steps.pack.outputs.artifact }}
           path: ${{ runner.temp }}/sites.tar
           if-no-files-found: error
           retention-days: 7
@@ -53,7 +56,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: sites-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.build.outputs.artifact }}
           path: ${{ runner.temp }}/sites
       - name: Verify the built archive
         env:
@@ -101,7 +104,7 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: sites-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.build.outputs.artifact }}
           path: ${{ runner.temp }}/sites
       - run: mkdir -p dist && tar -xf "$RUNNER_TEMP/sites/sites.tar" -C dist
       - run: node tests/sites-browser.mjs --live "$GITHUB_SHA"
