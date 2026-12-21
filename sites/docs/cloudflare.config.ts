@@ -1,7 +1,7 @@
 // Static assets only. An operator attaches the custom domain; deploys never do.
 export default {
 	worker: {
-		name: "zudo-team-posts-docs",
+		name: "zudo-team-posts",
 		compatibilityDate: "2026-06-01",
 		workersDev: false,
 		previewUrls: false,

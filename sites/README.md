@@ -25,6 +25,6 @@ The browser check serves the packaged files as Cloudflare does and opens both si
 
 ## Deployment
 
-`.github/workflows/deploy-sites.yml` builds without credentials, records the archive's SHA-256, and uploads exactly that archive in a separate job. Only the deploy step receives the credentials, from the `public-sites` environment, which accepts `main` only. A last job opens both live sites without credentials and requires `/version.json` to name the deployed commit.
+`.github/workflows/deploy-sites.yml` builds without credentials, records the archive's SHA-256, and uploads exactly that archive in a separate job. Only the deploy step receives the credentials, which can edit these two Workers and nothing else. The workflow runs on pushes to `main` only. A last job opens both live sites without credentials and requires `/version.json` to name the deployed commit.
 
 An operator created the two Workers and attached their domains once. Deploys never create Workers, domains or routes. To retry, re-run the workflow run of the current `main` commit. Runs of older commits deploy nothing.

@@ -17,7 +17,7 @@ import { pathToFileURL } from "node:url";
 export const sites = {
 	docs: {
 		from: "dist/docs",
-		worker: "zudo-team-posts-docs",
+		worker: "zudo-team-posts",
 		origin: "https://zudo-team-posts.zudolab.dev",
 		files: /^(?:[a-z0-9-]+\.html|favicon\.svg)$/,
 	},
