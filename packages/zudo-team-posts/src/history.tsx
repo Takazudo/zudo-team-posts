@@ -463,6 +463,10 @@ function GitPanel({ git, id }: { git: GitHistoryState; id: string }) {
 			? "Copy the versions you save to a private Git repository. Only you and your co-editors can read it."
 			: git.state === "paused"
 				? "Git history is paused. Versions saved now are not copied."
+				: !git.available
+					? git.pending > 0
+						? `Git history is on, but copying isn’t available on this site right now. ${git.pending} ${git.pending === 1 ? "version is" : "versions are"} kept here and copied once it is back.`
+						: "Git history is on, but copying isn’t available on this site right now. Every version is kept here and copied once it is back."
 				: git.problem
 					? git.owner
 						? "Git history is on, but copying has stopped. Every version is kept here."
