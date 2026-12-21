@@ -36,6 +36,7 @@ export type {
 	Notice,
 	PostFilter,
 	PostRow,
+	GitStatus,
 	TimelineEntry,
 } from "./lifecycle.js";
 export { fieldsOf, memberLifecycle, sameFields } from "./lifecycle.js";

@@ -17,6 +17,8 @@ import "./history.test.mjs";
 import "./comments.test.mjs";
 import "./preferences.test.mjs";
 import "./autosave.test.mjs";
+import "./git-capture.test.mjs";
+import "./git-delivery.test.mjs";
 
 test("anonymous requests never perform a member lookup", async () => {
 	let queried = false;

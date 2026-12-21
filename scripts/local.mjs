@@ -17,6 +17,8 @@ export async function worker(
 	clients = [],
 	googleFixture,
 	gate,
+	// Test-only plain bindings, e.g. ARTIFACTS_NAMESPACE for the Git history panel.
+	extra = {},
 ) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (
@@ -58,6 +60,7 @@ export async function worker(
 				BETTER_AUTH_SECRET: secret,
 				BOOTSTRAP_EMAIL: "admin@example.test",
 				AGENT_CLIENTS: JSON.stringify(clients),
+				...extra,
 				// The packaged bundle is identical; only the gated bindings differ.
 				...(gate
 					? {
@@ -129,8 +132,8 @@ export async function worker(
 	}
 	throw Error("Local fixture could not bind a loopback port");
 }
-export async function migrate(db, down = false, until = "0008") {
-	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008"].filter(
+export async function migrate(db, down = false, until = "0009") {
+	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009"].filter(
 		(id) => id <= until,
 	);
 	const statements = [];
