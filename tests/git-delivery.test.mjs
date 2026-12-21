@@ -308,6 +308,20 @@ test("without Artifacts configured nothing is offered", async (t) => {
 	assert.match((await act(admin, "git-on")).headers.get("location"), /notice=gitUnavailable/);
 });
 
+test("an opted-in post says when this site can't copy to Git", async (t) => {
+	const { db, admin, mina, id, page, save } = await panelSetup(t, false);
+	const owner = await db.prepare("SELECT owner FROM tp_posts WHERE id=?").bind(id).first("owner");
+	await db
+		.prepare("INSERT INTO tp_git_repos(post,repository_key,opted_by) VALUES(?,?,?)")
+		.bind(id, "tp-" + "0".repeat(32), owner)
+		.run();
+	assert.match(await page(admin), /Every version is kept here and copied once it is back/);
+	await save("While unavailable");
+	assert.match(await page(admin), /copying isn’t available on this site right now\. 1 version is kept here/);
+	assert.match(await page(mina), /copying isn’t available on this site right now/);
+	assert.doesNotMatch(await page(admin), /waiting to be copied/);
+});
+
 test("stopped deliveries show the owner a banner and a retry", async (t) => {
 	const { db, admin, mina, id, page, act, save } = await panelSetup(t);
 	await act(admin, "git-on");
