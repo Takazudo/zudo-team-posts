@@ -6,6 +6,7 @@
 		"jsxImportSource": "@takazudo/zfb/zudo-react",
 		"strict": true,
 		"declaration": true,
+		"rootDir": "./src",
 		"outDir": "dist",
 		"skipLibCheck": true,
 		"types": []

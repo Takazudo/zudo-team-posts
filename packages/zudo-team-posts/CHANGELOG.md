@@ -2,6 +2,8 @@
 
 `routeSource("home", { gitHistory: true })` and `gitRouteSource` give the exact `pages/index.tsx` and `pages/git.tsx` a host copies to turn on Git history, so the generated route check accepts them. In 0.3.0 the documented wrapper failed `npm run routes:check`.
 
+The runtime depends on `diff` 9.0.0.
+
 # 0.3.0
 
 Optional Git checkpoint history. Migration 0009 records a delivery intent for each saved checkpoint of an opted-in post, and the optional `./delivery` entry delivers it to a private Cloudflare Artifacts repository through the optional peer `@takazudo/zudo-artifacts-store` ^0.1.0. Owners turn it on, pause, resume and retry from History. Owners and co-editors get read tokens and per-version ZIP export. Autosaves never push, and posts that are not opted in record nothing.

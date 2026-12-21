@@ -8,7 +8,7 @@ Legend: **✓** covered by an assertion in CI · **◐** partial (one path, one 
 
 | Layer | Entry | Runs in | Notes |
 | --- | --- | --- | --- |
-| Lint | `pnpm lint` (Biome) | `verify.yml` → `pnpm verify` | packages, scripts, examples/local, tests |
+| Lint | `pnpm lint` (Biome and `@takazudo/mdx-formatter`) | `verify.yml` → `pnpm verify` | packages, scripts, examples/local, tests, Markdown |
 | Runtime build + route drift | `pnpm build` (`writer.mjs`, `tsc`, `routes.mjs`, example package) | verify | fails on generated wrapper drift |
 | Host type checks | `pnpm typecheck` | verify | examples/local, scripts/writing |
 | Docs build | `pnpm run docs` | verify | build only, no content assertions |

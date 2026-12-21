@@ -2,6 +2,8 @@
 
 Generate a private app pinned to runtime 0.3.1. `npm run routes:check` accepts the Git history home route and checks an optional `pages/git.tsx`.
 
+The generated host pins TypeScript 7.1.2 and `@cloudflare/workers-types` 5.20261217.1.
+
 # 0.3.0
 
 Generate a private app pinned to runtime 0.3.0.

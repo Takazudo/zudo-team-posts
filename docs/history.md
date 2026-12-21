@@ -48,7 +48,6 @@ Restore replaces the working draft with a checkpoint or autosave. The current dr
 
 Migration 0009 adds the capture side of optional Git history: versions become immutable, and posts opted in to Git history record a delivery intent with each content version. D1 remains the source of truth. See [Git checkpoint history](git-history-design.md). Its down step drops only the 0009 tables and triggers.
 
-
 Artifacts (Git-compatible versioned storage with a Workers binding) was evaluated as the checkpoint history store. A feasibility Worker on the Wrangler 4.175 local simulator created a repository through `env.ARTIFACTS.create`, pushed commits with isomorphic-git over the returned remote and a scoped write token, and read them back with `log`, `readCommit` and `readFile`. Commit identifiers are content-addressed and immutable, parents form the expected chain, a second writer from the same base is rejected as a non-fast-forward push and a retried push of an already accepted commit succeeds.
 
 D1 remains the history store for this release:
