@@ -53,7 +53,7 @@ jobs:
           pnpm run docs
           pnpm run catalog
           pnpm --filter create-zudo-team-posts test
-          node --test tests/release.test.mjs tests/oidc-pair.test.mjs tests/initializer-recovery.test.mjs
+          node --test tests/release.test.mjs tests/oidc-pair.test.mjs
           git diff --exit-code
           node scripts/release/pack.mjs
           sha256sum dist/candidate/* > "$RUNNER_TEMP/pair.sha256"

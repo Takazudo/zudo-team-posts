@@ -4,9 +4,12 @@ import test from "node:test";
 import { releaseVersion } from "../scripts/release/pack.mjs";
 import {
 	assertPrevious,
-	config,
+	body,
+	coversMarkers,
+	latestEntry,
 	marker,
 	proofClaims,
+	requireMarker,
 	runtimeContext,
 	version,
 } from "../scripts/release/publish-pair.mjs";
@@ -16,18 +19,6 @@ const hex = "0".repeat(64);
 const name = "@takazudo/zudo-team-posts";
 const integrity = "sha512-" + "A".repeat(86) + "==";
 const bootstrap = { version: "0.0.0-stage", integrity };
-const approved = {
-	sha,
-	rehearsal: 1,
-	manifest: hex,
-	archive: hex,
-	receipt: hex,
-	environment: 3,
-	tagRule: 4,
-	ruleUpdated: "2026-12-17T00:00:00Z",
-	version,
-	previous: [bootstrap, bootstrap],
-};
 const meta = () => ({
 	name,
 	versions: {
@@ -41,30 +32,67 @@ const meta = () => ({
 	maintainers: [{ name: "takazudo" }],
 });
 
-test("only exact release setup accepted", () => {
-	assert.deepEqual(config(JSON.stringify(approved)), approved);
-	for (const [key, value] of [
-		["archive", "latest"],
-		["sha", "main"],
-		["rehearsal", "1"],
-		["ruleUpdated", "invalid"],
-		["previous", [bootstrap]],
-		["previous", [{ version, integrity }, bootstrap]],
-		["previous", [{ version: "99.0.0", integrity }, bootstrap]],
-		["version", "99.0.0"],
-		["version", undefined],
-		["extra", "value"],
+test("the predecessor is npm latest, older than this version", () => {
+	assert.deepEqual(latestEntry(meta(), name), bootstrap);
+	const prior = { version: "0.0.1", integrity };
+	const released = meta();
+	released.versions[prior.version] = {
+		name,
+		version: prior.version,
+		dist: { integrity },
+	};
+	released["dist-tags"].latest = prior.version;
+	assert.deepEqual(latestEntry(released, name), prior);
+	for (const change of [
+		(r) => {
+			r["dist-tags"].latest = "99.0.0";
+			r.versions["99.0.0"] = { name, version: "99.0.0", dist: { integrity } };
+		},
+		(r) => {
+			r.versions[bootstrap.version].dist.integrity = "sha512-short";
+		},
+		(r) => {
+			r.versions[version] = {};
+		},
+	]) {
+		const r = meta();
+		change(r);
+		assert.throws(() => latestEntry(r, name));
+	}
+});
+
+test("attempt markers bind run, commit, rehearsal bytes and the predecessor", () => {
+	const context = {
+		runId: 6,
+		c: { sha, version, rehearsal: 1, archive: hex },
+	};
+	const message = body("runtime", context, bootstrap);
+	const tags =
+		(msg, target = sha) =>
+		(path) =>
+			path.startsWith("git/matching-refs/")
+				? [
+						{
+							ref: "refs/tags/" + marker("runtime"),
+							object: { type: "tag", sha: "t" },
+						},
+					]
+				: {
+						tag: marker("runtime"),
+						object: { type: "commit", sha: target },
+						message: msg,
+					};
+	assert.deepEqual(requireMarker("runtime", context, tags(message)), bootstrap);
+	for (const other of [
+		{ ...context, runId: 7 },
+		{ ...context, c: { ...context.c, rehearsal: 2 } },
+		{ ...context, c: { ...context.c, archive: "1".repeat(64) } },
 	])
-		assert.throws(() => config(JSON.stringify({ ...approved, [key]: value })));
-	assert.throws(() => config(undefined));
-	assert.throws(() => config(""));
-	const later = { ...approved, version: "1.2.0" };
-	later.previous = [
-		{ version: "1.1.9", integrity },
-		{ version: "0.9.0", integrity },
-	];
-	assert.deepEqual(config(JSON.stringify(later), "1.2.0"), later);
-	assert.throws(() => config(JSON.stringify(later)), /reviewed package.json/);
+		assert.throws(() => requireMarker("runtime", other, tags(message)));
+	assert.throws(() =>
+		requireMarker("runtime", context, tags(message, "b".repeat(40))),
+	);
+	assert.throws(() => requireMarker("runtime", context, () => []));
 });
 
 test("release version comes from both reviewed package manifests", () => {
@@ -266,25 +294,22 @@ test("publish ingress is dispatch-only, and initializer depends on verified runt
 	assert.match(flow, /claim-initializer:\n {4}needs: verify-runtime/);
 	for (const block of flow.split(/^ {2}(?=[a-z-]+:$)/m)) {
 		if (!block.includes("id-token: write")) continue;
-		assert.match(
-			block,
-			/^(publish-(runtime|initializer)|recover-initializer):/,
-		);
+		assert.match(block, /^publish-(runtime|initializer):/);
 		assert.match(block, /environment: npm-release/);
 		assert.doesNotMatch(block, /contents: write/);
 	}
-	assert.equal(flow.match(/\bid-token: write\b/g).length, 3);
+	assert.equal(flow.match(/\bid-token: write\b/g).length, 2);
+	assert.doesNotMatch(flow, /\bvars\./);
 	assert.doesNotMatch(flow, /npm stage publish/);
 });
 
-test("OIDC admission rejects stale or altered protected release evidence", () => {
+test("OIDC admission derives the rehearsal and rejects altered controls", () => {
 	const repo = "Takazudo/zudo-team-posts";
 	const pid = 1498986557;
 	const who = { type: "User", id: 128233, login: "Takazudo" };
 	const ref = "refs/heads/main";
 	const publisher = ".github/workflows/publish-team-posts.yml";
 	const rehearse = ".github/workflows/rehearse.yml";
-	const stamp = "2026-12-17T00:00:00Z";
 	const run = (id, path, status, conclusion) => ({
 		id,
 		repository: { id: pid, full_name: repo },
@@ -328,11 +353,27 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 			],
 		},
 		"branches/main": { commit: { sha }, protected: true },
+		"rulesets?per_page=100": [{ id: 4, target: "tag", enforcement: "active" }],
+		["actions/workflows/rehearse.yml/runs?branch=main&event=workflow_dispatch&status=success&head_sha=" +
+			sha +
+			"&per_page=100"]: {
+			workflow_runs: [run(1, rehearse, "completed", "success")],
+		},
+		"actions/runs/1/artifacts": {
+			artifacts: [
+				{
+					id: 9,
+					name: "pair-1-1",
+					expired: false,
+					expires_at: "2999-01-01T00:00:00Z",
+					digest: "sha256:" + hex,
+				},
+			],
+		},
 		"rulesets/4": {
 			id: 4,
 			target: "tag",
 			enforcement: "active",
-			updated_at: stamp,
 			bypass_actors: [],
 			conditions: {
 				ref_name: {
@@ -361,7 +402,6 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 		},
 	});
 	const env = {
-		TEAM_POSTS_RELEASE: JSON.stringify(approved),
 		GITHUB_REPOSITORY: repo,
 		GITHUB_REPOSITORY_ID: String(pid),
 		GITHUB_REF: ref,
@@ -376,7 +416,41 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 		GITHUB_TRIGGERING_ACTOR: "Takazudo",
 		GITHUB_RUN_ID: "6",
 	};
-	assert.equal(runtimeContext(env, (path) => snapshots()[path]).runId, 6);
+	const derived = runtimeContext(env, (path) => snapshots()[path]);
+	assert.equal(derived.runId, 6);
+	assert.deepEqual(derived.c, { sha, version, rehearsal: 1, archive: hex });
+	assert.equal(derived.artifact, 9);
+	// Main may move past the dispatched commit, but only forward.
+	const moved = snapshots();
+	moved["branches/main"].commit.sha = "c".repeat(40);
+	moved["compare/" + sha + "..." + "c".repeat(40)] = {
+		status: "ahead",
+		merge_base_commit: { sha },
+	};
+	assert.equal(runtimeContext(env, (path) => moved[path]).runId, 6);
+	assert.equal(
+		runtimeContext({ ...env, TEAM_POSTS_REHEARSAL: "1" }, (p) => snapshots()[p])
+			.c.rehearsal,
+		1,
+	);
+	assert.throws(() =>
+		runtimeContext(
+			{ ...env, TEAM_POSTS_REHEARSAL: "2" },
+			(p) => snapshots()[p],
+		),
+	);
+	const pattern = snapshots();
+	pattern["rulesets/4"].conditions.ref_name.include = [
+		"refs/tags/team-posts-attempt/**",
+	];
+	assert.equal(runtimeContext(env, (path) => pattern[path]).runId, 6);
+	assert.equal(
+		coversMarkers({
+			...pattern["rulesets/4"],
+			conditions: { ref_name: { include: ["refs/tags/*"], exclude: [] } },
+		}),
+		false,
+	);
 	for (const [path, mutate] of [
 		[
 			"actions/runs/6",
@@ -388,6 +462,40 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 			"branches/main",
 			(r) => {
 				r.commit.sha = "b".repeat(40);
+			},
+		],
+		[
+			"branches/main",
+			(r) => {
+				r.protected = false;
+			},
+		],
+		[
+			"actions/runs/1/artifacts",
+			(r) => {
+				r.artifacts[0].expired = true;
+			},
+		],
+		[
+			"actions/runs/1/artifacts",
+			(r) => {
+				r.artifacts[0].name = "pair-1-2";
+			},
+		],
+		[
+			"actions/workflows/rehearse.yml/runs?branch=main&event=workflow_dispatch&status=success&head_sha=" +
+				sha +
+				"&per_page=100",
+			(r) => {
+				r.workflow_runs = [];
+			},
+		],
+		[
+			"rulesets/4",
+			(r) => {
+				r.conditions.ref_name.include = [
+					"refs/tags/team-posts-attempt/0.0.1/runtime",
+				];
 			},
 		],
 		[
