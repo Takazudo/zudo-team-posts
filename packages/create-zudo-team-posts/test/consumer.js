@@ -205,7 +205,10 @@ try {
 			/Copyright \(c\) 2026 Takeshi Takatsudo/,
 		);
 		const guide = readFileSync(join(root, dest, "README.md"), "utf8");
-		assert.match(guide, /reverses 0009, 0008, 0007, 0006, 0005, 0003, 0002 and 0001/);
+		assert.match(
+			guide,
+			/reverses 0009, 0008, 0007, 0006, 0005, 0003, 0002 and 0001/,
+		);
 		assert.match(guide, /Never run the full rollback on hosted data/);
 		for (const path of ["node_modules", ".git"])
 			assert.ok(!existsSync(join(root, dest, path)));
@@ -519,6 +522,56 @@ try {
  `,
 	);
 	await run("node", ["gate.mjs"], app);
+	// Opt in to Git history with the documented route sources, gate off again.
+	writeFileSync(
+		join(app, "cloudflare.config.ts"),
+		current["cloudflare.config.ts"],
+	);
+	await run(
+		"npm",
+		[
+			"install",
+			"--no-audit",
+			"--no-fund",
+			"--ignore-scripts",
+			"@takazudo/zudo-artifacts-store@0.1.0",
+		],
+		app,
+	);
+	await run(
+		"node",
+		[
+			"--input-type=module",
+			"-e",
+			`
+ import {writeFileSync} from "node:fs";
+ import {gitRouteSource,routeSource} from "@takazudo/zudo-team-posts/routes";
+ writeFileSync("pages/index.tsx",routeSource("home",{gitHistory:true}));
+ writeFileSync("pages/git.tsx",gitRouteSource);
+ `,
+		],
+		app,
+	);
+	for (const task of ["routes:check", "typecheck", "build"])
+		await run("npm", ["run", task], app);
+	writeFileSync(
+		join(app, "git.mjs"),
+		`
+ import {worker,migrate} from "./local.mjs";
+ import assert from "node:assert/strict";
+ const mf=await worker();
+ try{
+ await migrate(await mf.getD1Database("DB"));
+ const url=await mf.ready;
+ const get=(path,accept="text/html")=>fetch(new URL(path,url),{headers:{Accept:accept},redirect:"manual"});
+ assert.equal((await get("/","application/json")).status,401);
+ assert.equal((await get("/ready")).status,204);
+ const access=await fetch(new URL("/git?action=access&id=x",url),{method:"POST",headers:{Origin:url.origin,Accept:"application/json"},redirect:"manual"});
+ assert.equal(access.status,401);
+ }finally{await mf.dispose()}
+ `,
+	);
+	await run("node", ["git.mjs"], app);
 	assert.equal(writes, 0);
 	console.log("External consumer passed, zero registry writes");
 } finally {

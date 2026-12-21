@@ -1,4 +1,8 @@
-# 0.3.0 (unreleased)
+# 0.3.1 (unreleased)
+
+Generate a private app pinned to runtime 0.3.1. `npm run routes:check` accepts the Git history home route and checks an optional `pages/git.tsx`.
+
+# 0.3.0
 
 Generate a private app pinned to runtime 0.3.0.
 
