@@ -24,6 +24,11 @@ const pages = {
 		"/session-panel-Long",
 	],
 };
+// Cloudflare adds its Web Analytics beacon to the live pages for the whole zone.
+const analytics = (url) =>
+	live &&
+	(url.startsWith("https://static.cloudflareinsights.com/beacon.min.js") ||
+		new URL(url).pathname === "/cdn-cgi/rum");
 const opened = [];
 const workers = [];
 const browser = await chromium.launch({
@@ -55,20 +60,25 @@ async function origin(name) {
 	return new URL(await mf.ready).origin;
 }
 
-// A new version takes a moment to reach every location.
+// Locations switch to a new version one by one, so one answer from it is not
+// enough: a later request can still reach the previous version.
 async function release(base) {
-	for (let attempt = 1; ; attempt++) {
+	const needed = live ? 6 : 1;
+	let version;
+	for (let attempt = 1, streak = 0; streak < needed; attempt++) {
 		try {
 			const response = await fetch(base + "/version.json");
 			assert.equal(response.status, 200);
-			const version = await response.json();
+			version = await response.json();
 			if (live) assert.equal(version.commit, commit);
-			return version;
+			streak++;
 		} catch (error) {
-			if (!live || attempt === 20) throw error;
-			await new Promise((done) => setTimeout(done, 10_000));
+			if (!live || attempt >= 40) throw error;
+			streak = 0;
 		}
+		if (streak < needed) await new Promise((done) => setTimeout(done, 5_000));
 	}
+	return version;
 }
 
 async function visit(name, base) {
@@ -97,13 +107,16 @@ async function visit(name, base) {
 			const page = await context.newPage();
 			const problems = [];
 			page.on("pageerror", (error) => problems.push(error.message));
-			page.on("requestfailed", (request) => problems.push(request.url()));
+			const report = (url, note = "") => {
+				if (!analytics(url)) problems.push(note + url);
+			};
+			page.on("requestfailed", (request) => report(request.url(), "failed "));
 			page.on("response", (response) => {
-				if (response.status() >= 400) problems.push(response.url());
+				if (response.status() >= 400) report(response.url());
 			});
 			page.on("request", (request) => {
 				if (/^https?:/.test(request.url()) && !request.url().startsWith(base))
-					problems.push("external " + request.url());
+					report(request.url(), "external ");
 			});
 			for (const path of pages[name]) {
 				const label = `${name}${path} ${width} ${colorScheme}`;
