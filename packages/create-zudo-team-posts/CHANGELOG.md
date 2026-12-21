@@ -1,4 +1,8 @@
-# 0.2.0 (unreleased)
+# 0.3.0 (unreleased)
+
+Generate a private app pinned to runtime 0.3.0.
+
+# 0.2.0
 
 Generate a private app pinned to runtime 0.2.0. Supersedes the unpublished 0.1.0 candidate.
 
