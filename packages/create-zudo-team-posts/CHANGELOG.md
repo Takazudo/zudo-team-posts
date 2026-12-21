@@ -4,6 +4,8 @@ Generate a private app pinned to runtime 0.3.1. `npm run routes:check` accepts t
 
 The generated host pins TypeScript 7.1.2 and `@cloudflare/workers-types` 5.20261217.1.
 
+Generated hosts include `public/favicon.svg` and `public/img/social-card.png`. The initializer copies those binary and SVG files unchanged.
+
 # 0.3.0
 
 Generate a private app pinned to runtime 0.3.0.

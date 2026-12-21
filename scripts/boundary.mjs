@@ -30,12 +30,26 @@ const files = readdirSync(assets, { recursive: true, withFileTypes: true })
 	.filter((f) => f.isFile())
 	.map((f) => join(f.parentPath, f.name).slice(assets.length))
 	.sort();
-assert.deepEqual(files, ["__zfb/routes.json", "team.css"]);
-for (const file of files)
+assert.deepEqual(files, [
+	"__zfb/routes.json",
+	"favicon.svg",
+	"img/social-card.png",
+	"team.css",
+]);
+for (const file of ["__zfb/routes.json", "team.css"])
 	assert.doesNotMatch(
 		read(assets + file),
 		/Yuki Mori|preview_sessions|tp_members|BETTER_AUTH_SECRET|Synthetic secret|data:|@import|url\(/i,
 	);
+assert.match(read(assets + "favicon.svg"), /prefers-color-scheme: dark/);
+assert.doesNotMatch(
+	read(assets + "favicon.svg"),
+	/https?:\/\/(?!www\.w3\.org\/2000\/svg)|data:/i,
+);
+const socialCard = readFileSync(assets + "img/social-card.png");
+assert.equal(socialCard.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+assert.equal(socialCard.readUInt32BE(16), 1200);
+assert.equal(socialCard.readUInt32BE(20), 630);
 assert.ok(
 	JSON.parse(read(assets + "__zfb/routes.json")).routes.every(
 		(r) => r.prerender === false,

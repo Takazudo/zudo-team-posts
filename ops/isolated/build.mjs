@@ -105,7 +105,15 @@ for (const [kind, values] of Object.entries({
 		);
 		writeFileSync(`${cwd}/protocol.tsx`, protocolSource);
 		mkdirSync(`${cwd}/pages`);
-		mkdirSync(`${cwd}/public`);
+		mkdirSync(`${cwd}/public/img`, { recursive: true });
+		copyFileSync(
+			resolve("examples/local/public/favicon.svg"),
+			`${cwd}/public/favicon.svg`,
+		);
+		copyFileSync(
+			resolve("examples/local/public/img/social-card.png"),
+			`${cwd}/public/img/social-card.png`,
+		);
 		for (const route of ["home", "account", "ready"])
 			writeFileSync(
 				`${cwd}/pages/${route === "home" ? "index" : route}.tsx`,

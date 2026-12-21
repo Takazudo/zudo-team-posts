@@ -47,7 +47,7 @@ The Linux job runs lint, runtime compilation, route drift checks, example and ad
 
 - `pnpm run docs` builds the zudo-doc navigation and installation page under `dist/docs`.
 - `pnpm run catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. The diagnostic disclosure stays in the catalog. The authenticated home has a keyboard-accessible account link. Browser tests compare its normal and focused states against a separate fixture in both modes.
-- `pnpm boundary` permits only the route manifest and compiled stylesheet as public assets. It installs a runtime tarball with its public peer in a temporary project outside the checkout and loads the exports there.
+- `pnpm boundary` permits the route manifest, compiled stylesheet, adaptive `favicon.svg` and `img/social-card.png` as public assets. It installs a runtime tarball with its public peer in a temporary project outside the checkout and loads the exports there.
 - `pnpm dry-run` reads only the prebuilt preview with the Cloudflare CLI. The example has no deployment workflow or target IDs. Never provision the example or expose its session mechanism to a real team.
 
 ## Toolchain
@@ -161,7 +161,7 @@ What the password grants:
 
 The pass is an `HttpOnly`, `SameSite=Lax`, host-only cookie named `__Host-tp-site-gate` (`tp-site-gate` on the plain-HTTP loopback preview). It lasts 12 hours, is bound to the password and the canonical origin, and becomes invalid when `SITE_PASSWORD` changes or when presented to another environment. The pass is a bearer value: **Lock site** removes it from that browser only and cannot revoke a copy taken elsewhere before its 12-hour expiry. To revoke every outstanding pass at once, rotate `SITE_PASSWORD`. Gate responses and every gated response are `private, no-store` with `Vary: Cookie`.
 
-Only three paths answer without a pass: the form at `/__site-gate` (GET shows it, POST checks the password), its stylesheet `/team.css`, and `/ready`, which reports readiness only. `POST /__site-gate/logout` clears the pass; signed-in or not, Your account shows **Lock site** while the gate is on. Login and logout accept only same-origin form posts, and the return address is limited to a path on the same site. Browsers asking for HTML receive the form with status 401; API, OAuth discovery, MCP, image and other non-HTML requests receive `401 {"error":"site_password_required"}` and never interactive HTML. Requests for any other host name, such as `workers.dev`, receive 403.
+Only four paths answer without a pass: the form at `/__site-gate` (GET shows it, POST checks the password), its stylesheet `/team.css`, the adaptive `/favicon.svg`, and `/ready`, which reports readiness only. `POST /__site-gate/logout` clears the pass; signed-in or not, Your account shows **Lock site** while the gate is on. Login and logout accept only same-origin form posts, and the return address is limited to a path on the same site. Browsers asking for HTML receive the form with status 401; API, OAuth discovery, MCP, image and other non-HTML requests receive `401 {"error":"site_password_required"}` and never interactive HTML. Requests for any other host name, such as `workers.dev`, receive 403.
 
 Google sign-in keeps working because the Lax pass accompanies the top-level callback navigation. Custom host pages that do not go through `handle` or `handleProtocol` must wrap their response with `siteGate(request, env, next)` from `@takazudo/zudo-team-posts/server`; prefer keeping all routes on the runtime wrappers.
 

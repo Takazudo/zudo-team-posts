@@ -34,7 +34,9 @@ function plan(dir, name, files = new Map()) {
 				throw Error("Invalid template: " + path);
 			files.set(
 				path,
-				readFileSync(source, "utf8").replaceAll("__team_name__", name),
+				/\.(png|ico)$/i.test(path)
+					? readFileSync(source)
+					: readFileSync(source, "utf8").replaceAll("__team_name__", name),
 			);
 		}
 	}

@@ -68,6 +68,7 @@ test("the password gate guards pages, protocols, images and static files", async
 		assert.equal(res.headers.get("x-robots-tag"), "noindex");
 		const body = await res.text();
 		assert.match(body, /<h1>Site password<\/h1>/);
+		assert.match(body, /rel="icon" href="\/favicon.svg"/);
 		assert.match(body, /action="\/__site-gate"/);
 		assert.ok(
 			body.includes(`name="back" value="${path.replaceAll("&", "&amp;")}"`),
@@ -101,6 +102,11 @@ test("the password gate guards pages, protocols, images and static files", async
 	assert.equal(css.status, 200);
 	assert.match(css.headers.get("content-type"), /text\/css/);
 	closed(css);
+	const icon = await request(origin, "/favicon.svg");
+	assert.equal(icon.status, 200);
+	assert.match(await icon.text(), /prefers-color-scheme: dark/);
+	closed(icon);
+	assert.equal((await request(origin, "/img/social-card.png")).status, 401);
 	assert.equal((await request(origin, "/ready")).status, 204);
 	const other = await mf.dispatchFetch(
 		origin.replace("127.0.0.1", "localhost") + "/",
