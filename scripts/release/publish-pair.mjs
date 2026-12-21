@@ -9,7 +9,7 @@ import {
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { api, evidence, owner, repo, repositoryId, source } from "./gate.mjs";
-import { digest, names, verifyBytes, version } from "./pack.mjs";
+import { digest, verifyBytes, version } from "./pack.mjs";
 
 export const workflow = ".github/workflows/publish-team-posts.yml";
 export { version };
@@ -34,60 +34,80 @@ const natural = (s) => {
 	return Number(s);
 };
 
-export function config(input, expected = version) {
-	assert.equal(typeof input, "string");
-	const result = JSON.parse(input);
-	assert.deepEqual(Object.keys(result).sort(), [
-		"archive",
-		"environment",
-		"manifest",
-		"previous",
-		"receipt",
-		"rehearsal",
-		"ruleUpdated",
-		"sha",
-		"tagRule",
-		"version",
-	]);
-	assert.equal(
-		result.version,
-		expected,
-		"Release setup must name the version in the reviewed package.json",
-	);
-	assert.match(result.sha, /^[a-f0-9]{40}$/);
-	for (const k of ["archive", "manifest", "receipt"])
-		assert.match(result[k], hex);
-	for (const k of ["environment", "rehearsal", "tagRule"]) {
-		assert.ok(Number.isSafeInteger(result[k]) && result[k] > 0, k);
-	}
-	assert.match(
-		result.ruleUpdated,
-		/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/,
-	);
-	assert.ok(Number.isFinite(Date.parse(result.ruleUpdated)));
-	assert.ok(Array.isArray(result.previous));
-	assert.equal(result.previous.length, 2);
-	for (const item of result.previous) {
-		assert.deepEqual(Object.keys(item).sort(), ["integrity", "version"]);
-		assert.ok(
-			reservation.test(item.version) ||
-				(semver.test(item.version) && older(item.version, expected)),
-			"previous must be the reviewed reservation or an older release",
-		);
-		assert.match(item.integrity, /^sha512-[a-zA-Z0-9+/]{86}==$/);
-	}
-	return result;
-}
-
 export const marker = (phase, v = version) =>
 	"team-posts-attempt/" + v + "/" + phase;
+const markerPattern = "refs/tags/team-posts-attempt/**";
+
+// Everything a publish needs is derived in CI from the dispatch itself: the
+// dispatched main commit, the owner's successful rehearsal of that exact
+// commit, its artifact, and the protected controls. No repository variable,
+// receipt or operator ledger is read.
 export function runtimeContext(env, request = api) {
-	const c = config(env.TEAM_POSTS_RELEASE);
-	dispatchEnv(env, c.sha);
-	const runId = currentRun(env, c.sha, request);
-	releaseControls(c, request);
-	const rehearsal = source(c.sha, c.rehearsal, request, true);
-	return { c, runId, rehearsal };
+	const sha = env.GITHUB_SHA;
+	assert.match(sha ?? "", /^[a-f0-9]{40}$/);
+	dispatchEnv(env, sha);
+	const runId = currentRun(env, sha, request);
+	releaseControls(request);
+	const head = mainContains(sha, request);
+	const run = env.TEAM_POSTS_REHEARSAL
+		? natural(env.TEAM_POSTS_REHEARSAL)
+		: latestRehearsal(sha, request);
+	const rehearsal = source(sha, run, request, true, head);
+	const artifact = rehearsalArtifact(rehearsal.run, request);
+	return {
+		c: { sha, version, rehearsal: rehearsal.run, archive: artifact.archive },
+		runId,
+		rehearsal,
+		artifact: artifact.id,
+	};
+}
+
+// The dispatched commit must still be on protected main. Main may move on
+// during the run without stranding a half-published pair.
+export function mainContains(sha, request = api) {
+	const main = request("branches/main");
+	assert.equal(main.protected, true);
+	const head = main.commit.sha;
+	if (head !== sha) {
+		const diff = request("compare/" + sha + "..." + head);
+		assert.equal(diff.status, "ahead", "Dispatched commit left main");
+		assert.equal(diff.merge_base_commit.sha, sha);
+	}
+	return head;
+}
+
+export function latestRehearsal(sha, request = api) {
+	const runs = request(
+		"actions/workflows/rehearse.yml/runs?branch=main&event=workflow_dispatch&status=success&head_sha=" +
+			sha +
+			"&per_page=100",
+	).workflow_runs.filter(
+		(r) =>
+			r.head_sha === sha &&
+			r.run_attempt === 1 &&
+			r.conclusion === "success" &&
+			r.actor.id === owner.id &&
+			r.triggering_actor.id === owner.id,
+	);
+	assert.ok(
+		runs.length > 0,
+		"Dispatch Rehearse candidate pair on this exact main commit first",
+	);
+	return Math.max(...runs.map((r) => r.id));
+}
+
+export function rehearsalArtifact(run, request = api) {
+	const [artifact, ...rest] = request(
+		"actions/runs/" + run + "/artifacts",
+	).artifacts.filter((a) => a.name === "pair-" + run + "-1");
+	assert.ok(artifact, "Rehearsal has no pair artifact");
+	assert.equal(rest.length, 0);
+	assert.equal(artifact.expired, false);
+	assert.ok(Date.parse(artifact.expires_at) > Date.now());
+	const archive = artifact.digest.replace(/^sha256:/, "");
+	assert.match(archive, hex);
+	assert.equal(artifact.digest, "sha256:" + archive);
+	return { id: artifact.id, archive };
 }
 
 export function dispatchEnv(env, sha) {
@@ -127,31 +147,38 @@ export function currentRun(env, sha, request = api) {
 	return runId;
 }
 
-// The tag rule and deployment environment of one reviewed release setup.
-export function releaseControls(c, request = api) {
-	const rule = request("rulesets/" + c.tagRule);
-	assert.equal(rule.id, c.tagRule);
-	assert.equal(rule.target, "tag");
-	assert.equal(rule.updated_at, c.ruleUpdated);
-	assert.equal(rule.enforcement, "active");
-	// One ruleset may keep protecting earlier versions' markers, but it must
-	// name exact marker tags only and include both markers of this version.
-	const include = rule.conditions.ref_name.include;
-	assert.equal(new Set(include).size, include.length);
-	for (const name of include) assert.match(name, markerName);
-	for (const p of phaseNames)
-		assert.ok(include.includes("refs/tags/" + marker(p)));
-	assert.deepEqual(rule.conditions.ref_name.exclude, []);
-	assert.deepEqual(rule.rules.map((r) => r.type).sort(), [
-		"deletion",
-		"update",
-	]);
-	// An authenticated operator must additionally check no bypass actors when
-	// the read-only workflow token omits that field.
-	if (Object.hasOwn(rule, "bypass_actors"))
-		assert.deepEqual(rule.bypass_actors, []);
+// A tag ruleset must protect both attempt markers of this version from update
+// and deletion, either by exact name or by the marker namespace pattern.
+export function coversMarkers(rule) {
+	if (rule.target !== "tag" || rule.enforcement !== "active") return false;
+	const include = rule.conditions?.ref_name?.include ?? [];
+	if (new Set(include).size !== include.length) return false;
+	if (!include.every((n) => n === markerPattern || markerName.test(n)))
+		return false;
+	if (
+		!include.includes(markerPattern) &&
+		!phaseNames.every((p) => include.includes("refs/tags/" + marker(p)))
+	)
+		return false;
+	if ((rule.conditions.ref_name.exclude ?? []).length !== 0) return false;
+	const types = rule.rules.map((r) => r.type);
+	if (!types.includes("update") || !types.includes("deletion")) return false;
+	// The read-only workflow token may omit bypass actors; when present they
+	// must be empty.
+	return (
+		!Object.hasOwn(rule, "bypass_actors") || rule.bypass_actors.length === 0
+	);
+}
+
+export function releaseControls(request = api) {
+	const tagRules = request("rulesets?per_page=100").filter(
+		(r) => r.target === "tag" && r.enforcement === "active",
+	);
+	assert.ok(
+		tagRules.some((r) => coversMarkers(request("rulesets/" + r.id))),
+		"No active tag ruleset protects this version's attempt markers",
+	);
 	const deployment = request("environments/npm-release");
-	assert.equal(deployment.id, c.environment);
 	assert.equal(deployment.name, "npm-release");
 	assert.deepEqual(deployment.deployment_branch_policy, {
 		protected_branches: false,
@@ -181,23 +208,32 @@ export function ref(phase, request = api) {
 	return matches[0];
 }
 
-export function body(phase, context) {
+export function body(phase, context, prior) {
 	return JSON.stringify({
 		phase,
 		run: context.runId,
 		attempt: 1,
-		receipt: digest(Buffer.from(JSON.stringify(context.c))),
+		sha: context.c.sha,
+		version: context.c.version,
+		rehearsal: context.c.rehearsal,
+		archive: context.c.archive,
+		previous: prior,
 	});
 }
 
+// Returns the predecessor recorded when the marker was claimed.
 export function requireMarker(phase, context, request = api) {
 	const at = ref(phase, request);
+	assert.ok(at, "Missing attempt marker for " + phase);
 	assert.equal(at.object.type, "tag");
 	const tag = request("git/tags/" + at.object.sha);
 	assert.equal(tag.tag, marker(phase));
 	assert.equal(tag.object.type, "commit");
 	assert.equal(tag.object.sha, context.c.sha);
-	assert.equal(tag.message, body(phase, context));
+	const { previous: prior } = JSON.parse(tag.message);
+	assert.deepEqual(Object.keys(prior).sort(), ["integrity", "version"]);
+	assert.equal(tag.message, body(phase, context, prior));
+	return prior;
 }
 
 function post(path, input) {
@@ -289,14 +325,32 @@ export function assertPrevious(record, name, entry, target = version) {
 	);
 }
 
-export async function previous(name, entry) {
+async function packument(name) {
 	const response = await request(registry + pkgPath(name));
-	assert.equal(
-		response.status,
-		200,
-		"Expected the independently verified reservation or previous release",
+	assert.equal(response.status, 200, "Expected an existing npm package");
+	return response.json();
+}
+
+// The predecessor is whatever npm currently serves as latest, provided it is
+// an older release or the reviewed reservation.
+export function latestEntry(record, name) {
+	const latest = record["dist-tags"].latest;
+	const entry = {
+		version: latest,
+		integrity: record.versions[latest]?.dist?.integrity,
+	};
+	assert.ok(
+		reservation.test(entry.version) ||
+			(semver.test(entry.version) && older(entry.version, version)),
+		"npm latest must be an older release or the reservation",
 	);
-	assertPrevious(await response.json(), name, entry);
+	assert.match(entry.integrity ?? "", /^sha512-[a-zA-Z0-9+/]{86}==$/);
+	assertPrevious(record, name, entry);
+	return entry;
+}
+
+export async function previous(name, entry) {
+	assertPrevious(await packument(name), name, entry);
 }
 
 export function proofClaims(name, sha, run, archive) {
@@ -359,6 +413,7 @@ export function proofClaims(name, sha, run, archive) {
 export async function readback(
 	pack,
 	context,
+	prior,
 	output,
 	recheck = () => runtimeContext(process.env),
 ) {
@@ -378,8 +433,7 @@ export async function readback(
 		if (!item) continue;
 		if (
 			record["dist-tags"].latest !== version &&
-			record["dist-tags"].latest ===
-				context.c.previous[names.indexOf(name)].version
+			record["dist-tags"].latest === prior.version
 		)
 			continue;
 		assert.equal(record["dist-tags"].latest, version);
@@ -455,27 +509,20 @@ if (import.meta.main) {
 	const [action, phase, candidate, arg] = process.argv.slice(2);
 	const context = runtimeContext(process.env);
 	if (action === "locate") {
-		const rs = api(`actions/runs/${context.rehearsal.run}/artifacts`).artifacts;
-		const [artifact, ...rest] = rs.filter(
-			(a) => a.name === `pair-${context.rehearsal.run}-1`,
-		);
-		assert.equal(rest.length, 0);
-		assert.equal(artifact.expired, false);
-		assert.equal(artifact.digest, "sha256:" + context.c.archive);
-		assert.ok(Date.parse(artifact.expires_at) > Date.now());
 		appendFileSync(
 			process.env.GITHUB_OUTPUT,
-			`artifact=${artifact.id}\narchive=${context.c.archive}\nversion=${context.c.version}\n`,
+			`artifact=${context.artifact}\narchive=${context.c.archive}\nversion=${context.c.version}\nrehearsal=${context.c.rehearsal}\n`,
 		);
 	} else {
 		const idx = phaseNames.indexOf(phase);
 		assert.ok(idx >= 0);
 		const artifactId = natural(process.env.CANDIDATE_ARTIFACT);
+		assert.equal(artifactId, context.artifact);
 		evidence(
 			context.rehearsal,
 			artifactId,
 			context.c.archive,
-			context.c.manifest,
+			digest(readFileSync(resolve(candidate, "manifest.json"))),
 			candidate,
 		);
 		const packs = JSON.parse(
@@ -488,20 +535,20 @@ if (import.meta.main) {
 				undefined,
 				"Existing or uncertain attempt: reconcile; no retry",
 			);
-			await previous(pack.name, context.c.previous[idx]);
 			if (idx === 1) requireMarker("runtime", context);
+			const prior = latestEntry(await packument(pack.name), pack.name);
 			assert.deepEqual(runtimeContext(process.env), context);
 			const newTag = post("git/tags", {
 				tag: marker(phase),
-				message: body(phase, context),
+				message: body(phase, context, prior),
 				object: context.c.sha,
 				type: "commit",
 			});
 			post("git/refs", { ref: "refs/tags/" + marker(phase), sha: newTag.sha });
 			requireMarker(phase, context);
 		} else if (action === "submit") {
-			requireMarker(phase, context);
-			await previous(pack.name, context.c.previous[idx]);
+			const prior = requireMarker(phase, context);
+			await previous(pack.name, prior);
 			if (idx === 1) requireMarker("runtime", context);
 			assert.deepEqual(runtimeContext(process.env), context);
 			appendFileSync(
@@ -510,8 +557,8 @@ if (import.meta.main) {
 			);
 		} else {
 			assert.equal(action, "verify");
-			requireMarker(phase, context);
-			await readback(pack, context, arg);
+			const prior = requireMarker(phase, context);
+			await readback(pack, context, prior, arg);
 		}
 	}
 }
