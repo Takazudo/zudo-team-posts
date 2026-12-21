@@ -109,11 +109,16 @@ try {
 			const alert = page.getByRole("alert");
 			assert.match(await alert.innerText(), /did not match/);
 			// Chromium applies autofocus in a later task than the load event.
-			await page.waitForFunction(
-				() => document.activeElement?.id === "feedback",
-				null,
-				{ timeout: 5000 },
-			);
+			// waitForFunction can miss that focus in macOS Chromium even after it lands.
+			let feedbackFocused = false;
+			for (let attempt = 0; attempt < 50; attempt++) {
+				feedbackFocused = await page.evaluate(
+					() => document.activeElement?.id === "feedback",
+				);
+				if (feedbackFocused) break;
+				await page.waitForTimeout(100);
+			}
+			assert.equal(feedbackFocused, true);
 			await page.screenshot({ path: `${out}/gate-error-${tag}.png` });
 			await page.getByLabel("Password").fill(password);
 			await page.getByRole("button", { name: "Enter site" }).click();
