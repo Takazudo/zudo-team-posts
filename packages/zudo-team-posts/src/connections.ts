@@ -1,7 +1,15 @@
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { StudioMark } from "./studio.js";
-import { identity, sameOrigin, type Identity, type Bindings } from "./auth.js";
-import { brandHead } from "./account.js";
+import {
+	type Bindings,
+	type Identity,
+	identity,
+	issueCode,
+	redeem,
+	sameOrigin,
+} from "./auth.js";
+import { brandHead, connectionCodeError, connectionSignIn } from "./account.js";
+import { gateMessages, mcpSignInAllowed, type SiteAccess } from "./gate.js";
 import type { Grant } from "./domain.js";
 
 import { type Client, clientFor, permissions } from "./registry.js";
@@ -173,6 +181,57 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 	);
 }
 
+function redirect(location: string, source?: Response) {
+	const response = new Response(null, {
+		status: 303,
+		headers: { ...headers, Location: location },
+	});
+	for (const cookie of source?.headers.getSetCookie() ?? [])
+		response.headers.append("Set-Cookie", cookie);
+	return response;
+}
+const codeRequestFloor = 2000;
+// Your account is behind the site password, so a member who arrives through the
+// MCP flow signs in on the authorization page itself. Existing members only.
+async function signIn(request: Request, env: Bindings, client: Client) {
+	const url = new URL(request.url);
+	const sent = url.searchParams.has("sent");
+	url.searchParams.delete("sent");
+	const back = url.pathname + url.search;
+	const view = (status = 200, message?: string) =>
+		new Response(
+			connectionSignIn({
+				client: client.id,
+				action: back,
+				sent: sent && !message,
+				message,
+			}),
+			{
+				status,
+				headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
+			},
+		);
+	if (request.method === "GET") return view();
+	if (!(await mcpSignInAllowed(request, env))) {
+		const limited = view(429, gateMessages.limited);
+		limited.headers.set("Retry-After", "60");
+		return limited;
+	}
+	const fields = await form(request);
+	const action = fields?.get("action");
+	if (action === "request") {
+		// Only an eligible address reaches the mail service. Anyone can post here,
+		// so hold every answer long enough that its timing does not name members.
+		await Promise.all([
+			issueCode(env, fields?.get("email")?.trim().toLowerCase() ?? ""),
+			new Promise((done) => setTimeout(done, codeRequestFloor)),
+		]);
+		return redirect(back + "&sent=1");
+	}
+	if (action !== "verify") return error(401, "unauthorized");
+	const session = await redeem(env, fields?.get("code")?.trim() ?? "", true);
+	return session?.ok ? redirect(back, session) : view(400, connectionCodeError);
+}
 function allowed(client: Client, scope: string) {
 	const values = scope.split(" ");
 	return (
@@ -185,6 +244,7 @@ export async function authorization(
 	request: Request,
 	env: Bindings,
 	clients: readonly Client[],
+	access: SiteAccess = "site",
 ) {
 	const url = new URL(request.url),
 		path = url.pathname,
@@ -233,6 +293,8 @@ export async function authorization(
 		const verifier = params.get("code_verifier") ?? "",
 			code = params.get("code"),
 			audience = params.get("resource");
+		if (access === "mcp" && audience === issuer + "/api/v1")
+			return error(401, "site_password_required");
 		if (
 			!client ||
 			!code ||
@@ -276,9 +338,11 @@ export async function authorization(
 	if (!sameOrigin(request, env) || (!get && request.method !== "POST"))
 		return error(403, "forbidden");
 	const member = await identity(request, env);
-	if (!member) return error(401, "unauthorized");
+	if (path === "/connections")
+		return member
+			? connections(request, env, member)
+			: error(401, "unauthorized");
 	const now = Date.now();
-	if (path === "/connections") return connections(request, env, member);
 	const p = url.searchParams,
 		client = clientFor(clients, p.get("client_id"), p.get("redirect_uri"));
 	const challenge = p.get("code_challenge") ?? "",
@@ -297,6 +361,12 @@ export async function authorization(
 		!allowed(client, scope)
 	)
 		return invalid();
+	if (!member) {
+		if (access === "mcp") return signIn(request, env, client);
+		return get && request.headers.get("Accept")?.includes("text/html")
+			? redirect("/account?back=" + encodeURIComponent(path + url.search))
+			: error(401, "unauthorized");
+	}
 	const requested = permissions.filter((s) => scope.split(" ").includes(s));
 	const consent = (message = "") => {
 		return page(

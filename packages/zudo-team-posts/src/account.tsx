@@ -69,6 +69,8 @@ export const errors = {
 		"The invitation could not be confirmed. The code may still work. Check Invitations and wait one minute before resending.",
 };
 export type AccountError = keyof typeof errors;
+export const connectionCodeError =
+	"That code is invalid or expired. Request a new sign-in code.";
 export type AccountSubmission =
 	| { action: "google" | "connect-google"; back?: string }
 	| { action: "request"; email: string; back?: string }
@@ -226,6 +228,67 @@ function person(me: Identity) {
 			? "/account?image=" + encodeURIComponent(me.id)
 			: undefined,
 	};
+}
+function CodeForms(props: { action: string; back?: string; sent: boolean }) {
+	const back = props.back !== undefined && (
+		<input type="hidden" name="back" value={props.back} />
+	);
+	return (
+		<>
+			{props.sent && <p>If eligible, check your email for a code.</p>}
+			<form class="fields" method="post" action={props.action}>
+				{back}
+				<label>
+					Email
+					<input type="email" name="email" required maxlength={254} />
+				</label>
+				<button type="submit" name="action" value="request">
+					Send code
+				</button>
+			</form>
+			<h2>Use a code</h2>
+			<form class="fields" method="post" action={props.action}>
+				{back}
+				<label>
+					{props.back === undefined
+						? "Sign-in code"
+						: "Sign-in or invitation code"}
+					<input id="code" name="code" required autocomplete="one-time-code" />
+				</label>
+				<button type="submit" class="primary" name="action" value="verify">
+					Continue
+				</button>
+			</form>
+		</>
+	);
+}
+/** The sign-in form on its own, for a member connecting an MCP client. */
+export function connectionSignIn(props: {
+	client: string;
+	action: string;
+	sent: boolean;
+	message?: string;
+}) {
+	return page(
+		<div class="tp account" data-screen="signin">
+			<header>
+				<span class="line">
+					<StudioMark />
+					Team Posts
+				</span>
+			</header>
+			<main>
+				{props.message && (
+					<p id="feedback" role="alert" tabindex={-1} autofocus>
+						{props.message}
+					</p>
+				)}
+				<h1>Sign in</h1>
+				<p>Sign in to review access for {props.client}.</p>
+				<CodeForms action={props.action} sent={props.sent} />
+			</main>
+		</div>,
+	);
 }
 function account({
 	viewer: me,
@@ -428,38 +491,7 @@ function account({
 								</p>
 							</form>
 						)}
-						{sent && <p>If eligible, check your email for a code.</p>}
-						<form class="fields" method="post" action="/account">
-							<input type="hidden" name="back" value={back} />
-							<label>
-								Email
-								<input type="email" name="email" required maxlength={254} />
-							</label>
-							<button type="submit" name="action" value="request">
-								Send code
-							</button>
-						</form>
-						<h2>Use a code</h2>
-						<form class="fields" method="post" action="/account">
-							<input type="hidden" name="back" value={back} />
-							<label>
-								Sign-in or invitation code
-								<input
-									id="code"
-									name="code"
-									required
-									autocomplete="one-time-code"
-								/>
-							</label>
-							<button
-								type="submit"
-								class="primary"
-								name="action"
-								value="verify"
-							>
-								Continue
-							</button>
-						</form>
+						<CodeForms action="/account" back={back} sent={sent} />
 					</>
 				)}
 				{siteGate && (

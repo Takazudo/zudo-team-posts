@@ -6,7 +6,15 @@ import { migrate, worker } from "../scripts/local.mjs";
 const password = "synthetic gate passphrase";
 const out = "dist/evidence/site-gate";
 mkdirSync(out, { recursive: true });
-const gated = await worker(false, undefined, [], undefined, { password });
+const client = {
+	id: "notes",
+	redirect: "https://client.example.test/callback",
+	scopes: ["read", "draft", "publish"],
+};
+const gated = await worker(false, undefined, [client], undefined, {
+	password,
+	limit: 100,
+});
 const open = await worker(false);
 const browser = await chromium.launch({
 	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
@@ -63,6 +71,34 @@ try {
 	await migrate(await open.getD1Database("DB"));
 	const gateUrl = String(await gated.ready);
 	const openUrl = String(await open.ready);
+	// Enroll the synthetic administrator; the MCP sign-in accepts members only.
+	const post = (path, values, cookie = "") =>
+		fetch(gateUrl + path, {
+			method: "POST",
+			redirect: "manual",
+			headers: { Origin: new URL(gateUrl).origin, Cookie: cookie },
+			body: new URLSearchParams(values),
+		});
+	const cookieOf = (response) =>
+		response.headers.get("set-cookie").split(";")[0];
+	const pass = cookieOf(await post("__site-gate", { password }));
+	await post(
+		"account",
+		{ action: "request", email: "admin@example.test" },
+		pass,
+	);
+	const session = cookieOf(
+		await post(
+			"account",
+			{ action: "verify", code: gated.messages.at(-1).code },
+			pass,
+		),
+	);
+	await post(
+		"account",
+		{ action: "profile", name: "Yuki Mori" },
+		`${pass}; ${session}`,
+	);
 	for (const colorScheme of ["light", "dark"])
 		for (const width of [390, 1440]) {
 			const tag = `${colorScheme}-${width}`;
@@ -142,8 +178,75 @@ try {
 			assert.deepEqual(await visitor.cookies(), []);
 			assert.equal((await page.goto(gateUrl + "account")).status(), 401);
 			await page.screenshot({ path: `${out}/gate-logout-${tag}.png` });
-			report.push({ tag, expected, initial });
 			await visitor.close();
+
+			// An MCP client sends the member straight to the authorization page.
+			const connecting = await browser.newContext(options);
+			const app = await connecting.newPage();
+			const authorize = new URL("oauth/authorize", gateUrl);
+			authorize.search = new URLSearchParams({
+				client_id: client.id,
+				redirect_uri: client.redirect,
+				resource: new URL("api/mcp", gateUrl).href,
+				scope: "read draft publish",
+				state: "example",
+				response_type: "code",
+				code_challenge: "b".repeat(43),
+				code_challenge_method: "S256",
+			});
+			const shot = async (name) => {
+				assert.equal((await probe(app)).overflow, false, `${tag} ${name}`);
+				await app.screenshot({
+					path: `${out}/mcp-${name}-${tag}.png`,
+					fullPage: true,
+				});
+			};
+			assert.equal((await app.goto(authorize.href)).status(), 200);
+			assert.equal(await app.locator("h1").innerText(), "Sign in");
+			const signIn = await probe(app);
+			for (const part of ["body", "main", "h1", "label", "input"])
+				for (const key of comparable)
+					assert.equal(
+						signIn[part][key],
+						expected[part][key],
+						`${tag} MCP sign-in ${part} ${key}`,
+					);
+			assert.equal(signIn.main.width, expected.main.width, tag);
+			await shot("sign-in");
+			await app.getByLabel("Email").fill("admin@example.test");
+			await app.getByRole("button", { name: "Send code" }).click();
+			await app.getByText("If eligible, check your email").waitFor();
+			await shot("code-sent");
+			const { code } = gated.messages.at(-1);
+			await app.getByLabel("Sign-in code").fill("0".repeat(32));
+			await app.getByRole("button", { name: "Continue" }).click();
+			await app.getByRole("alert").waitFor();
+			await shot("code-error");
+			await app.getByLabel("Sign-in code").fill(code);
+			await app.getByRole("button", { name: "Continue" }).click();
+			await app.getByRole("heading", { name: "Connect an app" }).waitFor();
+			assert.equal(app.url(), authorize.href);
+			await shot("consent");
+			await app.getByRole("button", { name: "Deny" }).click();
+			const link = app.getByRole("link", { name: "Continue to notes" });
+			await link.waitFor();
+			assert.match(await link.getAttribute("href"), /error=access_denied/);
+			await shot("denied");
+			await app.goto(authorize.href);
+			await app
+				.getByRole("checkbox", { name: "Read published team articles" })
+				.check();
+			await app.getByRole("button", { name: "Allow selected" }).click();
+			await link.waitFor();
+			assert.match(await link.getAttribute("href"), /[?&]code=/);
+			await shot("allowed");
+			// The member session opens nothing else on the gated site.
+			assert.equal((await app.goto(gateUrl + "account")).status(), 401);
+			assert.equal(await app.locator("h1").innerText(), "Site password");
+			await connecting.close();
+			// Codes are limited to one a minute per address.
+			await (await gated.getD1Database("DB")).exec("DELETE FROM tp_codes");
+			report.push({ tag, expected, initial, signIn });
 			await other.close();
 		}
 	writeFileSync(`${out}/computed.json`, JSON.stringify(report, null, 2));
