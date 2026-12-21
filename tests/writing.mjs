@@ -1,4 +1,5 @@
 import { placeholderContrast } from "./placeholder.mjs";
+import { docEnd, docStart, undo } from "./browser-keys.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -282,7 +283,7 @@ try {
 	await page.waitForSelector(".cm-content");
 	await record(page);
 	await body.click();
-	await page.keyboard.press("Control+End");
+	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText("!");
 	await page.locator('header [data-sync-status][data-state="saving"]').waitFor({ state: "attached" });
 	await synced(page);
@@ -435,7 +436,7 @@ try {
 	await record(page);
 	await page.context().setOffline(true);
 	await body.click();
-	await page.keyboard.press("Control+End");
+	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText("\noffline line");
 	await page
 		.locator('header [data-sync-status][data-state="offline"]')
@@ -479,11 +480,11 @@ try {
 	await tab.goto(page.url());
 	await tab.waitForSelector(".cm-content");
 	await tab.locator("#mount .cm-content").click();
-	await tab.keyboard.press("Control+Home");
+	await tab.keyboard.press(docStart);
 	await tab.keyboard.insertText("Top. ");
 	await synced(tab);
 	await body.click();
-	await page.keyboard.press("Control+End");
+	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText(" bottom");
 	await synced(page);
 	const merged = (await draftRow(id)).body;
@@ -532,7 +533,7 @@ try {
 	await delay(peerPage, 1);
 	assert.equal(await peerPage.locator('a[href="/?view=team"]').count(), 0);
 	await body.click();
-	await page.keyboard.press("Control+Home");
+	await page.keyboard.press(docStart);
 	await page.keyboard.press("ArrowDown");
 	await page.keyboard.press("End");
 	await page.keyboard.insertText("!");
@@ -612,7 +613,7 @@ try {
 	// Preferences: gear from expanded mode, then back with draft, cursor, undo and mode.
 	await page.click("#zoom");
 	await body.click();
-	await page.keyboard.press("Control+End");
+	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText(" undoable");
 	const cursor = await page.evaluate(() => getSelection().anchorOffset);
 	await page.click("#editor-settings");
@@ -656,7 +657,7 @@ try {
 	const desk = await page.locator("#desk").boundingBox();
 	assert.deepEqual([desk.x, desk.y, desk.width, desk.height], [0, 0, 1440, 850]);
 	await shot(page, "back-to-editor");
-	await page.keyboard.press("Control+z");
+	await page.keyboard.press(undo);
 	await page.waitForFunction(
 		() => !document.querySelector("#mount .cm-content").innerText.includes("undoable"),
 	);
@@ -708,7 +709,7 @@ try {
 	assert.match((await draftRow(shared.id)).body, /asset:/);
 	await shot(page, "private-media");
 	await body.click();
-	await page.keyboard.press("Control+End");
+	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText(
 		'\n## Using `tools`\n<Tabs>\n<TabItem label="First">A</TabItem>\n<TabItem label="Second" default>Run `pnpm`</TabItem>\n</Tabs>',
 	);
