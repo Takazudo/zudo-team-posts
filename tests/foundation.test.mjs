@@ -121,7 +121,18 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	assert.doesNotMatch(html, /Session details|Local preview/);
 	assert.match(html, /<h1>Welcome, Yuki Mori<\/h1>/);
 	assert.doesNotMatch(html, /<script/);
+	assert.match(html, /property="og:image" content="\/img\/social-card.png"/);
+	assert.match(html, /property="og:site_name" content="Team Posts"/);
+	assert.match(html, /name="twitter:card" content="summary_large_image"/);
+	assert.match(html, /rel="icon" href="\/favicon.svg"/);
 	assert.match(await request("/team.css", 200), /\.flex\s*\{/);
+	assert.match(await request("/favicon.svg", 200), /prefers-color-scheme: dark/);
+	const social = await fetch(new URL("/img/social-card.png", url));
+	assert.equal(social.status, 200);
+	const png = Buffer.from(await social.arrayBuffer());
+	assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+	assert.equal(png.readUInt32BE(16), 1200);
+	assert.equal(png.readUInt32BE(20), 630);
 	assert.deepEqual(JSON.parse(await request("/", 401)), {
 		error: "unauthorized",
 	});

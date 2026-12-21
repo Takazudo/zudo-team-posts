@@ -18,7 +18,7 @@ export interface SiteGateBindings {
 export const gatePath = "/__site-gate";
 export const gateLogoutPath = "/__site-gate/logout";
 // Login UI resources served without the gate cookie. Keep this list minimal.
-const gateResources = new Set(["/team.css"]);
+const gateResources = new Set(["/team.css", "/favicon.svg"]);
 const ttl = 43200;
 const minimumPassword = 12;
 const label = "team-posts-site-gate/v1";

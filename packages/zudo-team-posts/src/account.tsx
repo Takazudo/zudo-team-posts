@@ -12,13 +12,21 @@ export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 	email: string;
 };
 export const colors = { pine: "#155c54", blue: "#3564a6", plum: "#883f80" };
+export const brandHead =
+	'<link rel="icon" href="/favicon.svg" type="image/svg+xml">' +
+	'<meta property="og:site_name" content="Team Posts">' +
+	'<meta property="og:image" content="/img/social-card.png">' +
+	'<meta property="og:image:width" content="1200">' +
+	'<meta property="og:image:height" content="630">' +
+	'<meta name="twitter:card" content="summary_large_image">' +
+	'<meta name="twitter:image" content="/img/social-card.png">';
 export function page(content: Parameters<typeof renderToString>[0]) {
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	const markup = renderToString(content).replace(
 		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title><link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
 }
 export function home(name: string, accountHref = "/account") {
 	return (

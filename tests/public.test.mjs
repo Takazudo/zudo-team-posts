@@ -114,7 +114,11 @@ test("only the approved current team revision and its referenced PNG are public"
 	await change("enable", 0, 400, null, admin, origin, "");
 	await change("approve", 0, 409, 1);
 	await change("enable", 0, 303);
-	assert.match(await (await get("/public", 200)).text(), /No public articles/);
+	const guestHome = await (await get("/public", 200)).text();
+	assert.match(guestHome, /No public articles/);
+	assert.match(guestHome, /property="og:image" content="\/img\/social-card.png"/);
+	assert.match(guestHome, /name="twitter:card" content="summary_large_image"/);
+	assert.match(guestHome, /rel="icon" href="\/favicon.svg"/);
 	await change("approve", 1, 409, 2);
 	await change("approve", 1, 303, 1);
 	const list = await (await get("/public", 200)).text();

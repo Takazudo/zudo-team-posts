@@ -155,6 +155,9 @@ const directory = `${output("app")}/assets`;
 assert.deepEqual(readdirSync(directory, { recursive: true }).sort(), [
 	"__zfb",
 	"__zfb/routes.json",
+	"favicon.svg",
+	"img",
+	"img/social-card.png",
 	"team.css",
 ]);
 for (const file of ["__zfb/routes.json", "team.css"])

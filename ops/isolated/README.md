@@ -23,7 +23,8 @@ command creates resources, uploads a version, installs a sender or sends mail.
 
 Inspect both `{app,mail}/.cloudflare/output/v1/workers/default/worker.config.json`
 under the printed directory. The app bundle contains the adapter and server.
-The only public files are compiled team.css and __zfb/routes.json. The mail
+The public files are compiled team.css, __zfb/routes.json, favicon.svg and
+img/social-card.png. The mail
 bundle has one self-contained JS module and no assets. Packaging uses the
 Cloudflare Build Output utilities pinned through the ZFB adapter. The Node
 resolver flag selects those exact dependencies. Recheck them on toolchain upgrades.

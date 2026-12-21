@@ -4,6 +4,8 @@
 
 The runtime depends on `diff` 9.0.0.
 
+HTML pages emit the adaptive `/favicon.svg` icon and Open Graph tags for `/img/social-card.png` (`twitter:card=summary_large_image`, `og:site_name`). Hosts ship those files from `public/`. With the password gate on, `/favicon.svg` is served without a pass so the gate page can show the icon.
+
 # 0.3.0
 
 Optional Git checkpoint history. Migration 0009 records a delivery intent for each saved checkpoint of an opted-in post, and the optional `./delivery` entry delivers it to a private Cloudflare Artifacts repository through the optional peer `@takazudo/zudo-artifacts-store` ^0.1.0. Owners turn it on, pause, resume and retry from History. Owners and co-editors get read tokens and per-version ZIP export. Autosaves never push, and posts that are not opted in record nothing.

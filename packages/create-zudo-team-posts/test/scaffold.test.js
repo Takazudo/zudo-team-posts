@@ -77,6 +77,14 @@ test("offline creation, safe repeat and symlink ancestry", (t) => {
 		),
 	);
 	assert.ok(existsSync(join(app, ".gitignore")));
+	assert.deepEqual(
+		readFileSync(join(app, "public/img/social-card.png")),
+		readFileSync(new URL("../template/v1/public/img/social-card.png", import.meta.url)),
+	);
+	assert.equal(
+		readFileSync(join(app, "public/favicon.svg"), "utf8"),
+		readFileSync(new URL("../template/v1/public/favicon.svg", import.meta.url), "utf8"),
+	);
 	assert.ok(!existsSync(join(app, ".git")));
 	assert.ok(!existsSync(join(app, "node_modules")));
 	writeFileSync(join(app, "mine"), "unchanged");
