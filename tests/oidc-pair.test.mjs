@@ -441,7 +441,7 @@ test("OIDC admission derives the rehearsal and rejects altered controls", () => 
 	);
 	const pattern = snapshots();
 	pattern["rulesets/4"].conditions.ref_name.include = [
-		"refs/tags/team-posts-attempt/**",
+		"refs/tags/team-posts-attempt/**/*",
 	];
 	assert.equal(runtimeContext(env, (path) => pattern[path]).runId, 6);
 	assert.equal(

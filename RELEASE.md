@@ -33,7 +33,7 @@ Each package gets one create-only annotated tag, `team-posts-attempt/<version>/<
 | --- | --- |
 | npm trusted publisher, both packages | owner `Takazudo`, repository `zudo-team-posts`, workflow `publish-team-posts.yml`, environment `npm-release` |
 | GitHub environment `npm-release` | deployment branch policy `main` only, admin bypass off, no reviewers, no secrets or variables |
-| Tag ruleset | active, include `refs/tags/team-posts-attempt/**`, rules update and deletion, no exclusions, no bypass, creation not restricted |
+| Tag ruleset | active, include `refs/tags/team-posts-attempt/**/*` (GitHub needs `/**/*` to match `<version>/<phase>` tags), rules update and deletion, no exclusions, no bypass, creation not restricted |
 | Main protection | PR required, checks `foundation`, `initializer`, `pair`, no force push or deletion |
 
 The workflow also accepts a tag ruleset that lists this version's two marker names exactly. No npm token or repository secret is used.

@@ -36,7 +36,12 @@ const natural = (s) => {
 
 export const marker = (phase, v = version) =>
 	"team-posts-attempt/" + v + "/" + phase;
-const markerPattern = "refs/tags/team-posts-attempt/**";
+// GitHub's ruleset matcher needs `/**/*` to reach `<version>/<phase>` tags;
+// the bare `/**` form is accepted too.
+const markerPatterns = [
+	"refs/tags/team-posts-attempt/**/*",
+	"refs/tags/team-posts-attempt/**",
+];
 
 // Everything a publish needs is derived in CI from the dispatch itself: the
 // dispatched main commit, the owner's successful rehearsal of that exact
@@ -153,10 +158,10 @@ export function coversMarkers(rule) {
 	if (rule.target !== "tag" || rule.enforcement !== "active") return false;
 	const include = rule.conditions?.ref_name?.include ?? [];
 	if (new Set(include).size !== include.length) return false;
-	if (!include.every((n) => n === markerPattern || markerName.test(n)))
+	if (!include.every((n) => markerPatterns.includes(n) || markerName.test(n)))
 		return false;
 	if (
-		!include.includes(markerPattern) &&
+		!include.some((n) => markerPatterns.includes(n)) &&
 		!phaseNames.every((p) => include.includes("refs/tags/" + marker(p)))
 	)
 		return false;
