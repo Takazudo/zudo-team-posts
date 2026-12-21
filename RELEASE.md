@@ -77,6 +77,45 @@ The verifier checks the current protection, run, artifact and package bytes, exa
 
 After any timeout inspect run logs, registry records, both tags, attestations and tarball hashes before retrying. Unknown state or an occupied name holds both phases. For an exact, independently verified runtime and absent CLI, authorize only the initializer against the original valid pair. If both match, verify and record instead of republishing. If evidence expired or bytes differ, stop for a reviewed corrective version plan and repeat N2 and V1. Never reuse a published version. Deprecation, tag repair and service rollback require separate authorization.
 
+### Initializer-only recovery
+
+Use this only when the original pair run did all of the following:
+- verified the public runtime;
+- claimed the initializer marker;
+- stopped before its initializer recheck and submission steps ran. For example, protected main moved while the job waited for deployment approval.
+
+It publishes the original rehearsed initializer bytes once. It reuses the original setup, acceptance and authorization, and adds one owner line. It never re-runs the original run, creates or moves a tag, or republishes the runtime. It also changes no npm trusted publisher, because it runs from `publish-team-posts.yml` under `npm-release`.
+
+The recovery runs from a later protected main. The initializer's provenance therefore names that commit and the recovery run, while the bytes stay the original rehearsed archive. The runtime keeps its original provenance.
+
+1. Merge the reviewed recovery code. From then until verification ends, keep main frozen at that merge commit `<recovery-sha>`. Keep both packages' `version` unchanged.
+2. Set the repository variable `TEAM_POSTS_RECOVERY` to compact JSON: `{"release":<the exact original TEAM_POSTS_RELEASE object>,"run":<interrupted run id>,"sha":"<recovery-sha>","approval":<#14 comment id>}`.
+3. Before the owner posts the line, an operator runs the read-only preflight. It makes no writes.
+   1. Download the original pair archive and run `python3 -I scripts/release/unpack-publish-pair.py pair.zip <archive> pair`.
+   2. Run `bash scripts/release/pinned-publish-npm.sh` with `RUNNER_TEMP`, `GITHUB_ENV` and `GITHUB_PATH` set to scratch paths, and export the printed `PINNED_NPM`.
+   3. With `TEAM_POSTS_RECOVERY` set (any positive placeholder `approval`) and authorized read-only `gh` access, run `node scripts/release/recover-initializer.mjs preflight pair <artifact-id>`.
+
+   The preflight verifies:
+   - protected main and its descent from the candidate;
+   - the tag rule, the environment, the #12 acceptance and the #14 authorization;
+   - the rehearsal and the archive bytes;
+   - that the interrupted run never reached the initializer submission;
+   - both original markers;
+   - the public runtime, including its signed provenance from the original run;
+   - that the initializer version is still absent.
+
+   It prints the owner line.
+4. After reviewing that result, the owner personally posts one unedited line on #14:
+
+```text
+authorize-initializer-recovery <full-sha> <rehearsal-run>.1 <receipt-sha256> <artifact-zip-sha256> <interrupted-run>.1 <recovery-sha> create-zudo-team-posts@<version>
+```
+
+5. Update `TEAM_POSTS_RECOVERY.approval` to that comment ID. The owner dispatches `publish-team-posts.yml` once on main with `mode: initializer-recovery`, then approves the `npm-release` deployment.
+   - The gate refuses if any other publish run exists apart from the interrupted one, so a recovery is never retried.
+   - On any doubt, reconcile read-only and stop.
+6. `verify-recovered-initializer` reads back the public bytes and the signed provenance of this run, then installs and generates a project from the public registry. Afterwards, clear both `TEAM_POSTS_RECOVERY` and `TEAM_POSTS_RELEASE`.
+
 For data recovery stop writers, snapshot the database, media and user-owned config together, rehearse restoration in isolation and verify migration checksums and membership before returning service. Local rollback drops data. The consumer test uses disposable state and checks a restored synthetic row. An npm rollback cannot recover user data.
 
 ### OIDC publication setup (inactive until N2/V1/N3)

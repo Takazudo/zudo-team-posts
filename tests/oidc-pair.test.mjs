@@ -263,15 +263,19 @@ test("two marker namespaces and provenance bind exact per-package published byte
 
 test("publish ingress is dispatch-only, and initializer depends on verified runtime", () => {
 	const flow = readFileSync(".github/workflows/publish-team-posts.yml", "utf8");
-	assert.match(flow, /^on: workflow_dispatch$/m);
+	assert.match(flow, /^on:\n {2}workflow_dispatch:\n/m);
+	assert.doesNotMatch(flow, /^ {2}(push|pull_request|schedule|workflow_run):/m);
 	assert.match(flow, /claim-initializer:\n {4}needs: verify-runtime/);
-	for (const block of flow.split(/^ {2}(?=[a-z]+-(runtime|initializer):$)/m)) {
+	for (const block of flow.split(/^ {2}(?=[a-z-]+:$)/m)) {
 		if (!block.includes("id-token: write")) continue;
-		assert.match(block, /^publish-(runtime|initializer):/);
+		assert.match(
+			block,
+			/^(publish-(runtime|initializer)|recover-initializer):/,
+		);
 		assert.match(block, /environment: npm-release/);
 		assert.doesNotMatch(block, /contents: write/);
 	}
-	assert.equal(flow.match(/\bid-token: write\b/g).length, 2);
+	assert.equal(flow.match(/\bid-token: write\b/g).length, 3);
 	assert.doesNotMatch(flow, /npm stage publish/);
 });
 
