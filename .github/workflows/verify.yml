@@ -23,6 +23,14 @@ jobs:
       - run: pnpm verify
         env:
           PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
+      # Synthetic data only: the public sites at 1440 and 390 px, light and dark.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: public-sites-${{ github.run_attempt }}
+          path: dist/evidence/sites/
+          if-no-files-found: warn
+          retention-days: 14
   # Screen-level visual regression, axe-core and keyboard checks (tests/visual).
   # Runs in the pinned Playwright image so captures match the committed
   # baselines; the HTML gallery is uploaded on every run.
