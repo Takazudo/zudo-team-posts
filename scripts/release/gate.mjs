@@ -32,11 +32,14 @@ function actor(user) {
 	assert.equal(user.login, owner.login);
 	return { id: user.id, login: user.login };
 }
-export function source(sha, runId, request, completed) {
+// `head` differs from `sha` only for an initializer-only recovery, whose
+// protected main has moved past the rehearsed commit.
+export function source(sha, runId, request, completed, head = sha) {
 	assert.match(sha, /^[0-9a-f]{40}$/);
+	assert.match(head, /^[0-9a-f]{40}$/);
 	positive(runId);
 	const main = request("branches/main");
-	assert.equal(main.commit.sha, sha);
+	assert.equal(main.commit.sha, head);
 	assert.equal(main.protected, true);
 	const run = request("actions/runs/" + runId);
 	assert.equal(run.id, runId);

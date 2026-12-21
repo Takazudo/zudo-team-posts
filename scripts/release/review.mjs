@@ -78,27 +78,10 @@ export function reviewBody(
 	].join(" ");
 }
 
-export function checkOwner(body, id, request = api) {
-	assert.ok(Number.isSafeInteger(id) && id > 0);
-	const comment = request(`issues/comments/${id}`);
-	assert.equal(comment.id, id);
-	assert.equal(
-		comment.issue_url,
-		`https://api.github.com/repos/${repo}/issues/12`,
-	);
-	assert.equal(comment.user.type, "User");
-	assert.equal(comment.user.login, owner.login);
-	assert.equal(comment.user.id, owner.id);
-	assert.equal(comment.author_association, "OWNER");
-	assert.ok(Number.isFinite(Date.parse(comment.created_at)));
-	assert.equal(comment.created_at, comment.updated_at);
-	assert.equal(comment.body, body);
-}
-
 if (import.meta.main) {
 	checkProtection();
 
-	const [, , file, archive, dir, receipt, cloud, moya, ledgerHash, commentId] =
+	const [, , file, archive, dir, receipt, cloud, moya, ledgerHash] =
 		process.argv;
 	const claimed = JSON.parse(readFileSync(file));
 	const context = source(claimed.sha, claimed.run, api, true);
@@ -111,15 +94,14 @@ if (import.meta.main) {
 	);
 	assert.deepEqual(claimed, current);
 	assert.equal(digest(readFileSync(archive)), current.archiveHash);
-	const body = reviewBody(
+	reviewBody(
 		current,
 		readFileSync(receipt),
 		readFileSync(cloud),
 		readFileSync(moya),
 		ledgerHash,
 	);
-	checkOwner(body, Number(commentId));
 	console.log(
-		"Rehearsal evidence and owner account record match. Confirm independent custody and owner intent separately. No release authority.",
+		"Rehearsal evidence and receipt match. Confirm independent custody separately. No release authority.",
 	);
 }

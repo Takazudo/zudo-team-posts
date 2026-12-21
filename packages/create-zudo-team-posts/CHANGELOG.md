@@ -4,7 +4,7 @@ Generate a private app pinned to runtime 0.2.0. Supersedes the unpublished 0.1.0
 
 Generated `cloudflare.config.ts` declares `siteGate.type` (`off` by default) and `local.mjs` previews a gated build with a local `SITE_PASSWORD`.
 
-The generated host pins the ZFB family at 10.0.0.
+The generated host pins the ZFB family at 10.0.1.
 
 # 0.1.0 (never published)
 

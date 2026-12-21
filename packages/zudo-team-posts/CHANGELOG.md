@@ -2,7 +2,9 @@
 
 Supersedes the unpublished 0.1.0 candidate.
 
-The runtime peer pin moves from `@takazudo/zfb` 9.1.0 to 10.0.0. Rebuild hosts after the upgrade. ZFB 10 writes static output under decoded UTF-8 paths.
+The runtime peer pin moves from `@takazudo/zfb` 9.1.0 to 10.0.1. Rebuild hosts after the upgrade. ZFB 10 writes static output under decoded UTF-8 paths.
+
+The runtime depends on `better-auth` 1.7.31.
 
 Optional site password gate (`SITE_GATE=password` with the `SITE_PASSWORD` secret, `SITE_ASSETS` and `SITE_GATE_LIMIT`). The gate runs before every route and static file, grants entry only, fails closed when misconfigured and stays off when `SITE_GATE` is unset. A catch-all route lets the runtime serve unclaimed static files behind the gate; with the gate off it answers a bare 404 as before.
 

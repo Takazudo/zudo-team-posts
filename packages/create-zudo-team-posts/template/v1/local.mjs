@@ -42,6 +42,13 @@ function prepare(action) {
 	return true;
 }
 import { createServer } from "node:net";
+async function unusedPort() {
+	const listener = createServer();
+	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
+	const port = listener.address().port;
+	await new Promise((done) => listener.close(done));
+	return port;
+}
 export async function worker(displayCodes = false, clients) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	const gate = config.env.SITE_GATE?.value === "password";
@@ -67,79 +74,86 @@ export async function worker(displayCodes = false, clients) {
 	const sitePassword = /^SITE_PASSWORD=(.+)$/m.exec(vars)?.[1];
 	if (!secret) throw Error("Run setup:local first");
 
-	const listener = createServer();
-	await new Promise((done) => listener.listen(0, "127.0.0.1", done));
-	const port = listener.address().port;
-	await new Promise((done) => listener.close(done));
 	const messages = [];
 
 	for (const [key, type] of Object.entries(expected)) {
 		if (config.env[key]?.type !== type)
 			throw Error("Packaged binding mismatch: " + key);
 	}
-	const opts = convertV4MiniflareOptions({
-		host: "127.0.0.1",
-		port,
-		bindings: {
-			BETTER_AUTH_URL: "http://127.0.0.1:" + port,
-			BETTER_AUTH_SECRET: secret,
-			BOOTSTRAP_EMAIL: "admin@example.test",
+	for (let attempt = 0; attempt < 8; attempt++) {
+		const port = await unusedPort();
+		const opts = convertV4MiniflareOptions({
+			host: "127.0.0.1",
+			port,
+			bindings: {
+				BETTER_AUTH_URL: "http://127.0.0.1:" + port,
+				BETTER_AUTH_SECRET: secret,
+				BOOTSTRAP_EMAIL: "admin@example.test",
+				...(gate
+					? {
+							SITE_GATE: "password",
+							...(sitePassword ? { SITE_PASSWORD: sitePassword } : {}),
+						}
+					: {}),
+				AGENT_CLIENTS: clients
+					? JSON.stringify(clients)
+					: (/^AGENT_CLIENTS=(.+)$/m.exec(
+							readFileSync(".dev.vars", "utf8"),
+						)?.[1] ?? "[]"),
+			},
+			serviceBindings: {
+				MAIL: async (request) => {
+					const message = await request.json();
+					if (
+						message.origin !== "http://127.0.0.1:" + port ||
+						!message.email.endsWith("@example.test")
+					)
+						return new Response(null, { status: 400 });
+					messages.push(message);
+					if (displayCodes)
+						console.log("Local code for", message.email, message.code);
+					return new Response(null, { status: 204 });
+				},
+			},
+			compatibilityDate: config.compatibilityDate,
+			compatibilityFlags: config.compatibilityFlags,
+			modulesRoot: root + "/bundle",
+			modules: Object.keys(config.manifest.modules).map((path) => ({
+				type: "ESModule",
+				path: root + "/bundle/" + path,
+			})),
+			d1Databases: ["DB"],
+			r2Buckets: ["MEDIA"],
 			...(gate
 				? {
-						SITE_GATE: "password",
-						...(sitePassword ? { SITE_PASSWORD: sitePassword } : {}),
+						ratelimits: {
+							SITE_GATE_LIMIT: {
+								namespace_id: config.env.SITE_GATE_LIMIT.namespace,
+								simple: config.env.SITE_GATE_LIMIT.simple,
+							},
+						},
 					}
 				: {}),
-			AGENT_CLIENTS: clients
-				? JSON.stringify(clients)
-				: (/^AGENT_CLIENTS=(.+)$/m.exec(
-						readFileSync(".dev.vars", "utf8"),
-					)?.[1] ?? "[]"),
-		},
-		serviceBindings: {
-			MAIL: async (request) => {
-				const message = await request.json();
-				if (
-					message.origin !== "http://127.0.0.1:" + port ||
-					!message.email.endsWith("@example.test")
-				)
-					return new Response(null, { status: 400 });
-				messages.push(message);
-				if (displayCodes)
-					console.log("Local code for", message.email, message.code);
-				return new Response(null, { status: 204 });
+			assets: {
+				directory: root + "/assets",
+				routerConfig: {
+					has_user_worker: true,
+					invoke_user_worker_ahead_of_assets: config.assets.runWorkerFirst,
+				},
+				binding: assets,
 			},
-		},
-		compatibilityDate: config.compatibilityDate,
-		compatibilityFlags: config.compatibilityFlags,
-		modulesRoot: root + "/bundle",
-		modules: Object.keys(config.manifest.modules).map((path) => ({
-			type: "ESModule",
-			path: root + "/bundle/" + path,
-		})),
-		d1Databases: ["DB"],
-		r2Buckets: ["MEDIA"],
-		...(gate
-			? {
-					ratelimits: {
-						SITE_GATE_LIMIT: {
-							namespace_id: config.env.SITE_GATE_LIMIT.namespace,
-							simple: config.env.SITE_GATE_LIMIT.simple,
-						},
-					},
-				}
-			: {}),
-		assets: {
-			directory: root + "/assets",
-			routerConfig: {
-				has_user_worker: true,
-				invoke_user_worker_ahead_of_assets: config.assets.runWorkerFirst,
-			},
-			binding: assets,
-		},
-	});
-	opts.resourcePersistencePath = resolve(".local/state");
-	return Object.assign(new Miniflare(opts), { messages });
+		});
+		opts.resourcePersistencePath = resolve(".local/state");
+		const mf = Object.assign(new Miniflare(opts), { messages });
+		try {
+			await mf.ready;
+			return mf;
+		} catch (error) {
+			await mf.dispose();
+			if (error?.code !== "ERR_ADDRESS_IN_USE" || attempt === 7) throw error;
+		}
+	}
+	throw Error("Local fixture could not bind a loopback port");
 }
 export async function migrate(db, down = false) {
 	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009"];

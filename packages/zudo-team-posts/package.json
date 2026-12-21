@@ -21,7 +21,7 @@
 		"./delivery": "./dist/delivery.js"
 	},
 	"peerDependencies": {
-		"@takazudo/zfb": "10.0.0",
+		"@takazudo/zfb": "10.0.1",
 		"@takazudo/zudo-artifacts-store": "^0.1.0"
 	},
 	"peerDependenciesMeta": {
@@ -30,7 +30,7 @@
 		}
 	},
 	"dependencies": {
-		"better-auth": "1.7.30",
+		"better-auth": "1.7.31",
 		"diff": "8.0.3"
 	},
 	"description": "Team Posts SSR runtime, member authorization and schema migrations for Cloudflare Workers.",

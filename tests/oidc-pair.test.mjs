@@ -21,11 +21,9 @@ const approved = {
 	rehearsal: 1,
 	manifest: hex,
 	archive: hex,
-	acceptance: 2,
 	receipt: hex,
 	environment: 3,
 	tagRule: 4,
-	approval: 5,
 	ruleUpdated: "2026-12-17T00:00:00Z",
 	version,
 	previous: [bootstrap, bootstrap],
@@ -115,6 +113,101 @@ test("refuse occupied targets, drifted reservation, or unknown owner", () => {
 	}
 });
 
+test("first-use reserved predecessor can coexist only with npm's untagged staging marker", () => {
+	const stage = "0.0.0-stage";
+	const reserved = { version: "0.0.0-reserved", integrity };
+	for (const packageName of [name, "create-zudo-team-posts"]) {
+		const record = () => ({
+			name: packageName,
+			versions: {
+				[stage]: {
+					name: packageName,
+					version: stage,
+					description: "Temporary package placeholder for staged publishing",
+					dist: {
+						tarball:
+							"https://registry.npmjs.org/" +
+							packageName +
+							"/-/" +
+							packageName.split("/").at(-1) +
+							"-" +
+							stage +
+							".tgz",
+						fileCount: 2,
+						integrity,
+					},
+				},
+				[reserved.version]: {
+					name: packageName,
+					...reserved,
+					dist: { integrity },
+				},
+			},
+			time: {
+				[stage]: "2026-12-20T18:48:10.410Z",
+				[reserved.version]: "2026-12-20T18:49:26.630Z",
+			},
+			"dist-tags": { latest: reserved.version },
+			maintainers: [{ name: "takazudo" }],
+		});
+		assert.doesNotThrow(() => assertPrevious(record(), packageName, reserved));
+		const noMarker = record();
+		delete noMarker.versions[stage];
+		assert.doesNotThrow(() => assertPrevious(noMarker, packageName, reserved));
+		for (const change of [
+			(r) => {
+				r.versions["0.0.0-other"] = {};
+			},
+			(r) => {
+				r.versions[version] = {};
+			},
+			(r) => {
+				delete r.versions[reserved.version];
+			},
+			(r) => {
+				r.versions[reserved.version].dist.integrity = "sha512-unexpected";
+			},
+			(r) => {
+				r.maintainers = [{ name: "unknown" }];
+			},
+			(r) => {
+				r["dist-tags"].latest = stage;
+			},
+			(r) => {
+				r["dist-tags"].other = stage;
+			},
+			(r) => {
+				r.versions[stage].name = "wrong-package";
+			},
+			(r) => {
+				r.versions[stage].version = "0.0.0-other";
+			},
+			(r) => {
+				r.versions[stage].description = "";
+			},
+			(r) => {
+				r.versions[stage].dist.tarball = "https://example.invalid/marker";
+			},
+			(r) => {
+				r.versions[stage].dist.fileCount = 3;
+			},
+			(r) => {
+				r.versions[stage].dist.integrity = "sha512-invalid";
+			},
+			(r) => {
+				r.time[stage] = r.time[reserved.version];
+			},
+			(r) => {
+				delete r.time;
+			},
+		]) {
+			const r = record();
+			change(r);
+			assert.throws(() => assertPrevious(r, packageName, reserved));
+		}
+	}
+});
+
 test("a later release requires the reviewed previous release as latest", () => {
 	const prior = { version: "1.1.0", integrity };
 	const later = (extra = {}) => ({
@@ -168,15 +261,19 @@ test("two marker namespaces and provenance bind exact per-package published byte
 
 test("publish ingress is dispatch-only, and initializer depends on verified runtime", () => {
 	const flow = readFileSync(".github/workflows/publish-team-posts.yml", "utf8");
-	assert.match(flow, /^on: workflow_dispatch$/m);
+	assert.match(flow, /^on:\n {2}workflow_dispatch:\n/m);
+	assert.doesNotMatch(flow, /^ {2}(push|pull_request|schedule|workflow_run):/m);
 	assert.match(flow, /claim-initializer:\n {4}needs: verify-runtime/);
-	for (const block of flow.split(/^ {2}(?=[a-z]+-(runtime|initializer):$)/m)) {
+	for (const block of flow.split(/^ {2}(?=[a-z-]+:$)/m)) {
 		if (!block.includes("id-token: write")) continue;
-		assert.match(block, /^publish-(runtime|initializer):/);
+		assert.match(
+			block,
+			/^(publish-(runtime|initializer)|recover-initializer):/,
+		);
 		assert.match(block, /environment: npm-release/);
 		assert.doesNotMatch(block, /contents: write/);
 	}
-	assert.equal(flow.match(/\bid-token: write\b/g).length, 2);
+	assert.equal(flow.match(/\bid-token: write\b/g).length, 3);
 	assert.doesNotMatch(flow, /npm stage publish/);
 });
 
@@ -188,15 +285,6 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 	const publisher = ".github/workflows/publish-team-posts.yml";
 	const rehearse = ".github/workflows/rehearse.yml";
 	const stamp = "2026-12-17T00:00:00Z";
-	const comment = (id, issue, body) => ({
-		id,
-		issue_url: "https://api.github.com/repos/" + repo + "/issues/" + issue,
-		user: who,
-		author_association: "OWNER",
-		created_at: stamp,
-		updated_at: stamp,
-		body,
-	});
 	const run = (id, path, status, conclusion) => ({
 		id,
 		repository: { id: pid, full_name: repo },
@@ -278,12 +366,6 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 			total_count: 1,
 			branch_policies: [{ type: "branch", name: "main" }],
 		},
-		"issues/comments/2": comment(2, 12, `accept-rehearsal ${sha} 1.1 ${hex}`),
-		"issues/comments/5": comment(
-			5,
-			14,
-			`authorize-release ${sha} 1.1 ${hex} ${hex} latest @takazudo/zudo-team-posts@${version} create-zudo-team-posts@${version}`,
-		),
 	});
 	const env = {
 		TEAM_POSTS_RELEASE: JSON.stringify(approved),
@@ -343,18 +425,6 @@ test("OIDC admission rejects stale or altered protected release evidence", () =>
 			"environments/npm-release/deployment-branch-policies",
 			(r) => {
 				r.branch_policies[0].name = "*";
-			},
-		],
-		[
-			"issues/comments/2",
-			(r) => {
-				r.updated_at = "2026-12-17T00:01:00Z";
-			},
-		],
-		[
-			"issues/comments/5",
-			(r) => {
-				r.body = "release all";
 			},
 		],
 	]) {
