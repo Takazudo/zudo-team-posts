@@ -1,0 +1,118 @@
+# Public documentation and styleguide (sites/README.md). Not part of the npm
+# release: no package, app Worker, D1, R2 or mail resource is touched here.
+name: Deploy public sites
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: deploy-public-sites
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      # A partial re-run keeps this output, so it finds the first attempt's archive.
+      artifact: ${{ steps.pack.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm run docs
+      - run: pnpm run catalog
+      - run: pnpm run sites
+      - run: pnpm run sites:browser
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
+      - id: pack
+        run: |
+          tar -cf "$RUNNER_TEMP/sites.tar" -C dist sites
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/sites.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          echo "artifact=sites-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ steps.pack.outputs.artifact }}
+          path: ${{ runner.temp }}/sites.tar
+          if-no-files-found: error
+          retention-days: 7
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      current: ${{ steps.head.outputs.current }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/sites
+      - name: Verify the built archive
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          echo "$SHA256  $RUNNER_TEMP/sites/sites.tar" | sha256sum --check --strict
+          mkdir -p dist
+          tar -xf "$RUNNER_TEMP/sites/sites.tar" -C dist
+      - name: Stop if main has moved on
+        id: head
+        run: |
+          head="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f 1)"
+          test -n "$head"
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Superseded by $head, which deploys itself. Nothing was deployed."
+          fi
+      - name: Deploy
+        if: steps.head.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::The deploy secrets are not configured"
+            exit 1
+          fi
+          cf="$PWD/node_modules/.bin/cf"
+          # --force: the verified archive owns the config, not the dashboard.
+          for site in docs styleguide; do
+            (cd "dist/sites/$site" && "$cf" deploy --prebuilt --no-provision --force)
+          done
+  live:
+    needs: [build, deploy]
+    if: needs.deploy.outputs.current == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/sites
+      - run: mkdir -p dist && tar -xf "$RUNNER_TEMP/sites/sites.tar" -C dist
+      - run: node tests/sites-browser.mjs --live "$GITHUB_SHA"
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: live-sites-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/evidence/sites-live/
+          if-no-files-found: warn
+          retention-days: 30
