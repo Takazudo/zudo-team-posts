@@ -1,4 +1,6 @@
-# Unreleased
+# 0.4.1
+
+Generate a private app pinned to runtime 0.4.1.
 
 Generated apps include `pnpm-workspace.yaml`. `pnpm install` no longer stops at the ignored `workerd` build script on pnpm 11 and later, and `npm run build` no longer lets pnpm replace the `node_modules` that npm installed. To fix an existing app, copy that file from the template.
 
