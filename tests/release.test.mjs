@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import {
 	mkdtempSync,
 	readdirSync,
@@ -19,6 +20,7 @@ import {
 import {
 	digest,
 	inspect,
+	inventory,
 	names,
 	version,
 } from "../scripts/release/pack.mjs";
@@ -515,4 +517,18 @@ test("interruption permits only the missing phase after exact runtime readback",
 	);
 	dist.integrity = "wrong";
 	await assert.rejects(registryState(p, request));
+});
+
+test("the initializer packs every tracked template file", () => {
+	const dir = "packages/create-zudo-team-posts/";
+	const tracked = execFileSync("git", ["ls-files", dir + "template"], {
+		encoding: "utf8",
+	})
+		.trim()
+		.split("\n")
+		.map((path) => path.slice(dir.length));
+	assert.deepEqual(
+		inventory[1].filter((path) => path.startsWith("template/")).sort(),
+		tracked.sort(),
+	);
 });
