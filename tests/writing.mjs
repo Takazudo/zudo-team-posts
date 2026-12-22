@@ -1,5 +1,5 @@
 import { placeholderContrast } from "./placeholder.mjs";
-import { docEnd, docStart, undo } from "./browser-keys.mjs";
+import { docEnd, docStart, selectAll, undo } from "./browser-keys.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -236,6 +236,28 @@ try {
 	await page
 		.locator("#desk")
 		.evaluate((e) => e.parentElement.style.removeProperty("width"));
+	// The scrolling body is one explicit Tab stop and scrolls from the keyboard.
+	await page.setViewportSize({ width: 360, height: 850 });
+	const content = page.locator("#mount .cm-content");
+	assert.equal(await content.getAttribute("tabindex"), "0");
+	assert.equal(await page.locator('#mount [tabindex="0"]').count(), 1);
+	await content.click();
+	await page.keyboard.insertText("line\n".repeat(80));
+	await page.keyboard.press(docStart);
+	await page.waitForFunction(
+		() => document.querySelector("#mount .cm-scroller").scrollTop < 40,
+	);
+	await page.keyboard.press("Shift+Tab");
+	assert.equal(await content.evaluate((e) => e === document.activeElement), false);
+	await page.keyboard.press("Tab");
+	assert.equal(await content.evaluate((e) => e === document.activeElement), true);
+	await page.keyboard.press("PageDown");
+	await page.waitForFunction(
+		() => document.querySelector("#mount .cm-scroller").scrollTop > 100,
+	);
+	await page.keyboard.press(selectAll);
+	await page.keyboard.press("Delete");
+	assert.equal((await content.innerText()).trim(), "");
 	await page.setViewportSize({ width: 1440, height: 850 });
 
 	// A new post: local recovery first, then the server draft, then a stable URL.

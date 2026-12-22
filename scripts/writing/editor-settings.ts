@@ -1,4 +1,5 @@
-import { createEditor, type Editor } from "@takazudo/zudo-editor";
+import type { Editor } from "@takazudo/zudo-editor";
+import { createEditor } from "./editor.js";
 import { vimMode } from "@takazudo/zudo-editor/vim";
 import {
 	defaults,
