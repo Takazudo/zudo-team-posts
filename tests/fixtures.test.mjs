@@ -185,7 +185,6 @@ test("Studio pals fixture covers every role and lifecycle state and seeds once",
 		),
 		1,
 	);
-	assert.equal(await count("SELECT count(*) n FROM tp_public_releases"), 2);
 	assert.equal(await seeded(db), true);
 	const tables = (
 		await all(
@@ -210,10 +209,7 @@ test("Studio pals fixture covers every role and lifecycle state and seeds once",
 	const listing = await guest.text();
 	assert.match(listing, /A fold through the harbour/);
 	assert.match(listing, /海と川を刷り分ける/);
-	assert.doesNotMatch(
-		listing,
-		/Paper samples|Old ferry timetable|Weekly print queue/,
-	);
+	assert.doesNotMatch(listing, /Paper samples|Old ferry timetable/);
 });
 
 test("quick sign-in creates real sessions for active synthetic members only", async () => {
@@ -223,14 +219,15 @@ test("quick sign-in creates real sessions for active synthetic members only", as
 		const cookie = (await signIn(mf, who))
 			.map((c) => c.split(";")[0])
 			.join("; ");
-		const home = await fetch(origin + "/", { headers: { cookie } });
-		assert.equal(home.status, 200);
-		assert.match(await home.text(), new RegExp(people[who].name));
+		const account = await fetch(origin + "/account", { headers: { cookie } });
+		assert.equal(account.status, 200);
+		assert.match(await account.text(), new RegExp(people[who].name));
 	}
 	await assert.rejects(signIn(mf, "revoked"), /Unknown identity/);
 	await assert.rejects(signIn(mf, "nobody"), /Unknown identity/);
 	const anonymous = await fetch(origin + "/", { redirect: "manual" });
-	assert.doesNotMatch(await anonymous.text(), /Kit Vale/);
+	assert.equal(anonymous.status, 200);
+	assert.match(await anonymous.text(), /data-reader="guest"/);
 });
 
 test("Slack sink delivers each first publication through the runtime simulation", async () => {
@@ -285,32 +282,23 @@ test("revision, publication and public-release triggers", async () => {
 			.all()
 	).results.map((r) => r.first_seq);
 	assert.deepEqual(firsts, [1, 2, 3, 4]);
-	const releases = () =>
-		db.prepare("SELECT count(*) n FROM tp_public_releases").first("n");
-	assert.equal(await releases(), 2);
-	const seq = await db
-		.prepare("SELECT seq FROM tp_versions WHERE post=? AND version=3")
-		.bind(harbour)
-		.first("seq");
-	const log = (generation, action, revision = null) =>
+	const log = (generation, action) =>
 		db
 			.prepare(
-				"INSERT INTO tp_public_log(generation,actor,action,revision) VALUES(?,?,?,?)",
+				"INSERT INTO tp_public_log(generation,actor,action) VALUES(?,?,?)",
 			)
-			.bind(generation, fixture.ids.admin, action, revision)
+			.bind(generation, fixture.ids.admin, action)
 			.run();
 	const generation = await db
 		.prepare("SELECT generation FROM tp_public_site")
 		.first("generation");
-	await log(generation + 1, "revoke", seq);
-	assert.equal(await releases(), 1);
-	await log(generation + 2, "disable");
-	assert.equal(await releases(), 0);
+	await assert.rejects(log(generation + 1, "revoke"), /invalid decision/);
+	await log(generation + 1, "disable");
 	assert.deepEqual(
 		await db.prepare("SELECT enabled,generation FROM tp_public_site").first(),
 		{
 			enabled: 0,
-			generation: generation + 2,
+			generation: generation + 1,
 		},
 	);
 });
@@ -388,7 +376,9 @@ test("dev-server Google simulation connects, then signs in, through the helper",
 	const session = jar(signedIn).join("; ");
 	assert.match(session, /session_token/);
 	assert.match(
-		await (await fetch(origin + "/", { headers: { cookie: session } })).text(),
+		await (
+			await fetch(origin + "/account", { headers: { cookie: session } })
+		).text(),
 		/Kit Vale/,
 	);
 	assert.equal(

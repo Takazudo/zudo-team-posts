@@ -2,27 +2,27 @@ import { page } from "./account.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { block } from "./blocks.js";
 import { parseArticle } from "./content.js";
-import { currentPublication, decide, released } from "./publication.js";
-import { StudioMark } from "./studio.js";
+import {
+	FeedControls,
+	FeedFilters,
+	Hero,
+	OutlineDisclosure,
+	OutlineRail,
+	timestamp,
+} from "./feedview.js";
+import { Icon } from "./icons.js";
+import {
+	currentPublication,
+	decide,
+	publicReading,
+	released,
+} from "./publication.js";
+import { integrity, script } from "./resources.js";
+import { Byline, PostList, StudioMark } from "./studio.js";
 
 type Content = Parameters<typeof page>[0];
-type Post = { title: string; summary: string; body: string };
 const settings = "/?view=public";
-const article = (slug: string) => "/public/articles/" + slug;
-function story(post: Post, slug?: string) {
-	return (
-		<article class="reading">
-			<h1>{post.title}</h1>
-			<p class="intro">{post.summary}</p>
-			{parseArticle(post.body).blocks.map((b) =>
-				block(
-					b,
-					slug ? (id) => "/public/images/" + slug + "/" + id : undefined,
-				),
-			)}
-		</article>
-	);
-}
+const article = (id: string) => "/public/articles/" + id;
 
 export async function publicSettings(
 	request: Request,
@@ -38,8 +38,7 @@ export async function publicSettings(
 					<main>
 						<h1>Public reading unchanged</h1>
 						<p role="alert" tabindex={-1} autofocus>
-							Review the latest settings and article version before trying
-							again.
+							Review the latest settings before trying again.
 						</p>
 						<a href={settings}>Reload public reading</a>
 					</main>
@@ -53,130 +52,64 @@ export async function publicSettings(
 			? new Response(null, { status, headers: { Location: settings } })
 			: error(status);
 	}
-	const db = env.DB;
-	const site = await db
-		.prepare("SELECT enabled,generation FROM tp_public_site")
-		.first<{ enabled: number; generation: number }>();
+	const site = await env.DB.prepare(
+		`SELECT enabled,generation,(SELECT count(*) FROM ${currentPublication}) posts,
+ generation>0 AND NOT EXISTS(SELECT 1 FROM tp_public_log l WHERE l.generation=tp_public_site.generation) paused
+ FROM tp_public_site`,
+	).first<{
+		enabled: number;
+		generation: number;
+		posts: number;
+		paused: number;
+	}>();
 	if (!site) return error(503);
-	const decision = (
-		action: string,
-		label: string,
-		revision?: number,
-		notice?: string,
-	) => (
-		<form method="post" action={settings}>
-			<input type="hidden" name="generation" value={String(site.generation)} />
-			{revision && (
-				<input type="hidden" name="revision" value={String(revision)} />
-			)}
-			{notice && (
-				<label>
-					<input type="checkbox" name="ack" value="yes" required /> {notice}
-				</label>
-			)}
-			<div class="line">
-				<button type="submit" class="primary" name="action" value={action}>
-					{label}
-				</button>
-				{notice && <a href={revision ? settings : "/?view=team"}>Cancel</a>}
-			</div>
-		</form>
-	);
-	const review = new URL(request.url).searchParams.get("review");
-	if (review !== null) {
-		if (!site.enabled || !/^\d{1,15}$/.test(review)) return error(409);
-		const post = await db
-			.prepare(
-				"SELECT v.title,v.summary,v.body,v.seq,v.version FROM " +
-					currentPublication +
-					" WHERE v.seq=? AND NOT EXISTS(SELECT 1 FROM tp_public_releases WHERE revision=v.seq)",
-			)
-			.bind(Number(review))
-			.first<Post & { version: number; seq: number }>();
-		if (!post) return error(409);
-		return shell(
-			<div class="notifications public-settings">
-				<a href={settings}>Public reading</a>
-				<h1>Review version {post.version}</h1>
-				<p>
-					Check the title, summary, text, links and images for personal or
-					confidential information. Readers can save copies.
-				</p>
-				{story(post)}
-				{decision(
-					"approve",
-					"Make public",
-					post.seq,
-					"Anyone can read this version and access its attached images.",
-				)}
-			</div>,
-		);
-	}
-	const posts = site.enabled
-		? (
-				await db
-					.prepare(
-						"SELECT v.seq,v.version,v.title,r.slug FROM " +
-							currentPublication +
-							" LEFT JOIN tp_public_releases r ON r.revision=v.seq ORDER BY v.seq DESC",
-					)
-					.all<{
-						seq: number;
-						version: number;
-						title: string;
-						slug: string | null;
-					}>()
-			).results
-		: [];
+	const count = site.posts + (site.posts === 1 ? " post" : " posts");
 	return shell(
 		<div class="notifications public-settings">
 			<a href="/?view=team">Team settings</a>
 			<h1>Public reading</h1>
 			<section class="box">
-				<h2>{site.enabled ? "Public reading is on" : "Members only"}</h2>
+				<h2>{site.enabled ? "Public" : "Members only"}</h2>
 				<p>
-					Publishing to the team keeps articles private. Only versions you
-					approve here appear on the public site. Updates need a new review.
+					{site.enabled
+						? "Anyone can read every published post, with its author, topic and images. Drafts, comments, stars and members stay private."
+						: "Before signing in, visitors see only a sign-in page."}
 				</p>
-				{site.enabled ? (
-					<>
-						<a href="/public">View public site</a>
-						<p>Turning off public reading removes all approvals immediately.</p>
-						{decision("disable", "Turn off public reading")}
-					</>
-				) : (
-					decision(
-						"enable",
-						"Enable public reading",
-						undefined,
-						"Enable the public list without sharing any articles.",
-					)
+				{!site.enabled && !!site.paused && (
+					<p>
+						An update turned public reading off, because some published posts
+						had not been made public. Turning it on now opens all of them.
+					</p>
 				)}
+				{!!site.enabled && <a href="/public">View public site</a>}
+				<form method="post" action={settings}>
+					<input
+						type="hidden"
+						name="generation"
+						value={String(site.generation)}
+					/>
+					{!site.enabled && (
+						<label>
+							<input type="checkbox" name="ack" value="yes" required /> Anyone
+							can read every published post ({count} now) and every post
+							published later. Readers can save copies.
+						</label>
+					)}
+					<div class="line">
+						<button
+							type="submit"
+							class="primary"
+							name="action"
+							value={site.enabled ? "disable" : "enable"}
+						>
+							{site.enabled
+								? "Turn off public reading"
+								: "Turn on public reading"}
+						</button>
+						{!site.enabled && <a href="/?view=team">Cancel</a>}
+					</div>
+				</form>
 			</section>
-			{!!site.enabled && (
-				<>
-					<h2>Published articles</h2>
-					{!posts.length && <p>No team articles have been published yet.</p>}
-					{posts.map((p) => (
-						<section class="box">
-							<h2>{p.title}</h2>
-							<em>
-								Version {p.version} · {p.slug ? "Public" : "Members only"}
-							</em>
-							{p.slug ? (
-								<>
-									<a href={article(p.slug)}>View public article</a>
-									{decision("revoke", "Revoke access", p.seq)}
-								</>
-							) : (
-								<a href={settings + "&review=" + p.seq}>
-									Review version {p.version}
-								</a>
-							)}
-						</section>
-					))}
-				</>
-			)}
 		</div>,
 	);
 }
@@ -185,90 +118,362 @@ const headers = {
 	"Referrer-Policy": "no-referrer",
 	"X-Content-Type-Options": "nosniff",
 	"Content-Security-Policy":
-		"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+		"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 };
+type PublicPost = {
+	id: string;
+	title: string;
+	summary: string;
+	topic: string;
+	recorded: number;
+	name: string;
+	agent: string | null;
+	isAgent: number;
+};
+const columns =
+	"p.id,v.title,v.summary,v.topic,v.recorded,u.name,p.agent,p.client!='' isAgent";
+const publicPosts = released + " JOIN user u ON u.id=p.owner";
+const pageSize = 10;
+// Member ids stay private, so guests get the names without profile links.
+const credit = (p: PublicPost) => (
+	<Byline
+		profile="none"
+		member={{ id: "", name: p.name }}
+		agent={p.isAgent ? { id: "", name: p.agent ?? "" } : undefined}
+	/>
+);
+async function publicFeed(db: Bindings["DB"], params: URLSearchParams) {
+	const q = params.get("q") ?? "",
+		topic = params.get("topic") ?? "",
+		kind = params.get("kind"),
+		cursor = params.get("cursor"),
+		oldest = params.get("sort") === "oldest";
+	if (
+		q.length > 200 ||
+		(cursor !== null && !/^[a-zA-Z0-9_-]{1,80}$/.test(cursor))
+	)
+		return null;
+	const where = ["1=1"],
+		values: string[] = [];
+	const add = (term: string, value?: string) => {
+		where.push(term);
+		if (value !== undefined) values.push(value);
+	};
+	if (topic) add("v.topic=?", topic);
+	if (kind === "agent") add("p.client!=''");
+	if (kind === "human") add("p.client=''");
+	if (q)
+		add(
+			"instr(lower(v.title||char(10)||v.summary||char(10)||v.topic||char(10)||u.name||char(10)||coalesce(p.agent,'')||char(10)||v.body),lower(?))>0",
+			q,
+		);
+	if (cursor)
+		add(
+			"p.first_seq" +
+				(oldest ? ">" : "<") +
+				"(SELECT first_seq FROM tp_posts WHERE id=?)",
+			cursor,
+		);
+	const rows = (
+		await db
+			.prepare(
+				"SELECT " +
+					columns +
+					" FROM " +
+					publicPosts +
+					" WHERE " +
+					where.join(" AND ") +
+					" ORDER BY p.first_seq " +
+					(oldest ? "ASC" : "DESC") +
+					" LIMIT " +
+					(pageSize + 1),
+			)
+			.bind(...values)
+			.all<PublicPost>()
+	).results;
+	return {
+		items: rows.slice(0, pageSize),
+		next: rows.length > pageSize ? rows[pageSize - 1].id : null,
+	};
+}
+/** The members' shell without account, writing, reaction or settings links. */
+function guestShell(
+	content: Content,
+	{
+		screen,
+		layout = "blog",
+		outline = false,
+		q = "",
+	}: { screen: string; layout?: string; outline?: boolean; q?: string },
+) {
+	return page(
+		<div
+			class="tp"
+			data-reader="guest"
+			data-screen={screen}
+			data-layout={layout}
+			data-outline={String(outline)}
+		>
+			<a class="skip" href="#content">
+				Skip to content
+			</a>
+			<header>
+				<button
+					type="button"
+					hidden
+					data-menu=""
+					aria-label="Open navigation"
+					aria-haspopup="dialog"
+				>
+					<Icon name="menu" />
+				</button>
+				<a href="/public">
+					<StudioMark />
+					Team Posts
+				</a>
+				<form action="/public">
+					<Icon name="search" />
+					<input
+						name="q"
+						aria-label="Search posts"
+						placeholder="Search posts…"
+						value={q}
+					/>
+				</form>
+				<a class="push sign-in" href="/account">
+					<Icon name="user-round" />
+					Sign in
+				</a>
+			</header>
+			<dialog aria-label="Navigation" data-drawer="">
+				<form method="dialog">
+					<button type="submit">Close navigation</button>
+				</form>
+			</dialog>
+			<div class="rail" id="reader:rail">
+				<nav aria-label="Team">
+					<div class="line">
+						<StudioMark />
+						<span>
+							Team Posts
+							<small>
+								<Icon name="eye" /> Public team
+							</small>
+						</span>
+						<button
+							hidden
+							type="button"
+							data-action="compact"
+							aria-label="Compact navigation"
+						>
+							<Icon name="chevrons-left" />
+						</button>
+					</div>
+					<a href="/public" aria-current="page">
+						<Icon name="house" />
+						Team feed
+					</a>
+				</nav>
+			</div>
+			<button
+				hidden
+				type="button"
+				data-action="sidebar"
+				aria-label="Hide navigation"
+			>
+				<Icon name="chevron-left" />
+			</button>
+			<main id="content">
+				{content}
+				<footer>
+					<a href="/public">Team feed</a>
+				</footer>
+			</main>
+		</div>,
+	)
+		.replace(
+			"</head>",
+			() => '<link rel="stylesheet" href="/?view=typography"></head>',
+		)
+		.replace("</body>", () => "<script>" + script + "</script></body>");
+}
+// Private sites, private articles and wrong addresses must look the same here.
+const notFound = () =>
+	page(
+		<div class="tp account">
+			<main>
+				<h1>Not found</h1>
+				<p>This page doesn’t exist, or you need to sign in to see it.</p>
+				<form class="fields" action="/account">
+					<button type="submit" class="primary">
+						Sign in
+					</button>
+				</form>
+			</main>
+		</div>,
+	).replace(
+		"</head>",
+		() => '<link rel="stylesheet" href="/?view=typography"></head>',
+	);
 export async function guest(request: Request, env: Bindings) {
 	const head = request.method === "HEAD";
-	const fail = (status = 404) => new Response(null, { status, headers });
+	const fail = (status = 404) =>
+		status === 404 && request.headers.get("accept")?.includes("text/html")
+			? new Response(head ? null : notFound(), {
+					status,
+					headers: {
+						...headers,
+						"Content-Security-Policy":
+							"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+						"Content-Type": "text/html; charset=utf-8",
+					},
+				})
+			: new Response(null, { status, headers });
 	if (!head && request.method !== "GET") return fail(405);
 	if (!sameOrigin(new Request(request.url), env)) return fail(403);
-	const render = (content: Content) =>
-		new Response(
-			head
-				? null
-				: page(
-						<div class="tp account">
-							<header>
-								<a class="line" href="/public">
-									<StudioMark />
-									Team Posts
-								</a>
-							</header>
-							<main>{content}</main>
-						</div>,
-					),
-			{ headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } },
-		);
+	const render = async (...view: Parameters<typeof guestShell>) =>
+		new Response(head ? null : guestShell(...view), {
+			headers: {
+				...headers,
+				"Content-Security-Policy":
+					"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src '" +
+					(await integrity()) +
+					"'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+				"Content-Type": "text/html; charset=utf-8",
+			},
+		});
 	try {
-		const path = new URL(request.url).pathname,
+		const { pathname: path, searchParams: params } = new URL(request.url),
 			db = env.DB;
 		if (path === "/public") {
-			const rows = (
-				await db
-					.prepare(
-						"SELECT s.enabled,list.slug,list.title,list.summary FROM tp_public_site s LEFT JOIN (SELECT r.slug,v.title,v.summary,v.seq FROM " +
-							released +
-							") list ON s.enabled=1 WHERE s.enabled=1 ORDER BY list.seq DESC",
-					)
-					.all<{ slug: string | null; title: string; summary: string }>()
-			).results;
-			if (!rows.length) return fail();
+			if (!(await publicReading(env))) return fail();
+			const feed = await publicFeed(db, params);
+			if (!feed) return fail(400);
+			const team = await db
+				.prepare(
+					"SELECT count(DISTINCT p.owner) people,count(DISTINCT p.companion) agents FROM " +
+						released,
+				)
+				.first<{ people: number; agents: number }>();
+			const people = team?.people ?? 0,
+				layout = params.get("layout") ?? "";
+			const link = (key: string, value: string) => {
+				const query = new URLSearchParams(params);
+				query.delete("cursor");
+				query.set(key, value);
+				return "/public?" + query;
+			};
 			return render(
 				<>
-					<h1>Public articles</h1>
-					{rows[0].slug ? (
-						rows.map((p) => (
-							<section class="box">
-								<h2>
-									<a href={article(p.slug ?? "")}>{p.title}</a>
-								</h2>
+					<Hero
+						people={Array.from({ length: Math.min(people, 5) }, () => ({
+							id: "",
+							name: "",
+						}))}
+						total={people}
+						agents={team?.agents ?? 0}
+					/>
+					<FeedControls
+						action="/public"
+						params={params}
+						title="Team feed"
+						stars={false}
+					/>
+					<FeedFilters action="/public" params={params} />
+					<PostList>
+						{feed.items.map((p) => (
+							<article>
+								<div class="line">
+									{credit(p)}
+									{timestamp(p.recorded)}
+								</div>
+								<h3>
+									<a href={article(p.id)}>{p.title}</a>
+								</h3>
 								<p>{p.summary}</p>
-							</section>
-						))
-					) : (
-						<p>No public articles yet.</p>
+								<div class="line metrics">
+									<a class="topic" href={link("topic", p.topic)}>
+										{p.topic}
+									</a>
+								</div>
+							</article>
+						))}
+					</PostList>
+					{!feed.items.length && (
+						<p>{people ? "No posts found." : "No posts yet."}</p>
 					)}
+					<div data-pages="" class="line">
+						<label hidden>
+							<input type="checkbox" data-auto="" checked /> Load automatically
+						</label>
+						{feed.next && (
+							<a data-more="" href={link("cursor", feed.next)}>
+								Load more
+							</a>
+						)}
+						<output data-progress="" />
+					</div>
 				</>,
+				{
+					screen: "feed",
+					layout: layout === "cards" || layout === "list" ? layout : "blog",
+					q: params.get("q") ?? "",
+				},
 			);
 		}
-		const match = path.match(/^\/public\/articles\/([a-f0-9]{32})$/);
+		const match = path.match(/^\/public\/articles\/([a-zA-Z0-9_-]{1,80})$/);
 		if (match) {
+			const id = match[1];
 			const post = await db
 				.prepare(
-					"SELECT v.title,v.summary,v.body FROM " +
-						released +
-						" WHERE r.slug=?",
+					"SELECT " + columns + ",v.body FROM " + publicPosts + " WHERE p.id=?",
 				)
-				.bind(match[1])
-				.first<Post>();
-			return post
-				? render(
-						<>
-							<a href="/public">All public articles</a>
-							{story(post, match[1])}
-						</>,
-					)
-				: fail();
+				.bind(id)
+				.first<PublicPost & { body: string }>();
+			if (!post) return fail();
+			const { blocks, outline } = parseArticle(post.body);
+			const show = (b: (typeof blocks)[number]) =>
+				block(b, (asset) => "/public/images/" + id + "/" + asset);
+			return render(
+				<>
+					<div class="reading">
+						<div class="line article-tools">
+							<a href="/public">
+								<Icon name="chevron-left" />
+								Back
+							</a>
+						</div>
+						<p class="line audience">
+							<span class="topic">{post.topic}</span> Public
+						</p>
+						<h1>{post.title}</h1>
+						<div class="line article-byline">
+							{credit(post)} {timestamp(post.recorded)}
+						</div>
+						<OutlineDisclosure outline={outline} />
+						<p class="intro">{post.summary}</p>
+					</div>
+					{blocks.map((b) =>
+						b.kind === "details" || b.kind === "tab" ? (
+							show(b)
+						) : (
+							<div class="reading">{show(b)}</div>
+						),
+					)}
+					<OutlineRail outline={outline} />
+				</>,
+				{ screen: "article", outline: outline.length > 0 },
+			);
 		}
 		const image = path.match(
-			/^\/public\/images\/([a-f0-9]{32})\/([a-zA-Z0-9_-]{1,80})$/,
+			/^\/public\/images\/([a-zA-Z0-9_-]{1,80})\/([a-zA-Z0-9_-]{1,80})$/,
 		);
 		if (!image) return fail();
 		const allowed = await db
 			.prepare(
 				"SELECT 1 FROM " +
 					released +
-					" JOIN tp_references ref ON ref.revision=v.seq JOIN tp_assets a ON a.id=ref.asset WHERE r.slug=? AND a.id=? AND a.purpose='article' AND a.mime='image/png'",
+					" JOIN tp_references ref ON ref.revision=v.seq JOIN tp_assets a ON a.id=ref.asset WHERE p.id=? AND a.id=? AND a.purpose='article' AND a.mime='image/png'",
 			)
 			.bind(image[1], image[2])
 			.first();

@@ -12,8 +12,7 @@ export const schemes = ["light", "dark"];
  * password-gated worker.
  */
 export const screens = [
-	{ id: "sign-in", role: "guest", path: "home", widths: allWidths },
-	{ id: "home", role: "admin", path: "home", widths: sideWidths },
+	{ id: "sign-in", role: "guest", path: "account", widths: allWidths },
 	{ id: "feed", role: "admin", path: "feed", widths: allWidths },
 	{
 		id: "feed-drawer",
@@ -84,6 +83,13 @@ export const screens = [
 		role: "guest",
 		path: "guestArticle",
 		widths: sideWidths,
+	},
+	{
+		id: "guest-not-found",
+		role: "guest",
+		path: "guestNotFound",
+		widths: sideWidths,
+		status: 404,
 	},
 	{
 		id: "gate",

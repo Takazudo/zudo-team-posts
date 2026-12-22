@@ -28,6 +28,7 @@ try {
 		await page.goto(helper);
 		await page.getByRole("link", { name: people[who].name }).click();
 		await page.waitForURL(origin + "/");
+		await page.goto(origin + "/account");
 		assert.match(
 			await page.locator("body").innerText(),
 			new RegExp(people[who].name),
@@ -47,11 +48,16 @@ try {
 	await admin.getByRole("button", { name: "Sign out" }).click();
 	await admin.waitForURL(/\/account/);
 	await admin.goto(origin + "/");
-	assert.doesNotMatch(await admin.locator("body").innerText(), /Kit Vale/);
+	assert.equal(
+		await admin.locator(".tp").getAttribute("data-reader"),
+		"guest",
+		"signing out leaves the public feed",
+	);
+	assert.equal(await admin.getByRole("link", { name: "New post" }).count(), 0);
 
 	const member = await contexts.member.newPage();
 	await member.goto(origin + "/");
-	assert.match(await member.locator("body").innerText(), /Mina Sato/);
+	assert.ok(await member.getByRole("link", { name: "New post" }).isVisible());
 	await member.screenshot({ path: "dist/evidence/fixture-member-home.png" });
 	console.log(
 		"Fixture contexts, quick sign-in, sign-out isolation and guest reading passed",

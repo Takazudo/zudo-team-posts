@@ -1,3 +1,7 @@
+# Unreleased
+
+New apps open the team feed at `/` and register migration 0010 for the team-wide public reading setting. An existing app adds `"0010"` to the migration ids in `local.mjs`.
+
 # 0.4.2
 
 Generate a private app pinned to runtime 0.4.2.

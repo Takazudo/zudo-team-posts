@@ -3,7 +3,7 @@ import test from "node:test";
 import { resolve } from "node:path";
 import { migrate, worker, seed } from "../scripts/local.mjs";
 
-test("publishing a saved checkpoint and publishing directly both support public approval and one Slack summary", async (t) => {
+test("publishing a saved checkpoint and publishing directly both reach public readers and send one Slack summary", async (t) => {
 	const generated = process.env.PROTOCOL_GENERATED === "1";
 	const host = generated
 		? await import(resolve("local.mjs"))
@@ -53,7 +53,6 @@ test("publishing a saved checkpoint and publishing directly both support public 
 		},
 		303,
 	);
-	let generation = 1;
 	for (const named of [false, true]) {
 		const title = named ? "Named checkpoint note" : "Direct publish note";
 		const fields = {
@@ -93,22 +92,6 @@ test("publishing a saved checkpoint and publishing directly both support public 
 			named ? 0 : 1,
 			"History created during checkpoint stays immutable",
 		);
-		const review = await fetch(
-			origin + publicSettings + "&review=" + snapshot.seq,
-			{ headers },
-		);
-		assert.equal(review.status, 200, title + " has an admin review");
-		assert.match(await review.text(), /Make public/);
-		const approval = {
-			action: "approve",
-			revision: String(snapshot.seq),
-			ack: "yes",
-		};
-		await change(
-			publicSettings,
-			{ ...approval, generation: String(generation++) },
-			303,
-		);
 		const publicList = await (await fetch(origin + "/public")).text();
 		assert.match(publicList, new RegExp(title));
 
@@ -120,14 +103,9 @@ test("publishing a saved checkpoint and publishing directly both support public 
 		});
 		const update = { head: 1, revision: 2, key: crypto.randomUUID() };
 		assert.equal((await api.publish(id, update)).version, 2);
-		await change(
-			publicSettings,
-			{ ...approval, generation: String(generation) },
-			409,
-		);
-		assert.doesNotMatch(
+		assert.match(
 			await (await fetch(origin + "/public")).text(),
-			new RegExp(title),
+			/Changed later/,
 		);
 		const sink = new FakeNotifications([
 			{ outcome: "accepted", timestamp: "123.456789" },
@@ -137,13 +115,17 @@ test("publishing a saved checkpoint and publishing directly both support public 
 		assert.match(sink.messages[0].text, /Original summary/);
 		assert.doesNotMatch(sink.messages[0].text, /Changed later/);
 		await api.withdraw(id, { published: 2 });
+		assert.doesNotMatch(
+			await (await fetch(origin + "/public")).text(),
+			new RegExp(title),
+		);
 		const republication = await api.publish(id, {
 			head: 2,
 			revision: 2,
 			key: crypto.randomUUID(),
 		});
 		assert.equal(republication.version, 2);
-		assert.doesNotMatch(
+		assert.match(
 			await (await fetch(origin + "/public")).text(),
 			new RegExp(title),
 		);

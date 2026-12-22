@@ -103,10 +103,10 @@ Each rebuild starts without `OUTBOUND`. Repeat this restricted overlay and dry r
 | --- | --- |
 | `GET /ready` before enrollment is configured | Empty 503; expected with the no-enrollment build |
 | `GET /ready` when sign-in prerequisites are present | Empty 204; this still does not prove email delivery |
-| Signed-out member home, HTML | Redirect to account |
-| Signed-out member home, JSON | 401 with `private, no-store` |
+| Signed-out `/`, public reading off, HTML | Redirect to account |
+| Signed-out `/`, public reading off, JSON | 401 with `private, no-store` |
 | Signed-in member | Private app renders; user can sign out |
-| Optional guest reading | Off initially; test only approved article revisions and associated media if enabling it |
+| Optional guest reading | Off initially; when it is on, `/` shows the feed and every published article and its images are open |
 
 ## Troubleshooting, rollback and optional Slack
 

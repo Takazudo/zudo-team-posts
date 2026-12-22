@@ -4,4 +4,4 @@ Runtime 0.4.2 for create-zudo-team-posts 0.4.2, Node 26.15.0 and ZFB 10.0.1 on L
 
 Use the paired initializer for a private host. Import UI from the root, Worker handlers from `./server`, route generation from `./routes` and styles from `./panel.css`. Keep server code and local secrets out of static assets. Back up state before applying the paired migration ledger through 0008. Test restoration separately.
 
-Public reading starts disabled. Enabling it grants no article access until an administrator approves the current publication and its referenced images. Serve guest routes dynamically without shared caches. Keep media storage private.
+Public reading starts disabled. When an administrator turns it on, everyone can read every published post and its images at `/`. While it is off, signed-out visitors see only a sign-in page. Serve guest routes dynamically without shared caches. Keep media storage private.

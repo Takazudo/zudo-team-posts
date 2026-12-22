@@ -1,3 +1,11 @@
+# Unreleased
+
+`/` is the team feed. The former welcome page is gone; a custom `home` view still replaces it.
+
+Public reading is now one setting for the whole team. When it is on, signed-out visitors get the same feed and article pages as members at `/`, with every published post and its author name and topic, and without account, writing or settings links. The step that made single articles public is removed. When it is off, signed-out visitors see only a sign-in page or a generic Not found page.
+
+Migration 0010 is required. If public reading was on and a published post had not been made public, the migration turns public reading off, so upgrading opens nothing by itself; an administrator can turn it on again in Team settings. Apply the migration just before deploying this version: the previous runtime answers `/public` with 503 after it. Public article links from earlier versions stop working.
+
 # 0.4.2
 
 No runtime change. This version accompanies create-zudo-team-posts 0.4.2, because both packages always share one version.

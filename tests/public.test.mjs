@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate, worker, post, seed } from "../scripts/local.mjs";
 
-test("only the approved current team revision and its referenced PNG are public", async (t) => {
+test("one team setting decides whether every published post is public", async (t) => {
 	const generated = process.env.PROTOCOL_GENERATED === "1";
 	const host = generated
 		? await import(resolve("local.mjs"))
@@ -64,6 +64,10 @@ test("only the approved current team revision and its referenced PNG are public"
 			{ publish, id, expected, key: crypto.randomUUID() },
 		);
 	await db.batch([
+		...readFileSync(runtime + "/migrations/0010.down.sql", "utf8")
+			.split("\n-- next\n")
+			.map((sql) => db.prepare(sql)),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0010'"),
 		...readFileSync(runtime + "/migrations/0007.down.sql", "utf8")
 			.split("\n-- next\n")
 			.map((sql) => db.prepare(sql)),
@@ -74,8 +78,8 @@ test("only the approved current team revision and its referenced PNG are public"
 		db.prepare("DELETE FROM tp_migrations WHERE id='0006'"),
 	]);
 	const { id } = await save("Studio journal");
-	await save("Hidden draft", false);
-	await save("Internal article");
+	const { id: draft } = await save("Hidden draft", false);
+	const { id: second } = await save("Second article");
 	await host.migrate(db);
 	await host.migrate(db);
 	const get = async (path, status) => {
@@ -92,13 +96,11 @@ test("only the approved current team revision and its referenced PNG are public"
 		action,
 		generation,
 		status,
-		revision,
 		cookie = admin,
 		source = origin,
 		ack = "yes",
 	) => {
 		const body = new URLSearchParams({ action, generation, ack });
-		if (revision) body.set("revision", revision);
 		const res = await fetch(origin + "/?view=public", {
 			method: "POST",
 			redirect: "manual",
@@ -107,22 +109,73 @@ test("only the approved current team revision and its referenced PNG are public"
 		});
 		assert.equal(res.status, status, action + " " + generation);
 	};
+	// Before sign-in a private team shows nothing, whichever address is asked for.
+	const secret =
+		/Studio|Hidden|Second|Private label|Synthetic|example\.test|\d+ (?:person|people|member|post)|AI agents|topic=|class="rail"/;
+	const browse = (path, cookie = "") =>
+		fetch(origin + path, {
+			redirect: "manual",
+			headers: { accept: "text/html", cookie },
+		});
+	const visible = (body) => body.replace(/<svg.*?<\/svg>/gs, "");
+	const closed = async (paths) => {
+		for (const path of ["/", "/?view=feed", "/?view=post&id=" + id]) {
+			const res = await browse(path);
+			assert.equal(res.status, 303, path);
+			assert.equal(
+				res.headers.get("location"),
+				"/account?back=" + encodeURIComponent(path),
+			);
+			assert.equal(await res.text(), "");
+			const signIn = await (await browse(res.headers.get("location"))).text();
+			assert.match(signIn, /<h1>Sign in<\/h1>/);
+			assert.doesNotMatch(visible(signIn), secret);
+			const api = await fetch(origin + path);
+			assert.equal(api.status, 401);
+			assert.deepEqual(await api.json(), { error: "unauthorized" });
+		}
+		const missing = await (await browse("/public/articles/none")).text();
+		assert.match(missing, /<h1>Not found<\/h1>.*action="\/account"/s);
+		assert.doesNotMatch(visible(missing), secret);
+		for (const path of ["/public", ...paths]) {
+			const res = await browse(path);
+			assert.equal(res.status, 404, path);
+			assert.equal(await res.text(), missing, path);
+		}
+	};
+	await closed([]);
+	assert.match(await (await browse("/", member)).text(), /Studio journal/);
 	await get("/public", 404);
-	await change("enable", 0, 401, null, "");
-	await change("enable", 0, 403, null, member);
-	await change("enable", 0, 403, null, admin, "https://other.example.test");
-	await change("enable", 0, 400, null, admin, origin, "");
-	await change("approve", 0, 409, 1);
+	await change("enable", 0, 401, "");
+	await change("enable", 0, 403, member);
+	await change("enable", 0, 403, admin, "https://other.example.test");
+	await change("enable", 0, 400, admin, origin, "");
+	await change("approve", 0, 400);
+	await change("disable", 0, 409);
+	const settingsPage = async () =>
+		(await browse("/?view=public", admin)).text();
+	assert.match(await settingsPage(), /Private team/);
+	assert.match(await settingsPage(), /every published post \(2 posts now\)/);
+	assert.doesNotMatch(await settingsPage(), /An update turned/);
 	await change("enable", 0, 303);
+	assert.match(await settingsPage(), /Public team/);
+	assert.equal(
+		await (await browse("/")).text(),
+		await (await browse("/public")).text(),
+	);
 	const guestHome = await (await get("/public", 200)).text();
-	assert.match(guestHome, /No public articles/);
-	assert.match(guestHome, /property="og:image" content="\/img\/social-card.png"/);
+	assert.match(
+		guestHome,
+		/property="og:image" content="\/img\/social-card.png"/,
+	);
 	assert.match(guestHome, /name="twitter:card" content="summary_large_image"/);
 	assert.match(guestHome, /rel="icon" href="\/favicon.svg"/);
-	await change("approve", 1, 409, 2);
-	await change("approve", 1, 303, 1);
 	const list = await (await get("/public", 200)).text();
-	const path = list.match(/href="(\/public\/articles\/[a-f0-9]+)"/)[1];
+	assert.ok(list.indexOf("Second article") < list.indexOf("Studio journal"));
+	const path = "/public/articles/" + id;
+	assert.ok(list.includes('href="' + path + '"'));
+	await get("/public/articles/" + second, 200);
+	await get("/public/articles/" + draft, 404);
 	const memberPage = async () =>
 		(
 			await fetch(origin + "/?view=post&id=" + id, {
@@ -132,51 +185,89 @@ test("only the approved current team revision and its referenced PNG are public"
 	assert.ok((await memberPage()).includes('href="' + path + '">Public</a>'));
 	const html = await (await get(path, 200)).text();
 	assert.match(html, /日本語/);
-	assert.doesNotMatch(
-		html + list,
-		/Internal article|Hidden draft|Synthetic Admin|example.test|Private label|Hidden folder|view=|<script|data-reader/,
-	);
+	// Guests get the members' screens with the author's name, and nothing that is
+	// internal: no member id, reaction, comment or member-only link.
+	const { owner } = await api.read(id);
+	for (const shown of [html, list]) {
+		assert.match(shown, /data-reader="guest"/);
+		assert.match(shown, /class="rail"/);
+		assert.match(shown, /action="\/public"/);
+		assert.match(shown, /Synthetic Admin/);
+		assert.doesNotMatch(
+			shown
+				.replaceAll('href="/?view=typography"', "")
+				.replace('<a class="push sign-in" href="/account">', "")
+				.split("<script>")[0],
+			/Hidden draft|example.test|Private label|Hidden folder|view=|\/account|\/connections|method="post"|class="reaction"|comment|collection|New post|Your account|Team settings/i,
+		);
+		assert.ok(!shown.includes(owner) && !shown.includes(draft));
+	}
+	assert.match(list, /1 person · 0 AI agents/);
+	const policy = (await get(path, 200)).headers.get("content-security-policy");
+	assert.match(policy, /script-src 'sha256-[^' ]+';/);
+	assert.doesNotMatch(policy, /unsafe/);
+	const found = async (query) =>
+		(await (await get("/public?" + query, 200)).text()).includes(path);
+	assert.ok(await found("q=studio+journal"));
+	assert.ok(await found("topic=Studio&kind=human&sort=oldest&layout=cards"));
+	assert.ok(!(await found("q=Hidden+draft")));
+	assert.ok(!(await found("kind=agent")));
+	assert.ok(!(await found("topic=Other")));
+	assert.ok(!(await found("cursor=" + id)));
+	assert.ok(await found("cursor=" + second));
+	await get("/public?cursor=.", 400);
+	await get("/public?q=" + "a".repeat(201), 400);
 	const src = html.match(/src="(\/public\/images\/[^"]+)"/)[1];
 	assert.equal((await get(src, 200)).headers.get("content-type"), "image/png");
 	await get(src.replace(image, other), 404);
 	await save("Later draft", false, id, 1);
-	await get(path, 200);
+	assert.doesNotMatch(await (await get(path, 200)).text(), /Later draft/);
 	await save("Replacement", true, id, 2);
+	assert.match(await (await get(path, 200)).text(), /Replacement/);
+	await get(src, 200);
+	await change("disable", 0, 409);
+	await change("disable", 1, 303);
 	await get(path, 404);
 	await get(src, 404);
-	await change("approve", 2, 409, 1);
-	await change("approve", 2, 303, 5);
-	const again = await (await get("/public", 200)).text();
-	const next = again.match(/href="(\/public\/articles\/[a-f0-9]+)"/)[1];
-	const latest = (await (await get(next, 200)).text()).match(
-		/src="(\/public\/images\/[^"]+)"/,
-	)[1];
-	await change("revoke", 3, 303, 5);
-	await get(next, 404);
-	await get(latest, 404);
-	assert.match(await memberPage(), /Team only/);
-	await change("approve", 2, 409, 5);
-	await change("approve", 4, 303, 5);
-	const finalPath = (await (await get("/public", 200)).text()).match(
-		/href="(\/public\/articles\/[a-f0-9]+)"/,
-	)[1];
-	assert.notEqual(next, finalPath);
-	await get(next, 404);
-	const finalImage = (await (await get(finalPath, 200)).text()).match(
-		/src="(\/public\/images\/[^"]+)"/,
-	)[1];
-	await change("disable", 5, 303);
-	await get(finalPath, 404);
-	await get(finalImage, 404);
 	await get("/public", 404);
-	await change("enable", 6, 303);
-	assert.match(await (await get("/public", 200)).text(), /No public articles/);
+	assert.match(await memberPage(), /Team only/);
+	await closed([path, src, "/public/articles/" + draft]);
+	await change("enable", 2, 303);
+	await get(path, 200);
 	assert.equal(
 		await db.prepare("SELECT count(*) n FROM tp_public_log").first("n"),
-		7,
+		3,
 	);
 	assert.equal(
 		await db.prepare("SELECT count(*) n FROM tp_outbox").first("n"),
 		0,
 	);
+
+	// 0.4 approved posts one by one. Upgrading must not open the others.
+	const upgrade = async (approved) => {
+		await db.batch([
+			...readFileSync(runtime + "/migrations/0010.down.sql", "utf8")
+				.split("\n-- next\n")
+				.map((sql) => db.prepare(sql)),
+			db.prepare("DELETE FROM tp_migrations WHERE id='0010'"),
+			...approved.map((post) =>
+				db
+					.prepare(
+						"INSERT INTO tp_public_releases(revision) SELECT v.seq FROM tp_posts p JOIN tp_versions v ON v.post=p.id AND v.version=p.published WHERE p.id=?",
+					)
+					.bind(post),
+			),
+		]);
+		await host.migrate(db);
+	};
+	await upgrade([id, second]);
+	await get("/public/articles/" + second, 200);
+	await upgrade([id]);
+	await closed([path, "/public/articles/" + second]);
+	assert.match(await settingsPage(), /An update turned public reading off/);
+	await change("enable", 3, 409);
+	await change("enable", 4, 303);
+	await get("/public/articles/" + second, 200);
+	await change("disable", 5, 303);
+	assert.doesNotMatch(await settingsPage(), /An update turned/);
 });

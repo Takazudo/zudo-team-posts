@@ -118,6 +118,7 @@ export function Byline({
 }: {
 	member: Person;
 	agent?: Person;
+	/** "query" links to the reader's profile view, "none" shows plain text. */
 	profile?: string;
 }) {
 	// The name repeats the visible text (spaces between the flex items keep
@@ -125,6 +126,27 @@ export function Byline({
 	const label = agent
 		? (agent.name ? agent.name + " " : "") + "AI via " + member.name
 		: member.name;
+	const reader = profile !== undefined;
+	const content = (
+		<>
+			<span class="faces">
+				{agent && (
+					<Portrait person={agent} fallback={reader ? "bot" : undefined} />
+				)}
+				<Portrait
+					person={member}
+					fallback={reader ? "user-round" : undefined}
+				/>
+			</span>
+			{agent && (
+				<>
+					<bdi>{agent.name}</bdi> <small>AI</small> <span>via</span>{" "}
+				</>
+			)}
+			<bdi>{member.name}</bdi>
+		</>
+	);
+	if (profile === "none") return <span class="credit">{content}</span>;
 	return (
 		<a
 			class="credit"
@@ -135,24 +157,7 @@ export function Byline({
 			}
 			aria-label={label}
 		>
-			<span class="faces">
-				{agent && (
-					<Portrait
-						person={agent}
-						fallback={profile === "query" ? "bot" : undefined}
-					/>
-				)}
-				<Portrait
-					person={member}
-					fallback={profile === "query" ? "user-round" : undefined}
-				/>
-			</span>
-			{agent && (
-				<>
-					<bdi>{agent.name}</bdi> <small>AI</small> <span>via</span>{" "}
-				</>
-			)}
-			<bdi>{member.name}</bdi>
+			{content}
 		</a>
 	);
 }

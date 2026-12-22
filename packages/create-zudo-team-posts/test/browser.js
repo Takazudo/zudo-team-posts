@@ -198,10 +198,9 @@ async function capture(browser, mf) {
 				// Avoid carrying the previous dialog’s pointer hover into a keyboard capture.
 				await page.mouse.move(0, 0);
 				await page.keyboard.press("Tab");
-				await page.waitForSelector('a[href="/account"]:focus-visible');
+				await page.waitForSelector("a.skip:focus-visible");
 				await snap();
-				await page.keyboard.press("Enter");
-				await page.waitForURL(new URL("/account", url).href);
+				await page.goto(new URL("/account", url).href);
 				await snap();
 				await page.getByRole("link", { name: "Manage connected apps" }).click();
 				const manage = page.getByRole("link", { name: /Manage notes/ });

@@ -22,7 +22,7 @@ const checksum = (id) =>
 		.update(readFileSync(migrationDir + id + ".down.sql", "utf8"))
 		.digest("hex");
 
-async function setup(t, until = "0009") {
+async function setup(t, until = "0010") {
 	const mf = await worker();
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
@@ -72,9 +72,19 @@ async function setup(t, until = "0009") {
 	};
 }
 
-test("migrations 0008 and 0009 keep earlier checksums and register everywhere", () => {
+test("migrations 0008 to 0010 keep earlier checksums and register everywhere", () => {
 	const auth = readFileSync("packages/zudo-team-posts/src/auth.ts", "utf8");
-	for (const id of ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009"])
+	for (const id of [
+		"0001",
+		"0002",
+		"0003",
+		"0005",
+		"0006",
+		"0007",
+		"0008",
+		"0009",
+		"0010",
+	])
 		assert.ok(auth.includes(checksum(id)), "readiness pins " + id);
 	for (const file of [
 		"scripts/local.mjs",
@@ -82,7 +92,11 @@ test("migrations 0008 and 0009 keep earlier checksums and register everywhere", 
 		"packages/create-zudo-team-posts/template/v1/local.mjs",
 		"ops/isolated/ledger.mjs",
 	])
-		assert.match(readFileSync(file, "utf8"), /"0007", "0008", "0009"/, file);
+		assert.match(
+			readFileSync(file, "utf8"),
+			/"0007", "0008", "0009", "0010"/,
+			file,
+		);
 });
 
 test("working drafts sync idempotently and reject stale writes", async (t) => {
@@ -159,7 +173,7 @@ test("working drafts sync idempotently and reject stale writes", async (t) => {
 });
 
 test("checkpoints, publication, withdrawal and republication", async (t) => {
-	const { as, articles, cookies, ids, count, db } = await setup(t);
+	const { as, articles, cookies, count, db } = await setup(t);
 	await db
 		.prepare(
 			"INSERT INTO tp_notification_policy VALUES(1,'synthetic',1,1,'all',80)",
@@ -243,29 +257,13 @@ test("checkpoints, publication, withdrawal and republication", async (t) => {
 		),
 		2,
 	);
-	// Approve the current version for guests, then move the post to draft.
-	await db
-		.prepare(
-			"INSERT INTO tp_public_log(generation,actor,action) VALUES(1,?,'enable')",
-		)
-		.bind(ids.owner)
-		.run();
-	await db
-		.prepare(
-			"INSERT INTO tp_public_log(generation,actor,action,revision) SELECT 2,?,'approve',seq FROM tp_versions WHERE post=? AND version=2",
-		)
-		.bind(ids.owner, id)
-		.run();
-	assert.equal(await count("SELECT count(*) n FROM tp_public_releases"), 1);
 	const team = articles(cookies.reader);
 	assert.equal((await team.feed()).items.length, 1);
 	await assert.rejects(kit.withdraw(id, { published: 1 }), { code: "stale" });
 	await kit.withdraw(id, { published: 2 });
 	assert.equal((await team.feed()).items.length, 0);
 	await assert.rejects(team.read(id), { code: "unavailable" });
-	assert.equal(await count("SELECT count(*) n FROM tp_public_releases"), 0);
-	// Republication keeps the identity, sends no second first-publication event
-	// and never revives the guest approval.
+	// Republication keeps the identity and sends no second first-publication event.
 	state = await kit.draft(id);
 	assert.equal(state.published, null);
 	await kit.sync(id, {
@@ -280,7 +278,6 @@ test("checkpoints, publication, withdrawal and republication", async (t) => {
 		key: key(),
 	});
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
-	assert.equal(await count("SELECT count(*) n FROM tp_public_releases"), 0);
 	assert.equal(
 		await db
 			.prepare("SELECT first_seq FROM tp_posts WHERE id=?")
@@ -572,9 +569,12 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 	await kit.withdraw(id, { published: 1 });
 	await kit.publish(id, { head: 2, revision: 0, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
-	assert.equal(await count("SELECT count(*) n FROM tp_public_releases"), 0);
-	// Roll 0009 and 0008 back: tables disappear and the original trigger returns.
+	// Roll 0010, 0009 and 0008 back: tables disappear and the original trigger returns.
 	await db.batch([
+		...readFileSync(migrationDir + "0010.down.sql", "utf8")
+			.split("\n-- next\n")
+			.map((q) => db.prepare(q)),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0010'"),
 		...readFileSync(migrationDir + "0009.down.sql", "utf8")
 			.split("\n-- next\n")
 			.map((q) => db.prepare(q)),

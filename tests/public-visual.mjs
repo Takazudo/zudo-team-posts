@@ -183,8 +183,6 @@ try {
 		}
 		const engage = (selector, key) => keyboard(page, selector, key);
 		const check = 'input[name="ack"]';
-		const approve = 'button[value="approve"]';
-		const review = 'a[href*="&review="]';
 		const small = [390, 1440];
 		const narrow = async (view) => {
 			await view.emulateMedia({ colorScheme: "light" });
@@ -196,45 +194,25 @@ try {
 		await capture(page, "disabled");
 		await narrow(page);
 		await openGuest("/public", 404);
-		await engage(check, "Space");
-		await engage('button[value="enable"]');
-		await capture(page, "enabled");
-		await openGuest("/public");
-		assert.match(
-			await guest.locator("main").innerText(),
-			/No public articles yet/,
-		);
-		await capture(guest, "empty", small);
-		await engage(review);
-		await capture(page, "review");
-		await narrow(page);
-		await engage('form a[href="/?view=public"]');
-		await capture(page, "cancel", small);
-		await openGuest("/public");
-		assert.match(
-			await guest.locator("main").innerText(),
-			/No public articles yet/,
-		);
-		await engage(review);
 		const stale = await context.newPage();
 		await stale.goto(page.url());
 		await narrow(stale);
 		await engage(check, "Space");
-		await engage(approve);
-		await capture(page, "approved");
+		await engage('button[value="enable"]');
 		await keyboard(stale, check, "Space");
-		await keyboard(stale, approve);
+		await keyboard(stale, 'button[value="enable"]');
 		await capture(stale, "error", small);
 		assert.ok(
 			await stale
 				.locator("[role=alert]")
 				.evaluate((el) => el === document.activeElement),
 		);
+		await capture(page, "enabled");
 		await openGuest("/public");
-		assert.equal(await guest.locator("main a").innerText(), title);
+		assert.equal(await guest.locator("main h3 a").first().innerText(), title);
 		await capture(guest, "guest-list");
 		await narrow(guest);
-		await keyboard(guest, 'main a[href^="/public/articles/"]');
+		await keyboard(guest, `main a[href="/public/articles/${item.id}"]`);
 		const permanent = guest.url();
 		assert.equal(await guest.locator("main h1").innerText(), title);
 		const image = await guest
@@ -243,18 +221,12 @@ try {
 		assert.ok(image.startsWith("/public/images/"));
 		assert.doesNotMatch(
 			await guest.content(),
-			/Private label|Yuki Mori|view=|History|collection/,
+			/Private label|History|collection/,
 		);
 		await capture(guest, "guest-article");
-		await engage('button[value="revoke"]');
+		await engage('button[value="disable"]');
 		await openGuest(permanent, 404);
 		await openGuest(image, 404);
-		await openGuest("/public");
-		assert.match(
-			await guest.locator("main").innerText(),
-			/No public articles yet/,
-		);
-		await engage('button[value="disable"]');
 		await openGuest("/public", 404);
 	}
 } finally {

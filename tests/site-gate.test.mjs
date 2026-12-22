@@ -382,9 +382,8 @@ test("guest pages and images stay revocable behind the gate", async (t) => {
 		{ publish: true, expected: 0, key: crypto.randomUUID() },
 	);
 	const both = `${gate}; ${admin}`;
-	const change = async (action, generation, revision) => {
+	const change = async (action, generation) => {
 		const body = new URLSearchParams({ action, generation, ack: "yes" });
-		if (revision) body.set("revision", revision);
 		const res = await request(origin, "/?view=public", {
 			method: "POST",
 			cookie: both,
@@ -394,11 +393,10 @@ test("guest pages and images stay revocable behind the gate", async (t) => {
 		assert.equal(res.status, 303, action);
 	};
 	await change("enable", 0);
-	await change("approve", 1, 1);
 	const read = (path, cookie = gate) =>
 		request(origin, path, { cookie, headers: { Accept: "*/*" } });
 	const list = await (await read("/public")).text();
-	const article = list.match(/href="(\/public\/articles\/[a-f0-9]+)"/)[1];
+	const article = list.match(/href="(\/public\/articles\/[^"]+)"/)[1];
 	const src = (await (await read(article)).text()).match(
 		/src="(\/public\/images\/[^"]+)"/,
 	)[1];
@@ -411,7 +409,7 @@ test("guest pages and images stay revocable behind the gate", async (t) => {
 		assert.equal(res.status, 401, path);
 		assert.doesNotMatch(res.headers.get("content-type"), /html/);
 	}
-	await change("disable", 2);
+	await change("disable", 1);
 	for (const path of ["/public", article, src])
 		assert.equal((await read(path)).status, 404, path);
 });

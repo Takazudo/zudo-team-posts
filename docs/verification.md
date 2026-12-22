@@ -76,8 +76,8 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 
 | Feature | Adm | Mem | Inv | Rev | Pub | Agt | Anon | Surfaces | States | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Enable/disable public site, approve/revoke revision | ✓ | ✓ denied | – | – | – | – | – | form POST | success, denied | public.test, publication-v1.test |
-| Only approved current revision and its PNG are public | ✓ | – | – | – | ✓ | – | ✓ | SSR, images | success, withdrawn, denied | public.test |
+| Turn public reading on and off; upgrade never opens an article | ✓ | ✓ denied | – | – | – | – | – | form POST | success, denied, paused by upgrade | public.test, publication-v1.test |
+| Only published versions and their images are public; nothing before sign-in when off | ✓ | – | – | – | ✓ | – | ✓ | SSR, images | success, withdrawn, denied | public.test |
 | Guest sign-in page without JavaScript | – | – | – | – | ✓ | – | ✓ | SSR | default | browser.mjs guest context |
 | Public layout and visuals | – | – | – | – | **M** | – | – | SSR | – | public-visual.mjs (manual before/after only) |
 
@@ -113,7 +113,7 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 
 | Concern | Status | Evidence |
 | --- | --- | --- |
-| Authenticated home: worker vs story pixel-equal, 10 widths × light/dark, focus state | ✓ | browser.mjs (360…1440, both sides of 1024/1280) |
+| Signed-in `/` is the team feed | ✓ | browser.mjs, foundation.test; feed screens in tests/visual |
 | Writer, comments, notifications: overflow and layout at review widths, light/dark | ✓ | writing.mjs, comments.mjs, notifications-browser.mjs |
 | Theme packs (34 zudo-doc entries) and system mode | **M** | studio.mjs, manual only |
 | Reduced motion | ◐ | contexts use `reducedMotion: "reduce"`; no assertion on motion |

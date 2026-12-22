@@ -205,22 +205,19 @@ export async function matrixFixture(t, { gate = false } = {}) {
 			);
 	tokens["v1:leaver"] = await grant("/api/v1", "read draft publish", leaver);
 
-	// Public reading with one approved revision.
-	const settings = (action, generation, revision) =>
+	// Public reading on, so every published post is open.
+	const settings = (action, generation) =>
 		form(
 			"/?view=public",
 			{
 				action,
 				generation,
 				ack: "yes",
-				...(revision ? { revision } : {}),
 			},
 			admin,
 		);
 	assert.equal((await settings("enable", 0)).status, 303);
-	assert.equal((await settings("approve", 1, 1)).status, 303);
-	const list = await (await request("/public")).text();
-	const publicArticle = list.match(/href="(\/public\/articles\/[a-f0-9]+)"/)[1];
+	const publicArticle = "/public/articles/" + published.id;
 	const publicImage = (await (await request(publicArticle)).text()).match(
 		/src="(\/public\/images\/[^"]+)"/,
 	)[1];
