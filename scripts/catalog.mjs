@@ -1,4 +1,5 @@
 import { studioAssets, studioStories, head, client } from "./studio.mjs";
+import { siteStyle } from "./site-style.mjs";
 import { createRegistry } from "@takazudo/zudo-sg/registry";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { TeamPanel } from "../packages/zudo-team-posts/dist/index.js";
@@ -18,19 +19,12 @@ rmSync("dist/catalog", { recursive: true, force: true });
 mkdirSync("dist/catalog", { recursive: true });
 studioAssets("dist/catalog/studio");
 copyFileSync("examples/local/public/team.css", "dist/catalog/team.css");
-const links = [];
+const groups = [];
 for (const story of registry.storyEntries) {
+	const links = [];
 	for (const variant of story.variants) {
 		const file = story.slug + "-" + variant.exportName + ".html";
-		links.push(
-			'<li><a href="' +
-				file +
-				'">' +
-				story.meta.title +
-				" · " +
-				variant.name +
-				"</a></li>",
-		);
+		links.push('<li><a href="' + file + '">' + variant.name + "</a></li>");
 		writeFileSync(
 			"dist/catalog/" + file,
 			'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="team.css"><title>' +
@@ -45,20 +39,26 @@ for (const story of registry.storyEntries) {
 				"</body></html>",
 		);
 	}
+	groups.push(
+		"<h2>" +
+			story.meta.title +
+			'</h2><ul class="cards">' +
+			links.join("") +
+			"</ul>",
+	);
 }
-if (links.length < 2) throw Error("Missing panel stories");
+if (groups.length < 2) throw Error("Missing panel stories");
 const page = (title, content) =>
-	'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><title>' +
+	'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/studio/host.css"><style>' +
+	siteStyle +
+	"</style><title>" +
 	title +
 	"</title><main>" +
 	content +
 	"</main></html>";
 writeFileSync(
 	"dist/catalog/index.html",
-	page(
-		"Team Posts stories",
-		"<h1>Team Posts stories</h1><ul>" + links.join("") + "</ul>",
-	),
+	page("Team Posts stories", "<h1>Team Posts stories</h1>" + groups.join("")),
 );
 writeFileSync(
 	"dist/catalog/404.html",
