@@ -9,7 +9,19 @@ import {
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { evidence, gate, repo, source } from "../scripts/release/gate.mjs";
-import { digest, inspect, names } from "../scripts/release/pack.mjs";
+import {
+	bumpText,
+	changelogs,
+	changelogText,
+	nextVersion,
+	versioned,
+} from "../scripts/release/bump.mjs";
+import {
+	digest,
+	inspect,
+	names,
+	version,
+} from "../scripts/release/pack.mjs";
 import { nextPhase, registryState } from "../scripts/release/recovery.mjs";
 import { checkProtection, reviewBody } from "../scripts/release/review.mjs";
 
@@ -170,8 +182,8 @@ test("manual rehearsal requires exact workflow, owner, attempt and protected mai
 const bytes = Buffer.from("candidate");
 const packages = names.map((name) => ({
 	name,
-	filename: `${name.replace("@", "").replace("/", "-")}-0.4.1.tgz`,
-	version: "0.4.1",
+	filename: `${name.replace("@", "").replace("/", "-")}-${version}.tgz`,
+	version,
 	size: bytes.length,
 	sha256: digest(bytes),
 	integrity: `sha512-${digest(bytes, "sha512", "base64")}`,
@@ -437,6 +449,32 @@ test("rehearsal remains the only unprivileged manual workflow", () => {
 	);
 	assert.match(yaml, /permissions:\n {2}contents: read\n {2}actions: read/);
 });
+test("a bump moves every reviewed version forward and never back", () => {
+	assert.equal(nextVersion("0.4.1"), "0.4.2");
+	assert.equal(nextVersion("0.4.1", "minor"), "0.5.0");
+	assert.equal(nextVersion("0.4.1", "major"), "1.0.0");
+	assert.equal(nextVersion("0.4.9", "0.4.10"), "0.4.10");
+	for (const bad of ["0.4.1", "0.4.0", "0.3.9", "0.5.0-rc.1", "next", "v0.5.0"])
+		assert.throws(() => nextVersion("0.4.1", bad), undefined, bad);
+	const next = nextVersion(version);
+	for (const file of versioned) {
+		const text = bumpText(readFileSync(file, "utf8"), version, next);
+		assert.ok(text.includes(next) && !text.includes(version), file);
+	}
+	assert.throws(() => bumpText("no version", version, next));
+	assert.equal(
+		changelogText("# Unreleased\n\nA fix.\n", next),
+		"# " + next + "\n\nA fix.\n",
+	);
+	assert.match(changelogText("# 0.4.1\n", next), /TODO: release notes/);
+});
+test("the reviewed changelogs have notes for this version", () => {
+	for (const file of changelogs) {
+		const text = readFileSync(file, "utf8");
+		assert.ok(text.startsWith("# " + version + "\n") || text.startsWith("# Unreleased\n"), file);
+		assert.doesNotMatch(text, /TODO: release notes/, file);
+	}
+});
 test("credential and local reference scan", () => {
 	for (const text of [
 		"workspace:*",
@@ -459,7 +497,7 @@ test("interruption permits only the missing phase after exact runtime readback",
 	const p = packages[0];
 	const dist = {
 		tarball:
-			"https://registry.npmjs.org/@takazudo/zudo-team-posts/-/zudo-team-posts-0.4.1.tgz",
+			`https://registry.npmjs.org/@takazudo/zudo-team-posts/-/zudo-team-posts-${version}.tgz`,
 		integrity: p.integrity,
 		attestations: { provenance: {} },
 	};

@@ -6,11 +6,15 @@ The runtime includes NOTICE.txt with Lucide ISC and Feather MIT attribution and 
 
 ## Release in three steps
 
+The usual way is the `l-make-release` skill (`.claude/skills/l-make-release/`, also linked for Codex). Takazudo asks an agent for a release, and the agent does all three steps. The steps can also be done by hand.
+
 Releases run in CI only. No repository variable, receipt, issue comment, deployment approval or operator step is part of a release.
 
-1. **Bump.** In one PR, set the same plain `MAJOR.MINOR.PATCH` version in both `packages/*/package.json` files and the template pin (`packages/create-zudo-team-posts/template/v1/package.json.in`), and update both changelogs. Merge it normally after CI passes.
+1. **Bump.** In one PR, run `node scripts/release/bump.mjs [patch|minor|major|<version>]`. It sets the same plain `MAJOR.MINOR.PATCH` version in both `packages/*/package.json` files, the template pin (`packages/create-zudo-team-posts/template/v1/package.json.in`) and both READMEs, and starts both changelog entries. Write the notes, then merge normally after CI passes.
 2. **Rehearse.** After the push run of **Verify foundation** passes on that main commit, the owner (Takazudo, GitHub user ID 128233) dispatches **Rehearse candidate pair** on main with the exact full SHA. It builds, tests and packs the pair, runs the consumer checks and uploads `pair-<run>-1`. It has no npm write, environment or OIDC permission.
 3. **Publish.** After the rehearsal succeeds, the owner dispatches **Publish Team Posts candidate pair** on main. Dispatch from the same commit that was rehearsed; if main has moved, rehearse the new commit first.
+
+"The owner dispatches" includes an agent that uses the owner's GitHub access because the owner asked for that release. The workflows see the owner's account in both cases and can't tell them apart, so the owner's request is what authorizes the agent. An agent never releases on its own initiative or because another agent asked.
 
 An independent review of the rehearsal artifact before step 3 is welcome but is not a gate.
 
