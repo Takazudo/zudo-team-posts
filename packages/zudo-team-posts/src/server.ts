@@ -16,6 +16,7 @@ export {
 
 import { articlePage, typeAsset } from "./reader.js";
 import { siteGate, siteGateEnabled } from "./gate.js";
+import { guest } from "./publicview.js";
 export {
 	gateView,
 	siteGate,
@@ -434,7 +435,26 @@ async function route_(
 		if (!sameOrigin(request, env)) return reply(403);
 		if (route === "account") return await settings(request, env, views);
 		if (route !== "home") return reply(404);
-		const view = new URL(request.url).searchParams.get("view");
+		const url = new URL(request.url);
+		let view = url.searchParams.get("view");
+		const feedHome = !views.home || views.home === teamViews.home;
+		if (view === null && request.method === "GET" && feedHome) {
+			if (await identity(request, env)) {
+				view = "feed";
+				url.searchParams.set("view", view);
+				request = new Request(url, request);
+			} else {
+				// Visitors get the public feed here once an admin turns it on.
+				const open = await guest(
+					new Request(new URL("/public" + url.search, url)),
+					env,
+				);
+				if (open.status !== 404) {
+					open.headers.set("Vary", headers.Vary);
+					return open;
+				}
+			}
+		}
 		if ((view === "typography" || view === "font") && request.method === "GET")
 			return typeAsset(view);
 		if (view !== null) {

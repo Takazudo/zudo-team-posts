@@ -286,32 +286,21 @@ export async function studioPals(mf) {
 		add: true,
 	});
 
-	// Guest reading on, with the current harbour and tide revisions approved.
-	const publicChange = async (action, revision) => {
-		const generation = await db
-			.prepare("SELECT generation FROM tp_public_site")
-			.first("generation");
-		const body = new URLSearchParams({ action, generation, ack: "yes" });
-		if (revision) body.set("revision", revision);
-		const res = await fetch(new URL("/?view=public", url), {
+	// Public reading on, so guests can read every published post.
+	expect(
+		await fetch(new URL("/?view=public", url), {
 			method: "POST",
 			redirect: "manual",
 			headers: { cookie: cookies.admin, origin: url.origin },
-			body,
-		});
-		expect(res, 303, "public " + action);
-	};
-	await publicChange("enable");
-	for (const id of [posts.harbour, posts.tide])
-		await publicChange(
-			"approve",
-			await db
-				.prepare(
-					"SELECT v.seq FROM tp_versions v JOIN tp_posts p ON p.id=v.post AND v.version=p.published WHERE p.id=?",
-				)
-				.bind(id)
-				.first("seq"),
-		);
+			body: new URLSearchParams({
+				action: "enable",
+				generation: "0",
+				ack: "yes",
+			}),
+		}),
+		303,
+		"public enable",
+	);
 
 	// Revoke last so the revoked member still owns nothing that breaks the scenes above.
 	expect(

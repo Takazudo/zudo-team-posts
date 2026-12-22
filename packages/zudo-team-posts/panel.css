@@ -1004,7 +1004,7 @@ body:has(.tp) {
 	min-height: 39px;
 	padding: 6px 12px;
 }
-.tp .article-tools a:last-child {
+.tp .article-tools a:last-child:not(:first-child) {
 	border: 1px solid var(--rule);
 	border-radius: var(--radius-md);
 	color: var(--text);
@@ -5209,4 +5209,11 @@ html.writing-full {
 }
 .tp main > form:has(> button[value="visibility"]) {
 	margin: 4px 0 16px;
+}
+/* The guest header has one short link where members get their controls. */
+.tp[data-reader="guest"] header .sign-in {
+	flex: none;
+	font-size: 14px;
+	font-weight: 500;
+	white-space: nowrap;
 }

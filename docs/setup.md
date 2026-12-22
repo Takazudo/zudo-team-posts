@@ -28,7 +28,7 @@ pnpm dev:fixture -- --google   # also simulate Google sign-in
 
 `pnpm dev:fixture` prints two loopback addresses: the Worker and a **quick sign-in** page. The quick sign-in page lists the synthetic identities: Kit Vale (admin), Mina Sato (member) and 空 Sora (member, co-editor). Choosing one runs the normal email-code sign-in on the server side and hands the session cookie to your browser. Ren Ito is revoked and cannot sign in, and `aki@example.test` holds a pending invitation. For the guest reader, open `/public` in a private window.
 
-The fixture is written through the product's own forms, member services and triggers (`scripts/fixtures/studio-pals.mjs`). It contains English and Japanese articles in every lifecycle state: published with co-edited history and an image, draft only, withdrawn, and agent-written through the registered `notes` client. It also has comments, a star, a shared collection, inbox notifications, and guest reading with two approved releases. Content is fixed, while ids, codes and timestamps come from the product. Stop the server, then run `pnpm db:reset:local` to return to the fixture.
+The fixture is written through the product's own forms, member services and triggers (`scripts/fixtures/studio-pals.mjs`). It contains English and Japanese articles in every lifecycle state: published with co-edited history and an image, draft only, withdrawn, and agent-written through the registered `notes` client. It also has comments, a star, a shared collection, inbox notifications, and public reading turned on. Content is fixed, while ids, codes and timestamps come from the product. Stop the server, then run `pnpm db:reset:local` to return to the fixture.
 
 The fixture turns on Slack notifications for the synthetic `fixture-news` channel, so each first publication leaves one outbox event. While `pnpm dev:fixture` runs, it delivers due events every two seconds through the runtime's own simulation (`simulateNext` with `FakeNotifications`, see [notification simulation](notification-simulation.md)). It prints each message and lists it on the quick sign-in page. Nothing is sent to Slack.
 
@@ -69,7 +69,7 @@ The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Reche
 | Surface | Owner and rule |
 | --- | --- |
 | Root manifests, lockfile, CI, runtime exports and route map | F1 until handoff. Coordinate one writer with the integration owner afterward. |
-| GET / and GET /ready | Authenticated home and readiness. I1 also owns GET and POST /account. U1 owns the product shell. Use literal SSR flags and private, no-store responses. |
+| GET / and GET /ready | Team feed and readiness. I1 also owns GET and POST /account. U1 owns the product shell. Use literal SSR flags and private, no-store responses. |
 | Migrations | F1 reserves 0001 for preview only. I1 owns auth next. P1 coordinates subsequent domain allocations. Add new numbered up/down pairs and register each step in order. Keep released files immutable. Apply SQL and its ledger entry in a D1 batch. Check both directions against the recorded checksum before repeating or undoing. |
 | Data and integration routes | Reserve articles and private media for P1, editor for W1, REST and MCP for A1, Slack for S1. Keep credentials and server dependencies outside browser exports. |
 | Installation | N1 owns the initializer and generated host. M1 owns isolated bindings. M2 adds a verified operator guide here. Only the runtime and eventual initializer are candidates for publication. The initializer stays private until implemented. |
@@ -88,7 +88,7 @@ The browser entry exports TeamPanel. Use `/server` for request handling, `/route
 
 Register the literal `routeSource("account")` wrapper alongside home and ready. Use `withMember(request, env, "member" | "admin", async identity => response)` from `@takazudo/zudo-team-posts/server` **before** private reads, rendering or object access. `Identity` supplies id, current role, name, introduction and optional avatar key. Admin includes member access. Check resource ownership in each domain query and repeat permissions inside mutations. The example has no generic Better Auth endpoint or sign-up route.
 
-Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0009 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
+Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0010 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
 
 For an isolated installation, M1 supplies the following additional Worker bindings through the host. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
 
@@ -117,7 +117,7 @@ Only `openid` and `email` are requested. Sign-in checks both the previously conn
 
 The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `AccountProps`, `AccountSubmission` and `Identity` as types from `@takazudo/zudo-team-posts/server`. Supply either or both renderers in `Partial<TeamViews>`. Each returns a synchronous zudo-react node. The server wraps it in the private HTML document and owns authentication, POST handling, redirects and response headers.
 
-- `home({ viewer, accountHref })` runs only for an active member. Link to `accountHref` for account settings.
+- Without a `home` view, `/` is the team feed. A custom `home({ viewer, accountHref })` replaces it and runs only for an active member. Link to `accountHref` for account settings.
 - `account({ viewer, members, invitations, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for the roster. Use `/account?section=invitations#members` for invitation status. A future `/personal/edit` alias should redirect to the profile anchor.
 - Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests.
 
@@ -160,7 +160,7 @@ Password mode needs four Worker bindings, all produced by the generated `cloudfl
 
 What the password grants:
 
-- Entry to the site and, at most, content already eligible for guest reading. Public reading still needs its own administrator approval, and revoking an approval removes the article and its images at once.
+- Entry to the site and, at most, content already eligible for guest reading. Public reading is still a separate administrator decision, and turning it off removes every article and image at once.
 - Never a member identity, management rights, drafts, writing, agent permissions, REST tokens or MCP access. Members still sign in with their own code or Google account after passing the gate. A member session without a site pass is still stopped at the gate.
 
 The pass is an `HttpOnly`, `SameSite=Lax`, host-only cookie named `__Host-tp-site-gate` (`tp-site-gate` on the plain-HTTP loopback preview). It lasts 12 hours, is bound to the password and the canonical origin, and becomes invalid when `SITE_PASSWORD` changes or when presented to another environment. The pass is a bearer value: **Lock site** removes it from that browser only and cannot revoke a copy taken elsewhere before its 12-hour expiry. To revoke every outstanding pass at once, rotate `SITE_PASSWORD`. Gate responses and every gated response are `private, no-store` with `Vary: Cookie`.
@@ -206,11 +206,11 @@ Then a post's owner turns Git history on, pauses or resumes it from the post's H
 
 ## Optional guest reader
 
-Apply the complete [migration sequence](article-contract.md) through 0009 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.
+Apply the complete [migration sequence](article-contract.md) through 0010 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.
 
-Use the canonical origin and primary D1 reads for every request. Bypass host, CDN and service-worker caches on these paths, including redirects and errors. Preserve private, no-store and CSP headers. Never map an R2 bucket to a public origin or publish static copies. Each image URL requires an active release and its exact reference. Do not rewrite an unavailable URL to another article.
+Use the canonical origin and primary D1 reads for every request. Bypass host, CDN and service-worker caches on these paths, including redirects and errors. Preserve private, no-store and CSP headers. Never map an R2 bucket to a public origin or publish static copies. Each image URL requires public reading to be on and an exact reference from the published version. Do not rewrite an unavailable URL to another article.
 
-An administrator opens Team settings → Public reading, acknowledges the empty list and enables it. Review one published version including all attachments, confirm disclosure and choose Make public. Verify the list, article and image signed out. Revoke access and fetch those URLs again. They should return 404. Turning off public reading also hides the list and clears every approval. Use synthetic data in a disposable local host for this rehearsal.
+An administrator opens Team settings → Public reading, confirms that anyone can read every published post, and turns it on. Verify `/`, an article and an image signed out. Turn public reading off and fetch those URLs again. The article and image should return 404, and `/` should ask for sign-in. Use synthetic data in a disposable local host for this rehearsal.
 
 ### Admin invitation lifecycle
 

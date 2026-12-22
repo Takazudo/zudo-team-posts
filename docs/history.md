@@ -26,9 +26,9 @@ Permission changes still append a version so that sharing uses the same base rev
 
 Publish and Update take the draft content. If the latest version already holds it, that version becomes the published one. Otherwise exactly one implicit checkpoint (`Published to team` or `Updated for team`) is recorded. Update is refused when the draft equals the published title, topic, summary and body.
 
-Move to draft clears `published`. Team feeds, reading, stars, bookmarks and guest pages stop immediately, and the existing `tp_public_expire` trigger deletes any guest approval. History, stars, collections and comments are kept.
+Move to draft clears `published`. Team feeds, reading, stars, bookmarks and guest pages stop immediately. History, stars, collections and comments are kept.
 
-First publication is detected by `first_seq`, which is never cleared. Republishing therefore keeps the original feed position, sends no second Slack summary, does not recreate the AI companion and never revives a guest approval. Admins approve the new version again if guests should read it.
+First publication is detected by `first_seq`, which is never cleared. Republishing therefore keeps the original feed position, sends no second Slack summary and does not recreate the AI companion. If public reading is on, guests can read it again.
 
 ## Restore
 

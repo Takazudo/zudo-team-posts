@@ -640,9 +640,11 @@ function writer(root: HTMLElement, viewer: string) {
 			peek,
 			element(
 				"p",
-				live
-					? "Team members will see this draft. Existing comments stay with the post."
-					: "Team members will be able to read and comment on this post.",
+				root.dataset.public === undefined
+					? live
+						? "Team members will see this draft. Existing comments stay with the post."
+						: "Team members will be able to read and comment on this post."
+					: "Public reading is on, so anyone can read this post and its images without signing in.",
 			),
 			element(
 				"p",

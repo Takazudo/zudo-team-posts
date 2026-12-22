@@ -68,7 +68,7 @@ A commit is created for a `tp_versions` row **when its title, summary, topic or 
 
 Agent `update` calls are explicit writes that already appear as versions in the timeline, so they become commits too. An agent that writes very often uses Artifacts operations. Capacity handling below covers that, and grouping several intents into one push reduces it.
 
-**Never a commit:** autosaves and the working draft, restores (they create a draft state), renaming an existing checkpoint (the label update on `tp_checkpoints`), Move to draft, guest approvals, sharing changes, comments, stars, collections and notifications.
+**Never a commit:** autosaves and the working draft, restores (they create a draft state), renaming an existing checkpoint (the label update on `tp_checkpoints`), Move to draft, public reading decisions, sharing changes, comments, stars, collections and notifications.
 
 ### Commit content
 
@@ -94,7 +94,7 @@ None of the following enters a repository, a commit message, a trailer, a ref na
 | Member identity: names, emails, avatars, introductions, roles, the founder, `tp_audit`, invitations | D1 |
 | Authorization metadata: `tp_editors`, `tp_sharing`, the post's agent client id, `tp_requests` and `tp_draft_requests` keys and digests | D1 |
 | Comments (`tp_comments`) and notifications (`tp_inbox`, `tp_outbox`, the Slack policy) | D1 |
-| Guest reading: `tp_public_site`, `tp_public_log`, `tp_public_releases` slugs and approvals | D1 |
+| Public reading: `tp_public_site`, `tp_public_log` | D1 |
 | Working drafts and autosaves (`tp_drafts`, `tp_saves`) and local recovery copies | D1 / browser |
 | Personal organization: stars, collections, bookmarks, the editor settings | D1 / browser |
 | Asset library metadata (labels, folders) and companion portraits | D1 / R2 |

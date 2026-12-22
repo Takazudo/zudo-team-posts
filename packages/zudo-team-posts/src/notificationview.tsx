@@ -221,7 +221,7 @@ export async function notificationSettings(
 					<div class="line">
 						<div>
 							<strong>Public reading</strong>
-							<em>Choose which versions anyone can read.</em>
+							<em>Let anyone read every published post.</em>
 						</div>
 						<a class="push" href="/?view=public">
 							Manage public reading <Icon name="chevron-right" />

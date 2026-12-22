@@ -22,21 +22,22 @@ import "./git-capture.test.mjs";
 import "./git-delivery.test.mjs";
 
 test("anonymous requests never perform a member lookup", async () => {
-	let queried = false;
+	const queries = [];
 	const response = await handle(
 		new Request("http://127.0.0.1"),
 		{
 			BETTER_AUTH_URL: "http://127.0.0.1",
 			DB: {
-				prepare() {
-					queried = true;
+				prepare(sql) {
+					queries.push(sql);
+					return { first: async () => null };
 				},
 			},
 		},
 		"home",
 	);
 	assert.equal(response.status, 401);
-	assert.equal(queried, false);
+	assert.deepEqual(queries, ["SELECT 1 FROM tp_public_site WHERE enabled=1"]);
 });
 test("mail and Slack are isolated in-memory sinks", async () => {
 	const { messages, sinks } = fakeDelivery();
@@ -120,14 +121,17 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	const html = await request("/", 200, token);
 	assert.match(html, /href="\/account"/);
 	assert.doesNotMatch(html, /Session details|Local preview/);
-	assert.match(html, /<h1>Welcome, Yuki Mori<\/h1>/);
-	assert.doesNotMatch(html, /<script/);
+	assert.match(html, /data-screen="feed"/);
+	assert.match(html, /New post/);
 	assert.match(html, /property="og:image" content="\/img\/social-card.png"/);
 	assert.match(html, /property="og:site_name" content="Team Posts"/);
 	assert.match(html, /name="twitter:card" content="summary_large_image"/);
 	assert.match(html, /rel="icon" href="\/favicon.svg"/);
 	assert.match(await request("/team.css", 200), /\.flex\s*\{/);
-	assert.match(await request("/favicon.svg", 200), /prefers-color-scheme: dark/);
+	assert.match(
+		await request("/favicon.svg", 200),
+		/prefers-color-scheme: dark/,
+	);
 	const social = await fetch(new URL("/img/social-card.png", url));
 	assert.equal(social.status, 200);
 	const png = Buffer.from(await social.arrayBuffer());

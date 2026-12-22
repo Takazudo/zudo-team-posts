@@ -472,6 +472,7 @@ export async function writingView(
 	lifecycle: Lifecycle,
 	id: string,
 	me: Identity,
+	open: boolean,
 ) {
 	const initial = id
 		? await editingState(lifecycle, api, id)
@@ -493,6 +494,7 @@ export async function writingView(
 			<section
 				class="writer"
 				data-initial={JSON.stringify(initial)}
+				data-public={open ? "" : undefined}
 				aria-label="Write a post"
 			>
 				<div class="actions line">
@@ -568,7 +570,11 @@ export async function writingView(
 							<span class="status-tag" data-status="published">
 								Published
 							</span>
-							<small>Team members can read and comment.</small>
+							<small>
+								{open
+									? "Anyone can read it. Team members can comment."
+									: "Team members can read and comment."}
+							</small>
 						</span>
 						<Icon name="check" />
 					</button>

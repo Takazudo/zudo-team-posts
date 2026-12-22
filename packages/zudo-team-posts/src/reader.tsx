@@ -1,29 +1,31 @@
 import { page } from "./account.js";
 import { historyRequest, historyView } from "./history.js";
 import type { Bindings, Identity } from "./auth.js";
-import { block, inlineCode } from "./blocks.js";
+import { block } from "./blocks.js";
 import {
 	type Article,
 	ArticleError,
 	memberArticles,
 	parseArticle,
 } from "./domain.js";
+import {
+	FeedControls,
+	FeedFilters,
+	Hero,
+	OutlineDisclosure,
+	OutlineRail,
+	timestamp,
+} from "./feedview.js";
 import { Icon } from "./icons.js";
 import { font } from "./inter.js";
 import { memberMedia } from "./media.js";
 import { notificationSettings } from "./notificationview.js";
-import { released } from "./publication.js";
+import { publicReading, released } from "./publication.js";
 import { publicSettings } from "./publicview.js";
 import { script } from "./resources.js";
 import { Bell, commentRequest, inboxRequest, unreadCount } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
-import {
-	Byline,
-	FeedToolbar,
-	Portrait,
-	PostList,
-	StudioMark,
-} from "./studio.js";
+import { Byline, Portrait, PostList, StudioMark } from "./studio.js";
 import { memberLifecycle, type PostFilter } from "./lifecycle.js";
 import {
 	EditorSettings,
@@ -36,34 +38,6 @@ import { navigationCode, navigationHash } from "./writerbundle.js";
 
 const href = (view: string, id = "") =>
 	"/?view=" + view + "&id=" + encodeURIComponent(id);
-function timestamp(recorded: number) {
-	const date = new Date(recorded * 1000);
-	const minutes = Math.max(
-		0,
-		Math.floor((Date.now() - date.getTime()) / 60000),
-	);
-	const label =
-		minutes < 1
-			? "Just now"
-			: minutes < 60
-				? minutes + "m ago"
-				: minutes < 1440
-					? Math.floor(minutes / 60) + "h ago"
-					: date.toLocaleDateString("en-US", {
-							month: "short",
-							day: "numeric",
-							timeZone: "UTC",
-							year:
-								date.getUTCFullYear() === new Date().getUTCFullYear()
-									? undefined
-									: "numeric",
-						});
-	return (
-		<time datetime={date.toISOString()} title={date.toUTCString()}>
-			·  {label}
-		</time>
-	);
-}
 function bookmark(p: Omit<Article, "body">) {
 	return (
 		<a
@@ -585,7 +559,13 @@ export async function articlePage(
 		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write")
 			return shell(
-				await writingView(api, memberLifecycle(env, request), id, me),
+				await writingView(
+					api,
+					memberLifecycle(env, request),
+					id,
+					me,
+					await publicReading(env),
+				),
 			);
 		if (view === "settings")
 			return shell(
@@ -802,11 +782,11 @@ export async function articlePage(
 		if (view === "post") {
 			const version = params.get("revision");
 			const p = await api.read(id, version ? Number(version) : undefined);
-			const release = await env.DB.prepare(
-				"SELECT r.slug FROM " + released + " WHERE p.id=? AND v.version=?",
+			const open = await env.DB.prepare(
+				"SELECT 1 FROM " + released + " WHERE p.id=? AND v.version=?",
 			)
 				.bind(id, p.version)
-				.first<{ slug: string }>();
+				.first();
 			const { blocks, outline } = parseArticle(p.body);
 			const history = await api.history(id);
 			const discussion =
@@ -851,8 +831,8 @@ export async function articlePage(
 						</div>
 						<p class="line audience">
 							<span class="topic">{p.topic}</span>{" "}
-							{release ? (
-								<a href={"/public/articles/" + release.slug}>
+							{open ? (
+								<a href={"/public/articles/" + id}>
 									Public{version ? " · Revision " + p.version : ""}
 								</a>
 							) : (
@@ -875,20 +855,7 @@ export async function articlePage(
 								</a>
 							)}
 						</div>
-						{!!outline.length && (
-							<details>
-								<summary>
-									<Icon name="list" />
-									On this page
-									<Icon name="chevron-down" />
-								</summary>
-								{outline.map((h) => (
-									<a data-level={h.depth} href={"#" + h.id}>
-										{inlineCode(h.text)}
-									</a>
-								))}
-							</details>
-						)}
+						<OutlineDisclosure outline={outline} />
 						<p class="intro">{p.summary}</p>
 					</div>
 					{blocks.map((b) =>
@@ -909,35 +876,14 @@ export async function articlePage(
 							/>
 						</div>
 					)}
-					{!!outline.length && (
-						<>
-							<button
-								hidden
-								type="button"
-								data-action="outline"
-								aria-label="Hide outline"
-							>
-								<Icon name="chevron-right" />
-							</button>
-							<aside id="reader:outline">
-								<div>
-									<strong>On this page</strong>
-									{outline.map((h) => (
-										<a data-level={h.depth} href={"#" + h.id}>
-											{inlineCode(h.text)}
-										</a>
-									))}
-									{discussion && (
-										<a class="outline-comments" href="#comments">
-											<Icon name="message-square" />
-											Comments{" "}
-											<span data-comment-count="">{thread.length}</span>
-										</a>
-									)}
-								</div>
-							</aside>
-						</>
-					)}
+					<OutlineRail outline={outline}>
+						{discussion && (
+							<a class="outline-comments" href="#comments">
+								<Icon name="message-square" />
+								Comments <span data-comment-count="">{thread.length}</span>
+							</a>
+						)}
+					</OutlineRail>
 					<details open={params.has("save")}>
 						<summary id="save">Save to collection</summary>
 						{visible(mine.collections).map((c) => (
@@ -1106,37 +1052,20 @@ export async function articlePage(
 						{collection.owner === me.id && visibility(id, collection.shared)}
 					</>
 				) : (
-					<div class="hero">
-						<StudioMark />
-						<div>
-							<h1>Team Posts</h1>
-							<p>
-								Notes and updates from the people and AI agents on your team.
-							</p>
-							{team?.[0] && (
-								<div class="line">
-									<span class="faces">
-										{team.map((person) => (
-											<Portrait
-												fallback="user-round"
-												person={{
-													...person,
-													image: person.avatar
-														? "/account?image=" + encodeURIComponent(person.id)
-														: undefined,
-												}}
-											/>
-										))}
-									</span>
-									{team[0].total} {team[0].total === 1 ? "person" : "people"} ·{" "}
-									{team[0].agents} AI{" "}
-									{team[0].agents === 1 ? "agent" : "agents"}
-								</div>
-							)}
-						</div>
-					</div>
+					<Hero
+						people={(team ?? []).map((person) => ({
+							...person,
+							image: person.avatar
+								? "/account?image=" + encodeURIComponent(person.id)
+								: undefined,
+						}))}
+						total={team?.[0]?.total ?? 0}
+						agents={team?.[0]?.agents ?? 0}
+					/>
 				)}
-				<FeedToolbar
+				<FeedControls
+					action="/"
+					params={params}
 					title={
 						profile || collection
 							? "Posts"
@@ -1144,103 +1073,8 @@ export async function articlePage(
 								? "Starred"
 								: "Team feed"
 					}
-				>
-					<form class="push sort" action="/">
-						{Array.from(params)
-							.filter(([k]) =>
-								["view", "id", "kind", "topic", "q", "layout", "as"].includes(
-									k,
-								),
-							)
-							.map(([key, value]) => (
-								<input type="hidden" name={key} value={value} />
-							))}
-						<Icon name="arrow-down-wide-narrow" />
-						<select name="sort" aria-label="Sort posts" data-order="">
-							<option
-								value="latest"
-								selected={!filters.oldest && !filters.mostStars}
-							>
-								Latest first
-							</option>
-							<option value="oldest" selected={filters.oldest}>
-								Oldest first
-							</option>
-							<option value="stars" selected={filters.mostStars}>
-								Most stars
-							</option>
-						</select>
-						<button type="submit">Apply</button>
-					</form>
-					<form action="/">
-						{Array.from(params)
-							.filter(([k]) =>
-								["view", "id", "kind", "topic", "q", "sort", "as"].includes(k),
-							)
-							.map(([key, value]) => (
-								<input type="hidden" name={key} value={value} />
-							))}
-						<fieldset class="seg" aria-label="Feed layout">
-							{(["cards", "blog", "list"] as const).map((mode) => (
-								<button
-									type="submit"
-									aria-pressed={(layout || "blog") === mode}
-									name="layout"
-									value={mode}
-									aria-label={
-										mode === "cards"
-											? "Cards"
-											: mode === "blog"
-												? "Blog"
-												: "Compact"
-									}
-								>
-									<Icon
-										name={
-											mode === "cards"
-												? "layout-grid"
-												: mode === "blog"
-													? "rows-2"
-													: "list"
-										}
-									/>
-								</button>
-							))}
-						</fieldset>
-					</form>
-				</FeedToolbar>
-				{!profile && (
-					<form class="filters" action="/">
-						{Array.from(params)
-							.filter(([k]) =>
-								["view", "id", "layout", "topic", "q", "sort"].includes(k),
-							)
-							.map(([key, value]) => (
-								<input type="hidden" name={key} value={value} />
-							))}
-						<button type="submit" name="kind" value="" aria-pressed={!kind}>
-							All posts
-						</button>
-						<button
-							type="submit"
-							name="kind"
-							value="human"
-							aria-pressed={kind === "human"}
-						>
-							<Icon name="user-round" />
-							People
-						</button>
-						<button
-							type="submit"
-							name="kind"
-							value="agent"
-							aria-pressed={kind === "agent"}
-						>
-							<Icon name="bot" />
-							AI agents
-						</button>
-					</form>
-				)}
+				/>
+				{!profile && <FeedFilters action="/" params={params} />}
 				<PostList>
 					{feed.items.map((p) => (
 						<article>

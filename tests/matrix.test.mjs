@@ -24,7 +24,7 @@ const member = (overrides = {}) => ({
 	...overrides,
 });
 const pages = [
-	["home", () => "/", member()],
+	["home", () => "/", member({ revoked: 200, anonymous: 200 })],
 	["feed", () => "/?view=feed", member()],
 	["published post", (i) => "/?view=post&id=" + i.published, member()],
 	[

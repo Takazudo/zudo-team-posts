@@ -49,8 +49,6 @@ export async function visualFixture() {
 	const { ids, posts, collection, cookies } = pals;
 	const db = await mf.getD1Database("DB");
 	const url = new URL(await mf.ready);
-	const listing = await (await fetch(new URL("/public", url))).text();
-	const guestArticle = listing.match(/href="(\/public\/articles\/[^"]+)"/)[1];
 	await normalizeClock(db);
 	// The gate screens submit the form many times a minute; the rate limit
 	// itself is covered by tests/site-gate.test.mjs.
@@ -72,7 +70,6 @@ export async function visualFixture() {
 			editor: cookies.editor,
 		},
 		paths: {
-			home: "/",
 			feed: "/?view=feed",
 			article: `/?view=post&id=${posts.harbour}`,
 			articleJa: `/?view=post&id=${posts.tide}`,
@@ -94,8 +91,9 @@ export async function visualFixture() {
 			collection: `/?view=collection&id=${collection}`,
 			starred: "/?view=starred",
 			publicSettings: "/?view=public",
-			guestList: "/public",
-			guestArticle,
+			guestList: "/",
+			guestArticle: `/public/articles/${posts.tide}`,
+			guestNotFound: "/public/none",
 			gate: "/?view=feed",
 		},
 	};
