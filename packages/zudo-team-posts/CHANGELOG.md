@@ -1,3 +1,9 @@
+# 0.4.1
+
+The post and comment editors are explicit Tab stops, so keyboard users can reach and scroll them in every browser, including Safari.
+
+History says when the site can't copy an opted-in post to Git, and that every version is kept until it can.
+
 # 0.4.0
 
 MCP clients connect to a site behind the password gate with OAuth alone. With `SITE_GATE=password`, `/api/mcp`, its two discovery documents, `/oauth/authorize` for the MCP resource and `POST /oauth/token` answer without a site pass. `/api/mcp` still requires a valid MCP token and scope on every call. Pages, images, static files, REST and its OAuth resource, and `/connections` stay behind the password. Installations with the gate on need no configuration change; an MCP client works only once it is registered in `AGENT_CLIENTS`.
