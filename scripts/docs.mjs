@@ -16,6 +16,27 @@ const summaries = {
 		"Article syntax, storage, media and the migration sequence.",
 	history: "Working drafts, checkpoints, publication and restore.",
 };
+const intro = `<h1>Team Posts</h1>
+<p class="lead">A team blog where people and AI write together.</p>
+<section class="intro" lang="ja">
+<div class="hero">
+<div>
+<h2>チームの発見を、<br>みんなで書き残す。</h2>
+<p>Team Posts は、人と AI が一緒に書けるチームブログです。制作中の小さな発見も、次のプロジェクトで読み返せる記事になります。</p>
+<p><a class="button" href="https://zudo-team-posts-demo.zudolab.dev/">デモを見る</a> <a href="https://github.com/Takazudo/zudo-team-posts/blob/main/README.md">ソースコード</a></p>
+</div>
+<img src="/intro.svg" alt="" width="440" height="340">
+</div>
+<h2>Studio pals の使い方</h2>
+<p>架空の制作チーム Studio pals は、プロジェクト「潮見の地図」で散歩マップを制作中。試し刷りで気づいたことを、次の担当者へ記事で引き継ぎます。</p>
+<ol>
+<li><h3>写真と一緒に書く</h3>ミナが試し刷りの写真を添えて、海と川の色が似て見えた場所を記録します。</li>
+<li><h3>人と AI で仕上げる</h3>AI の Pico が比較の要点を整理。ミナがプレビューで確認し、ふたりの署名を添えます。</li>
+<li><h3>あとから探す</h3>次の担当者は「印刷」で記事を検索。前回の紙とインクの組み合わせを確かめます。</li>
+</ol>
+</section>
+<h2>Documentation</h2>
+`;
 const nav = buildNavTree(
 	[
 		{ id: "setup", data: { title: "Local installation" } },
@@ -61,6 +82,16 @@ function page(title, content, current) {
 	.cards li { margin: 0; }
 	.cards strong { display: block; }
 	.cards span { color: var(--sub); font-size: .9rem; }
+	.lead { margin: -1rem 0 2.5rem; color: var(--sub); font-size: 1.1rem; }
+	.intro :is(h2, h3) { word-break: auto-phrase; }
+	.hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.5rem 2.5rem; align-items: center; }
+	.hero h2 { margin-block-start: 0; font-size: clamp(1.6rem, 4.5vw, 2.1rem); }
+	.hero img { width: 100%; height: auto; border-radius: 12px; background: #eef2ff; }
+	.button { display: inline-block; margin-inline-end: .75rem; padding: .5rem 1rem; border-radius: 6px; background: var(--key); color: var(--base); font-weight: 600; text-decoration: none; }
+	.intro ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem 2rem; margin: 1.5rem 0 0; padding: 0; list-style: none; counter-reset: step; }
+	.intro li { margin: 0; padding-block-start: .75rem; border-block-start: 2px solid var(--rule); counter-increment: step; }
+	.intro h3 { margin: 0 0 .25rem; }
+	.intro h3::before { content: counter(step) ". "; color: var(--key); }
 	table { width: 100%; border-collapse: collapse; font-size: .9rem; }
 	td, th { padding: .5rem .65rem; border: 1px solid var(--rule); text-align: start; vertical-align: top; }
 	th { background: var(--soft); }
@@ -132,7 +163,8 @@ writeFileSync(
 	"dist/docs/index.html",
 	page(
 		"Team Posts",
-		'<h1>Team Posts</h1><ul class="cards">' +
+		intro +
+			'<ul class="cards">' +
 			nav
 				.map(
 					(item) =>
@@ -150,5 +182,6 @@ writeFileSync(
 	),
 );
 copyFileSync("examples/local/public/favicon.svg", "dist/docs/favicon.svg");
+copyFileSync("scripts/docs-intro.svg", "dist/docs/intro.svg");
 copyFileSync("scripts/studio/inter-latin.woff2", "dist/docs/inter-latin.woff2");
 copyFileSync("scripts/studio/NOTICE.txt", "dist/docs/NOTICE.txt");

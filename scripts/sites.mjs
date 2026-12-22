@@ -19,7 +19,8 @@ export const sites = {
 		from: "dist/docs",
 		worker: "zudo-team-posts",
 		origin: "https://zudo-team-posts.zudolab.dev",
-		files: /^(?:[a-z0-9-]+\.html|favicon\.svg|inter-latin\.woff2|NOTICE\.txt)$/,
+		files:
+			/^(?:[a-z0-9-]+\.html|(?:favicon|intro)\.svg|inter-latin\.woff2|NOTICE\.txt)$/,
 	},
 	styleguide: {
 		from: "dist/catalog",
@@ -33,7 +34,7 @@ export const sites = {
 const appRoute =
 	/^\/(?:$|\?|(?:account|assets|collections|drafts|members|personal|posts|search|settings|starred)(?:$|[/?#]))/;
 const externalLink =
-	/^https:\/\/(?:developers\.cloudflare\.com\/|mise\.jdx\.dev\/|github\.com\/zudolab\/zudo-doc\/|github\.com\/Takazudo\/zudo-team-posts\/(?!blob\/[^/]+\/ops\/))/;
+	/^https:\/\/(?:zudo-team-posts-demo\.zudolab\.dev\/|developers\.cloudflare\.com\/|mise\.jdx\.dev\/|github\.com\/zudolab\/zudo-doc\/|github\.com\/Takazudo\/zudo-team-posts\/(?!blob\/[^/]+\/ops\/))/;
 const testMail = /@(?:[a-z0-9-]+\.)*example\.(?:test|com|org)$/i;
 
 export function filesOf(root, relative = "") {
