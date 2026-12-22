@@ -19,7 +19,7 @@ export const sites = {
 		from: "dist/docs",
 		worker: "zudo-team-posts",
 		origin: "https://zudo-team-posts.zudolab.dev",
-		files: /^(?:[a-z0-9-]+\.html|favicon\.svg)$/,
+		files: /^(?:[a-z0-9-]+\.html|favicon\.svg|inter-latin\.woff2|NOTICE\.txt)$/,
 	},
 	styleguide: {
 		from: "dist/catalog",

@@ -1,4 +1,5 @@
 import { Marked } from "marked";
+import { siteStyle } from "./site-style.mjs";
 import { buildNavTree } from "@takazudo/zudo-doc/site-schema";
 import {
 	copyFileSync,
@@ -30,11 +31,14 @@ const nav = buildNavTree(
 	(slug) => slug + ".html",
 );
 const pageURLs = new Map(nav.map((item) => [item.slug + ".md", item.href]));
-const links = nav
-	.map((item) => '<a href="/' + item.href + '">' + item.label + "</a>")
-	.join(" ");
 
-function page(title, content) {
+function page(title, content, current) {
+	const links = nav
+		.map(
+			(item) =>
+				`<a href="/${item.href}"${item.href === current ? ' aria-current="page"' : ""}>${item.label}</a>`,
+		)
+		.join(" ");
 	return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -42,15 +46,24 @@ function page(title, content) {
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <title>${title}</title>
-<style>
-	body { line-height: 1.55; }
-	nav { display: flex; flex-wrap: wrap; gap: .75rem 1rem; margin-block-end: 1rem; }
-	main { max-width: 76ch; }
-	pre { white-space: pre-wrap; }
-	code, th, td { overflow-wrap: anywhere; }
-	table { border-collapse: collapse; width: 100%; }
-	td, th { padding: .35rem .5rem; border: 1px solid GrayText; text-align: start; vertical-align: top; }
-	a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+<style>${siteStyle}
+	@font-face { font-family: Inter; font-weight: 100 900; font-display: swap; src: url("/inter-latin.woff2") format("woff2"); }
+	nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; padding: .9rem clamp(1rem, 4vw, 2rem); border-block-end: 1px solid var(--rule); font-size: .9rem; }
+	nav a { color: var(--sub); text-decoration: none; }
+	nav a:first-child { color: var(--text); font-weight: 700; }
+	nav a:hover, nav a[aria-current] { color: var(--key); }
+	main { max-width: 52rem; }
+	code { padding: .1em .35em; border-radius: 4px; background: var(--soft); font-size: .875em; }
+	pre { padding: 1rem; border: 1px solid var(--rule); border-radius: 6px; background: var(--soft); line-height: 1.5; white-space: pre-wrap; }
+	pre code { padding: 0; background: none; }
+	li + li { margin-block-start: .25rem; }
+	.cards { --card: 18rem; }
+	.cards li { margin: 0; }
+	.cards strong { display: block; }
+	.cards span { color: var(--sub); font-size: .9rem; }
+	table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+	td, th { padding: .5rem .65rem; border: 1px solid var(--rule); text-align: start; vertical-align: top; }
+	th { background: var(--soft); }
 </style>
 <nav aria-label="Documentation"><a href="/">Team Posts</a> ${links}</nav>
 <main>${content}</main>
@@ -112,18 +125,18 @@ for (const item of nav) {
 	const source = published(readFileSync("docs/" + item.slug + ".md", "utf8"));
 	writeFileSync(
 		"dist/docs/" + item.href,
-		page(item.label + " · Team Posts", await marked.parse(source)),
+		page(item.label + " · Team Posts", await marked.parse(source), item.href),
 	);
 }
 writeFileSync(
 	"dist/docs/index.html",
 	page(
 		"Team Posts",
-		"<h1>Team Posts</h1><ul>" +
+		'<h1>Team Posts</h1><ul class="cards">' +
 			nav
 				.map(
 					(item) =>
-						`<li><a href="/${item.href}">${item.label}</a><br>${summaries[item.slug]}</li>`,
+						`<li><a href="/${item.href}"><strong>${item.label}</strong><span>${summaries[item.slug]}</span></a></li>`,
 				)
 				.join("") +
 			"</ul>",
@@ -137,3 +150,5 @@ writeFileSync(
 	),
 );
 copyFileSync("examples/local/public/favicon.svg", "dist/docs/favicon.svg");
+copyFileSync("scripts/studio/inter-latin.woff2", "dist/docs/inter-latin.woff2");
+copyFileSync("scripts/studio/NOTICE.txt", "dist/docs/NOTICE.txt");
