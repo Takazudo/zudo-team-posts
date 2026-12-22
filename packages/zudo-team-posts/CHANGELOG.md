@@ -1,4 +1,4 @@
-# Unreleased
+# 0.5.0
 
 `/` is the team feed. The former welcome page is gone; a custom `home` view still replaces it.
 
