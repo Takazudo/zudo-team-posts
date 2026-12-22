@@ -59,7 +59,7 @@ const inventory = [
 		...shared,
 		"bin/create-zudo-team-posts.js",
 		"index.js",
-		..."TEMPLATE-LICENSE.txt app.css env.example.in gitignore.in package.json.in tsconfig.json README.md local.mjs bindings.ts cloudflare.config.ts zfb.config.ts pages/account.tsx pages/index.tsx protocol.tsx pages/ready.tsx"
+		..."TEMPLATE-LICENSE.txt app.css env.example.in gitignore.in package.json.in pnpm-workspace.yaml tsconfig.json README.md local.mjs bindings.ts cloudflare.config.ts zfb.config.ts pages/account.tsx pages/index.tsx protocol.tsx pages/ready.tsx"
 			.split(" ")
 			.map((p) => "template/v1/" + p),
 	],

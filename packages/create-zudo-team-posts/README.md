@@ -1,8 +1,8 @@
 # create-zudo-team-posts
 
-Private development candidate for Linux x64 and Node 26.15.0. Version 0.4.0 generates a single-team preview pinned to @takazudo/zudo-team-posts 0.4.0. Neither artifact is released by this workflow. The original initializer and bundled template are MIT licensed. Retain LICENSE with the package and TEMPLATE-LICENSE.txt with copied template code. Generated projects remain private and choose their own license for user contributions. Dependencies and third-party assets retain their own terms.
+For Linux x64 and Node 26.15.0. Version 0.4.0 generates a private single-team preview pinned to @takazudo/zudo-team-posts 0.4.0. Building it needs pnpm on PATH, even with npm as the package manager. The original initializer and bundled template are MIT licensed. Retain LICENSE with the package and TEMPLATE-LICENSE.txt with copied template code. Generated projects remain private and choose their own license for user contributions. Dependencies and third-party assets retain their own terms.
 
-With the candidate pair available in an isolated registry, run one of these commands.
+Run one of these commands.
 
 ```sh
 npm create zudo-team-posts@latest my-team

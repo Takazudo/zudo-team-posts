@@ -5,6 +5,7 @@ import {
 	appendFileSync,
 	lstatSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 const root = resolve(".cloudflare/output/v1/workers/default");
@@ -15,6 +16,13 @@ import {
 } from "@takazudo/zudo-team-posts/routes";
 function prepare(action) {
 	if (action === "css") {
+		try {
+			execFileSync("pnpm", ["--version"], { stdio: "ignore" });
+		} catch {
+			throw Error(
+				"The build needs pnpm on PATH, also in npm projects. Run npm install -g pnpm, then build again.",
+			);
+		}
 		appendFileSync("public/team.css", readFileSync("app.css"));
 	} else if (action === "routes") {
 		if (readFileSync("protocol.tsx", "utf8") !== protocolSource)

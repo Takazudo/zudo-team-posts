@@ -1,0 +1,7 @@
+# Read by every pnpm command here, also when npm manages this project:
+# "zfb build" runs "pnpm exec", which would otherwise reinstall node_modules.
+verifyDepsBeforeRun: false
+allowBuilds:
+  workerd: true
+minimumReleaseAgeExclude:
+  - "@takazudo/*"
