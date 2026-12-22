@@ -7,12 +7,14 @@ import { copyFileSync, cpSync, renameSync, appendFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import {
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
 	statSync,
 	existsSync,
+	symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -213,6 +215,10 @@ try {
 		for (const path of ["node_modules", ".git"])
 			assert.ok(!existsSync(join(root, dest, path)));
 	}
+	// pnpm fails an install that leaves a build script undecided.
+	const pnpmApp = join(root, "team-pnpm");
+	for (const task of [["install"], ["run", "setup:local"], ["run", "build"]])
+		await run("pnpm", task, pnpmApp);
 	console.log(
 		await run("npm", ["create", "zudo-team-posts@latest", "my-team"]),
 	);
@@ -269,6 +275,19 @@ try {
 		"build",
 	])
 		await run("npm", ["run", task], app);
+	// zfb runs "pnpm exec", which must not replace what npm installed.
+	assert.ok(!existsSync(join(app, "node_modules/.pnpm")));
+	assert.ok(!existsSync(join(app, "pnpm-lock.yaml")));
+	const nodeOnly = join(root, "node-only");
+	mkdirSync(nodeOnly);
+	symlinkSync(process.execPath, join(nodeOnly, "node"));
+	await assert.rejects(
+		promisify(execFile)(process.execPath, ["local.mjs", "css"], {
+			cwd: app,
+			env: { ...env, PATH: nodeOnly },
+		}),
+		/needs pnpm on PATH/,
+	);
 	assert.match(
 		readFileSync(join(app, "public/team.css"), "utf8"),
 		/--brand-test: synthetic/,

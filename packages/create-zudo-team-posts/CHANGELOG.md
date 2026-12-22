@@ -1,3 +1,9 @@
+# Unreleased
+
+Generated apps include `pnpm-workspace.yaml`. `pnpm install` no longer stops at the ignored `workerd` build script on pnpm 11 and later, and `npm run build` no longer lets pnpm replace the `node_modules` that npm installed. To fix an existing app, copy that file from the template.
+
+`npm run build` stops with a clear message when pnpm is missing. ZFB runs it even in npm projects.
+
 # 0.4.0
 
 Generate a private app pinned to runtime 0.4.0. A generated host with the password gate on accepts MCP clients through OAuth without the site password. The OAuth flow itself needs no template file change. When upgrading a host from 0.3.1 or earlier, copy the two public files below into it, because 0.4.0 pages link to them.

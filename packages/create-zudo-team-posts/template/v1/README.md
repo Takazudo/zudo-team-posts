@@ -1,6 +1,6 @@
 # __team_name__
 
-Private single-team preview for Linux x64 and Node 26.15.0. Start with the [Team Posts setup overview](https://github.com/Takazudo/zudo-team-posts/blob/main/docs/setup.md). If you skipped installation, run npm install or pnpm install first. Use the same manager to run scripts.
+Private single-team preview for Linux x64 and Node 26.15.0. The build also needs pnpm on PATH, even if you use npm: run `npm install -g pnpm` if `pnpm --version` fails. Start with the [Team Posts setup overview](https://github.com/Takazudo/zudo-team-posts/blob/main/docs/setup.md). If you skipped installation, run npm install or pnpm install first. Use the same manager to run scripts.
 
 ```sh
 npm run setup:local
@@ -15,7 +15,7 @@ Open the printed loopback URL. BETTER_AUTH_URL is set to this exact origin. Anon
 
 ## Own your host
 
-Keep your private package manifest and lockfile, bindings.ts, cloudflare.config.ts, zfb.config.ts, app.css, pages and local.mjs under version control. The default home, ready and account wrappers pass requests to the runtime. For custom rendering, supply HostViews from bindings.ts as the fourth argument to handle. Keep authorization and form handling in the runtime. Replace branding in app.css. Build with `npm run build` and start that packaged Worker with `npm run preview`. Public assets are the compiled CSS, the route manifest, `favicon.svg` and `img/social-card.png`.
+Keep your private package manifest and lockfile, pnpm-workspace.yaml, bindings.ts, cloudflare.config.ts, zfb.config.ts, app.css, pages and local.mjs under version control. The default home, ready and account wrappers pass requests to the runtime. For custom rendering, supply HostViews from bindings.ts as the fourth argument to handle. Keep authorization and form handling in the runtime. Replace branding in app.css. Build with `npm run build` and start that packaged Worker with `npm run preview`. Public assets are the compiled CSS, the route manifest, `favicon.svg` and `img/social-card.png`.
 
 Back up .local/state with the Worker stopped before upgrading. Pin the reviewed runtime version and inspect changes to its SQL and exported route source. Run `npm run routes:check` for a read-only comparison and reconcile changed wrappers manually. Register new numbered migration pairs in local.mjs in order. Run `npm run db:migrate:local` twice. An applied step must retain its original checksum. Use `npm run db:rollback:local` only on a disposable local preview with the Worker stopped and a separately verified backup. It reverses 0009, 0008, 0007, 0006, 0005, 0003, 0002 and 0001 and erases Git delivery records, working drafts, checkpoints, publication history, comments, notifications, connections, articles, local accounts, invitations, audit history and sessions. Never run the full rollback on hosted data. Restore the backup if a rehearsal fails. Repeat type checking, build and preview before accepting an upgrade.
 
