@@ -134,9 +134,11 @@ async function visit(name, base) {
 					const [r, g, b] = paint.getImageData(0, 0, 1, 1).data;
 					return {
 						lightInk: r + g + b > 382,
-						styled: [...document.styleSheets].every(
-							(sheet) => sheet.cssRules.length > 0,
-						),
+						styled:
+							/Inter|system-ui/.test(getComputedStyle(probe).fontFamily) &&
+							[...document.styleSheets].every(
+								(sheet) => sheet.cssRules.length > 0,
+							),
 						images: [...document.images]
 							.filter((image) => image.complete && !image.naturalWidth)
 							.map((image) => image.src),
@@ -161,6 +163,12 @@ async function visit(name, base) {
 			await page.waitForLoadState();
 			assert.notEqual(new URL(page.url()).pathname, "/");
 			await page.goto(base + "/missing");
+			assert.ok(
+				await page.evaluate(() =>
+					getComputedStyle(document.body).fontFamily.includes("Inter"),
+				),
+				`${name}: unstyled 404 page`,
+			);
 			await page.screenshot({
 				path: `${evidence}/${name}-404-${width}-${colorScheme}.png`,
 			});
