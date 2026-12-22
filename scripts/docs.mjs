@@ -23,7 +23,7 @@ const intro = `<h1>Team Posts</h1>
 <div>
 <h2>チームの発見を、<br>みんなで書き残す。</h2>
 <p>Team Posts は、人と AI が一緒に書けるチームブログです。制作中の小さな発見も、次のプロジェクトで読み返せる記事になります。</p>
-<p><a class="button" href="https://zudo-team-posts-demo.zudolab.dev/">デモを見る</a> <a href="https://github.com/Takazudo/zudo-team-posts/">ソースコード</a></p>
+<p><a class="button" href="https://zudo-team-posts-demo.zudolab.dev/">デモを見る</a> <a href="https://github.com/Takazudo/zudo-team-posts/blob/main/README.md">ソースコード</a></p>
 </div>
 <img src="/intro.svg" alt="" width="440" height="340">
 </div>
