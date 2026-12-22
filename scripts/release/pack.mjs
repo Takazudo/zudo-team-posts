@@ -43,7 +43,7 @@ export function verifyBytes(bytes, pack) {
 	assert.equal("sha512-" + digest(bytes, "sha512", "base64"), pack.integrity);
 }
 const shared = ["package.json", "README.md", "LICENSE", "CHANGELOG.md"];
-const inventory = [
+export const inventory = [
 	[
 		...shared,
 		"panel.css",
@@ -59,7 +59,7 @@ const inventory = [
 		...shared,
 		"bin/create-zudo-team-posts.js",
 		"index.js",
-		..."TEMPLATE-LICENSE.txt app.css env.example.in gitignore.in package.json.in pnpm-workspace.yaml tsconfig.json README.md local.mjs bindings.ts cloudflare.config.ts zfb.config.ts pages/account.tsx pages/index.tsx protocol.tsx pages/ready.tsx"
+		..."TEMPLATE-LICENSE.txt app.css env.example.in gitignore.in package.json.in pnpm-workspace.yaml tsconfig.json README.md local.mjs bindings.ts cloudflare.config.ts zfb.config.ts pages/account.tsx pages/index.tsx protocol.tsx pages/ready.tsx public/favicon.svg public/img/social-card.png"
 			.split(" ")
 			.map((p) => "template/v1/" + p),
 	],

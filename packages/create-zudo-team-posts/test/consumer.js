@@ -292,6 +292,8 @@ try {
 		readFileSync(join(app, "public/team.css"), "utf8"),
 		/--brand-test: synthetic/,
 	);
+	for (const path of ["favicon.svg", "img/social-card.png"])
+		assert.ok(existsSync(join(app, "public", path)), path);
 	assert.equal(statSync(join(app, ".dev.vars")).mode & 0o777, 0o600);
 	writeFileSync(
 		join(app, "verify.mjs"),
