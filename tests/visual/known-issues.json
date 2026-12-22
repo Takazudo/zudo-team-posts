@@ -1,8 +1,5 @@
 {
 	"note": "Known findings, each tracked by an issue. Remove an entry when its fix lands; any finding not listed fails the visual run.",
-	"a11y": {
-		"editor|scrollable-region-focusable": "#69",
-		"settings|scrollable-region-focusable": "#69"
-	},
+	"a11y": {},
 	"keyboard": {}
 }

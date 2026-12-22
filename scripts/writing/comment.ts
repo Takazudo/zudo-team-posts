@@ -1,4 +1,4 @@
-import { createEditor } from "@takazudo/zudo-editor";
+import { createEditor } from "./editor.js";
 import { vimMode, type VimStatus } from "@takazudo/zudo-editor/vim";
 import {
 	commentLimit,

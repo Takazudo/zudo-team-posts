@@ -1,4 +1,5 @@
-import { createEditor, type Editor } from "@takazudo/zudo-editor";
+import type { Editor } from "@takazudo/zudo-editor";
+import { createEditor } from "./editor.js";
 import { byId, layout } from "./layout.js";
 import { element, preview } from "./preview.js";
 import { edits, reconcile, type Fields } from "./merge.js";
