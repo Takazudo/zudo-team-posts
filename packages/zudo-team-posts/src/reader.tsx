@@ -350,7 +350,10 @@ export async function articlePage(
 			});
 		if (view === "media") return await media.get(id);
 		const mine = await api.profile(me.id);
-		const unread = await unreadCount(env, request);
+		const [unread, open] = await Promise.all([
+			unreadCount(env, request),
+			publicReading(env),
+		]);
 		const preview =
 			view === "profile" && id === me.id && params.get("as") === "team";
 		const own = me.id === id && !preview;
@@ -444,7 +447,9 @@ export async function articlePage(
 						<div
 							class="rail"
 							id="reader:rail"
-							data-zfb-transition-persist={"tp-rail:" + me.id + ":" + me.role}
+							data-zfb-transition-persist={
+								"tp-rail:" + me.id + ":" + me.role + (open ? ":public" : "")
+							}
 						>
 							<nav aria-label="Team">
 								<div class="line">
@@ -452,7 +457,8 @@ export async function articlePage(
 									<span>
 										Team Posts
 										<small>
-											<Icon name="lock" /> Private team
+											<Icon name={open ? "eye" : "lock"} />{" "}
+											{open ? "Public team" : "Private team"}
 										</small>
 									</span>
 									<button
@@ -559,13 +565,7 @@ export async function articlePage(
 		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write")
 			return shell(
-				await writingView(
-					api,
-					memberLifecycle(env, request),
-					id,
-					me,
-					await publicReading(env),
-				),
+				await writingView(api, memberLifecycle(env, request), id, me, open),
 			);
 		if (view === "settings")
 			return shell(
@@ -782,7 +782,7 @@ export async function articlePage(
 		if (view === "post") {
 			const version = params.get("revision");
 			const p = await api.read(id, version ? Number(version) : undefined);
-			const open = await env.DB.prepare(
+			const shown = await env.DB.prepare(
 				"SELECT 1 FROM " + released + " WHERE p.id=? AND v.version=?",
 			)
 				.bind(id, p.version)
@@ -831,7 +831,7 @@ export async function articlePage(
 						</div>
 						<p class="line audience">
 							<span class="topic">{p.topic}</span>{" "}
-							{open ? (
+							{shown ? (
 								<a href={"/public/articles/" + id}>
 									Public{version ? " · Revision " + p.version : ""}
 								</a>

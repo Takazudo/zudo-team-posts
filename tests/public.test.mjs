@@ -154,9 +154,11 @@ test("one team setting decides whether every published post is public", async (t
 	await change("disable", 0, 409);
 	const settingsPage = async () =>
 		(await browse("/?view=public", admin)).text();
+	assert.match(await settingsPage(), /Private team/);
 	assert.match(await settingsPage(), /every published post \(2 posts now\)/);
 	assert.doesNotMatch(await settingsPage(), /An update turned/);
 	await change("enable", 0, 303);
+	assert.match(await settingsPage(), /Public team/);
 	assert.equal(
 		await (await browse("/")).text(),
 		await (await browse("/public")).text(),

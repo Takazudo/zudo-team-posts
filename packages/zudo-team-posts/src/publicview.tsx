@@ -257,7 +257,7 @@ function guestShell(
 						<span>
 							Team Posts
 							<small>
-								<Icon name="eye" /> Public posts
+								<Icon name="eye" /> Public team
 							</small>
 						</span>
 						<button

@@ -129,7 +129,7 @@ try {
 	const pair = candidate
 		? JSON.parse(readFileSync(join(candidate, "manifest.json"))).packages
 		: packPair(root);
-	assert.equal(pair[0].files.length, 92);
+	assert.equal(pair[0].files.length, 96);
 	for (const path of [
 		"dist/google.js",
 		"dist/google.d.ts",
@@ -154,6 +154,7 @@ try {
 		"dist/comments.js",
 		"dist/inbox.js",
 		"dist/commentmarkup.js",
+		"dist/feedview.js",
 		"dist/gate.js",
 		"dist/gate.d.ts",
 	])
@@ -434,7 +435,7 @@ try {
  const mf=await worker();
  try{
  const db=await mf.getD1Database("DB");
- if((await db.prepare("SELECT count(*) AS n FROM tp_migrations").first("n"))!==8)throw Error("restore");
+ if((await db.prepare("SELECT count(*) AS n FROM tp_migrations").first("n"))!==9)throw Error("restore");
  if((await db.prepare("SELECT value FROM backup_probe").first("value"))!=="synthetic")throw Error("missing restored data");
  await db.prepare("DROP TABLE backup_probe").run();
  }finally{await mf.dispose()}
@@ -474,7 +475,9 @@ try {
  import assert from "node:assert/strict";
  const mf=await worker();
  try{
- await migrate(await mf.getD1Database("DB"));
+ const db=await mf.getD1Database("DB");
+ await migrate(db);
+ await db.prepare("UPDATE tp_public_site SET enabled=0").run();
  const url=await mf.ready;
  const get=(path,accept="text/html")=>fetch(new URL(path,url),{headers:{Accept:accept},redirect:"manual"});
  assert.equal((await get("/","application/json")).status,401);
