@@ -1,3 +1,9 @@
+# 0.4.2
+
+Generate a private app pinned to runtime 0.4.2.
+
+Generated apps now include `public/favicon.svg` and `public/img/social-card.png`. The published 0.4.0 and 0.4.1 left both files out, so their apps had no browser tab icon and no link preview image. To fix an existing app, copy the two files from the template into its `public/` folder.
+
 # 0.4.1
 
 Generate a private app pinned to runtime 0.4.1.

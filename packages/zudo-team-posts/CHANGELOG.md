@@ -1,3 +1,7 @@
+# 0.4.2
+
+No runtime change. This version accompanies create-zudo-team-posts 0.4.2, because both packages always share one version.
+
 # 0.4.1
 
 The post and comment editors are explicit Tab stops, so keyboard users can reach and scroll them in every browser, including Safari.
