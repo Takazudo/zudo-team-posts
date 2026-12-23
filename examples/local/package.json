@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "zfb css --input node_modules/@takazudo/zudo-team-posts/panel.css --output public/team.css --source 'node_modules/@takazudo/zudo-team-posts/dist/index.js' --no-default-highlight-styles && zfb build && zfb-adapter-cloudflare package --mode preview",
+    "build": "zfb css --input node_modules/@takazudo/zudo-team-posts/panel.css --output public/team.css --source 'node_modules/@takazudo/zudo-team-posts/dist/index.js' --no-default-highlight-styles && cp -R node_modules/@takazudo/zudo-team-posts/team-fonts public/ && zfb build && zfb-adapter-cloudflare package --mode preview",
     "dry-run": "cf deploy --prebuilt --mode preview --dry-run"
   },
   "dependencies": {

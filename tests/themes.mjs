@@ -1,4 +1,5 @@
-// Colors of the built-in look and of every theme pack the picker offers.
+// Colors, backgrounds and fonts of the built-in look and of every theme pack the
+// picker offers.
 // Needs `pnpm run catalog`.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -15,6 +16,20 @@ const exceptions = {
 	"solar dark deleted row": 4.12,
 	"swissgrid light accent on tint": 4.17,
 };
+// The same for text directly on a pack's background, on its worst pixel. These
+// are lines and dots one pixel wide, not areas; text rows, boxes and buttons cover them.
+const patternExceptions = {
+	"blueprint light muted": 2.84,
+	"blueprint light accent": 2.91,
+	"blueprint dark muted": 3.55,
+	"observatory dark muted": 4.34,
+	"swissgrid light accent": 4.29,
+	"washi light muted": 4.39,
+};
+const patterned =
+	"blueprint botanica broadsheet drift fjord hearth hollow manuscript matcha nocturne observatory onyx phosphor riso sakura scandi solar sumi swissgrid timberline washi".split(
+		" ",
+	);
 const packs = readdirSync("dist/catalog/studio", { withFileTypes: true })
 	.filter((entry) => entry.isDirectory())
 	.map((entry) => entry.name);
@@ -153,11 +168,74 @@ function colors(values) {
 	return found;
 }
 
+/** What a page paints behind and over its content, with the pack's type tokens. */
+function painted() {
+	const read = (pseudo, names) => {
+		const style = getComputedStyle(document.body, pseudo);
+		return names.map((name) => style.getPropertyValue(name));
+	};
+	const layer =
+		"content position top right bottom left z-index pointer-events background-image".split(
+			" ",
+		);
+	const type =
+		"font-sans font-display zdc-doc-title-font zdc-doc-title-weight zdc-doc-title-tracking zdc-doc-h2-font zdc-doc-h2-weight zdc-doc-h2-tracking".split(
+			" ",
+		);
+	const root = getComputedStyle(document.documentElement);
+	return {
+		body: ["image", "size", "position", "repeat", "attachment"].map((name) =>
+			getComputedStyle(document.body)
+				.getPropertyValue("background-" + name)
+				// The top edge, which minifying writes as 0.
+				.replace(/( at \S+) 0px/g, "$1 0%"),
+		),
+		before: read("::before", layer),
+		after: read("::after", layer),
+		// The packs are not minified: 0.02em is .02em here, and lists have breaks.
+		type: type.map((name) =>
+			root
+				.getPropertyValue("--" + name)
+				.replace(/\s+/g, " ")
+				.replace(/^(-?)0\./, "$1."),
+		),
+	};
+}
+/** The lowest contrast of some colors against any pixel of a screenshot. */
+async function worst({ shot, inks }) {
+	const bitmap = await createImageBitmap(
+		await (await fetch("data:image/png;base64," + shot)).blob(),
+	);
+	const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d");
+	ctx.drawImage(bitmap, 0, 0);
+	const pixels = new Uint32Array(
+		ctx.getImageData(0, 0, bitmap.width, bitmap.height).data.buffer,
+	);
+	const luminance = (rgb) => {
+		const [r, g, b] = [0, 8, 16].map((shift) => {
+			const v = ((rgb >> shift) & 255) / 255;
+			return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+		});
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	};
+	const papers = Array.from(new Set(pixels), luminance);
+	return inks.map((hex) => {
+		const [r, g, b] = hex.match(/\w\w/g).map((part) => parseInt(part, 16));
+		const ink = luminance(r | (g << 8) | (b << 16));
+		return Math.min(
+			...[Math.min(...papers), Math.max(...papers)].map((paper) =>
+				(Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05),
+			),
+			...(ink > Math.min(...papers) && ink < Math.max(...papers) ? [1] : []),
+		);
+	});
+}
+
 const browser = await chromium.launch({
 	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 });
 try {
-	const p = await browser.newPage();
+	const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 	const css = readFileSync("dist/catalog/team.css", "utf8");
 	const open = (slug, styles = css) =>
 		p.setContent(
@@ -275,10 +353,78 @@ try {
 			}
 		}
 	}
+	// Backgrounds and fonts.
+	const reader = await browser.newPage();
+	const drawn = [];
+	let patterns = 0;
+	for (const slug of ["graphite", ...packs]) {
+		const own = {};
+		for (const styles of [css, packCss(slug)]) {
+			await open(slug, styles);
+			for (const mode of ["light", "dark"]) {
+				await scheme(mode);
+				own[mode] ??= [];
+				own[mode].push(await p.evaluate(painted));
+			}
+		}
+		for (const mode of ["light", "dark"]) {
+			const [ours, theirs] = own[mode];
+			assert.deepEqual(ours, theirs, `${slug} ${mode} background or type`);
+		}
+		const { body, before } = own.light[0];
+		const plain = body[0] === "none" && before[0] === "none";
+		if (!plain) drawn.push(slug);
+		await p.setContent(
+			`<!doctype html><html data-theme-pack="${slug}"><style>${css}</style><body><div class="tp"></div>`,
+		);
+		if (plain) {
+			for (const media of [{ media: "screen" }, { media: "print" }]) {
+				await p.emulateMedia(media);
+				assert.equal((await p.evaluate(painted)).body[0], "none", slug);
+			}
+			await p.emulateMedia({ media: "screen" });
+			continue;
+		}
+		for (const mode of ["light", "dark"]) {
+			await scheme(mode);
+			const inks = await p.evaluate(colors, [
+				"var(--text)",
+				"var(--sub)",
+				"var(--key)",
+			]);
+			const shot = (await p.screenshot()).toString("base64");
+			const ratios = await reader.evaluate(worst, { shot, inks });
+			for (const [i, ink] of ["text", "muted", "accent"].entries()) {
+				const name = `${slug} ${mode} ${ink}`;
+				const known = patternExceptions[name];
+				if (known) patterns++;
+				if (known && ratios[i] >= minimum)
+					low.push(`${name}: ${ratios[i].toFixed(2)}, drop the exception`);
+				if (ratios[i] < (known ?? minimum))
+					low.push(`${name} on the background: ${ratios[i].toFixed(3)}`);
+			}
+		}
+		for (const media of [
+			{ media: "print" },
+			{ media: "screen", forcedColors: "active" },
+		]) {
+			await p.emulateMedia(media);
+			const { body, before, after } = await p.evaluate(painted);
+			assert.deepEqual(
+				[body[0], before[0], after[0]],
+				["none", "none", "none"],
+				`${slug} ${JSON.stringify(media)}`,
+			);
+		}
+		await p.emulateMedia({ media: "screen", forcedColors: "none" });
+	}
+	assert.deepEqual(drawn, patterned);
+	assert.equal(patterns, Object.keys(patternExceptions).length);
+
 	assert.deepEqual(low, []);
 	assert.equal(excepted.size, Object.keys(exceptions).length);
 	console.log(
-		`Themes: ${checked} pairs in ${packs.length + 1} packs, ${excepted.size} named exceptions`,
+		`Themes: ${checked} pairs in ${packs.length + 1} packs, ${excepted.size} named exceptions, ${drawn.length} backgrounds`,
 	);
 } finally {
 	await browser.close();

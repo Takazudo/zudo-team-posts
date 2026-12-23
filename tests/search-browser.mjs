@@ -343,7 +343,7 @@ const tests = {
 		await page.keyboard.press("ArrowDown");
 		await total(page, "60 posts");
 		// A dialog takes Escape first.
-		await page.getByRole("button", { name: "Theme", exact: true }).click();
+		await page.getByRole("button", { name: "Appearance", exact: true }).click();
 		await page.keyboard.press("Escape");
 		await page.locator("dialog[open]").waitFor({ state: "detached" });
 		assert.equal(await panel(page).isVisible(), true);

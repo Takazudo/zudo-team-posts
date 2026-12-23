@@ -178,8 +178,8 @@ async function applyState(page, { state, query, layout }) {
 		await page.locator("nav summary", { hasText: "New collection" }).click();
 	}
 	if (state === "theme") {
-		await page.getByRole("button", { name: "Theme", exact: true }).click();
-		await page.getByRole("dialog", { name: "Theme" }).waitFor();
+		await page.getByRole("button", { name: "Appearance", exact: true }).click();
+		await page.getByRole("dialog", { name: "Appearance" }).waitFor();
 	}
 	if (state === "gate-error") {
 		await page.getByLabel("Password").fill("incorrect password");
@@ -292,6 +292,11 @@ try {
 				bypassCSP: true,
 			},
 		);
+		if (screen.theme)
+			await context.addInitScript(
+				(theme) => localStorage.setItem("team-posts:theme", theme),
+				screen.theme + ":system",
+			);
 		const page = await context.newPage();
 		await page.clock.setFixedTime(new Date((frozen + 86400) * 1000));
 		const errors = [];

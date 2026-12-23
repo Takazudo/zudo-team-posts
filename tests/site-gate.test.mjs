@@ -114,6 +114,10 @@ test("the password gate guards pages, protocols, images and static files", async
 	assert.match(await icon.text(), /prefers-color-scheme: dark/);
 	closed(icon);
 	assert.equal((await request(origin, "/img/social-card.png")).status, 401);
+	assert.equal(
+		(await request(origin, "/team-fonts/VT323-latin.woff2")).status,
+		401,
+	);
 	assert.equal((await request(origin, "/ready")).status, 204);
 	const other = await mf.dispatchFetch(
 		origin.replace("127.0.0.1", "localhost") + "/",

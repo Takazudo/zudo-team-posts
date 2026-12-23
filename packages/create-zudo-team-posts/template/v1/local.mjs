@@ -3,6 +3,7 @@ import {
 	readFileSync,
 	writeFileSync,
 	appendFileSync,
+	cpSync,
 	lstatSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -24,6 +25,12 @@ function prepare(action) {
 			);
 		}
 		appendFileSync("public/team.css", readFileSync("app.css"));
+		// The heading and text fonts of the theme packs, which team.css names.
+		cpSync(
+			"node_modules/@takazudo/zudo-team-posts/team-fonts",
+			"public/team-fonts",
+			{ recursive: true },
+		);
 	} else if (action === "routes") {
 		if (readFileSync("protocol.tsx", "utf8") !== protocolSource)
 			throw Error("Review protocol.tsx before upgrading");

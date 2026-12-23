@@ -49,6 +49,10 @@ export const inventory = [
 		"panel.css",
 		"themes.css",
 		"NOTICE.txt",
+		"team-fonts/OFL.txt",
+		..."ArchivoBlack-latin AtkinsonHyperlegible-400-latin AtkinsonHyperlegible-700-latin AtkinsonHyperlegible-italic-400-latin AtkinsonHyperlegible-italic-700-latin CormorantGaramond-latin CrimsonPro-latin-italic CrimsonPro-latin EBGaramond-latin-italic EBGaramond-latin Fraunces-latin IBMPlexSans-italic-latin IBMPlexSans-latin InterTight-latin JetBrainsMono-latin JosefinSans-latin Jost-italic-latin Jost-latin Manrope-latin NotoSans-italic-latin NotoSans-latin Nunito-latin PlayfairDisplay-latin ShipporiMincho-500-latin ShipporiMincho-600-latin ShipporiMincho-700-latin ShipporiMinchoB1-600-latin ShipporiMinchoB1-700-latin ShipporiMinchoB1-800-latin SourceSans3-italic-latin SourceSans3-latin SourceSerif4-italic-latin SourceSerif4-latin SpaceGrotesk-latin VT323-latin ZenKakuGothicNew-400-latin ZenKakuGothicNew-500-latin ZenKakuGothicNew-700-latin"
+			.split(" ")
+			.map((name) => "team-fonts/" + name + ".woff2"),
 		..."account appearance auth blocks commentmarkup comments connections connectionview content delivery domain feedview gate githistory google guide highlight history icons images inbox index inter invitations lifecycle media notation notifications notificationview protocol publication publicview query reader registry resources routes search server shell studio theme themelist view writer writerbundle"
 			.split(" ")
 			.flatMap((name) => ["dist/" + name + ".js", "dist/" + name + ".d.ts"]),

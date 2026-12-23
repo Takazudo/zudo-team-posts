@@ -228,8 +228,12 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 	const palette = app.querySelector('[data-action="theme"]');
 	if (themes?.showModal && palette) {
 		const root = document.documentElement;
-		const { theme, mode } = themes.querySelector("form").elements;
-		const result = themes.querySelector("output");
+		const cards = Array.from(themes.querySelectorAll("[name=theme]"));
+		const modes = Array.from(themes.querySelectorAll("[name=mode]"));
+		const find = themes.querySelector("[type=search]");
+		const none = themes.querySelector("[data-none]");
+		const result = themes.querySelector("[data-result]");
+		const chosen = { theme: "graphite", mode: "system" };
 		let timer, latest, sending;
 		// A member with a saved theme can also be on a public page.
 		const onAccount = () =>
@@ -245,8 +249,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			timer = undefined;
 			const body = new URLSearchParams({
 				action: "theme",
-				theme: theme.value,
-				mode: mode.value,
+				...chosen,
 			});
 			const request = (latest = {});
 			// One at a time, so an older choice cannot arrive last.
@@ -271,22 +274,97 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			if (saved) result.textContent = "Saved.";
 			else unsaved("your account");
 		}
+		function show() {
+			for (const input of modes) input.checked = input.value === chosen.mode;
+			for (const input of cards) {
+				input.checked = input.value === chosen.theme;
+				if (input.checked)
+					themes.querySelector("strong").textContent =
+						input.parentElement.querySelector(".theme-name").textContent;
+			}
+		}
+		function filter() {
+			const text = find.value.trim().toLowerCase();
+			let count = 0;
+			for (const input of cards) {
+				const label = input.parentElement;
+				const match = label
+					.querySelector(".theme-name")
+					.textContent.toLowerCase()
+					.includes(text);
+				label.hidden = !match;
+				// A checked radio that is hidden would keep Tab away from its group.
+				input.name = match ? "theme" : "";
+				count += match;
+			}
+			none.textContent = count ? "" : "No matching themes";
+			show();
+		}
+		function reveal() {
+			find.value = "";
+			filter();
+			cards
+				.find((input) => input.checked)
+				.parentElement.scrollIntoView({ block: "nearest" });
+		}
+		function apply(choice) {
+			Object.assign(chosen, choice);
+			show();
+			if (chosen.theme === "graphite") delete root.dataset.themePack;
+			else root.dataset.themePack = chosen.theme;
+			if (chosen.mode === "system") delete root.dataset.colorMode;
+			else root.dataset.colorMode = chosen.mode;
+			result.textContent = "";
+			if (!onAccount()) {
+				try {
+					localStorage.setItem(
+						"team-posts:theme",
+						chosen.theme + ":" + chosen.mode,
+					);
+				} catch {
+					unsaved("this browser");
+				}
+				return;
+			}
+			root.dataset.accountTheme = "";
+			// Arrow keys pass over many themes; only the one they stop at is saved.
+			clearTimeout(timer);
+			timer = setTimeout(save, 400);
+		}
 		palette.hidden = false;
 		palette.addEventListener(
 			"click",
 			() => {
 				if (onAccount())
-					themes.querySelector("p").textContent =
+					themes.querySelector(".theme-note p").textContent =
 						"Saved to your account and used on all your devices.";
-				theme.value = root.dataset.themePack ?? "graphite";
-				if (!theme.value) theme.value = "graphite";
-				mode.value = root.dataset.colorMode ?? "system";
+				const slug = root.dataset.themePack;
+				chosen.theme = cards.some((input) => input.value === slug)
+					? slug
+					: "graphite";
+				chosen.mode = root.dataset.colorMode ?? "system";
 				result.textContent = "";
 				themes.showModal();
+				reveal();
 			},
 			{ signal },
 		);
 		themes.addEventListener("click", (event) => {
+			const button = event.target.closest("button");
+			if (button) {
+				if ("done" in button.dataset) themes.close();
+				if ("reset" in button.dataset) {
+					apply({ theme: "graphite", mode: "system" });
+					reveal();
+				}
+				if (button.dataset.step) {
+					const now = cards.findIndex((input) => input.value === chosen.theme);
+					const next = now + Number(button.dataset.step) + cards.length;
+					apply({ theme: cards[next % cards.length].value });
+					reveal();
+				}
+				return;
+			}
 			// The dialog is also the target of a click on its own padding.
 			const box = themes.getBoundingClientRect();
 			if (
@@ -298,30 +376,15 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			)
 				themes.close();
 		});
-		themes.addEventListener("change", () => {
-			if (theme.value === "graphite") delete root.dataset.themePack;
-			else root.dataset.themePack = theme.value;
-			if (mode.value === "system") delete root.dataset.colorMode;
-			else root.dataset.colorMode = mode.value;
-			result.textContent = "";
-			if (!onAccount()) {
-				try {
-					localStorage.setItem(
-						"team-posts:theme",
-						theme.value + ":" + mode.value,
-					);
-				} catch {
-					unsaved("this browser");
-				}
-				return;
-			}
-			root.dataset.accountTheme = "";
-			// Arrow keys pass over many themes; only the one they stop at is saved.
-			clearTimeout(timer);
-			timer = setTimeout(save, 400);
+		find.addEventListener("input", filter);
+		// The filter has a change event of its own, which saves nothing.
+		themes.addEventListener("change", ({ target }) => {
+			if (cards.includes(target)) apply({ theme: target.value });
+			if (modes.includes(target)) apply({ mode: target.value });
 		});
 		themes.addEventListener("close", () => {
 			if (timer) save();
+			palette.focus();
 		});
 		addEventListener(
 			"pagehide",

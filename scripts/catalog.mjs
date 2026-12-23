@@ -3,7 +3,13 @@ import { siteStyle } from "./site-style.mjs";
 import { createRegistry } from "@takazudo/zudo-sg/registry";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { TeamPanel } from "../packages/zudo-team-posts/dist/index.js";
-import { mkdirSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
+import {
+	copyFileSync,
+	cpSync,
+	mkdirSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 const registry = createRegistry({
 	"./studio.stories.tsx": studioStories,
 	"./panel.stories.tsx": {
@@ -19,6 +25,9 @@ rmSync("dist/catalog", { recursive: true, force: true });
 mkdirSync("dist/catalog", { recursive: true });
 studioAssets("dist/catalog/studio");
 copyFileSync("examples/local/public/team.css", "dist/catalog/team.css");
+cpSync("packages/zudo-team-posts/team-fonts", "dist/catalog/team-fonts", {
+	recursive: true,
+});
 const groups = [];
 for (const story of registry.storyEntries) {
 	const links = [];
