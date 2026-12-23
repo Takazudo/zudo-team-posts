@@ -220,7 +220,11 @@ function service(
 		const { member, client } = principal;
 		const value = validate(change, !!client && !id);
 		const { title, summary, topic, body, agent, assets } = value;
-		if (client && assets !== "[]") deny();
+		if (client && assets !== "[]")
+			throw new ArticleError(
+				"unavailable",
+				"AI clients cannot attach images or files. Remove the asset: links, or link to an https:// page",
+			);
 		const fingerprint = await digest([id ?? null, expected, publish, value]);
 		if (id) await editable(id, principal);
 		async function replay() {

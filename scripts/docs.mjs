@@ -1,6 +1,7 @@
 import { Marked } from "marked";
 import { siteStyle } from "./site-style.mjs";
 import { buildNavTree } from "@takazudo/zudo-doc/site-schema";
+import { authoringGuide } from "../packages/zudo-team-posts/dist/guide.js";
 import {
 	copyFileSync,
 	readFileSync,
@@ -10,6 +11,7 @@ import {
 } from "node:fs";
 
 const summaries = {
+	notation: "Markdown, notices, tabs and code blocks in articles and comments.",
 	setup: "Run a private example, verify the package and configure options.",
 	cloudflare: "Create, deploy and check an isolated Cloudflare installation.",
 	"article-contract":
@@ -39,6 +41,7 @@ const intro = `<h1>Team Posts</h1>
 `;
 const nav = buildNavTree(
 	[
+		{ id: "notation", data: { title: "Article notation" } },
 		{ id: "setup", data: { title: "Local installation" } },
 		{ id: "cloudflare", data: { title: "Cloudflare setup" } },
 		{
@@ -153,7 +156,11 @@ for (const item of nav) {
 			},
 		},
 	});
-	const source = published(readFileSync("docs/" + item.slug + ".md", "utf8"));
+	// The notation page is the guide that AI clients read, from one registry.
+	const source =
+		item.slug === "notation"
+			? authoringGuide
+			: published(readFileSync("docs/" + item.slug + ".md", "utf8"));
 	writeFileSync(
 		"dist/docs/" + item.href,
 		page(item.label + " · Team Posts", await marked.parse(source), item.href),

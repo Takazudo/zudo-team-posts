@@ -407,15 +407,22 @@ matrix(
 				.map((tool) => tool.name)
 				.sort();
 		assert.deepEqual(listed, {
-			read: ["fetch", "search"],
-			draft: ["create_draft", "update"],
-			publish: ["publish"],
+			read: ["authoring_guide", "fetch", "search"],
+			draft: ["authoring_guide", "create_draft", "update"],
+			publish: ["authoring_guide", "publish"],
 		});
-		const all = ["search", "fetch", "create_draft", "update", "publish"];
+		const all = [
+			"authoring_guide",
+			"search",
+			"fetch",
+			"create_draft",
+			"update",
+			"publish",
+		];
 		const allowed = {
-			read: ["search", "fetch"],
-			draft: ["create_draft", "update"],
-			publish: ["publish"],
+			read: ["authoring_guide", "search", "fetch"],
+			draft: ["authoring_guide", "create_draft", "update"],
+			publish: ["authoring_guide", "publish"],
 		};
 		// Agents may only update drafts their own client created.
 		const own = await call(f.tokens["mcp:draft"], "create_draft", {
@@ -433,6 +440,7 @@ matrix(
 		});
 		assert.equal(foreign.status, 403);
 		const valid = {
+			authoring_guide: () => ({}),
 			search: () => ({ q: "Studio" }),
 			fetch: () => ({ id: f.ids.published }),
 			create_draft: () => ({ key: key(), title: "MCP draft", body: "Body" }),
@@ -467,7 +475,7 @@ matrix(
 							`${scope} ${tool} malformed: ${JSON.stringify(malformed)}`,
 						);
 				}
-				if (permitted && tool !== "search") {
+				if (permitted && !["authoring_guide", "search"].includes(tool)) {
 					const empty = await call(f.tokens["mcp:" + scope], tool, {});
 					if (empty.status !== 400)
 						failures.push(`${scope} ${tool} empty: ${JSON.stringify(empty)}`);

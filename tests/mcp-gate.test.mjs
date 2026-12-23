@@ -259,7 +259,7 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 	const listed = await (await rpc(f, read, "tools/list", {})).json();
 	assert.deepEqual(
 		listed.result.tools.map((tool) => tool.name),
-		["search", "fetch"],
+		["authoring_guide", "search", "fetch"],
 	);
 	const found = await call(f, read, "search", { q: "Studio" });
 	assert.deepEqual(

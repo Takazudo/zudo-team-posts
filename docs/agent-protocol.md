@@ -8,6 +8,7 @@ Configure the client on the server. Give each integration a stable unique ID, on
 
 | Permission | REST | MCP tool | Effect |
 | --- | --- | --- | --- |
+| any | GET /api/v1/authoring_guide | authoring_guide | Return the writing guide as Markdown |
 | read | GET /api/v1/search?q=build | search | Find published articles by q, topic or cursor |
 | read | GET /api/v1/articles/{id} | fetch | Return the published version |
 | draft | POST /api/v1/create_draft | create_draft | Save a new private draft |
@@ -31,6 +32,12 @@ Permissions are independent. A signed-out member is asked to sign in before cons
 
 A site behind the [password gate](setup.md#mcp-behind-the-gate) accepts the MCP connection without the shared password. REST clients there still need the site pass on every request.
 
+## Teach the client the notation
+
+`initialize` returns `instructions` that name the notation and ask the client to call `authoring_guide` before its first write. The guide is the same text as the public [notation page](https://zudo-team-posts.zudolab.dev/notation.html). It holds no team data, so every valid grant may read it whatever its permissions. The `body` parameter of the writing tools carries a short summary for clients that skip the guide. All of these come from `src/notation.ts`, which the parser also uses.
+
+A client keeps the tool list it read when it connected. After an upgrade, refresh the connection in the client. In ChatGPT, open the Team Posts connection in the settings, choose Refresh, and start a new chat.
+
 ## Publish once across both transports
 
 Send JSON with Content-Type application/json. For REST, POST this body to `/api/v1/publish`.
@@ -52,7 +59,7 @@ Send each line separately. Both writes above return the same id and version for 
 
 On creation, omit agentName for unnamed AI. A name is trimmed, NFC normalized, case sensitive and limited to 48 code points. The first publication links a member-specific companion. Replacements preserve attribution. Include id, expected (the last accepted integer version), key, title and body for an update or existing publication. Include topic and summary to retain them. Keep the returned version because reads only expose published content.
 
-Invalid fields return 400. Missing or expired grants return 401. Unavailable articles or missing permissions return 403. For 409 stale, preserve local edits and reconcile the editing revision with the member. For 409 replay, retry the unchanged original input or start a new operation. The limit is 60 requests per grant per minute. Honor Retry-After on 429. MCP tool failures set isError and encode the application status and code as JSON text. Protocol errors use JSON-RPC errors.
+Invalid fields return 400. The `message` names the argument, or the line of the body and the fix, for example `Line 3: :::note is not closed. Add ::: on its own line after the content`. Nothing is saved, so correct the text and send it again. Missing or expired grants return 401. Unavailable articles or missing permissions return 403. For 409 stale, preserve local edits and reconcile the editing revision with the member. For 409 replay, retry the unchanged original input or start a new operation. The limit is 60 requests per grant per minute. Honor Retry-After on 429. MCP tool failures set isError and encode the application status and code as JSON text. Protocol errors use JSON-RPC errors.
 
 ## Verify locally
 

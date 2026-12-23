@@ -9,6 +9,11 @@ import {
 	readArticle,
 } from "../packages/zudo-team-posts/dist/content.js";
 import {
+	authoringGuide,
+	bodyNotation,
+	instructions,
+} from "../packages/zudo-team-posts/dist/guide.js";
+import {
 	highlight,
 	languageNames,
 } from "../packages/zudo-team-posts/dist/highlight.js";
@@ -277,6 +282,28 @@ test("stored lists, boxes, sources, tables and anchors keep working", () => {
 		'href="https://example.com/JR%E6%9D%B1.html"',
 		">https://example.com/JR東.html</a>を見る",
 	);
+});
+
+test("the guide, the tool text and the parser agree", () => {
+	const examples = [
+		...authoringGuide.matchAll(/^````markdown\n([\s\S]*?)\n````$/gm),
+	].map((m) => m[1]);
+	assert.equal(examples.length, notation.length + 1);
+	for (const example of examples) parseArticle(example);
+	for (const { name, directive, attributes, example } of notation) {
+		assert.ok(examples.includes(example), name);
+		const section = authoringGuide.split(`### ${name}\n`)[1].split("\n### ")[0];
+		for (const attribute of attributes)
+			assert.ok(section.includes(attribute.description), name);
+		for (const text of [bodyNotation, instructions.slice(0, 512)])
+			assert.ok(
+				text.includes(directive ?? name) || text.includes(name),
+				`${name} is missing from ${text}`,
+			);
+	}
+	for (const name of languageNames) assert.ok(authoringGuide.includes(name));
+	parseArticle(authoringGuide.replace(/^# .*/, ""));
+	assert.ok(instructions.slice(0, 512).includes("authoring_guide"));
 });
 
 test("deep nesting and long headings stay small", () => {

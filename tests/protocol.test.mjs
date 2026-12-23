@@ -179,17 +179,39 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 			.result;
 		return JSON.parse(result.content[0].text);
 	};
-	assert.equal(
-		(
-			await rpc("initialize", {
-				protocolVersion: "2025-11-25",
-				capabilities: {},
-				clientInfo: { name: "test", version: "1" },
-			})
-		).result.protocolVersion,
-		"2025-11-25",
+	const { result: hello } = await rpc("initialize", {
+		protocolVersion: "2025-11-25",
+		capabilities: {},
+		clientInfo: { name: "test", version: "1" },
+	});
+	assert.equal(hello.protocolVersion, "2025-11-25");
+	assert.match(
+		hello.instructions.slice(0, 512),
+		/authoring_guide.+first write/,
 	);
-	assert.equal((await rpc("tools/list", {})).result.tools.length, 5);
+	const { tools } = (await rpc("tools/list", {})).result;
+	assert.deepEqual(
+		tools.map((t) => [t.name, t.annotations.readOnlyHint]),
+		[
+			["authoring_guide", true],
+			["search", true],
+			["fetch", true],
+			["create_draft", false],
+			["update", false],
+			["publish", false],
+		],
+	);
+	for (const { description, inputSchema } of tools) {
+		assert.match(description, /^Use this /);
+		for (const property of Object.values(inputSchema.properties))
+			assert.ok(property.description);
+	}
+	const { result: read } = await rpc("tools/call", {
+		name: "authoring_guide",
+		arguments: {},
+	});
+	assert.equal(read.isError, false);
+	assert.match(read.content[0].text, /^# Writing articles for Team Posts/);
 	assert.equal(
 		(
 			await api("/api/mcp", mcp, {
@@ -202,7 +224,7 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	const limited = await grant("/api/mcp", "read");
 	assert.deepEqual(
 		(await rpc("tools/list", {}, limited)).result.tools.map((t) => t.name),
-		["search", "fetch"],
+		["authoring_guide", "search", "fetch"],
 	);
 	assert.equal(
 		(
@@ -229,6 +251,33 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	};
 	const publish = (data) => api("/api/v1/publish", rest, data);
 	const readOnly = await grant("/api/v1", "read");
+	const writer = await grant("/api/v1", "publish");
+	for (const token of [readOnly, writer]) {
+		const guide = await api("/api/v1/authoring_guide", token);
+		assert.equal(guide.status, 200);
+		assert.match(guide.headers.get("content-type"), /^text\/markdown/);
+		assert.equal(await guide.text(), read.content[0].text);
+	}
+	assert.equal((await request("/api/v1/authoring_guide")).status, 401);
+	assert.equal((await api("/api/v1/authoring_guide?x=1", rest)).status, 400);
+	const bad = { key: "fix-1", title: "Fix", body: "One\n\n:::note\nTwo" };
+	const refused = await call("create_draft", bad);
+	assert.equal(refused.error, "invalid");
+	assert.match(refused.message, /^Line 3: .+not closed\. Add :::/);
+	const fixed = await call("create_draft", {
+		...bad,
+		body: bad.body + "\n:::",
+	});
+	assert.equal(fixed.version, 1);
+	assert.match(
+		(await call("create_draft", { ...bad, key: "fix-2", body: "[a](asset:b)" }))
+			.message,
+		/cannot attach/,
+	);
+	assert.match(
+		(await call("create_draft", { key: "fix-3", title: "Fix" })).message,
+		/^Add body$/,
+	);
 	assert.equal((await api("/api/v1/publish", readOnly, input)).status, 403);
 	for (const extra of [
 		{ owner: "member" },
