@@ -6,6 +6,7 @@ import {
 	memberArticles,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { searchWords } from "../packages/zudo-team-posts/dist/query.js";
+import { excerpt } from "../packages/zudo-team-posts/dist/search.js";
 
 test("queries split into words on any white space", () => {
 	assert.deepEqual(searchWords("  Harbour\u3000fold \n HARBOUR "), [
@@ -14,6 +15,26 @@ test("queries split into words on any white space", () => {
 	]);
 	assert.deepEqual(searchWords("\u3000 "), []);
 	assert.equal(searchWords("a b c d e f g h i j k l").length, 10);
+});
+
+test("quotes from long articles stay quick and start at a match in the text", () => {
+	const quote = (body, ...words) =>
+		excerpt({ title: "", summary: "", body }, words);
+	assert.equal(
+		quote("[gate](https://example.test/harbour)\n\n" + "word ".repeat(400) + "the harbour", "harbour").slice(-12),
+		" the harbour",
+	);
+	assert.match(quote("word ".repeat(400) + "harbour" + " word".repeat(400), "harbour"), /^….*harbour.*…$/);
+	const start = performance.now();
+	for (const body of [
+		" ".repeat(90000) + "a",
+		" ".repeat(20000) + "|".repeat(20000) + "a",
+		"\n".repeat(90000) + "a",
+		"<A".repeat(40000),
+		"[".repeat(40000) + "a",
+	])
+		quote(body, "a");
+	assert.ok(performance.now() - start < 500);
 });
 
 test("the search panel finds published posts by every word, for members and guests", async (t) => {
@@ -244,6 +265,15 @@ test("the search panel finds published posts by every word, for members and gues
 				? /class="clear-search" href="\/\?view=feed&amp;kind=human"/
 				: /class="clear-search" href="\/public\?kind=human"/,
 		);
+	}
+
+	// A post without a topic counts, but offers no blank filter.
+	await write({ title: "Untitled lantern", topic: "" });
+	for (const cookie of [member, ""]) {
+		const found = await load({ q: "lantern" }, cookie);
+		assert.equal(found.total, 1);
+		assert.equal(found.html.split('value=""').length, 2);
+		assert.doesNotMatch(found.html, /class="topic"/);
 	}
 
 	// Pages of 24, with every sort order.

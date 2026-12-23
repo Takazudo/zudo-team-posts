@@ -54,6 +54,18 @@ function Marked({ text, words }: { text: string; words: string[] }) {
 	);
 }
 
+const around = 1000;
+/** Drops the notation of a piece of an article's body. */
+const plainText = (body: string) =>
+	flatten(
+		body
+			.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|-]+)$/gm, "")
+			.replace(/<\/?[A-Z][^>]*>/g, " ")
+			.replace(/^[ \t]*(?:>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
+			.replace(/\*+|~~/g, "")
+			.replace(/\|/g, " "),
+	);
+
 /** Body text around the first match, when title and summary show none. */
 export function excerpt(post: Found, words: string[]) {
 	if (
@@ -61,27 +73,34 @@ export function excerpt(post: Found, words: string[]) {
 		matches(post.title + "\n" + post.summary, words).length
 	)
 		return "";
-	const text = flatten(
-		post.body
-			.replace(/^\s*(?:```.*|~~~.*|:::.*|\|?[\s:|-]+\|?)$/gm, "")
-			.replace(/<\/?[A-Z][^>]*>/g, " ")
-			.replace(/^\s*(?:>\s?|[-*+]\s+|\d+\.\s+)/gm, "")
-			.replace(/\*+|~~/g, "")
-			.replace(/\|/g, " "),
-	);
-	const first = matches(text, words)[0];
-	if (!first) return "";
-	const start = Math.max(0, first[0] - 50);
-	const end = Math.min(text.length, Math.max(first[1], start + 170));
-	return (
-		(start ? "…" : "") +
-		text
-			.slice(start, end)
-			// A cut can fall inside a surrogate pair.
-			.replace(/^[\udc00-\udfff]|[\ud800-\udbff]$/g, "")
-			.trim() +
-		(end < text.length ? "…" : "")
-	);
+	const body = fold(post.body);
+	let from = 0;
+	// A match may lie in notation that is dropped, such as a link's address.
+	// Only a piece around each is cleaned: a body can have 100,000 characters.
+	for (let tries = 0; tries < 4; tries++) {
+		const found = words
+			.map((word) => body.indexOf(word, from))
+			.filter((at) => at >= 0);
+		if (!found.length) return "";
+		const at = Math.min(...found);
+		const begin = Math.max(0, at - around);
+		from = at + around;
+		const text = plainText(post.body.slice(begin, from));
+		const first = matches(text, words)[0];
+		if (!first) continue;
+		const start = Math.max(0, first[0] - 50);
+		const end = Math.min(text.length, Math.max(first[1], start + 170));
+		return (
+			(begin || start ? "…" : "") +
+			text
+				.slice(start, end)
+				// A cut can fall inside a surrogate pair.
+				.replace(/^[\udc00-\udfff]|[\ud800-\udbff]$/g, "")
+				.trim() +
+			(from < body.length || end < text.length ? "…" : "")
+		);
+	}
+	return "";
 }
 
 type Node = ReturnType<typeof Icon>;
@@ -110,9 +129,9 @@ export function searchResults<Post extends Found>({
 		(sum, item) => sum + (!topic || item.topic === topic ? item.n : 0),
 		0,
 	);
-	const listed = topics.filter(
-		(item, index) => index < mostTopics || item.topic === topic,
-	);
+	const listed = topics
+		.filter((item) => item.topic)
+		.filter((item, index) => index < mostTopics || item.topic === topic);
 	if (topic && !listed.some((item) => item.topic === topic))
 		listed.push({ topic, n: 0 });
 	return new Response(
@@ -155,7 +174,7 @@ export function searchResults<Post extends Found>({
 									</p>
 								)}
 								<div class="line metrics">
-									<span class="topic">{post.topic}</span>
+									{post.topic && <span class="topic">{post.topic}</span>}
 									{counts?.(post)}
 								</div>
 							</li>

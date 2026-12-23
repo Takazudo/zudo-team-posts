@@ -223,6 +223,98 @@ const tests = {
 		assert.deepEqual(asked, ["川"]);
 	},
 
+	async "results always answer the field"() {
+		const page = await open("member", "/?view=feed");
+		await field(page).fill("paging");
+		await total(page, "60 posts");
+		await page.route(/panel=1/, async (route) => {
+			await new Promise((done) => setTimeout(done, 500));
+			await route.continue().catch(() => {});
+		});
+		const busy = page.locator("[data-search-panel][aria-busy]");
+		// A space while the answer is on its way changes nothing.
+		await field(page).fill("harbour");
+		await busy.waitFor();
+		await field(page).press("Space");
+		await calm(page);
+		for (const title of await titles(page)) assert.doesNotMatch(title, /Paging/);
+		// Neither does a letter typed and removed at once.
+		await field(page).fill("paging");
+		await busy.waitFor();
+		await field(page).press("x");
+		await field(page).press("Backspace");
+		await total(page, "60 posts");
+		assert.equal((await titles(page))[0], "Paging 59");
+		// A filter keeps its answer, and takes words typed just before it.
+		await panel(page).getByRole("button", { name: "Even" }).click();
+		await field(page).press("Space");
+		await total(page, "30 posts");
+		await field(page).fill("paging 5");
+		await panel(page).getByRole("button", { name: "Any" }).click();
+		await panel(page)
+			.getByRole("heading", { name: "Results for “paging 5”" })
+			.waitFor();
+		await total(page, "15 posts");
+	},
+
+	async "leaving while results load"() {
+		const page = await open("admin", "/?view=feed");
+		await page.getByRole("link", { name: "Starred" }).first().click();
+		await page.locator("main").getByRole("heading", { name: "Starred" }).waitFor();
+		await page.route(/view=feed/, async (route) => {
+			const wait = route.request().url().includes("panel=1") ? 300 : 900;
+			await new Promise((done) => setTimeout(done, wait));
+			await route.continue().catch(() => {});
+		});
+		await field(page).fill("paging");
+		await page.locator("[data-search-panel][aria-busy]").waitFor();
+		await page.goBack();
+		await page.getByRole("heading", { level: 2, name: "Team feed" }).waitFor();
+		await page.waitForTimeout(700);
+		assert.equal(await panel(page).isVisible(), false);
+		assert.equal(await page.evaluate(() => history.state?.search), undefined);
+	},
+
+	async "typing while Back restores, and the article already open"() {
+		const page = await open("member", "/?view=starred");
+		await field(page).fill("paging");
+		await total(page, "60 posts");
+		await panel(page).getByRole("button", { name: "Show more" }).click();
+		await page.waitForFunction(
+			() => document.querySelectorAll("[data-hits] li").length === 48,
+		);
+		await calm(page);
+		await panel(page).getByRole("link", { name: "Paging 27", exact: true }).click();
+		const heading = page.getByRole("heading", { level: 1, name: "Paging 27" });
+		await heading.waitFor();
+		let slow = false;
+		await page.route(/panel=1/, async (route) => {
+			if (slow) await new Promise((done) => setTimeout(done, 600));
+			slow = true;
+			await route.continue().catch(() => {});
+		});
+		await page.goBack();
+		await total(page, "60 posts");
+		await field(page).focus();
+		await page.keyboard.press("End");
+		await page.keyboard.type(" 27", { delay: 60 });
+		await total(page, "1 post");
+		assert.equal(await field(page).inputValue(), "paging 27");
+		assert.equal(await focused(page), "Search posts");
+		await page.unroute(/panel=1/);
+		for (let i = 0; i < 2; i++) {
+			await panel(page).getByRole("link", { name: "Paging 27", exact: true }).click();
+			await heading.waitFor();
+			await page.waitForTimeout(400);
+			assert.equal(await panel(page).isVisible(), false);
+			assert.equal(await covered(page), false);
+			if (!i) {
+				await field(page).fill("paging 27");
+				await total(page, "1 post");
+			}
+		}
+	},
+
 	async "keyboard"() {
 		const page = await open("admin", "/?view=drafts");
 		await page.keyboard.press("/");

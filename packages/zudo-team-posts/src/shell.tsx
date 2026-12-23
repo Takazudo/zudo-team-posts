@@ -299,6 +299,20 @@ export async function memberFrame(
 	return { mine, open, collections, render };
 }
 
+/** For when the member frame's own data cannot be read. */
+export const plainFrame: Frame = (content, { status = 200 } = {}) =>
+	new Response(
+		page(
+			<div class="tp account">
+				<main>{content}</main>
+			</div>,
+		).replace(
+			"</head>",
+			() => '<link rel="stylesheet" href="/?view=typography"></head>',
+		),
+		{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
+	);
+
 /** A refusal inside the frame, or on a plain page when there is no frame. */
 export function problemPage(
 	frame: Frame | undefined,
@@ -307,26 +321,14 @@ export function problemPage(
 	message: string,
 	link: { href: string; label: string },
 ) {
-	const content = (
+	return (frame ?? plainFrame)(
 		<section class="empty-list" aria-labelledby="problem">
 			<h1 id="problem">{title}</h1>
 			<p role="alert" tabindex={-1} autofocus>
 				{message}
 			</p>
 			<a href={link.href}>{link.label}</a>
-		</section>
+		</section>,
+		{ status },
 	);
-	return frame
-		? frame(content, { status })
-		: new Response(
-				page(
-					<div class="tp account">
-						<main>{content}</main>
-					</div>,
-				).replace(
-					"</head>",
-					() => '<link rel="stylesheet" href="/?view=typography"></head>',
-				),
-				{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
-			);
 }

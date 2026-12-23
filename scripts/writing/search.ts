@@ -31,16 +31,32 @@ const blank = { q: "", kind: "", topic: "", sort: "" };
 let query = { ...blank };
 let pages = 0;
 let next = "";
+/** What the visible list answers, and what the running request asks for. */
+let answered = "";
+let asked = "";
+/** Each new wish of the visitor ends a restoration that is still loading. */
+let turn = 0;
+/** From leaving a page until the next one is there, its entry is not ours. */
+let leaving = false;
+let here = "";
 let timer: ReturnType<typeof setTimeout> | undefined;
 let request: AbortController | undefined;
 let covered: Element[] = [];
 
+const text = () => fieldOf()?.value.trim() ?? "";
+const place = () => location.pathname + location.search;
+function stop() {
+	clearTimeout(timer);
+	request?.abort();
+	asked = "";
+}
 const isOpen = () => panelOf()?.hidden === false;
 const layoutKey = () =>
 	"team-posts:" + find("[data-reader]")?.dataset.reader + ":layout";
 
 /** Remembered in the page's own history entry, never in its address. */
 function remember(at = -1) {
+	if (leaving) return;
 	const panel = panelOf();
 	const { search: _, ...rest } = history.state ?? {};
 	const search: Saved | undefined =
@@ -94,8 +110,7 @@ function open() {
 }
 
 function reset() {
-	clearTimeout(timer);
-	request?.abort();
+	stop();
 	root.classList.remove("searching");
 	root.style.removeProperty("--scrollbar");
 	for (const node of covered) node.removeAttribute("inert");
@@ -103,6 +118,13 @@ function reset() {
 	query = { ...blank };
 	pages = 0;
 	next = "";
+}
+
+/** Searches again with a changed filter, for what the field says by now. */
+function refine(change: Partial<typeof blank>) {
+	turn++;
+	query = { ...query, q: text() || query.q, ...change };
+	return load();
 }
 
 function close(focus: boolean) {
@@ -122,6 +144,7 @@ function close(focus: boolean) {
 function clear() {
 	const panel = panelOf();
 	if (!panel) return;
+	answered = "";
 	part("data-hits").replaceChildren();
 	part("data-topic").replaceChildren();
 	part("data-total").textContent = "";
@@ -175,8 +198,7 @@ function address(cursor: string) {
 
 /** Loads the first page, or the next one. Resolves to whether it arrived. */
 async function load(more = false): Promise<boolean> {
-	clearTimeout(timer);
-	request?.abort();
+	stop();
 	request = new AbortController();
 	const { signal } = request;
 	const panel = panelOf();
@@ -192,6 +214,8 @@ async function load(more = false): Promise<boolean> {
 		return false;
 	}
 	const button = part<HTMLButtonElement>("data-more-hits");
+	const wanted = JSON.stringify(query);
+	asked = wanted;
 	panel.setAttribute("aria-busy", "true");
 	note(hits().length ? "" : "Searching…");
 	let status = 0;
@@ -231,6 +255,8 @@ async function load(more = false): Promise<boolean> {
 			total + (total === 1 ? " post" : " posts");
 		next = found.dataset.next ?? "";
 		pages = more ? pages + 1 : 1;
+		answered = wanted;
+		asked = "";
 		button.hidden = !next;
 		panel.removeAttribute("aria-busy");
 		if (!total)
@@ -240,9 +266,8 @@ async function load(more = false): Promise<boolean> {
 					? [
 							"Clear filters",
 							() => {
-								query = { ...query, kind: "", topic: "" };
 								part("data-kind").querySelector("button")?.focus();
-								void load();
+								void refine({ kind: "", topic: "" });
 							},
 						]
 					: undefined,
@@ -252,6 +277,7 @@ async function load(more = false): Promise<boolean> {
 		return true;
 	} catch {
 		if (signal.aborted) return false;
+		asked = "";
 		panel.removeAttribute("aria-busy");
 		const ended = status === 401 || status === 404;
 		if (!more || ended) clear();
@@ -275,9 +301,12 @@ async function load(more = false): Promise<boolean> {
 
 /** Follows the field: opens, searches after a pause, or closes when blank. */
 function follow(field: HTMLInputElement) {
+	turn++;
 	clearTimeout(timer);
-	request?.abort();
 	const q = field.value.trim();
+	const same = JSON.stringify({ ...query, q });
+	if (q && isOpen() && same === asked) return;
+	stop();
 	if (!q) {
 		if (!narrow.matches) return close(false);
 		query.q = "";
@@ -286,7 +315,7 @@ function follow(field: HTMLInputElement) {
 		remember();
 		return;
 	}
-	if (q === query.q && isOpen() && pages) {
+	if (isOpen() && same === answered) {
 		panelOf()?.removeAttribute("aria-busy");
 		return;
 	}
@@ -331,10 +360,15 @@ async function restore() {
 	field.value = saved.q;
 	open();
 	// Loading writes the entry too; what it held is applied at the end.
-	const mine = query;
+	const mine = ++turn;
 	for (let page = 0; page < saved.pages; page++)
-		if (!(await load(page > 0)) || (page + 1 < saved.pages && !next)) break;
-	if (query !== mine || !pages) return;
+		if (
+			!(await load(page > 0)) ||
+			turn !== mine ||
+			(page + 1 < saved.pages && !next)
+		)
+			break;
+	if (turn !== mine || !pages) return;
 	panel.scrollTop = saved.y;
 	hits()[saved.at]?.focus({ preventScroll: true });
 	remember(saved.at);
@@ -453,12 +487,19 @@ document.addEventListener(
 			return;
 		}
 		const link = target.closest("a");
-		if (link)
-			return remember(hits().indexOf(link as HTMLAnchorElement));
+		if (link) {
+			const at = hits().indexOf(link);
+			if (at < 0 || !plain || link.pathname + link.search !== place())
+				return remember(at);
+			// The article is already here, under the panel.
+			event.preventDefault();
+			return close(false);
+		}
 		const button = target.closest("button");
 		if (!button) return;
 		if (button.closest("[data-close]")) return close(true);
 		if (button.closest("[data-more-hits]")) {
+			if (text() !== query.q) return void refine({});
 			const count = hits().length;
 			void load(true).then((done) => {
 				// The button may be gone, and the new results start here.
@@ -467,10 +508,10 @@ document.addEventListener(
 			});
 			return;
 		}
-		if (button.closest("[data-kind]")) query = { ...query, kind: button.value };
+		if (button.closest("[data-kind]")) void refine({ kind: button.value });
 		else if (button.closest("[data-topic]")) {
-			query = { ...query, topic: button.value };
 			press(part("data-topic"), button.value);
+			void refine({ topic: button.value });
 		} else if (button.closest("[data-arrange]")) {
 			arrange(button.value);
 			try {
@@ -482,8 +523,7 @@ document.addEventListener(
 			return find(
 				`[data-layouts] button[value="${button.value}"]`,
 			)?.click();
-		} else return;
-		void load();
+		}
 	},
 	true,
 );
@@ -501,8 +541,7 @@ document.addEventListener(
 document.addEventListener("change", (event) => {
 	const select = event.target as HTMLSelectElement;
 	if (!select.matches?.("[data-order-hits]")) return;
-	query = { ...query, sort: select.value };
-	void load();
+	void refine({ sort: select.value });
 });
 // A scroll does not bubble, and the panel is replaced with the page.
 let settle: ReturnType<typeof setTimeout> | undefined;
@@ -524,12 +563,23 @@ function ready() {
 		"[data-search-open]",
 	))
 		icon.hidden = false;
+	here = place();
+	leaving = false;
 	void restore();
 }
 document.addEventListener("zfb:after-swap", ready);
-document.addEventListener("zfb:before-swap", () => {
-	clearTimeout(timer);
-	clearTimeout(settle);
-	request?.abort();
+for (const step of ["zfb:before-preparation", "zfb:before-swap"])
+	document.addEventListener(step, () => {
+		leaving = true;
+		stop();
+		clearTimeout(settle);
+	});
+// Entries of one page, such as its headings, change without a swap.
+addEventListener("popstate", () => {
+	const panel = panelOf();
+	if (!panel || place() !== here) return;
+	panel.hidden = true;
+	clear();
+	void restore();
 });
 ready();

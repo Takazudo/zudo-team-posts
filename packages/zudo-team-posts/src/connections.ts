@@ -20,7 +20,7 @@ import {
 	descriptions,
 	permissions,
 } from "./registry.js";
-import { memberFrame, problemPage } from "./shell.js";
+import { memberFrame, plainFrame, problemPage } from "./shell.js";
 const resources = ["/api/mcp", "/api/v1"];
 const offlineAccess = "offline_access";
 const tokenLife = 900000;
@@ -175,7 +175,11 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 			.all<Connection>()
 	).results;
 	const current = rows.find((c) => c.id === manage);
-	const { render } = await memberFrame(request, env, member, "account");
+	// Access can be revoked even while the frame's own data cannot be read.
+	const render = await memberFrame(request, env, member, "account").then(
+		(frame) => frame.render,
+		() => plainFrame,
+	);
 	if (manage && !current)
 		return framed(
 			problemPage(

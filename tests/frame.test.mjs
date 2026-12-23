@@ -71,6 +71,39 @@ test("every member page and refusal has the same frame and only allowed scripts"
 			);
 		}
 	}
+	// Access can be reviewed and revoked even when the frame has no data.
+	const db = await mf.getD1Database("DB");
+	const { id } = await db
+		.prepare("SELECT id FROM tp_members WHERE role='member'")
+		.first();
+	await db
+		.prepare(
+			"INSERT INTO tp_connections(id,member,client,redirect,resource,scopes,challenge,token_digest,expires,ends) VALUES('kept',?1,'client-x','https://client.example.test/cb','https://team.example.test/api/mcp','read','','kept',?2,?2)",
+		)
+		.bind(id, Date.now() + 60000)
+		.run();
+	await db.prepare("ALTER TABLE tp_collections RENAME TO tp_away").run();
+	const listed = await get("/connections", member);
+	assert.equal(listed.status, 200);
+	const plain = await listed.text();
+	assert.match(plain, /manage=kept/);
+	assert.doesNotMatch(plain, /class="rail"/);
+	assert.match(
+		listed.headers.get("content-security-policy"),
+		/^default-src 'none'/,
+	);
+	const revoked = await mf.dispatchFetch(origin + "/connections?manage=kept", {
+		method: "POST",
+		headers: { cookie: member, origin },
+		body: new URLSearchParams({ confirm: "kept" }),
+	});
+	assert.equal(revoked.status, 200);
+	assert.match(await revoked.text(), /Access revoked/);
+	assert.equal(
+		await db.prepare("SELECT id FROM tp_connections").first(),
+		null,
+	);
+	await db.prepare("ALTER TABLE tp_away RENAME TO tp_collections").run();
 	// Consent and sign-in stand alone.
 	assert.doesNotMatch(await (await get("/account", "")).text(), /class="rail"/);
 });
