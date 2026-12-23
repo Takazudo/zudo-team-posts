@@ -191,14 +191,25 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	);
 	const { tools } = (await rpc("tools/list", {})).result;
 	assert.deepEqual(
-		tools.map((t) => [t.name, t.annotations.readOnlyHint]),
+		tools.map((t) => [t.name, t.annotations]),
 		[
-			["authoring_guide", true],
-			["search", true],
-			["fetch", true],
-			["create_draft", false],
-			["update", false],
-			["publish", false],
+			...["authoring_guide", "search", "fetch"].map((name) => [
+				name,
+				{ readOnlyHint: true, openWorldHint: false },
+			]),
+			...[
+				["create_draft", false, false],
+				["update", true, false],
+				["publish", true, true],
+			].map(([name, destructiveHint, openWorldHint]) => [
+				name,
+				{
+					readOnlyHint: false,
+					idempotentHint: true,
+					destructiveHint,
+					openWorldHint,
+				},
+			]),
 		],
 	);
 	for (const { description, inputSchema } of tools) {
@@ -278,6 +289,16 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 		(await call("create_draft", { key: "fix-3", title: "Fix" })).message,
 		/^Add body$/,
 	);
+	const next = { ...bad, body: "Fixed", id: fixed.id, expected: 1 };
+	for (const [name, args, message] of [
+		["create_draft", { ...bad, body: "Other" }, /key was used/],
+		["create_draft", { ...bad, key: "a:b" }, /^key must be 1 to 80/],
+		["update", { ...next, key: "fix-4", expected: 9 }, /changed after/],
+		["update", { ...next, key: "fix-5", id: "nothing" }, /not created by/],
+		["publish", { ...next, key: "fix-6", agentName: "A" }, /out agentName/],
+		["update", { ...next, key: "fix-7", topic: "x".repeat(81) }, /topic to 80/],
+	])
+		assert.match((await call(name, args)).message, message);
 	assert.equal((await api("/api/v1/publish", readOnly, input)).status, 403);
 	for (const extra of [
 		{ owner: "member" },

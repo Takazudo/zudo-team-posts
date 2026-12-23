@@ -12,6 +12,8 @@ import {
 	authoringGuide,
 	bodyNotation,
 	instructions,
+	literal,
+	rejected,
 } from "../packages/zudo-team-posts/dist/guide.js";
 import {
 	highlight,
@@ -301,6 +303,17 @@ test("the guide, the tool text and the parser agree", () => {
 				`${name} is missing from ${text}`,
 			);
 	}
+	for (const { of, source } of rejected)
+		assert.throws(() => parseArticle(source), /^\w*Error: Line \d+: /, of);
+	for (const { source } of literal) parseArticle(source);
+	assert.match(
+		problem(rejected.at(-1).source),
+		/CodeGroup cannot be placed inside Tabs/,
+	);
+	assert.equal(
+		parseArticle("## Setup\n### Install steps").outline[1].id,
+		"setup-install-steps",
+	);
 	for (const name of languageNames) assert.ok(authoringGuide.includes(name));
 	parseArticle(authoringGuide.replace(/^# .*/, ""));
 	assert.ok(instructions.slice(0, 512).includes("authoring_guide"));

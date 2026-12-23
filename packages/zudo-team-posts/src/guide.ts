@@ -16,14 +16,79 @@ const number = (value: number) => value.toLocaleString("en-US");
 const block = (source: string) => "````markdown\n" + source + "\n````";
 
 /** The body parameter of every writing tool, for a client that skips the guide. */
-export const bodyNotation = `Article text in Markdown, up to ${number(limits.body)} characters. Do not repeat the title; start at ## headings. Supports bold, italic, links to https:// addresses, nested and task lists, tables, quotes and fenced code with a language (\`\`\`ts title="file.ts"). A newline is a line break. Notices: :::note[Title], the text, then ::: on its own line (${notices}); :::details[Title] folds content. Components: <Tabs><TabItem label="…">…</TabItem></Tabs> and <CodeGroup>, each tag on its own line. No HTML, no other components, no images. Call authoring_guide for examples.`;
+export const bodyNotation = `Article text in Markdown, up to ${number(limits.body)} characters. Do not repeat the title; start at ## headings. Supports bold, italic, links to https:// addresses, nested and task lists, tables, quotes and fenced code with a language (\`\`\`ts title="file.ts"). A newline is a line break. Notices: :::note[Title], the text, then ::: on its own line (${notices}); :::details[Title] folds content. Components: <Tabs><TabItem label="…">…</TabItem></Tabs> and <CodeGroup>, each tag on its own line. No HTML (also no <br>), no other components, no images. Call authoring_guide for examples.`;
+
+/** Writing that fails to parse, with what to write instead. */
+export const rejected = [
+	{
+		of: "A line that starts with HTML such as `<div>` or `<img>`",
+		instead: "Markdown, or a code block to show it as text",
+		source: "<div>x</div>",
+	},
+	{
+		of: "Other components",
+		instead: componentNames.map((n) => "`" + n + "`").join(", "),
+		source: "<Card>\nx\n</Card>",
+	},
+	{
+		of: "`<Note title={x}>`",
+		instead: '`<Note title="text">`',
+		source: "<Note title={x}>\nx\n</Note>",
+	},
+	{
+		of: "Links to `http://`, relative or `javascript:` addresses",
+		instead: "An `https://` link",
+		source: "[a](http://example.com)",
+	},
+	{
+		of: "Images from other sites",
+		instead:
+			"A link to the page. Members add images in the editor; AI clients cannot attach images or files",
+		source: "![a](https://example.com/a.png)",
+	},
+	{
+		of: "A notice, component or code block without its closing line",
+		instead: "The closing line, alone on its line",
+		source: ":::note\nx",
+	},
+	{
+		of: "`Tabs` or `CodeGroup` inside `Tabs` or `CodeGroup`",
+		instead: "`Details` or headings inside a tab",
+		source:
+			'<Tabs>\n<TabItem label="A">\n<CodeGroup>\n```js\nx\n```\n</CodeGroup>\n</TabItem>\n</Tabs>',
+	},
+];
+/** Writing that is saved but does nothing. */
+export const literal = [
+	{
+		of: "HTML inside a line, such as `<br>` in a table cell or `<kbd>`",
+		instead: "A new line, a list or `code`",
+		source: "| a |\n| --- |\n| x<br>y |",
+	},
+	{
+		of: "`import` and `export` lines",
+		instead: "Nothing. The components need no import",
+		source: 'import X from "y"',
+	},
+	{
+		of: "Mermaid, math and footnotes",
+		instead: "A list, a table or plain text",
+		source: "```mermaid\ngraph TD\n```\n\n$$x$$ and a[^1]",
+	},
+];
+const table = (rows: typeof rejected) =>
+	[
+		"| Instead of | Write |",
+		"| --- | --- |",
+		...rows.map((row) => `| ${row.of} | ${row.instead} |`),
+	].join("\n");
 
 /** ChatGPT reads the first 512 characters on their own. */
 export const instructions = `Team Posts is a team blog. An article body is Markdown plus notices (:::note, :::tip, :::info, :::warning, :::danger, :::caution), :::details, and the components ${componentNames
 	.filter((name) => ["Tabs", "TabItem", "CodeGroup"].includes(name))
 	.join(
 		", ",
-	)}. HTML is rejected. Call authoring_guide once before the first write and use this notation where it helps readers. Use create_draft unless the member asked to publish. If a write is rejected, fix the line named in the message and retry with a new key.
+	)}. HTML is not supported. Call authoring_guide once before the first write and use this notation where it helps readers. Use create_draft unless the member asked to publish. If a write is invalid, fix what the message names and retry with a new key.
 
 Search and fetch read published articles only. Every write needs a key you choose: repeat the same key only to repeat the same request. To change an article, pass its id and the last version you received as expected.`;
 
@@ -77,26 +142,17 @@ export const authoringGuide =
 				"```",
 			].join("\n"),
 		),
-		"Links go to `https://` addresses or to a heading of the same article with `#heading`.",
+		"Links go to `https://` addresses or to a heading of the same article. A heading id is lowercase with hyphens for spaces, and follows the id of the heading above it: `### Install steps` under `## Setup` is `#setup-install-steps`.",
 		`Give every code fence a language. These have colours: ${languageNames.join(", ")}. Other names and code over ${number(limits.highlight)} characters are shown plain. \`title="…"\` after the language adds a caption.`,
 		"## Notices and components",
 		`Notices start with \`:::name[Optional title]\` and end with \`:::\`, both alone on their line. The names are ${directiveNames.join(", ")}. When a notice holds another \`:::\` block, close the inner one first. The tag spelling is \`<Name title="…">\` and \`</Name>\`, each alone on its line. Attribute values are quoted text. Expressions in \`{ }\` are not supported. Content is Markdown again, so code, lists and other notices work inside.`,
 		...notation.map(entry),
 		"## What is rejected",
-		[
-			"A rejected write saves nothing. The message names the line and the fix. Correct it and send it again with a new key.",
-			"",
-			"| Instead of | Write |",
-			"| --- | --- |",
-			"| HTML such as `<div>`, `<br>` or `<img>` | Markdown, or a code block to show it as text |",
-			`| Other components | ${componentNames.map((n) => "`" + n + "`").join(", ")} |`,
-			'| `<Note title={x}>`, imports or exports | `<Note title="text">` |',
-			"| `http://`, relative or `javascript:` links | An `https://` link |",
-			"| Images from other sites | A link to the page. Members add images in the editor; AI clients cannot attach images or files |",
-			"| A notice, component or code block without its closing line | The closing line, alone on its line |",
-			"| `Tabs` inside `Tabs` or `CodeGroup` | `Details` or headings inside a tab |",
-			"| Mermaid, math and footnotes | A code block, a list or a table |",
-		].join("\n"),
+		"A rejected write saves nothing. The message names the line and the fix. Correct it and send it again with a new key.",
+		table(rejected),
+		"## What has no effect",
+		"These are saved and shown to readers as plain text, without a message.",
+		table(literal),
 		"## Limits",
 		[
 			`- Body: ${number(limits.body)} characters. Comments: 3,000.`,

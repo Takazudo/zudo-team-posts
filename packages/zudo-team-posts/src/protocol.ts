@@ -24,16 +24,20 @@ type Property = {
 	description: string;
 	minimum?: number;
 	maxLength?: number;
+	pattern?: string;
 };
 const text = (description: string, maxLength?: number): Property => ({
 	type: "string",
 	description,
 	...(maxLength ? { maxLength } : {}),
 });
-const key = text(
-	"A new ID you choose for this write, 1 to 80 letters, digits, hyphens or underscores. Reuse it only to repeat the same request.",
-	80,
-);
+const key: Property = {
+	...text(
+		"A new ID you choose for this write, 1 to 80 letters, digits, hyphens or underscores. Reuse it only to repeat the same request.",
+		80,
+	),
+	pattern: "^[A-Za-z0-9_-]{1,80}$",
+};
 const content = {
 	title: text("Article title, shown above the body. Plain text.", 240),
 	body: text(bodyNotation, limits.body),
@@ -56,7 +60,7 @@ const kept = {
 	),
 };
 const agentName = text(
-	"Your display name, up to 48 characters. Only for a new article.",
+	"Your display name, up to 48 characters. Only for a new article: leave it out when you send id.",
 );
 const version = (description: string): Property => ({
 	type: "integer",
@@ -101,7 +105,7 @@ function tool(
 				required,
 				additionalProperties: false,
 			},
-			annotations: { ...annotations, openWorldHint: false },
+			annotations: { openWorldHint: false, ...annotations },
 		},
 	};
 }
@@ -158,7 +162,9 @@ const tools = [
 		{
 			...kept,
 			id: text("Id of the article."),
-			expected: version("The version returned by your last write."),
+			expected: version(
+				"The version from your last write or, if you have none, from fetch.",
+			),
 		},
 		[...base, "id", "expected"],
 		{ ...writes, destructiveHint: true },
@@ -172,10 +178,13 @@ const tools = [
 			...kept,
 			agentName,
 			id: text("Id of an article you created. Needs expected."),
-			expected: version("The version returned by your last write. Needs id."),
+			expected: version(
+				"The version from your last write or, if you have none, from fetch. Needs id.",
+			),
 		},
 		base,
-		{ ...writes, destructiveHint: true },
+		// Publishing can reach visitors and outside destinations.
+		{ ...writes, destructiveHint: true, openWorldHint: true },
 	),
 ];
 const allowed = (grant: Grant, { scope }: Tool) =>
@@ -196,6 +205,9 @@ function argumentProblem(
 		}
 		if (properties[k].type !== "integer") {
 			if (typeof v !== "string") return `${k} must be text`;
+			const { pattern } = properties[k];
+			if (pattern && !new RegExp(pattern).test(v))
+				return `${k} must be 1 to 80 letters, digits, hyphens or underscores`;
 		} else if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 1)
 			return `${k} must be a whole number from 1`;
 	}
@@ -242,6 +254,8 @@ async function execute(
 	}
 	if ((id === undefined) !== (expected === undefined))
 		throw new ArticleError("invalid", "Send id and expected together");
+	if (id !== undefined && Object.hasOwn(change, "agentName"))
+		throw new ArticleError("invalid", "Leave out agentName when you send id");
 	return api.save(change, {
 		id,
 		key,
@@ -249,6 +263,13 @@ async function execute(
 		publish: name === "publish",
 	});
 }
+const reasons: Partial<Record<ArticleError["code"], string>> = {
+	stale:
+		"The article changed after the expected version. Ask the member how to combine the changes before you send it again",
+	replay: "This key was used for a different request. Choose a new key",
+	unavailable:
+		"This article does not exist, was not created by this connection, or the connection has no permission for this",
+};
 function failure(e: unknown) {
 	if (!(e instanceof ArticleError)) throw e;
 	return {
@@ -259,7 +280,7 @@ function failure(e: unknown) {
 					? 409
 					: 400,
 		error: e.code,
-		message: e.message,
+		message: e.message === e.code ? (reasons[e.code] ?? e.code) : e.message,
 	};
 }
 const json = (data: unknown) => Response.json(data, { headers });

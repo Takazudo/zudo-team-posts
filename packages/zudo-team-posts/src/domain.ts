@@ -121,7 +121,7 @@ function validate(change: Change, canName: boolean) {
 			summary.length <= 600 &&
 			typeof topic === "string" &&
 			topic.length <= 80,
-		"Invalid summary or topic",
+		"Keep the summary to 600 characters and the topic to 80",
 	);
 	const agent = Object.hasOwn(change, "agentName")
 		? nameOf(change.agentName)

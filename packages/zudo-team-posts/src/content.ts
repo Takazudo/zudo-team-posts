@@ -331,7 +331,11 @@ function element(
 		(component.kind === "tabs" || component.kind === "codes") &&
 		env.parents.some((p) => p === "Tabs" || p === "CodeGroup")
 	)
-		reject(env, start, "Tabs cannot be nested. Use Details or headings inside");
+		reject(
+			env,
+			start,
+			`${component.name} cannot be placed inside Tabs or CodeGroup. Use Details or headings there`,
+		);
 	const values = attributes(env, start, component, source);
 	const end_ = `</${name}>`;
 	if (rest) {
@@ -411,7 +415,11 @@ function directive(
 		component.kind === "codes" &&
 		env.parents.some((p) => p === "Tabs" || p === "CodeGroup")
 	)
-		reject(env, start, "Tabs cannot be nested. Use Details or headings inside");
+		reject(
+			env,
+			start,
+			`${component.name} cannot be placed inside Tabs or CodeGroup. Use Details or headings there`,
+		);
 	const open = [opening[1].length];
 	const close = closing(state, start + 1, end, (line) => {
 		const colons = line.match(/^(:{3,})\s*([A-Za-z])?/);
