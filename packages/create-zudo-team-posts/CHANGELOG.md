@@ -1,3 +1,7 @@
+# 0.10.0
+
+Generate a private app pinned to runtime 0.10.0, with migration 0012 for AI connections that renew themselves. An existing app needs the 0012 entry in its `local.mjs`, as described in its README, and a new build.
+
 # 0.9.0
 
 Generate a private app pinned to runtime 0.9.0, with the Graphite look, the theme picker and migration 0011. An existing app needs the 0011 entry in its `local.mjs`, as described in its README, and a new build.

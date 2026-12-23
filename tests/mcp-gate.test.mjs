@@ -95,8 +95,11 @@ async function returned(response) {
 	return new URL(link[1].replaceAll("&amp;", "&")).searchParams;
 }
 // Follows only what discovery returns, as a client that knows just the MCP URL.
-async function connect(f, { scope, grant, cookie }) {
-	const flow = authorization(f.origin, { scope });
+async function connect(f, options) {
+	return (await approve(f, options)).access_token;
+}
+async function approve(f, { scope, grant, cookie, resource, pass }) {
+	const flow = authorization(f.origin, { scope, resource });
 	const params = await returned(
 		await f.form(
 			flow.path,
@@ -111,12 +114,15 @@ async function connect(f, { scope, grant, cookie }) {
 	assert.equal(params.get("iss"), f.origin);
 	const response = await f.request("/oauth/token", {
 		method: "POST",
+		cookie: pass,
 		body: new URLSearchParams({ ...flow.exchange, code: params.get("code") }),
 	});
 	assert.equal(response.status, 200);
 	const result = await response.json();
-	assert.equal(result.scope, grant);
-	return result.access_token;
+	const offline = scope.includes("offline_access") ? " offline_access" : "";
+	assert.equal(result.scope, grant + offline);
+	assert.equal(result.expires_in, 900);
+	return result;
 }
 const rpc = (f, token, method, params, headers = {}) =>
 	f.request("/api/mcp", {
@@ -134,11 +140,11 @@ async function call(f, token, name, args) {
 	const { result } = await response.json();
 	return { ...result, data: JSON.parse(result.content[0].text) };
 }
-function challenged(response, origin) {
+function challenged(response, origin, rejected = true) {
 	assert.equal(response.status, 401);
 	assert.equal(
 		response.headers.get("www-authenticate"),
-		`Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp"`,
+		`Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/api/mcp"${rejected ? ', error="invalid_token"' : ""}`,
 	);
 	assert.equal(response.headers.get("cache-control"), "private, no-store");
 }
@@ -159,7 +165,7 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 
 	// Discovery starts from the challenge on the endpoint itself.
 	const first = await rpc(f, null, "initialize", {});
-	challenged(first, origin);
+	challenged(first, origin, false);
 	const metadataUrl = first.headers
 		.get("www-authenticate")
 		.match(/resource_metadata="([^"]+)"/)[1];
@@ -234,7 +240,7 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 
 	const consent = await f.request(flow.path, { cookie: member, headers: html });
 	assert.equal(consent.status, 200);
-	assert.match(await consent.text(), /as Yuki Mori for 15 minutes/);
+	assert.match(await consent.text(), /as Yuki Mori for up to 30 days\?/);
 	const denied = await returned(
 		await f.form(flow.path, { decision: "deny" }, member),
 	);
@@ -324,6 +330,7 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 		challenged(
 			await rpc(f, null, "tools/list", {}, { Cookie: cookie }),
 			origin,
+			false,
 		);
 	for (const token of ["invalid", "a".repeat(72)])
 		challenged(await rpc(f, token, "tools/list", {}), origin);
@@ -453,6 +460,220 @@ test("the MCP flow opens no REST grant, enrollment or malformed request", async 
 	);
 });
 
+test("a connection renews itself for 30 days and a stolen refresh token ends it", async (t) => {
+	const f = await start(t);
+	const day = 86400000;
+	const metadata = await (
+		await f.request("/.well-known/oauth-authorization-server")
+	).json();
+	assert.deepEqual(metadata.grant_types_supported, [
+		"authorization_code",
+		"refresh_token",
+	]);
+	assert.ok(metadata.scopes_supported.includes("offline_access"));
+	const resource = await (
+		await f.request("/.well-known/oauth-protected-resource/api/mcp")
+	).json();
+	assert.ok(!resource.scopes_supported.includes("offline_access"));
+
+	const send = (refresh_token, extra = {}, init = {}) =>
+		f.request("/oauth/token", {
+			method: "POST",
+			...init,
+			body: new URLSearchParams({
+				grant_type: "refresh_token",
+				client_id: "notes",
+				refresh_token,
+				...extra,
+			}),
+		});
+	const renew = async (token, extra) => {
+		const response = await send(token, extra);
+		assert.equal(response.status, 200);
+		assert.equal(response.headers.get("cache-control"), "private, no-store");
+		return response.json();
+	};
+	const refused = async (response, error = "invalid_grant", status = 400) => {
+		assert.equal(response.status, status);
+		assert.deepEqual(await response.json(), { error });
+	};
+	const works = async (token, expected = 200) =>
+		assert.equal((await rpc(f, token, "tools/list", {})).status, expected);
+	const idOf = (tokens) => tokens.refresh_token.split(".")[0];
+	const row = (tokens) =>
+		f.db
+			.prepare("SELECT * FROM tp_connections WHERE id=?")
+			.bind(idOf(tokens))
+			.first();
+	const set = (tokens, values) =>
+		f.db
+			.prepare(`UPDATE tp_connections SET ${values} WHERE id=?`)
+			.bind(idOf(tokens))
+			.run();
+	const open = () =>
+		approve(f, {
+			scope: "read draft publish offline_access",
+			grant: "read",
+			cookie: f.joined,
+		});
+
+	// The permission page doesn't offer offline_access as a permission.
+	const { path } = authorization(f.origin, { scope: "read offline_access" });
+	const consent = await (await f.request(path, { cookie: f.joined })).text();
+	assert.equal(consent.match(/type="checkbox"/g).length, 1);
+	for (const scope of ["offline_access", "read offline_access offline_access"])
+		assert.equal(
+			(
+				await f.request(authorization(f.origin, { scope }).path, {
+					cookie: f.joined,
+				})
+			).status,
+			400,
+			scope,
+		);
+
+	const first = await open();
+	const { ends } = await row(first);
+	assert.ok(Math.abs(ends - Date.now() - 30 * day) < 60000);
+	for (const secret of [first.access_token, first.refresh_token])
+		assert.ok(!JSON.stringify(await row(first)).includes(secret));
+
+	// An expired access token is replaced; a wider scope is not granted.
+	await set(first, "expires=0");
+	challenged(await rpc(f, first.access_token, "tools/list", {}), f.origin);
+	const second = await renew(first.refresh_token, { scope: "read publish" });
+	assert.equal(second.scope, "read offline_access");
+	assert.equal(second.expires_in, 900);
+	assert.notEqual(second.refresh_token, first.refresh_token);
+	await works(second.access_token);
+	await works(first.access_token, 401);
+	assert.equal(
+		(await call(f, second.access_token, "publish", { key: "a" })).data.status,
+		403,
+	);
+	assert.equal((await row(first)).ends, ends, "renewal keeps the end date");
+
+	// Parallel and repeated renewals get one pair; the replaced token overlaps.
+	const both = await Promise.all([
+		renew(second.refresh_token, { resource: f.origin + "/api/mcp" }),
+		renew(second.refresh_token),
+	]);
+	assert.deepEqual(both[0], both[1]);
+	const third = both[0];
+	await works(third.access_token);
+	await works(second.access_token);
+	assert.deepEqual(await renew(second.refresh_token), third);
+
+	// Nothing but the right client, resource and channel can use it.
+	await refused(await send(third.refresh_token, { client_id: "other" }));
+	await refused(
+		await send(third.refresh_token, { resource: f.origin + "/api/v1" }),
+		"invalid_target",
+	);
+	await refused(
+		await send(third.refresh_token, { client_id: "" }),
+		"invalid_request",
+	);
+	const [id, turn, mac] = third.refresh_token.split(".");
+	for (const forged of [
+		[id, Number(turn) + 1, mac],
+		[id, turn, "A".repeat(86)],
+		[crypto.randomUUID(), turn, mac],
+		[id, "0" + turn, mac],
+		[third.access_token],
+	])
+		await refused(await send(forged.join(".")));
+	await works(third.refresh_token, 401);
+	await works(third.access_token);
+
+	// A lost answer can be fetched again later, until its token is used.
+	const fourth = await renew(third.refresh_token);
+	await works(third.access_token);
+	await set(first, "renewed=renewed-7200000,expires=0");
+	await works(third.access_token, 401);
+	assert.deepEqual(await renew(third.refresh_token), fourth);
+	await works(fourth.access_token);
+
+	// After that, the spent token ends the connection for both holders.
+	const other = await open();
+	await refused(await send(third.refresh_token));
+	assert.equal(await row(first), null);
+	await works(fourth.access_token, 401);
+	await refused(await send(fourth.refresh_token));
+	await works(other.access_token);
+
+	// The listing keeps a connection whose access token has lapsed.
+	await set(other, "expires=0");
+	const listing = async () =>
+		(await f.request("/connections", { cookie: f.joined })).text();
+	const until = new Date((await row(other)).ends).toISOString().slice(0, 10);
+	assert.ok((await listing()).includes("Expires: " + until));
+	assert.ok((await listing()).includes(idOf(other)));
+	const kept = await open();
+	assert.ok(await row(other), "a new approval keeps renewable connections");
+
+	// The last access token never outlives the 30 days.
+	await set(other, `ends=${Date.now() + 100000}`);
+	const last = await renew(other.refresh_token);
+	assert.ok(last.expires_in <= 100);
+	assert.ok((await row(other)).expires <= (await row(other)).ends);
+	await set(other, "ends=1,expires=1");
+	await refused(await send(last.refresh_token));
+	assert.ok(!(await listing()).includes(idOf(other)));
+
+	// Revoking stops both tokens.
+	assert.equal(
+		(
+			await f.form(
+				"/connections?manage=" + idOf(kept),
+				{ confirm: idOf(kept) },
+				f.joined,
+			)
+		).status,
+		200,
+	);
+	await works(kept.access_token, 401);
+	await refused(await send(kept.refresh_token));
+
+	// REST grants renew only with the site pass.
+	const rest = await approve(f, {
+		scope: "read",
+		grant: "read",
+		cookie: f.joined,
+		resource: "/api/v1",
+		pass: f.pass,
+	});
+	assert.equal(rest.scope, "read");
+	await refused(await send(rest.refresh_token), siteLocked.error, 401);
+	assert.equal(
+		(await send(rest.refresh_token, {}, { cookie: f.pass })).status,
+		200,
+	);
+
+	// Losing membership ends every connection.
+	await f.form(
+		"/account",
+		{ action: "invite", email: "member@example.test" },
+		f.joined,
+	);
+	const joined = await f.form(
+		"/account",
+		{ action: "verify", code: f.mf.messages.at(-1).code },
+		f.pass,
+	);
+	const member = await approve(f, {
+		scope: "read",
+		grant: "read",
+		cookie: [f.pass, f.cookieOf(joined)].join("; "),
+	});
+	await works(member.access_token);
+	await f.db
+		.prepare("UPDATE tp_members SET role='revoked' WHERE role='member'")
+		.run();
+	assert.equal(await row(member), null);
+	await refused(await send(member.refresh_token));
+});
+
 if (!generated) {
 	test("sign-in posts in the MCP flow are rate limited and a broken gate stays closed", async (t) => {
 		const f = await start(t, { limit: 2 });
@@ -517,10 +738,11 @@ if (!generated) {
 			cookie: f.admin,
 		});
 		assert.equal((await rpc(f, token, "tools/list", {})).status, 200);
-		challenged(await rpc(f, null, "tools/list", {}), f.origin);
+		challenged(await rpc(f, null, "tools/list", {}), f.origin, false);
 		challenged(
 			await rpc(f, null, "tools/list", {}, { Cookie: f.admin }),
 			f.origin,
+			false,
 		);
 	});
 

@@ -27,8 +27,11 @@ Permissions are independent. A signed-out member is asked to sign in before cons
 
 1. Generate a fresh PKCE verifier, its base64url SHA-256 challenge and random state. Open `/oauth/authorize` with response_type=code, client_id, redirect_uri, scope (space separated), resource, state, code_challenge and code_challenge_method=S256.
 2. The member chooses a subset and follows the return link. Check state and issuer against the initiating request. Stop on access_denied.
-3. Within 60 seconds POST a form to `/oauth/token` with grant_type=authorization_code, client_id, redirect_uri, resource, code and code_verifier. Use the returned scope. Send the access token only in the Authorization header as a Bearer credential. Request fresh consent after 15 minutes.
-4. Open Personal settings → Manage connected apps to see grants, last use and expiry. Choose Manage and then Cancel or Confirm revocation. Revoking a connection removes it immediately. Revoking membership removes all connections for that member.
+3. Within 60 seconds POST a form to `/oauth/token` with grant_type=authorization_code, client_id, redirect_uri, resource, code and code_verifier. Use the returned scope. Send the access token only in the Authorization header as a Bearer credential. Request `offline_access` as well if your client library needs that scope to keep refresh tokens. It adds no permission and the member doesn't select it.
+4. The access token lasts 15 minutes. Before or after it expires, POST a form to `/oauth/token` with grant_type=refresh_token, client_id and refresh_token, and optionally the same resource. Store the new access token and the new refresh token together. Request fresh consent 30 days after the member approved, or when a refresh returns `invalid_grant`.
+5. Open Personal settings → Manage connected apps to see grants, last use and expiry. Choose Manage and then Cancel or Confirm revocation. Revoking a connection stops its access and refresh tokens immediately. Revoking membership removes all connections for that member.
+
+Each refresh token works once. If the answer to a refresh is lost, send the same refresh token again: for one minute, or until the new access token is used, the answer is the same pair. The replaced access token also keeps working for that minute, so parallel calls don't fail. Any later use of an old refresh token looks like theft and removes the connection. Changing `BETTER_AUTH_SECRET`, revoking the member or removing the client from `AGENT_CLIENTS` also ends renewal.
 
 A site behind the [password gate](setup.md#mcp-behind-the-gate) accepts the MCP connection without the shared password. REST clients there still need the site pass on every request.
 
@@ -67,4 +70,4 @@ Run `pnpm build` then `node --test tests/protocol.test.mjs`. Set PROTOCOL_BROWSE
 
 Run `node packages/create-zudo-team-posts/test/consumer.js --browser` to install the packed CLI and runtime through the synthetic registry, repeat the protocol suite against the generated Worker and compare browser captures. Run `node ops/isolated/build.mjs --fixture` to check the synthetic isolated installation.
 
-The ordered ledger is 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011. Slot 0004 is unused. A populated 0003 host returns 503 from /ready until 0005, 0006, 0007, 0008, 0009, 0010 and 0011 are installed with their checksums. The 0005 down migration discards connections and pending codes while preserving existing articles.
+The ordered ledger is 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012. Slot 0004 is unused. A populated 0003 host returns 503 from /ready until 0005, 0006, 0007, 0008, 0009, 0010, 0011 and 0012 are installed with their checksums. The 0005 down migration discards connections and pending codes while preserving existing articles. The 0012 down migration keeps connections, but each one ends when its current access token expires.
