@@ -1,3 +1,14 @@
+# 0.9.0
+
+The built-in look is now zudo-doc's Graphite, and the app has a theme picker.
+
+- Graphite replaces the Classic colors of 0.7.0: gray surfaces, softer contrast in dark mode and quieter borders. A host that sets `--zd-*` variables keeps its own colors.
+- The Theme button in the header offers 33 zudo-doc themes and a light, dark or system color mode. Visitors' choices stay in their browser. A member's choice is saved on the account and applies on every device. Members can also change it under Personal settings, without scripting. Addresses never contain it.
+- Classic is no longer in the list of themes.
+- The color contrast of every theme is checked in both modes, and state colors, diff rows, tags and notices were adjusted where they were hard to read.
+
+Migration 0011 is required. It adds one column to `tp_members`. Back up the database, apply it before the new runtime, then build the app again so its compiled stylesheet includes the themes. Until 0011 is applied, `GET /ready` returns 503.
+
 # 0.8.0
 
 The editor accepts JPEG and WebP as well as PNG, and large images are shrunk in the browser instead of being refused.
