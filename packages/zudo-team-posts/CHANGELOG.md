@@ -1,3 +1,15 @@
+# 0.12.0
+
+Themes now bring their backgrounds and fonts, and are chosen in a panel at the side.
+
+- 21 of the 33 themes draw zudo-doc's pattern or gradient behind the page. Posts, forms, tables and dialogs stay on a plain surface. There is no pattern in print, with forced colors or on the site password page.
+- Every theme except Graphite uses its own heading and text fonts. A browser downloads only those of the theme that is on. They cover Latin letters; Japanese text keeps the reader's own fonts.
+- The Theme button is now called Appearance and opens a side panel with the color mode, previous and next, a filter, Reset and Done. Choices are saved as before.
+- Dialogs have square corners.
+- Graphite, the built-in look, has not changed.
+
+No migration is needed. Update the runtime and build the app again. The compiled stylesheet names the fonts as `/team-fonts/*.woff2`, so an existing host also copies the package's `team-fonts` folder to `public/team-fonts`, as described under Themes in the setup guide. Without it, themes use fallback fonts.
+
 # 0.11.0
 
 Typing in the header search now shows results at once, in a large panel under the header.
