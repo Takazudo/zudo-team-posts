@@ -2,6 +2,7 @@ import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { StudioMark } from "./studio.js";
 import {
 	type Bindings,
+	hasSecret,
 	type Identity,
 	identity,
 	issueCode,
@@ -14,6 +15,10 @@ import type { Grant } from "./domain.js";
 
 import { type Client, clientFor, permissions } from "./registry.js";
 const resources = ["/api/mcp", "/api/v1"];
+const offlineAccess = "offline_access";
+const tokenLife = 900000;
+const connectionLife = 30 * 86400000;
+const retryWindow = 60000;
 const metadata = "/.well-known/oauth-protected-resource";
 export const headers = {
 	"Cache-Control": "private, no-store",
@@ -35,16 +40,49 @@ export function error(
 }
 const invalid = () => error(400, "invalid_request");
 const opaque = () => crypto.randomUUID() + crypto.randomUUID();
+const base64url = (bytes: ArrayBuffer) =>
+	btoa(String.fromCharCode(...new Uint8Array(bytes)))
+		.replaceAll("+", "-")
+		.replaceAll("/", "_")
+		.replaceAll("=", "");
 async function digest(value: string) {
 	const hash = await crypto.subtle.digest(
 		"SHA-256",
 		new TextEncoder().encode(value),
 	);
-	return btoa(String.fromCharCode(...new Uint8Array(hash)))
-		.replaceAll("+", "-")
-		.replaceAll("/", "_")
-		.replaceAll("=", "");
+	return base64url(hash);
 }
+// Renewed tokens are derived, not stored, so that a client repeating a renewal
+// whose answer it lost receives the same pair instead of a second one.
+async function derive(env: Bindings, kind: string, id: string, turn: number) {
+	const bytes = (value: string) => new TextEncoder().encode(value);
+	const secret = await crypto.subtle.importKey(
+		"raw",
+		bytes(env.BETTER_AUTH_SECRET),
+		"HKDF",
+		false,
+		["deriveKey"],
+	);
+	const key = await crypto.subtle.deriveKey(
+		{
+			name: "HKDF",
+			hash: "SHA-256",
+			salt: new Uint8Array(),
+			info: bytes("team-posts connection tokens"),
+		},
+		secret,
+		{ name: "HMAC", hash: "SHA-512" },
+		false,
+		["sign"],
+	);
+	return base64url(
+		await crypto.subtle.sign("HMAC", key, bytes([kind, id, turn].join(":"))),
+	);
+}
+const accessToken = async (env: Bindings, id: string, turn: number) =>
+	(await derive(env, "access", id, turn)).slice(0, 72);
+const refreshToken = async (env: Bindings, id: string, turn: number) =>
+	[id, turn, await derive(env, "refresh", id, turn)].join(".");
 const escapeHtml = (value: string) =>
 	value
 		.replaceAll("&", "&amp;")
@@ -99,6 +137,8 @@ interface Connection {
 	resource: string;
 	scopes: string;
 	expires: number;
+	ends: number | null;
+	offline: number;
 	last_used: number | null;
 	requests: number;
 }
@@ -131,7 +171,7 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 	const rows = (
 		await db
 			.prepare(
-				"SELECT id,client,scopes,resource,expires,last_used FROM tp_connections WHERE member=? AND expires>? ORDER BY expires DESC",
+				"SELECT id,client,scopes,resource,coalesce(ends,expires) AS expires,last_used FROM tp_connections WHERE member=? AND coalesce(ends,expires)>? ORDER BY 5 DESC",
 			)
 			.bind(member.id, Date.now())
 			.all<Connection>()
@@ -232,6 +272,86 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	const session = await redeem(env, fields?.get("code")?.trim() ?? "", true);
 	return session?.ok ? redirect(back, session) : view(400, connectionCodeError);
 }
+const activeMember =
+	"EXISTS(SELECT 1 FROM tp_members WHERE id=tp_connections.member AND role!='revoked')";
+async function issued(
+	env: Bindings,
+	connection: Pick<Connection, "id" | "scopes" | "offline">,
+	turn: number,
+	token: string,
+	life: number,
+) {
+	return Response.json(
+		{
+			access_token: token,
+			token_type: "Bearer",
+			expires_in: Math.floor(life / 1000),
+			refresh_token: await refreshToken(env, connection.id, turn),
+			scope:
+				connection.scopes + (connection.offline ? " " + offlineAccess : ""),
+		},
+		{ headers },
+	);
+}
+async function renew(
+	params: URLSearchParams,
+	env: Bindings,
+	clients: readonly Client[],
+	access: SiteAccess,
+) {
+	const db = env.DB,
+		now = Date.now(),
+		sent = params.get("refresh_token"),
+		audience = params.get("resource");
+	if (!sent || !params.get("client_id")) return invalid();
+	const refused = () => error(400, "invalid_grant");
+	const [, id, count] =
+		/^([\da-f-]{36})\.(0|[1-9]\d{0,8})\.[\w-]{86}$/.exec(sent) ?? [];
+	if (!id) return refused();
+	const turn = Number(count);
+	// Comparing digests keeps the timing independent of the expected value.
+	if (
+		(await digest(sent)) !== (await digest(await refreshToken(env, id, turn)))
+	)
+		return refused();
+	const row = await db
+		.prepare(
+			`SELECT id,client,redirect,resource,scopes,offline,ends FROM tp_connections WHERE id=? AND ends>? AND ${activeMember}`,
+		)
+		.bind(id, now)
+		.first<Connection & { ends: number }>();
+	const client =
+		row && clientFor(clients, params.get("client_id"), row.redirect);
+	if (!client || client.id !== row.client || !allowed(client, row.scopes))
+		return refused();
+	if (audience !== null && audience !== row.resource)
+		return error(400, "invalid_target");
+	if (access === "mcp" && row.resource !== env.BETTER_AUTH_URL + "/api/mcp")
+		return error(401, "site_password_required");
+	const next = turn + 1,
+		token = await accessToken(env, id, next),
+		life = Math.min(tokenLife, row.ends - now);
+	const renewed = await db
+		.prepare(`UPDATE tp_connections SET renewals=?,renewed=?,expires=?,
+ previous_digest=CASE WHEN expires>? THEN token_digest END,token_digest=?
+ WHERE id=? AND renewals=? AND ${activeMember}`)
+		.bind(next, now, now + life, now, await digest(token), id, turn)
+		.run();
+	if (renewed.meta.changes === 1) return issued(env, row, next, token, life);
+	// The last refresh token may be repeated briefly, or until its answer is used.
+	const repeated = await db
+		.prepare(`UPDATE tp_connections SET expires=max(expires,?)
+ WHERE id=? AND renewals=? AND (renewed>? OR coalesce(last_used,0)<renewed) AND ${activeMember}`)
+		.bind(now + life, id, next, now - retryWindow)
+		.run();
+	if (repeated.meta.changes === 1) return issued(env, row, next, token, life);
+	// Any other genuine but spent refresh token means that two parties hold it.
+	await db
+		.prepare("DELETE FROM tp_connections WHERE id=? AND renewals>?")
+		.bind(id, turn)
+		.run();
+	return refused();
+}
 function allowed(client: Client, scope: string) {
 	const values = scope.split(" ");
 	return (
@@ -256,9 +376,9 @@ export async function authorization(
 				issuer,
 				authorization_endpoint: issuer + "/oauth/authorize",
 				token_endpoint: issuer + "/oauth/token",
-				scopes_supported: permissions,
+				scopes_supported: [...permissions, offlineAccess],
 				response_types_supported: ["code"],
-				grant_types_supported: ["authorization_code"],
+				grant_types_supported: ["authorization_code", "refresh_token"],
 				code_challenge_methods_supported: ["S256"],
 				token_endpoint_auth_methods_supported: ["none"],
 			},
@@ -278,13 +398,12 @@ export async function authorization(
 	const db = env.DB;
 	if (path === "/oauth/token" && request.method === "POST") {
 		const params = await form(request);
-		if (
-			!params ||
-			params.get("grant_type") !== "authorization_code" ||
-			params.has("scope") ||
-			request.headers.has("Authorization")
-		)
-			return invalid();
+		// A scope sent here is ignored: the member chose it, and the answer names it.
+		if (!params || request.headers.has("Authorization")) return invalid();
+		if (!hasSecret(env)) return error(503, "unavailable");
+		if (params.get("grant_type") === "refresh_token")
+			return renew(params, env, clients, access);
+		if (params.get("grant_type") !== "authorization_code") return invalid();
 		const client = clientFor(
 			clients,
 			params.get("client_id"),
@@ -305,12 +424,13 @@ export async function authorization(
 		const token = opaque(),
 			now = Date.now();
 		const result = await db
-			.prepare(`UPDATE tp_connections SET code_digest=NULL,token_digest=?,expires=?
+			.prepare(`UPDATE tp_connections SET code_digest=NULL,token_digest=?,expires=?,ends=?
  WHERE code_digest=? AND challenge=? AND client=? AND redirect=? AND resource=? AND expires>?
- AND EXISTS(SELECT 1 FROM tp_members WHERE id=tp_connections.member AND role!='revoked') RETURNING scopes`)
+ AND ${activeMember} RETURNING id,scopes,offline`)
 			.bind(
 				await digest(token),
-				now + 900000,
+				now + tokenLife,
+				now + connectionLife,
 				await digest(code),
 				await digest(verifier),
 				client.id,
@@ -318,18 +438,10 @@ export async function authorization(
 				audience,
 				now,
 			)
-			.first<{ scopes: string }>();
+			.first<Pick<Connection, "id" | "scopes" | "offline">>();
 		if (!result || !allowed(client, result.scopes))
 			return error(400, "invalid_grant");
-		return Response.json(
-			{
-				access_token: token,
-				token_type: "Bearer",
-				expires_in: 900,
-				scope: result.scopes,
-			},
-			{ headers },
-		);
+		return issued(env, result, 0, token, tokenLife);
 	}
 	if (path === "/oauth/token")
 		return error(405, "method_not_allowed", { Allow: "POST" });
@@ -346,7 +458,8 @@ export async function authorization(
 	const p = url.searchParams,
 		client = clientFor(clients, p.get("client_id"), p.get("redirect_uri"));
 	const challenge = p.get("code_challenge") ?? "",
-		scope = p.get("scope") ?? "",
+		asked = (p.get("scope") ?? "").split(" "),
+		scope = asked.filter((s) => s !== offlineAccess).join(" "),
 		audience = p.get("resource"),
 		state = p.get("state");
 	if (
@@ -358,6 +471,7 @@ export async function authorization(
 		p.get("code_challenge_method") !== "S256" ||
 		!/^[-\w]{43}$/.test(challenge) ||
 		!resources.some((r) => issuer + r === audience) ||
+		new Set(asked).size !== asked.length ||
 		!allowed(client, scope)
 	)
 		return invalid();
@@ -371,7 +485,7 @@ export async function authorization(
 	const consent = (message = "") => {
 		return page(
 			"Connect an app",
-			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for 15 minutes?</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
+			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for up to 30 days? The app renews its access on its own during that time. You can revoke it at any time under Connections.</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
 			message ? 400 : 200,
 		);
 	};
@@ -397,11 +511,13 @@ export async function authorization(
 		const code = opaque();
 		await db.batch([
 			db
-				.prepare("DELETE FROM tp_connections WHERE member=? AND expires<=?")
+				.prepare(
+					"DELETE FROM tp_connections WHERE member=? AND coalesce(ends,expires)<=?",
+				)
 				.bind(member.id, now),
 			db
-				.prepare(`INSERT INTO tp_connections(id,member,client,redirect,resource,scopes,challenge,code_digest,expires)
- VALUES(?,?,?,?,?,?,?,?,?)`)
+				.prepare(`INSERT INTO tp_connections(id,member,client,redirect,resource,scopes,challenge,code_digest,expires,offline)
+ VALUES(?,?,?,?,?,?,?,?,?,?)`)
 				.bind(
 					crypto.randomUUID(),
 					member.id,
@@ -412,6 +528,7 @@ export async function authorization(
 					challenge,
 					await digest(code),
 					now + 60000,
+					Number(asked.includes(offlineAccess)),
 				),
 		]);
 		target.searchParams.set("code", code);
@@ -432,20 +549,23 @@ export async function resolveConnection(
 	)?.[1];
 	const denied = () =>
 		error(401, "unauthorized", {
-			"WWW-Authenticate": `Bearer resource_metadata="${env.BETTER_AUTH_URL + metadata + resource}"`,
+			"WWW-Authenticate": `Bearer resource_metadata="${env.BETTER_AUTH_URL + metadata + resource}"${request.headers.has("authorization") ? ', error="invalid_token"' : ""}`,
 		});
 	if (!token) return denied();
 	const now = Date.now(),
-		minute = Math.floor(now / 60000);
+		minute = Math.floor(now / 60000),
+		hash = await digest(token);
 	const row =
 		await env.DB.prepare(`UPDATE tp_connections SET requests=CASE WHEN window=? THEN min(requests+1,61) ELSE 1 END,window=?,last_used=?
- WHERE token_digest=? AND resource=? AND expires>? AND EXISTS(SELECT 1 FROM tp_members WHERE id=tp_connections.member AND role!='revoked')
+ WHERE (token_digest=? OR (previous_digest=? AND renewed>?)) AND resource=? AND expires>? AND ${activeMember}
  RETURNING member,client,redirect,scopes,expires,requests`)
 			.bind(
 				minute,
 				minute,
 				now,
-				await digest(token),
+				hash,
+				hash,
+				now - retryWindow,
 				env.BETTER_AUTH_URL + resource,
 				now,
 			)

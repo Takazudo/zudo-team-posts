@@ -22,7 +22,7 @@ const checksum = (id) =>
 		.update(readFileSync(migrationDir + id + ".down.sql", "utf8"))
 		.digest("hex");
 
-async function setup(t, until = "0010") {
+async function setup(t, until = "0012") {
 	const mf = await worker();
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
@@ -72,7 +72,7 @@ async function setup(t, until = "0010") {
 	};
 }
 
-test("migrations 0008 to 0010 keep earlier checksums and register everywhere", () => {
+test("migrations 0008 to 0012 keep earlier checksums and register everywhere", () => {
 	const auth = readFileSync("packages/zudo-team-posts/src/auth.ts", "utf8");
 	for (const id of [
 		"0001",
@@ -84,6 +84,7 @@ test("migrations 0008 to 0010 keep earlier checksums and register everywhere", (
 		"0008",
 		"0009",
 		"0010",
+		"0012",
 	])
 		assert.ok(auth.includes(checksum(id)), "readiness pins " + id);
 	for (const file of [
@@ -94,7 +95,7 @@ test("migrations 0008 to 0010 keep earlier checksums and register everywhere", (
 	])
 		assert.match(
 			readFileSync(file, "utf8"),
-			/"0007", "0008", "0009", "0010"/,
+			/"0007", "0008", "0009", "0010", "0012"/,
 			file,
 		);
 });
