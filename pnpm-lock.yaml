@@ -262,8 +262,8 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
       marked:
-        specifier: 18.4.2
-        version: 18.4.2
+        specifier: 18.4.4
+        version: 18.4.4
       miniflare:
         specifier: 5.20261217.1
         version: 5.20261217.1(@types/node@26.6.12)
@@ -1902,8 +1902,8 @@ packages:
     resolution: {integrity: sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==}
     engines: {node: 20 || >=22}
 
-  marked@18.4.2:
-    resolution: {integrity: sha512-EHujIgGWudiac7qfNcbxZNaxyQej0dGsZhcxGzbnO4HeqaAntrvOnVE5RGrDRMMLjnmooblSINei/xD05Ma0wQ==}
+  marked@18.4.4:
+    resolution: {integrity: sha512-ckL5Z3LCJOwBqkBvc8CyXeLTQEuudO3UPs7aqAt//ffRQX8vsX/T5aIHmyl4ppMXUwQbZCRzGCQVtlYRgPbGkA==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -3523,7 +3523,7 @@ snapshots:
 
   lru-cache@11.6.3: {}
 
-  marked@18.4.2: {}
+  marked@18.4.4: {}
 
   mdast-util-directive@3.2.1(supports-color@10.2.2):
     dependencies:
