@@ -1,7 +1,6 @@
-import {
-	parseArticle,
-	type Block,
-} from "../../packages/zudo-team-posts/src/content.js";
+import { parseArticle } from "../../packages/zudo-team-posts/src/content.js";
+import { view } from "../../packages/zudo-team-posts/src/view.js";
+import { nodes } from "./elements.js";
 import type { Fields } from "./merge.js";
 export function element<K extends keyof HTMLElementTagNameMap>(
 	name: K,
@@ -11,48 +10,37 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 	el.textContent = text;
 	return el;
 }
-function inline(tag: "p" | "h1", text: string) {
-	const node = element(tag);
-	text.split(/(`[^`]+`)/).forEach((part, index) => {
-		node.append(index % 2 ? element("code", part.slice(1, -1)) : part);
-	});
-	return node;
-}
-type Tab = Extract<Block, { kind: "tab" }>;
-function previewTabs(
-	paper: HTMLElement,
-	tabs: Tab[],
-	groups: Map<string, ((value: string) => void)[]>,
-) {
+type Peers = Map<string, ((value: string) => void)[]>;
+/** Turns a drawn tab set into keyboard tabs, as the reader script does. */
+function enhance(set: HTMLElement, number: number, groups: Peers) {
+	const panels = Array.from(set.children) as HTMLElement[];
 	const list = element("div");
 	list.setAttribute("role", "tablist");
-	list.setAttribute("aria-label", "Article tabs " + tabs[0].group);
-	paper.append(list);
-	const group = tabs[0].groupId;
+	list.setAttribute("aria-label", "Article tabs " + number);
+	set.prepend(list);
+	const group = panels[0].dataset.group;
 	const peers = group ? (groups.get(group) ?? []) : [];
 	if (group) groups.set(group, peers);
-	const entries = tabs.map((tab, index) => {
-		const button = element("button", tab.label),
-			panel = element("section");
+	const entries = panels.map((panel, index) => {
+		const label = panel.firstElementChild as HTMLElement;
+		const button = element("button", label.textContent ?? "");
+		label.hidden = true;
 		button.type = "button";
-		button.id = "preview-tab-" + tab.group + "-" + index;
+		button.id = "preview-tab-" + number + "-" + index;
 		panel.id = button.id + "-panel";
-		panel.dataset.tab = String(tab.group);
 		panel.tabIndex = 0;
 		button.setAttribute("role", "tab");
 		button.setAttribute("aria-controls", panel.id);
 		panel.setAttribute("role", "tabpanel");
 		panel.setAttribute("aria-labelledby", button.id);
-		panel.append(inline("p", tab.text));
 		list.append(button);
-		paper.append(panel);
 		button.onclick = () => select(index, true);
 		button.onkeydown = (e) => {
 			const dest = new Map([
-				["ArrowRight", (index + 1) % tabs.length],
-				["ArrowLeft", (index + tabs.length - 1) % tabs.length],
+				["ArrowRight", (index + 1) % panels.length],
+				["ArrowLeft", (index + panels.length - 1) % panels.length],
 				["Home", 0],
-				["End", tabs.length - 1],
+				["End", panels.length - 1],
 			]).get(e.key);
 			if (dest === undefined) return;
 			e.preventDefault();
@@ -68,18 +56,18 @@ function previewTabs(
 		});
 		if (focus) {
 			entries[selected].button.focus();
-			for (const sync of peers) sync(tabs[selected].value);
+			for (const sync of peers) sync(panels[selected].dataset.key ?? "");
 		}
 	}
 	if (group)
 		peers.push((value) => {
-			const index = tabs.findIndex((t) => t.value === value);
+			const index = panels.findIndex((p) => p.dataset.key === value);
 			if (index >= 0) select(index);
 		});
 	select(
 		Math.max(
 			0,
-			tabs.findIndex((t) => t.selected),
+			panels.findIndex((p) => p.dataset.selected === "true"),
 		),
 	);
 }
@@ -96,74 +84,17 @@ export function preview(paper: HTMLElement, fields: Fields) {
 		const { blocks } = parseArticle(fields.body);
 		if (!blocks.length)
 			paper.append(element("small", "Your article preview will appear here."));
-		const groups = new Map<string, ((value: string) => void)[]>();
-		const tabs = new Map<number, Tab[]>();
-		for (const b of blocks)
-			if (b.kind === "tab") {
-				const set = tabs.get(b.group) ?? [];
-				set.push(b);
-				tabs.set(b.group, set);
-			}
-		for (const b of blocks) {
-			switch (b.kind) {
-				case "tab": {
-					const set = tabs.get(b.group);
-					if (set) {
-						previewTabs(paper, set, groups);
-						tabs.delete(b.group);
-					}
-					break;
-				}
-				case "heading":
-					paper.append(inline(("h" + b.depth) as "h1", b.text));
-					break;
-				case "paragraph":
-					paper.append(element("p", b.text));
-					break;
-				case "code":
-					paper.append(element("pre", b.text));
-					break;
-				case "table": {
-					const table = element("table");
-					for (const [i, row] of b.rows.entries()) {
-						const tr = table.insertRow();
-						for (const cell of row) tr.append(element(i ? "td" : "th", cell));
-					}
-					paper.append(table);
-					break;
-				}
-				case "link":
-				case "asset": {
-					const link = element("a", b.text);
-					link.href =
-						b.kind === "link"
-							? b.target
-							: "/?view=media&id=" + encodeURIComponent(b.target);
-					link.target = "_blank";
-					link.rel = "noreferrer";
-					paper.append(link);
-					break;
-				}
-				case "image": {
-					const img = element("img");
-					img.alt = b.text;
-					img.src = "/?view=media&id=" + encodeURIComponent(b.target);
-					paper.append(img);
-					break;
-				}
-				case "details": {
-					const details = element("details");
-					details.append(element("summary", b.label), element("p", b.text));
-					paper.append(details);
-					break;
-				}
-				default: {
-					const block = element("blockquote");
-					block.append(element("strong", b.label), element("p", b.text));
-					paper.append(block);
-				}
-			}
-		}
+		const body = element("div");
+		body.className = "article-body";
+		body.append(...nodes(view(blocks, { blank: true })));
+		// The page around the preview has its own ids.
+		for (const node of body.querySelectorAll("[id]"))
+			node.removeAttribute("id");
+		const groups: Peers = new Map();
+		body.querySelectorAll<HTMLElement>(".tabs").forEach((set, index) => {
+			enhance(set, index + 1, groups);
+		});
+		paper.append(body);
 	} catch (error) {
 		paper.append(
 			element(

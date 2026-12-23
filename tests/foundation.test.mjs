@@ -4,6 +4,7 @@ import "./public.test.mjs";
 import "./publication-v1.test.mjs";
 import "./notifications.test.mjs";
 import "./articles.test.mjs";
+import "./notation.test.mjs";
 import "./site-gate.test.mjs";
 import "./mcp-gate.test.mjs";
 import "./matrix.test.mjs";

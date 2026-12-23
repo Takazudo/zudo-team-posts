@@ -1,9 +1,10 @@
 import type { Bindings, Identity } from "./auth.js";
+import { Elements } from "./blocks.js";
 import {
 	commentBlocks,
 	commentLimit,
-	commentMarkup,
 	commentScript,
+	commentView,
 } from "./commentmarkup.js";
 import { ArticleError } from "./content.js";
 import { Icon } from "./icons.js";
@@ -61,7 +62,9 @@ export function CommentItem({ c }: { c: Comment }) {
 					{!!c.isOwner && <span class="by-author">Author</span>}
 					{when(c.recorded)}
 				</div>
-				<div class="comment-body" rawHtml={commentMarkup(c.body)} />
+				<div class="comment-body">
+					<Elements of={commentView(c.body)} />
+				</div>
 			</div>
 		</div>
 	);

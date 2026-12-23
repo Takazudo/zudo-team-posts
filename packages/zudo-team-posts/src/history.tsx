@@ -1,7 +1,7 @@
 import { diffLines, diffWordsWithSpace } from "diff";
-import { block } from "./blocks.js";
+import { Elements } from "./blocks.js";
 import type { Bindings, Identity } from "./auth.js";
-import { ArticleError, parseArticle } from "./content.js";
+import { ArticleError } from "./content.js";
 import {
 	type GitHistoryProblem,
 	type GitHistoryState,
@@ -18,6 +18,7 @@ import {
 	sameFields,
 	type TimelineEntry,
 } from "./lifecycle.js";
+import { articleView } from "./view.js";
 import { Portrait } from "./studio.js";
 import type { page } from "./account.js";
 
@@ -502,37 +503,27 @@ function Snapshot({
 	point: Point;
 	person: { id: string; name: string; image?: string } | null;
 }) {
-	let blocks: ReturnType<typeof parseArticle>["blocks"] | null = null;
-	try {
-		blocks = parseArticle(fields.body).blocks;
-	} catch {
-		blocks = null;
-	}
 	return (
-		<div class="reading snapshot">
-			<p class="line audience">
-				{fields.topic && <span class="topic">{fields.topic}</span>}
-				<Icon name="lock" /> Team only
-			</p>
-			<h1>{fields.title || "Untitled draft"}</h1>
-			{person && (
-				<div class="line article-byline">
-					<Portrait person={person} />
-					<bdi>{person.name}</bdi>
-					{point.at !== null && (
-						<span class="muted">· {stamp(point.at).replace(" UTC", "")}</span>
-					)}
-				</div>
-			)}
-			{fields.summary && <p class="intro">{fields.summary}</p>}
-			<div class="rendered">
-				{blocks ? (
-					blocks.map((b) => block(b))
-				) : (
-					<pre>
-						<code>{fields.body}</code>
-					</pre>
+		<div class="snapshot">
+			<div class="reading">
+				<p class="line audience">
+					{fields.topic && <span class="topic">{fields.topic}</span>}
+					<Icon name="lock" /> Team only
+				</p>
+				<h1>{fields.title || "Untitled draft"}</h1>
+				{person && (
+					<div class="line article-byline">
+						<Portrait person={person} />
+						<bdi>{person.name}</bdi>
+						{point.at !== null && (
+							<span class="muted">· {stamp(point.at).replace(" UTC", "")}</span>
+						)}
+					</div>
 				)}
+				{fields.summary && <p class="intro">{fields.summary}</p>}
+			</div>
+			<div class="article-body">
+				<Elements of={articleView(fields.body).content} />
 			</div>
 		</div>
 	);

@@ -291,7 +291,7 @@ try {
 	assert.equal(await used.count(), 1);
 	assert.match(
 		await used.innerText(),
-		/^Maps \/ Harbour proof · Used in 1 post\n/,
+		/^Maps \/ Harbour proof · Used in 2 posts\n/,
 	);
 	assert.equal(await kit.getByText("No private images yet.").count(), 0);
 	assert.equal(await used.getByRole("button", { name: "Delete" }).count(), 0);

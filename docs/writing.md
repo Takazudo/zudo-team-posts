@@ -7,9 +7,9 @@ model, storage and publication rules are described in [editing history](history.
 
 The host pins `@takazudo/zudo-editor` at 0.1.5. Its per-instance configuration
 covers every preference below, so no upstream change is needed. Preview uses the
-[article contract](article-contract.md). Use headings, fenced code and standalone
-asset lines. Inline emphasis markers remain literal text, so the toolbar omits
-bold and italic actions.
+[article contract](article-contract.md). The toolbar inserts headings, bold, italic,
+lists, code blocks and images, and links to the public
+[notation page](https://zudo-team-posts.zudolab.dev/notation.html).
 
 ## Working draft, Save and Publish
 

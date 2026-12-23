@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
+import { renderToString } from "@takazudo/zfb/zudo-react/server";
+import { Elements } from "../packages/zudo-team-posts/dist/blocks.js";
 import {
-	commentMarkup,
 	commentProblem,
+	commentView,
 } from "../packages/zudo-team-posts/dist/commentmarkup.js";
 import {
 	memberArticles,
@@ -22,6 +24,8 @@ const fixtures = JSON.parse(
 const cases = Object.fromEntries(
 	fixtures.cases.map((c) => [c.key, c.markdown]),
 );
+const commentMarkup = (body) =>
+	renderToString(Elements({ of: commentView(body) }));
 const key = () => crypto.randomUUID();
 
 test("comment fixtures render with the safe article grammar", () => {
@@ -31,13 +35,13 @@ test("comment fixtures render with the safe article grammar", () => {
 	assert.match(roundtrip, /<p>桟橋で合流しましょう。<\/p>/);
 	assert.match(
 		roundtrip,
-		/<a rel="noreferrer nofollow ugc" href="https:\/\/example.org\/harbour">Harbour map<\/a>/,
+		/<a href="https:\/\/example.org\/harbour" rel="noreferrer nofollow ugc">Harbour map<\/a>/,
 	);
 	assert.doesNotMatch(roundtrip, /\sid=/);
 	assert.equal(commentProblem(cases.code), null);
 	assert.match(
 		commentMarkup(cases.code),
-		/const mark = &#39;&lt;east&gt;&#39;;/,
+		/<span class="syntax-string">'&lt;east&gt;'<\/span>/,
 	);
 	assert.equal(commentProblem(cases.long), null);
 	assert.equal(commentProblem(cases.empty), "Write a comment");

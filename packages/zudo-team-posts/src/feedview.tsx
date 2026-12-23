@@ -1,12 +1,14 @@
 // Feed and article pieces shared by the member reader and the guest reader,
 // so public pages keep the members' look.
-import { inlineCode } from "./blocks.js";
+import { Elements } from "./blocks.js";
+import type { Heading } from "./content.js";
 import { Icon } from "./icons.js";
 import { FeedToolbar, type Person, Portrait, StudioMark } from "./studio.js";
+import { outlineText } from "./view.js";
 import { navigationHash } from "./writerbundle.js";
 
 type Children = Parameters<typeof FeedToolbar>[0]["children"];
-type Outline = { id: string; depth: number; text: string }[];
+type Outline = Heading[];
 /**
  * Head markup that lets the navigation bundle swap reader pages in place.
  * The first paint waits for the reader script, which applies what the device
@@ -189,7 +191,7 @@ export function FeedFilters({
 const links = (outline: Outline) =>
 	outline.map((h) => (
 		<a data-level={h.depth} href={"#" + h.id}>
-			{inlineCode(h.text)}
+			<Elements of={outlineText(h.children)} />
 		</a>
 	));
 export function OutlineDisclosure({ outline }: { outline: Outline }) {

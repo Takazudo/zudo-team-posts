@@ -4,7 +4,7 @@ import type {
 	PublicationTransport,
 } from "./domain.js";
 import type { Bindings } from "./auth.js";
-import { parseArticle, identifier } from "./content.js";
+import { type Block, parseArticle, identifier } from "./content.js";
 
 export const channels = new Map([
 	["fixture-news", "#team-posts (simulation)"],
@@ -46,6 +46,16 @@ function safe(value: string, limit: number) {
 	}
 	return result.replaceAll("@", "＠");
 }
+/** Plain text of each paragraph, in reading order. */
+function* paragraphs(blocks: Block[]): Generator<string> {
+	for (const block of blocks) {
+		if (block.kind === "paragraph") yield block.text;
+		else if (block.kind === "list" || block.kind === "tabs")
+			for (const item of block.items) yield* paragraphs(item.children);
+		else if (block.kind !== "heading" && "children" in block)
+			yield* paragraphs(block.children);
+	}
+}
 export function notificationPreview(a: Article, limit: 80 | 180) {
 	const person = safe(a.name, 80) || "Team member";
 	const by = a.client
@@ -54,11 +64,9 @@ export function notificationPreview(a: Article, limit: 80 | 180) {
 	let excerpt = safe(a.summary, limit);
 	if (!excerpt) {
 		try {
-			for (const block of parseArticle(a.body).blocks) {
-				if (block.kind === "paragraph") {
-					excerpt = safe(block.text, limit);
-					if (excerpt) break;
-				}
+			for (const text of paragraphs(parseArticle(a.body).blocks)) {
+				excerpt = safe(text, limit);
+				if (excerpt) break;
 			}
 		} catch {
 			excerpt = "";

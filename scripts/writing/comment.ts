@@ -1,9 +1,10 @@
 import { createEditor } from "./editor.js";
+import { nodes } from "./elements.js";
 import { vimMode, type VimStatus } from "@takazudo/zudo-editor/vim";
 import {
 	commentLimit,
-	commentMarkup,
 	commentProblem,
+	commentView,
 } from "../../packages/zudo-team-posts/src/commentmarkup.js";
 import {
 	editorConfig,
@@ -203,7 +204,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			empty.className = "comment-empty";
 			empty.textContent = "Nothing to preview yet.";
 			paper.append(empty);
-		} else paper.innerHTML = commentMarkup(text);
+		} else paper.replaceChildren(...nodes(commentView(text)));
 		if (problem) say(problem, true);
 	}
 	function show(preview: boolean) {

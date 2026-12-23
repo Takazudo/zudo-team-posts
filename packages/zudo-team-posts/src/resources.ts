@@ -336,21 +336,19 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		"Show outline",
 		(value) => (app.dataset.outline = String(!value)),
 	);
-	const groups = new Map();
-	for (const section of app.querySelectorAll("section[data-tab]")) {
-		const id = section.dataset.tab;
-		if (!groups.has(id)) groups.set(id, []);
-		groups.get(id).push(section);
-	}
 	const tabSets = [];
-	for (const [id, sections] of groups) {
+	// Comments show every tab, so only the article's own sets become controls.
+	const sets = Array.from(app.querySelectorAll(".article-body .tabs"));
+	for (const [index, set] of sets.entries()) {
+		const id = index + 1;
+		const sections = Array.from(set.children);
 		const list = document.createElement("div");
 		list.setAttribute("role", "tablist");
 		list.setAttribute("aria-label", "Article tabs " + id);
 		sections[0].before(list);
 		const group = sections[0].dataset.group;
 		const buttons = sections.map((section, i) => {
-			const label = section.querySelector("strong");
+			const label = section.firstElementChild;
 			const button = document.createElement("button");
 			button.type = "button";
 			button.textContent = label.textContent;
@@ -403,6 +401,41 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			false,
 		);
 		tabSets.push({ group, sections, select });
+	}
+	const copied = document.createElement("output");
+	copied.className = "copy-status";
+	const figures = navigator.clipboard
+		? app.querySelectorAll(".article-body .code-block")
+		: [];
+	if (figures.length) app.append(copied);
+	for (const figure of figures) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "copy-code";
+		button.textContent = "Copy";
+		button.setAttribute("aria-label", "Copy code");
+		let timer;
+		button.addEventListener("click", async () => {
+			clearTimeout(timer);
+			copied.textContent = "";
+			let done = true;
+			try {
+				await navigator.clipboard.writeText(
+					figure.querySelector("code").textContent,
+				);
+			} catch {
+				done = false;
+			}
+			button.textContent = done ? "Copied" : "Copy failed";
+			copied.textContent = done
+				? "Code copied."
+				: "Could not copy. Select the code instead.";
+			timer = setTimeout(() => {
+				button.textContent = "Copy";
+				copied.textContent = "";
+			}, 2000);
+		});
+		figure.append(button);
 	}
 	current();
 

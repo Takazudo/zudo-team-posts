@@ -983,8 +983,37 @@ function writer(root: HTMLElement, viewer: string) {
 		};
 	byId("undo").onclick = () => editor.undo();
 	byId("redo").onclick = () => editor.redo();
+	const picked = () => {
+		const { anchor, head } = editor.getSelection();
+		return [Math.min(anchor, head), Math.max(anchor, head)] as const;
+	};
 	byId("heading").onclick = () => {
 		editor.insert("## ");
+		editor.focus();
+	};
+	for (const [id, mark] of [
+		["bold", "**"],
+		["italic", "*"],
+	])
+		byId(id).onclick = () => {
+			const [from, to] = picked();
+			const text = editor.getText().slice(from, to);
+			editor.replace(from, to, mark + text + mark, {
+				selection: {
+					anchor: from + mark.length,
+					head: from + mark.length + text.length,
+				},
+			});
+			editor.focus();
+		};
+	byId("list").onclick = () => {
+		const [start, to] = picked();
+		const text = editor.getText();
+		const from = text.slice(0, start).lastIndexOf("\n") + 1;
+		const items = text.slice(from, to).replace(/^/gm, "- ");
+		editor.replace(from, to, items, {
+			selection: { anchor: from + items.length, head: from + items.length },
+		});
 		editor.focus();
 	};
 	byId("code").onclick = () => {

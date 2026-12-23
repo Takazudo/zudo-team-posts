@@ -1,7 +1,6 @@
 import { page } from "./account.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
-import { block } from "./blocks.js";
-import { parseArticle } from "./content.js";
+import { Elements } from "./blocks.js";
 import {
 	FeedControls,
 	FeedFilters,
@@ -21,6 +20,7 @@ import {
 } from "./publication.js";
 import { integrity, script } from "./resources.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
+import { articleView } from "./view.js";
 import { navigationHash } from "./writerbundle.js";
 
 type Content = Parameters<typeof page>[0];
@@ -450,9 +450,9 @@ export async function guest(request: Request, env: Bindings) {
 				.bind(id)
 				.first<PublicPost & { body: string }>();
 			if (!post) return fail();
-			const { blocks, outline } = parseArticle(post.body);
-			const show = (b: (typeof blocks)[number]) =>
-				block(b, (asset) => "/public/images/" + id + "/" + asset);
+			const { content, outline } = articleView(post.body, {
+				image: (asset) => "/public/images/" + id + "/" + asset,
+			});
 			return render(
 				<>
 					<div class="reading">
@@ -472,13 +472,9 @@ export async function guest(request: Request, env: Bindings) {
 						<OutlineDisclosure outline={outline} />
 						<p class="intro">{post.summary}</p>
 					</div>
-					{blocks.map((b) =>
-						b.kind === "details" || b.kind === "tab" ? (
-							show(b)
-						) : (
-							<div class="reading">{show(b)}</div>
-						),
-					)}
+					<div class="article-body">
+						<Elements of={content} />
+					</div>
 					<OutlineRail outline={outline} />
 				</>,
 				{ screen: "article", outline: outline.length > 0 },
