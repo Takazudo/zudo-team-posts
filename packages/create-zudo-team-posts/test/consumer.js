@@ -570,7 +570,7 @@ try {
 			"--no-audit",
 			"--no-fund",
 			"--ignore-scripts",
-			"@takazudo/zudo-artifacts-store@0.1.0",
+			"@takazudo/zudo-artifacts-store@0.1.1",
 		],
 		app,
 	);

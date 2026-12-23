@@ -1,3 +1,9 @@
+# 0.6.2
+
+The runtime peer pin moves from `@takazudo/zfb` 10.0.1 to 10.1.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.1.0 together with this runtime, then build the app again.
+
+There is no change to pages, routes, configuration or migrations.
+
 # 0.6.1
 
 Only the part of a page that changes is animated. Switching the feed's tabs, order or layout, or searching, moves the posts and leaves the introduction, title and tabs still. The same goes for Starred, profiles, collections, My posts, notifications and post history. The dark loading cover still covers the whole window.

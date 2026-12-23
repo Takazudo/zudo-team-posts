@@ -52,14 +52,14 @@ The Linux job runs lint, runtime compilation, route drift checks, example and ad
 
 ## Toolchain
 
-The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Recheck with `npm view @takazudo/zudo-doc@19.1.1 engines peerDependencies` and `npm view @takazudo/zudo-sg@0.16.3 engines peerDependencies` before upgrading.
+The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Recheck with `npm view @takazudo/zudo-doc@19.2.0 engines peerDependencies` and `npm view @takazudo/zudo-sg@0.16.5 engines peerDependencies` before upgrading.
 
 | Layer | Tested pins |
 | --- | --- |
-| ZFB, runtime, Cloudflare adapter, MD Wasm | 10.0.1 |
-| zudo-react and zudo-wind | ZFB 10.0.1 JSX/server exports and CSS compiler |
-| zudo-doc, zudo-sg, zdtp | 19.1.1, 0.16.3, 0.11.3 |
-| cf, Miniflare, Worker types | 1.2.0, 5.20261216.0, 5.20261217.1 |
+| ZFB, runtime, Cloudflare adapter, MD Wasm | 10.1.0 |
+| zudo-react and zudo-wind | ZFB 10.1.0 JSX/server exports and CSS compiler |
+| zudo-doc, zudo-sg, zdtp | 19.2.0, 0.16.5, 0.11.5 |
+| cf, Miniflare, Worker types | 1.3.0, 5.20261217.1, 5.20261217.1 |
 | TypeScript, Playwright | 7.1.2, 1.58.2 |
 
 ## Contracts and ownership

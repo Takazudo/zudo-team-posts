@@ -1,3 +1,7 @@
+# 0.6.2
+
+Generate a private app pinned to runtime 0.6.2, the ZFB family 10.1.0, `cf` 1.3.0 and Miniflare 5.20261217.1. In an existing app, update those versions in `package.json` and build again. No other template file changed.
+
 # 0.6.1
 
 Generate a private app pinned to runtime 0.6.1. An existing app needs no template change: update the runtime and build again.
