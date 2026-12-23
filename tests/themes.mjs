@@ -5,8 +5,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const minimum = 4.5;
-// Pairs a pack's own colors keep below the minimum. The value is what was
-// measured; it may not get worse.
+// Pairs below the minimum. Foundry's comment color is the pack's own. The others
+// pass on the pack's page color and fall just below it on the light tints that
+// panel.css mixes from the pack. The value is what was measured; it may not get worse.
 const exceptions = {
 	"foundry light code comment": 4.27,
 	"solar light inserted row": 4.34,

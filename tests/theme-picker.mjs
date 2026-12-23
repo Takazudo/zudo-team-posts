@@ -155,6 +155,59 @@ try {
 	await other.reload();
 	assert.equal(await other.evaluate(() => window.themeAtBody), "solar");
 
+	// On a public page a member's choice still belongs to the account.
+	await other.goto(origin + "/public");
+	assert.equal(await paper(other), await paper(guest));
+	await pick(other, "Matcha");
+	await dialog(other).getByText("Saved to your account").waitFor();
+	await dialog(other).getByText("Saved.").waitFor();
+	await other.reload();
+	assert.equal(await other.evaluate(() => window.themeAtBody), "matcha");
+
+	// A slow first save does not overwrite the choice made after it.
+	let first = true;
+	await other.route("**/account", async (route) => {
+		if (first) {
+			first = false;
+			await new Promise((resolve) => setTimeout(resolve, 1200));
+		}
+		await route.continue();
+	});
+	await pick(other, "Fjord");
+	await other.waitForTimeout(500);
+	await pick(other, "Riso");
+	await dialog(other).getByText("Saved.").waitFor();
+	await other.unroute("**/account");
+	await other.reload();
+	assert.equal(await other.evaluate(() => window.themeAtBody), "riso");
+
+	// A host that sets its own tokens keeps them under the default entry.
+	const branded = await open();
+	await branded.route("**/team.css", async (route) => {
+		const response = await route.fetch();
+		await route.fulfill({
+			response,
+			body: (await response.text()) + "\n:root { --zd-bg: #ffeeee; }",
+		});
+	});
+	await branded.goto(origin + "/");
+	assert.equal(await paper(branded), "rgb(255, 238, 238)");
+	await pick(branded, "Light");
+	assert.equal(await paper(branded), "rgb(255, 238, 238)");
+	await pick(branded, "Washi");
+	assert.equal(await paper(branded), washi.light);
+	await pick(branded, "Graphite");
+	assert.equal(await paper(branded), "rgb(255, 238, 238)");
+	await branded.reload();
+	assert.equal(await paper(branded), "rgb(255, 238, 238)");
+	// Only a click outside the dialog closes it, not one on its padding.
+	await pick(branded);
+	const box = await dialog(branded).boundingBox();
+	await branded.mouse.click(box.x + 8, box.y + box.height / 2);
+	assert.ok(await dialog(branded).isVisible());
+	await branded.mouse.click(box.x - 20, box.y + box.height / 2);
+	await dialog(branded).waitFor({ state: "hidden" });
+
 	// Another member is unaffected, and an unknown stored theme is the default look.
 	const member = await open();
 	await member.goto(origin + "/");

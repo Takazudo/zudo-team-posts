@@ -230,14 +230,17 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		const root = document.documentElement;
 		const { theme, mode } = themes.querySelector("form").elements;
 		const result = themes.querySelector("output");
-		let timer, latest;
+		let timer, latest, sending;
+		// A member with a saved theme can also be on a public page.
+		const onAccount = () =>
+			app.dataset.reader !== "guest" || root.hasAttribute("data-account-theme");
 		const unsaved = (place) => {
 			result.textContent =
 				"Could not save to " +
 				place +
 				". The theme lasts until you reload the page.";
 		};
-		async function save() {
+		async function save(leaving) {
 			clearTimeout(timer);
 			timer = undefined;
 			const body = new URLSearchParams({
@@ -246,6 +249,11 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				mode: mode.value,
 			});
 			const request = (latest = {});
+			// One at a time, so an older choice cannot arrive last.
+			if (!leaving) while (sending) await sending;
+			if (latest !== request) return;
+			let done;
+			sending = new Promise((resolve) => (done = resolve));
 			let saved = false;
 			try {
 				// The account answers a saved form with a redirect to its page.
@@ -257,6 +265,8 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				});
 				saved = response.type === "opaqueredirect";
 			} catch {}
+			sending = undefined;
+			done();
 			if (latest !== request) return;
 			if (saved) result.textContent = "Saved.";
 			else unsaved("your account");
@@ -265,6 +275,8 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		palette.addEventListener(
 			"click",
 			() => {
+				for (const kept of themes.querySelectorAll("[data-kept]"))
+					kept.hidden = (kept.dataset.kept === "account") !== onAccount();
 				theme.value = root.dataset.themePack ?? "graphite";
 				if (!theme.value) theme.value = "graphite";
 				mode.value = root.dataset.colorMode ?? "system";
@@ -274,14 +286,24 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			{ signal },
 		);
 		themes.addEventListener("click", (event) => {
-			if (event.target === themes) themes.close();
+			// The dialog is also the target of a click on its own padding.
+			const box = themes.getBoundingClientRect();
+			if (
+				event.target === themes &&
+				(event.clientX < box.left ||
+					event.clientX > box.right ||
+					event.clientY < box.top ||
+					event.clientY > box.bottom)
+			)
+				themes.close();
 		});
 		themes.addEventListener("change", () => {
-			root.dataset.themePack = theme.value;
+			if (theme.value === "graphite") delete root.dataset.themePack;
+			else root.dataset.themePack = theme.value;
 			if (mode.value === "system") delete root.dataset.colorMode;
 			else root.dataset.colorMode = mode.value;
 			result.textContent = "";
-			if (app.dataset.reader === "guest") {
+			if (!onAccount()) {
 				try {
 					localStorage.setItem(
 						"team-posts:theme",
@@ -297,11 +319,16 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			clearTimeout(timer);
 			timer = setTimeout(save, 400);
 		});
-		const flush = () => {
+		themes.addEventListener("close", () => {
 			if (timer) save();
-		};
-		themes.addEventListener("close", flush);
-		addEventListener("pagehide", flush, { signal });
+		});
+		addEventListener(
+			"pagehide",
+			() => {
+				if (timer) save(true);
+			},
+			{ signal },
+		);
 	}
 	const order = app.querySelector("[data-order]");
 	if (order) {

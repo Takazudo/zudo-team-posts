@@ -137,7 +137,7 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 
 ### Themes
 
-The built-in look is zudo-doc's Graphite. The Theme button in the header lists zudo-doc's themes and a light, dark or system color mode. A visitor's choice stays in that browser's localStorage. A member's choice is saved on the account and follows them to every device. Without scripting, members change it under Personal settings. Nothing about it appears in an address. The page styled by the site password gate always uses the built-in look.
+The built-in look is zudo-doc's Graphite. The Graphite entry adds no colors of its own, so a host that sets `--zd-*` tokens keeps its look under it. The Theme button in the header lists zudo-doc's themes and a light, dark or system color mode. A visitor's choice stays in that browser's localStorage. A member's choice is saved on the account and follows them to every device. Without scripting, members change it under Personal settings. Nothing about it appears in an address. The page styled by the site password gate always uses the built-in look.
 
 ### Invitation feedback and host composition
 

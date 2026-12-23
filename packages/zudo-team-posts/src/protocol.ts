@@ -487,7 +487,8 @@ async function themed(
 	const response = await answer;
 	if (!response.headers.get("Content-Type")?.startsWith("text/html"))
 		return response;
-	const me = await identity(request, env);
+	// A public page does not depend on the theme, so a failed lookup means none.
+	const me = await identity(request, env).catch(() => null);
 	return browserTheme(await accountTheme(response, me?.theme ?? null));
 }
 async function protocol(

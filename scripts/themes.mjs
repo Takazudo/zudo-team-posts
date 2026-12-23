@@ -57,7 +57,7 @@ if (import.meta.main) {
 			themes
 				.map(
 					(theme) =>
-						`:is(html, .theme-sample)[data-theme-pack="${theme.slug}"] {\n${block(theme).join("\n")}\n}\n`,
+						`${theme.slug === "graphite" ? ".theme-sample" : ":is(html, .theme-sample)"}[data-theme-pack="${theme.slug}"] {\n${block(theme).join("\n")}\n}\n`,
 				)
 				.join(""),
 	);

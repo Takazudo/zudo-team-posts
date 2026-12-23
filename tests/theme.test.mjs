@@ -52,7 +52,7 @@ test("a member's theme is saved on the account and written into every page", asy
 	assert.equal((await save("graphite", "system")).status, 303);
 	assert.equal(
 		await root("/", admin),
-		'<html data-account-theme data-theme-pack="graphite" lang="en">',
+		'<html data-account-theme lang="en">',
 	);
 	// A theme that a later version no longer ships.
 	await db.prepare("UPDATE tp_members SET theme='gone:dark'").run();
@@ -78,4 +78,9 @@ test("a member's theme is saved on the account and written into every page", asy
 		const head = await get(path, cookie, "HEAD");
 		assert.equal(head.headers.get("Content-Security-Policy"), policy, path);
 	}
+
+	// A failed theme lookup must not take a public page down with it.
+	const before = (await get("/public")).status;
+	await db.prepare("ALTER TABLE tp_members DROP COLUMN theme").run();
+	assert.equal((await get("/public", admin)).status, before);
 });

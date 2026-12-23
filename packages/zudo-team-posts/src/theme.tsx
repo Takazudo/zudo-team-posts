@@ -5,6 +5,8 @@ import { themes } from "./themelist.js";
  * A member's theme is on the account and written into <html> by the server.
  * Without one, `headScript` applies the choice this browser keeps in
  * localStorage before the first paint. Both use the form "slug:mode".
+ * Graphite is the look without a theme, so it leaves the colors of a host that
+ * sets its own --zd-* tokens alone.
  */
 const modes = { system: "System", light: "Light", dark: "Dark" };
 
@@ -25,7 +27,7 @@ export const headScript: string = String.raw`(() => {
 	if (root.hasAttribute("data-account-theme")) return;
 	try {
 		const [slug, mode] = (localStorage.getItem("team-posts:theme") || "").split(":");
-		if (/^[a-z0-9-]+$/.test(slug)) root.dataset.themePack = slug;
+		if (/^[a-z0-9-]+$/.test(slug) && slug !== "graphite") root.dataset.themePack = slug;
 		if (mode === "light" || mode === "dark") root.dataset.colorMode = mode;
 	} catch {}
 })();`;
@@ -57,7 +59,8 @@ export async function accountTheme(response: Response, value: string | null) {
 	return edit(response, (html) =>
 		html.replace(
 			"<html ",
-			`<html data-account-theme data-theme-pack="${theme.slug}"` +
+			"<html data-account-theme" +
+				(theme.slug === "graphite" ? "" : ` data-theme-pack="${theme.slug}"`) +
 				(theme.mode === "system" ? " " : ` data-color-mode="${theme.mode}" `),
 		),
 	);
@@ -110,9 +113,12 @@ export function ThemeDialog({ member }: { member: boolean }) {
 					</button>
 				</div>
 				<p>
-					{member
-						? "Saved to your account and used on all your devices."
-						: "Remembered in this browser."}
+					<span data-kept="account" hidden={!member}>
+						Saved to your account and used on all your devices.
+					</span>
+					<span data-kept="browser" hidden={member}>
+						Remembered in this browser.
+					</span>
 				</p>
 				<fieldset class="theme-modes">
 					<legend>Color mode</legend>
