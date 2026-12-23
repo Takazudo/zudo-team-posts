@@ -1,3 +1,7 @@
+# 0.9.0
+
+Generate a private app pinned to runtime 0.9.0, with the Graphite look, the theme picker and migration 0011. An existing app needs the 0011 entry in its `local.mjs`, as described in its README, and a new build.
+
 # 0.8.0
 
 Generate a private app pinned to runtime 0.8.0, whose editor accepts JPEG and WebP and shrinks large images. An existing app needs no template change: update the runtime and build again.
