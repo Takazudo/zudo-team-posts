@@ -1,3 +1,17 @@
+# 0.8.0
+
+The editor accepts JPEG and WebP as well as PNG, and large images are shrunk in the browser instead of being refused.
+
+- Paste, drop and Insert image take files up to 30 MiB. An image over 2 megapixels, or whose PNG is over 5 MiB, is scaled down before the upload, and the editor shows the new size. The camera's rotation and transparency are kept.
+- The Assets page and companion images follow the same rule, so large PNGs work there too.
+- PNGs with a palette, gray tones, 16 bits or interlacing are converted instead of refused.
+- A refused file says why: an unsupported format, over 30 MiB or unreadable.
+- Converted PNGs over about 4.2 MB no longer fail with "Invalid PNG data".
+
+Images are still stored as PNG, up to 2 megapixels. Without JavaScript the forms accept only a PNG within the server's limits, as before.
+
+No migration or configuration change is needed.
+
 # 0.7.0
 
 Articles and comments accept full Markdown and a small set of components. The notation is documented at https://zudo-team-posts.zudolab.dev/notation.html.

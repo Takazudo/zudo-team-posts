@@ -1,3 +1,7 @@
+# 0.8.0
+
+Generate a private app pinned to runtime 0.8.0, whose editor accepts JPEG and WebP and shrinks large images. An existing app needs no template change: update the runtime and build again.
+
 # 0.7.0
 
 Generate a private app pinned to runtime 0.7.0, with full Markdown, components and code colors in articles, and zudo-doc's default colors. An existing app needs no template change: update the runtime and build again, so its compiled stylesheet includes the new rules.
