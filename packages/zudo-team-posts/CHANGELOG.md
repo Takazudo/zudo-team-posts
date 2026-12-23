@@ -1,3 +1,11 @@
+# 0.6.0
+
+Moving between the feed, articles and other reader pages keeps the header and navigation still and animates only the content that changes. When a page takes longer than a moment to load, a dark cover with a spinner fills the window until it is ready. This works the same for members and for signed-out visitors of a public team, on phones and desktops. With reduced motion, pages change without animation.
+
+Opening an article from the feed no longer loads the page twice, and links to the account page and the writer open directly.
+
+Member reader pages now share one Content-Security-Policy: each allows the pinned comment script and `style-src-elem 'self' 'unsafe-inline'`, which article pages already had. The guest policy adds the hash of the pinned navigation script, and `/?view=navigation` answers signed-out visitors, behind the site password when it is on. No migration or configuration change is needed.
+
 # 0.5.0
 
 `/` is the team feed. The former welcome page is gone; a custom `home` view still replaces it.
