@@ -1,6 +1,6 @@
 {
 	"name": "@takazudo/zudo-team-posts",
-	"version": "0.6.2",
+	"version": "0.6.3",
 	"type": "module",
 	"publishConfig": {
 		"access": "public"
@@ -21,7 +21,7 @@
 		"./delivery": "./dist/delivery.js"
 	},
 	"peerDependencies": {
-		"@takazudo/zfb": "10.0.1",
+		"@takazudo/zfb": "10.1.0",
 		"@takazudo/zudo-artifacts-store": "^0.1.0"
 	},
 	"peerDependenciesMeta": {

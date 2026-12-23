@@ -80,7 +80,7 @@ try {
 		"--no-fund",
 		"--ignore-scripts",
 		"./" + pack.filename,
-		"@takazudo/zfb@10.0.1",
+		"@takazudo/zfb@10.1.0",
 	]);
 	const pkg = "node_modules/@takazudo/zudo-team-posts/";
 	run("node_modules/.bin/zfb", [
