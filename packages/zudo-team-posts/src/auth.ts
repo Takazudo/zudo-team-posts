@@ -83,7 +83,7 @@ export async function ready(request: Request, env: Bindings) {
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_publish','tp_draft_open','tp_draft_edit','tp_checkpoint_notice','tp_publication_notice','tp_comment_post'))=6 AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0009' AND checksum='2c1c1ddda717221d15505b3d52817daec615cbdeb371f5eeb04727b38d47a9fd') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0010' AND checksum='30a7d0ca1ceb774350ba3236b379969f0289d5f6a9cb0e262f8dee1b9fee5c53') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0012' AND checksum='630c44d051df2f173cffb06e992f0b3c9164945f07d13419553695cdb21bd93f') AND
+ EXISTS(SELECT 1 FROM tp_migrations WHERE id='0012' AND checksum='5f45cf732297525729c150821541849413e2aec4d77c6a4d17ede7be01d63f70') AND
  EXISTS(SELECT 1 FROM tp_git_settings WHERE singleton=1) AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_git_capture','tp_version_fixed','tp_version_kept','tp_intent_fixed','tp_intent_kept','tp_asset_hash_fixed','tp_asset_hash_drop'))=7 AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0005' AND checksum='9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62') AND

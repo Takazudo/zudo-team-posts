@@ -588,7 +588,8 @@ test("a connection renews itself for 30 days and a stolen refresh token ends it"
 
 	// A lost answer can be fetched again later, until its token is used.
 	const fourth = await renew(third.refresh_token);
-	await set(first, "renewed=renewed-7200000,last_used=1,expires=0");
+	await works(third.access_token);
+	await set(first, "renewed=renewed-7200000,expires=0");
 	await works(third.access_token, 401);
 	assert.deepEqual(await renew(third.refresh_token), fourth);
 	await works(fourth.access_token);

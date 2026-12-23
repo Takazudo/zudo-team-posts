@@ -341,7 +341,7 @@ async function renew(
 	// The last refresh token may be repeated briefly, or until its answer is used.
 	const repeated = await db
 		.prepare(`UPDATE tp_connections SET expires=max(expires,?)
- WHERE id=? AND renewals=? AND (renewed>? OR coalesce(last_used,0)<renewed) AND ${activeMember}`)
+ WHERE id=? AND renewals=? AND (renewed>? OR used<renewals) AND ${activeMember}`)
 		.bind(now + life, id, next, now - retryWindow)
 		.run();
 	if (repeated.meta.changes === 1) return issued(env, row, next, token, life);
@@ -485,7 +485,7 @@ export async function authorization(
 	const consent = (message = "") => {
 		return page(
 			"Connect an app",
-			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for up to 30 days? The app renews its access on its own during that time. You can revoke it at any time under Connections.</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
+			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for up to 30 days? The app renews its access on its own during that time. You can revoke it at any time under Connections${access === "mcp" ? ", behind the site password" : ""}.</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
 			message ? 400 : 200,
 		);
 	};
@@ -556,13 +556,14 @@ export async function resolveConnection(
 		minute = Math.floor(now / 60000),
 		hash = await digest(token);
 	const row =
-		await env.DB.prepare(`UPDATE tp_connections SET requests=CASE WHEN window=? THEN min(requests+1,61) ELSE 1 END,window=?,last_used=?
+		await env.DB.prepare(`UPDATE tp_connections SET requests=CASE WHEN window=? THEN min(requests+1,61) ELSE 1 END,window=?,last_used=?,used=CASE WHEN token_digest=? THEN renewals ELSE used END
  WHERE (token_digest=? OR (previous_digest=? AND renewed>?)) AND resource=? AND expires>? AND ${activeMember}
  RETURNING member,client,redirect,scopes,expires,requests`)
 			.bind(
 				minute,
 				minute,
 				now,
+				hash,
 				hash,
 				hash,
 				now - retryWindow,
