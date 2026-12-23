@@ -14,30 +14,41 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		const more = document.querySelector("[data-more]");
 		const status = document.querySelector("[data-progress]");
 		const automatic = document.querySelector("[data-auto]");
+		const app = feed.closest("[data-reader]");
+		const key = "team-posts:" + app.dataset.reader;
+		// Addresses saved before the layout became a device preference.
 		const url = new URL(location.href);
-		const key = "team-posts:" + feed.closest("[data-reader]").dataset.reader;
+		if (url.searchParams.has("layout")) {
+			url.searchParams.delete("layout");
+			history.replaceState(history.state, "", url);
+		}
+		const layouts = app.querySelector("[data-layouts]");
+		function arrange(value) {
+			app.dataset.layout = value;
+			for (const button of layouts.children)
+				button.setAttribute("aria-pressed", String(button.value === value));
+		}
+		layouts.hidden = false;
+		for (const button of layouts.children)
+			button.addEventListener("click", () => {
+				if (app.dataset.layout === button.value) return;
+				arrange(button.value);
+				try {
+					localStorage.setItem(key + ":layout", button.value);
+				} catch {}
+				if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+					feed.animate(
+						{
+							opacity: [0.2, 1],
+							transform: ["translateY(-0.75rem)", "none"],
+						},
+						{ duration: 300, easing: "ease-out" },
+					);
+			});
 		try {
 			automatic.checked = localStorage.getItem(key + ":auto") !== "off";
-			for (const [name, choices] of [
-				["sort", ["latest", "oldest", "stars"]],
-				["layout", ["blog", "cards", "list"]],
-			]) {
-				const value = url.searchParams.get(name);
-				const stored = localStorage.getItem(key + ":" + name);
-				if (choices.includes(value))
-					localStorage.setItem(key + ":" + name, value);
-				else if (
-					!value &&
-					stored !== choices[0] &&
-					choices.includes(stored) &&
-					!url.searchParams.has("cursor")
-				)
-					url.searchParams.set(name, stored);
-			}
-			if (url.href !== location.href) {
-				location.replace(url);
-				return;
-			}
+			const stored = localStorage.getItem(key + ":layout");
+			arrange(["cards", "list"].includes(stored) ? stored : "blog");
 		} catch {
 			/* Device preferences are optional. */
 		}

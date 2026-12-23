@@ -204,17 +204,16 @@ function guestShell(
 	content: Content,
 	{
 		screen,
-		layout = "blog",
 		outline = false,
 		q = "",
-	}: { screen: string; layout?: string; outline?: boolean; q?: string },
+	}: { screen: string; outline?: boolean; q?: string },
 ) {
 	return page(
 		<div
 			class="tp"
 			data-reader="guest"
 			data-screen={screen}
-			data-layout={layout}
+			data-layout="blog"
 			data-outline={String(outline)}
 		>
 			<a class="skip" href="#content">
@@ -307,7 +306,10 @@ function guestShell(
 		)
 		.replace(
 			"</body>",
-			() => "<script data-zfb-rerun>" + script + "</script></body>",
+			() =>
+				'<script id="reader:script" data-zfb-rerun>' +
+				script +
+				"</script></body>",
 		);
 }
 // Private sites, private articles and wrong addresses must look the same here.
@@ -370,11 +372,11 @@ export async function guest(request: Request, env: Bindings) {
 						released,
 				)
 				.first<{ people: number; agents: number }>();
-			const people = team?.people ?? 0,
-				layout = params.get("layout") ?? "";
+			const people = team?.people ?? 0;
 			const link = (key: string, value: string) => {
 				const query = new URLSearchParams(params);
 				query.delete("cursor");
+				query.delete("layout");
 				query.set(key, value);
 				return "/public?" + query;
 			};
@@ -434,7 +436,6 @@ export async function guest(request: Request, env: Bindings) {
 				</>,
 				{
 					screen: "feed",
-					layout: layout === "cards" || layout === "list" ? layout : "blog",
 					q: params.get("q") ?? "",
 				},
 			);

@@ -1,3 +1,11 @@
+# 0.6.2
+
+The feed layout (cards, blog or compact) is remembered on the device and no longer appears in the address. Opening the feed keeps the plain address and loads it once, already in the chosen layout. Changing the layout asks the server for nothing. A `layout` parameter in an old feed address is ignored and removed.
+
+Sort, filters, topic and search still appear in the address once chosen, so those links can be shared. The sort order is no longer remembered between visits: the feed opens with the latest posts first. Without JavaScript the feed uses the blog layout and has no layout control.
+
+No migration or configuration change is needed.
+
 # 0.6.1
 
 Only the part of a page that changes is animated. Switching the feed's tabs, order or layout, or searching, moves the posts and leaves the introduction, title and tabs still. The same goes for Starred, profiles, collections, My posts, notifications and post history. The dark loading cover still covers the whole window.

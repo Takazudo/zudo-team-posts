@@ -7,8 +7,13 @@ import { navigationHash } from "./writerbundle.js";
 
 type Children = Parameters<typeof FeedToolbar>[0]["children"];
 type Outline = { id: string; depth: number; text: string }[];
-/** Head markup that lets the navigation bundle swap reader pages in place. */
+/**
+ * Head markup that lets the navigation bundle swap reader pages in place.
+ * The first paint waits for the reader script, which applies what the device
+ * stores; browsers without this link type may paint the defaults first.
+ */
 export const transitions =
+	'<link rel="expect" href="#reader:script" blocking="render">' +
 	'<meta name="zfb-view-transitions-enabled" content="true"><meta name="zfb-view-transitions-fallback" content="swap"><script src="/?view=navigation" integrity="' +
 	navigationHash +
 	'" defer data-zfb-transition-persist="tp-navigation"></script>';
@@ -73,8 +78,8 @@ export function Hero({
 		</div>
 	);
 }
-/** Address parameters that choose the posts of a feed and how they look. */
-export const feedQuery = "kind sort layout q topic cursor";
+/** Address parameters that choose the posts of a feed. */
+export const feedQuery = "kind sort q topic cursor";
 export function FeedControls({
 	action,
 	params,
@@ -86,14 +91,13 @@ export function FeedControls({
 	title: string;
 	stars?: boolean;
 }) {
-	const sort = params.get("sort"),
-		layout = params.get("layout");
+	const sort = params.get("sort");
 	return (
 		<FeedToolbar title={title}>
 			<form class="push sort" action={action}>
 				{Array.from(params)
 					.filter(([k]) =>
-						["view", "id", "kind", "topic", "q", "layout", "as"].includes(k),
+						["view", "id", "kind", "topic", "q", "as"].includes(k),
 					)
 					.map(([key, value]) => (
 						<input type="hidden" name={key} value={value} />
@@ -117,42 +121,29 @@ export function FeedControls({
 				</select>
 				<button type="submit">Apply</button>
 			</form>
-			<form action={action}>
-				{Array.from(params)
-					.filter(([k]) =>
-						["view", "id", "kind", "topic", "q", "sort", "as"].includes(k),
-					)
-					.map(([key, value]) => (
-						<input type="hidden" name={key} value={value} />
-					))}
-				<fieldset class="seg" aria-label="Feed layout">
-					{(["cards", "blog", "list"] as const).map((mode) => (
-						<button
-							type="submit"
-							aria-pressed={(layout || "blog") === mode}
-							name="layout"
-							value={mode}
-							aria-label={
+			{/* The device keeps this choice, so the reader script shows the control. */}
+			<fieldset class="seg" aria-label="Feed layout" hidden data-layouts="">
+				{(["cards", "blog", "list"] as const).map((mode) => (
+					<button
+						type="button"
+						aria-pressed={mode === "blog"}
+						value={mode}
+						aria-label={
+							mode === "cards" ? "Cards" : mode === "blog" ? "Blog" : "Compact"
+						}
+					>
+						<Icon
+							name={
 								mode === "cards"
-									? "Cards"
+									? "layout-grid"
 									: mode === "blog"
-										? "Blog"
-										: "Compact"
+										? "rows-2"
+										: "list"
 							}
-						>
-							<Icon
-								name={
-									mode === "cards"
-										? "layout-grid"
-										: mode === "blog"
-											? "rows-2"
-											: "list"
-								}
-							/>
-						</button>
-					))}
-				</fieldset>
-			</form>
+						/>
+					</button>
+				))}
+			</fieldset>
 		</FeedToolbar>
 	);
 }
@@ -167,9 +158,7 @@ export function FeedFilters({
 	return (
 		<form class="filters" action={action}>
 			{Array.from(params)
-				.filter(([k]) =>
-					["view", "id", "layout", "topic", "q", "sort"].includes(k),
-				)
+				.filter(([k]) => ["view", "id", "topic", "q", "sort"].includes(k))
 				.map(([key, value]) => (
 					<input type="hidden" name={key} value={value} />
 				))}
