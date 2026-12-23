@@ -1,6 +1,6 @@
 # @takazudo/zudo-team-posts
 
-Runtime 0.7.0 for create-zudo-team-posts 0.7.0, Node 26.15.0 and ZFB 10.1.0 on Linux x64. Original runtime code is MIT licensed. Retain LICENSE and NOTICE.txt when redistributing. The latter preserves Lucide (ISC), Feather (MIT) and Inter (SIL OFL 1.1) notices. The font remains under OFL. Preserve the embedded editor licenses in dist/writerbundle.js, including the BSD terms for diff. Third-party assets and dependencies retain their own terms. No trademark rights are granted.
+Runtime 0.8.0 for create-zudo-team-posts 0.8.0, Node 26.15.0 and ZFB 10.1.0 on Linux x64. Original runtime code is MIT licensed. Retain LICENSE and NOTICE.txt when redistributing. The latter preserves Lucide (ISC), Feather (MIT) and Inter (SIL OFL 1.1) notices. The font remains under OFL. Preserve the embedded editor licenses in dist/writerbundle.js, including the BSD terms for diff. Third-party assets and dependencies retain their own terms. No trademark rights are granted.
 
 Use the paired initializer for a private host. Import UI from the root, Worker handlers from `./server`, route generation from `./routes` and styles from `./panel.css`. Keep server code and local secrets out of static assets. Back up state before applying the paired migration ledger through 0008. Test restoration separately.
 
