@@ -165,7 +165,7 @@ export const notation: Notation[] = [
 		attributes: [groupId],
 		children: "code blocks",
 		description:
-			"Code blocks as tabs. Each tab is named by the title of its code block, or by its language.",
+			"Code blocks as tabs. Each tab is named by the title of its code block, or by its language. Cannot be placed inside a tab.",
 		example:
 			'<CodeGroup groupId="pm">\n```bash title="npm"\nnpm install lowlight\n```\n```bash title="pnpm"\npnpm add lowlight\n```\n</CodeGroup>',
 	},

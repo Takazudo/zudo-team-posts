@@ -267,6 +267,7 @@ matrix(
 
 const rest = [
 	["catalog", "GET", "/api/v1", null],
+	["guide", "GET", "/api/v1/authoring_guide", null],
 	["search", "GET", "/api/v1/search?q=Studio", null],
 	["fetch published", "GET", (i) => "/api/v1/articles/" + i.published, null],
 	["fetch private draft", "GET", (i) => "/api/v1/articles/" + i.draft, null],
@@ -286,6 +287,7 @@ const rest = [
 // Expected status by token scope; "none" is a request without a token.
 const restExpected = {
 	catalog: { read: 200, draft: 200, publish: 200, leaver: 401, none: 401 },
+	guide: { read: 200, draft: 200, publish: 200, leaver: 401, none: 401 },
 	search: { read: 200, draft: 403, publish: 403, leaver: 401, none: 401 },
 	"fetch published": {
 		read: 200,
@@ -341,7 +343,9 @@ matrix(
 					failures.push(
 						`${label} ${scope}: ${res.status} != ${restExpected[label][scope]}`,
 					);
-				if (!/^application\/json/.test(res.headers.get("content-type") ?? ""))
+				const type =
+					label === "guide" && res.ok ? "text/markdown" : "application/json";
+				if (!res.headers.get("content-type")?.startsWith(type))
 					failures.push(
 						`${label} ${scope}: ${res.headers.get("content-type")}`,
 					);
@@ -397,7 +401,8 @@ matrix(
 				arguments: args,
 			});
 			if (body.error) return { rpc: body.error.code };
-			return JSON.parse(body.result.content[0].text);
+			const { text } = body.result.content[0];
+			return text.startsWith("{") ? JSON.parse(text) : { text };
 		};
 		const listed = {};
 		for (const scope of ["read", "draft", "publish"])
@@ -407,15 +412,22 @@ matrix(
 				.map((tool) => tool.name)
 				.sort();
 		assert.deepEqual(listed, {
-			read: ["fetch", "search"],
-			draft: ["create_draft", "update"],
-			publish: ["publish"],
+			read: ["authoring_guide", "fetch", "search"],
+			draft: ["authoring_guide", "create_draft", "update"],
+			publish: ["authoring_guide", "publish"],
 		});
-		const all = ["search", "fetch", "create_draft", "update", "publish"];
+		const all = [
+			"authoring_guide",
+			"search",
+			"fetch",
+			"create_draft",
+			"update",
+			"publish",
+		];
 		const allowed = {
-			read: ["search", "fetch"],
-			draft: ["create_draft", "update"],
-			publish: ["publish"],
+			read: ["authoring_guide", "search", "fetch"],
+			draft: ["authoring_guide", "create_draft", "update"],
+			publish: ["authoring_guide", "publish"],
 		};
 		// Agents may only update drafts their own client created.
 		const own = await call(f.tokens["mcp:draft"], "create_draft", {
@@ -433,6 +445,7 @@ matrix(
 		});
 		assert.equal(foreign.status, 403);
 		const valid = {
+			authoring_guide: () => ({}),
 			search: () => ({ q: "Studio" }),
 			fetch: () => ({ id: f.ids.published }),
 			create_draft: () => ({ key: key(), title: "MCP draft", body: "Body" }),
@@ -467,7 +480,7 @@ matrix(
 							`${scope} ${tool} malformed: ${JSON.stringify(malformed)}`,
 						);
 				}
-				if (permitted && tool !== "search") {
+				if (permitted && !["authoring_guide", "search"].includes(tool)) {
 					const empty = await call(f.tokens["mcp:" + scope], tool, {});
 					if (empty.status !== 400)
 						failures.push(`${scope} ${tool} empty: ${JSON.stringify(empty)}`);

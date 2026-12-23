@@ -546,7 +546,7 @@ try {
 				assert.equal(res.status, 200);
 				assert.deepEqual(
 					(await res.json()).result.tools.map((t) => t.name),
-					["search", "fetch"],
+					["authoring_guide", "search", "fetch"],
 				);
 			} else
 				assert.deepEqual(
