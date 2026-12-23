@@ -1,3 +1,7 @@
+# 0.7.0
+
+Generate a private app pinned to runtime 0.7.0, with full Markdown, components and code colors in articles, and zudo-doc's default colors. An existing app needs no template change: update the runtime and build again, so its compiled stylesheet includes the new rules.
+
 # 0.6.3
 
 Generate a private app pinned to runtime 0.6.3, the ZFB family 10.1.0, `cf` 1.3.0 and Miniflare 5.20261217.1. In an existing app, update those versions in `package.json` and build again. No other template file changed.
