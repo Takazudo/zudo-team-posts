@@ -43,7 +43,7 @@ function sniff(bytes: Uint8Array) {
 		return "image/webp";
 }
 
-/** Whether the server takes this PNG as it is. Checksums are left to the server. */
+/** Whether the server keeps this PNG as it is. Checksums are left to the server. */
 function acceptable(bytes: Uint8Array) {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
 	if (
@@ -72,7 +72,8 @@ function acceptable(bytes: Uint8Array) {
 		if (type === "IEND")
 			return next === bytes.length && data > 0 && data <= maxChunks;
 		if (type === "IDAT") data++;
-		else if (!/^[a-z]/.test(type) || type === "acTL" || type === "tRNS")
+		// The server refuses the first two and would drop the rotation in the last.
+		else if (!/^[a-z]/.test(type) || /^(acTL|tRNS|eXIf)$/.test(type))
 			return false;
 		at = next;
 	}

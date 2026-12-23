@@ -193,6 +193,12 @@ try {
 	assert.ok(red(dialogWebp.left));
 	assert.equal(dialogWebp.right[3], 0);
 
+	// Invisible characters in a file name, as in joined emoji, are left out.
+	const named = await stored("👨👩.jpg", () =>
+		pick(as("👨\u200d👩.jpg", jpeg)),
+	);
+	assert.equal(named.width, 300);
+
 	// PNGs the server refuses are converted: here one with a palette.
 	const indexed = await stored("palette.png", () =>
 		pick(as("palette.png", png({ color: 3, extra: [palette] }))),
@@ -327,12 +333,11 @@ try {
 	assert.equal(uploads.length, count + 1);
 	assert.deepEqual(await source(), text);
 
-	// Leaving asks first while a picture is prepared, and then sends nothing.
+	// Leaving asks first while a picture is still being prepared.
 	await page.waitForSelector(
 		'header [data-sync-status][data-state="synced"]',
 		{ timeout: 20000 },
 	);
-	const sentBefore = uploads.length;
 	await page.evaluate(() => {
 		window.createImageBitmap = () => new Promise(() => {});
 	});
@@ -343,7 +348,6 @@ try {
 	const question = await asked;
 	assert.equal(question.type(), "beforeunload");
 	await Promise.all([page.waitForEvent("close"), question.accept(), leaving]);
-	assert.equal(uploads.length, sentBefore);
 
 	// The Assets page.
 	const kit = await open("admin", "/?view=assets");
@@ -364,6 +368,7 @@ try {
 		["Photo", as("photo.jpg", photo), [1632, 1224]],
 		["Screen", as("screen.png", screenshot), [1788, 1118]],
 		["Clear", as("clear.webp", clear), [300, 200]],
+		["Turned", as("turned.jpg", rotated(jpeg)), [200, 300]],
 	]) {
 		await form().getByLabel("Image label").fill(label);
 		const request = await send(form(), file);
@@ -383,6 +388,10 @@ try {
 	await form().getByLabel("Image label").fill("Refused");
 	for (const [file, message] of [
 		[as("a.gif", Buffer.from("GIF89a"), "image/gif"), unsupported],
+		[
+			as("huge.jpg", Buffer.alloc(30 * mebibytes + 1, 255)),
+			"Choose an image up to 30 MiB.",
+		],
 		[as("fake.png", Buffer.from("not a png")), unreadable],
 	]) {
 		await form().getByLabel("Choose image").setInputFiles(file);

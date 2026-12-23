@@ -1165,7 +1165,12 @@ function writer(root: HTMLElement, viewer: string) {
 			const picture = await prepare(file);
 			if (signal.aborted) return;
 			const form = new FormData();
-			form.set("file", picture.file);
+			// The name becomes the label, which the server refuses with invisible characters.
+			form.set(
+				"file",
+				picture.file,
+				file.name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim() || "Image",
+			);
 			notify("Uploading…");
 			const asset = await request<Asset>("upload", form);
 			if (!signal.aborted) {

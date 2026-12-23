@@ -64,6 +64,12 @@ test("the browser sends a PNG unchanged exactly when the server accepts it", asy
 	}
 });
 
+test("a PNG with EXIF data is redrawn, because the server drops its rotation", async () => {
+	const turned = file(png({ extra: [chunk("eXIf", Buffer.alloc(8))] }));
+	await cleanImage(turned, false);
+	await assert.rejects(picture.prepare(turned));
+});
+
 test("sizes keep the shape, stay within the limit and never grow", () => {
 	assert.deepEqual(picture.fit(4032, 3024, 2e6), { width: 1632, height: 1224 });
 	assert.deepEqual(picture.fit(2880, 1800, 2e6), { width: 1788, height: 1118 });
