@@ -18,7 +18,7 @@ test("one team setting decides whether every published post is public", async (t
 	);
 	const { integrity } = await import(runtime + "/dist/resources.js");
 	const { headScript } = await import(runtime + "/dist/theme.js");
-	const { navigationCode, navigationHash } = await import(
+	const { navigationCode, navigationHash, searchHash } = await import(
 		runtime + "/dist/writerbundle.js"
 	);
 	const mf = await host.worker(false);
@@ -203,7 +203,7 @@ test("one team setting decides whether every published post is public", async (t
 			shown
 				.replaceAll('href="/?view=typography"', "")
 				.replace('<a class="sign-in" href="/account">', "")
-				.replace(/<script src="\/\?view=navigation"[^>]*>/, "")
+				.replace(/<script src="\/\?view=navigation[^>]*>/g, "")
 				.split('<script id="reader:script" data-zfb-rerun>')[0],
 			/Hidden draft|example.test|Private label|Hidden folder|view=|\/account|\/connections|method="post"|class="reaction"|comment|collection|New post|Your account|Team settings/i,
 		);
@@ -215,7 +215,7 @@ test("one team setting decides whether every published post is public", async (t
 	const policy = (await get(path, 200)).headers.get("content-security-policy");
 	assert.equal(
 		policy,
-		`default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src '${themeHash}' '${await integrity()}' '${navigationHash}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+		`default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src '${themeHash}' '${await integrity()}' '${navigationHash}' '${searchHash}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
 	);
 	// Signed-out visitors get the fixed navigation bundle and no other view.
 	const bundle = await get("/?view=navigation", 200);

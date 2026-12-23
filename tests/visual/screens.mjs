@@ -8,6 +8,7 @@ export const schemes = ["light", "dark"];
  * id: baseline folder name. role: admin | member | editor (Studio pals
  * people) or guest. path: key in fixture.paths. widths: viewport widths
  * captured in both schemes. state: optional interaction applied after load.
+ * query, layout: what the search state types and chooses.
  * status: expected HTTP status (default 200). server: "gate" for the
  * password-gated worker.
  */
@@ -20,6 +21,46 @@ export const screens = [
 		path: "feed",
 		widths: [390, 768],
 		state: "drawer",
+	},
+	{
+		id: "search-cards",
+		role: "admin",
+		path: "feed",
+		widths: sideWidths,
+		state: "search",
+		query: "a",
+		layout: "Cards",
+	},
+	{
+		id: "search-compact",
+		role: "admin",
+		path: "account",
+		widths: sideWidths,
+		state: "search",
+		query: "harbour",
+		layout: "Compact",
+	},
+	{
+		id: "search-none",
+		role: "member",
+		path: "feed",
+		widths: [390, 1440],
+		state: "search",
+		query: "zebra",
+	},
+	{
+		id: "search-guest",
+		role: "guest",
+		path: "guestList",
+		widths: sideWidths,
+		state: "search",
+		query: "harbour fold",
+	},
+	{
+		id: "search-results",
+		role: "admin",
+		path: "results",
+		widths: sideWidths,
 	},
 	{
 		id: "theme-picker",

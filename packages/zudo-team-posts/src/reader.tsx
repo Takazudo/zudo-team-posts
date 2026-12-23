@@ -3,6 +3,7 @@ import type { Bindings, Identity } from "./auth.js";
 import { Elements } from "./blocks.js";
 import { type Article, ArticleError, memberArticles } from "./domain.js";
 import {
+	clearSearch,
 	FeedControls,
 	FeedFilters,
 	feedQuery,
@@ -22,6 +23,7 @@ import { commentRequest, inboxRequest } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
 import { memberLifecycle, type PostFilter } from "./lifecycle.js";
+import { searchResults } from "./search.js";
 import { articleView } from "./view.js";
 import {
 	EditorSettings,
@@ -43,10 +45,10 @@ function bookmark(p: Omit<Article, "body">) {
 		</a>
 	);
 }
-function credit(p: Omit<Article, "body">) {
+function credit(p: Omit<Article, "body">, profile = "query") {
 	return (
 		<Byline
-			profile="query"
+			profile={profile}
 			member={{
 				name: p.name,
 				id: p.owner,
@@ -695,6 +697,45 @@ export async function articlePage(
 				{ outline: outline.length > 0 },
 			);
 		}
+		const kind = params.get("kind"),
+			q = params.get("q") ?? "";
+		const filters = {
+			q,
+			topic: params.get("topic") ?? "",
+			kind: kind === "human" || kind === "agent" ? kind : undefined,
+			oldest: params.get("sort") === "oldest",
+			mostStars: params.get("sort") === "stars",
+			cursor: params.get("cursor") ?? "",
+		} as const;
+		if (view === "feed" && params.has("panel")) {
+			const found = await api.search(filters);
+			const talk = await commentCounts(
+				env,
+				me.id,
+				found.items.map((p) => p.id),
+			);
+			return searchResults({
+				...found,
+				query: q,
+				topic: filters.topic,
+				href: (post) => href("post", post),
+				credit: (p) => credit(p, "none"),
+				counts: (p) => (
+					<span class="push line">
+						<span class="count">
+							<Icon name="message-square" />
+							{talk.get(p.id) ?? 0}
+							<span class="visually-hidden"> comments</span>
+						</span>
+						<span class="count">
+							<Icon name="star" />
+							{p.stars}
+							<span class="visually-hidden"> stars</span>
+						</span>
+					</span>
+				),
+			});
+		}
 		const profile = view === "profile" ? await api.profile(id) : null;
 		const collection = view === "collection" ? await api.collection(id) : null;
 		const team =
@@ -713,25 +754,13 @@ export async function articlePage(
 								agents: number;
 							}>()
 					).results;
-		const kind = params.get("kind"),
-			q = params.get("q") ?? "";
-		const filters = {
+		const searching = view === "feed" && !!q.trim();
+		const feed = await api.feed({
+			...filters,
 			owner: profile?.id,
 			collection: collection?.id,
 			starred: view === "starred",
-			q,
-			topic: params.get("topic") ?? "",
-			oldest: params.get("sort") === "oldest",
-			mostStars: params.get("sort") === "stars",
-			cursor: params.get("cursor") ?? "",
-		};
-		const feed = await api.feed({
-			...filters,
-			kind: profile
-				? "human"
-				: kind === "human" || kind === "agent"
-					? kind
-					: undefined,
+			...(profile && { kind: "human" }),
 		});
 		const talk = await commentCounts(
 			env,
@@ -812,7 +841,7 @@ export async function articlePage(
 						<h1>{collection.name}</h1>
 						{collection.owner === me.id && visibility(id, collection.shared)}
 					</>
-				) : (
+				) : searching ? null : (
 					<Hero
 						people={(team ?? []).map((person) => ({
 							...person,
@@ -826,18 +855,21 @@ export async function articlePage(
 				)}
 				<div
 					data-outlet={profile || collection ? undefined : "team"}
-					data-query="view"
+					data-query={searching ? "view q" : "view"}
 				>
 					<FeedControls
 						action="/"
 						params={params}
 						title={
-							profile || collection
+							searching
+								? `Results for “${q.trim()}”`
+								: profile || collection
 								? "Posts"
 								: view === "starred"
 									? "Starred"
 									: "Team feed"
 						}
+						clear={searching ? clearSearch("/", params) : undefined}
 					/>
 					{!profile && <FeedFilters action="/" params={params} />}
 					<div

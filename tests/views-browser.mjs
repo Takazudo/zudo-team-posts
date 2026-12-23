@@ -440,7 +440,7 @@ try {
 		.locator("main article", { hasText: "A fold through the harbour" })
 		.waitFor();
 
-	// Layout: narrow screens swap the header search field for the search link.
+	// Layout: narrow screens swap the header search field for an icon that opens the panel.
 	const layout = async (width) => {
 		await sora.setViewportSize({ width, height: 800 });
 		await sora.goto(origin + "/?view=feed");
@@ -457,7 +457,10 @@ try {
 	assert.equal(narrow.field, "none");
 	assert.notEqual(narrow.link, "none");
 	await sora.getByRole("link", { name: "Search", exact: true }).click();
-	await sora.waitForURL(/view=search/);
+	await sora
+		.getByRole("region", { name: "Search results" })
+		.getByText("Type to search")
+		.waitFor();
 
 	// Signed-out visitors are sent to sign-in and come back afterwards.
 	const guest = await browser.newContext();

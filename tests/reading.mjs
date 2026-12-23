@@ -245,7 +245,7 @@ async function exerciseEnhancements(context, articles, url) {
 		const csp = res.headers()["content-security-policy"];
 		assert.match(
 			csp,
-			/script-src(?: 'sha256-[A-Za-z0-9+/]+=*'){5}; connect-src 'self'; style-src-elem 'self' 'unsafe-inline'$/,
+			/script-src(?: 'sha256-[A-Za-z0-9+/]+=*'){6}; connect-src 'self'; style-src-elem 'self' 'unsafe-inline'$/,
 		);
 		assert.doesNotMatch(csp.replace(/style-src-elem[^;]+/, ""), /unsafe-/);
 		await page.evaluate(() => document.fonts.ready);

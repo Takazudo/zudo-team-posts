@@ -1,0 +1,263 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { migrate, post, seed, worker } from "../scripts/local.mjs";
+import {
+	agentArticles,
+	memberArticles,
+} from "../packages/zudo-team-posts/dist/server.js";
+import { searchWords } from "../packages/zudo-team-posts/dist/query.js";
+
+test("queries split into words on any white space", () => {
+	assert.deepEqual(searchWords("  Harbour\u3000fold \n HARBOUR "), [
+		"harbour",
+		"fold",
+	]);
+	assert.deepEqual(searchWords("\u3000 "), []);
+	assert.equal(searchWords("a b c d e f g h i j k l").length, 10);
+});
+
+test("the search panel finds published posts by every word, for members and guests", async (t) => {
+	const mf = await worker(false);
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const { origin } = await mf.ready;
+	const admin = await seed(mf, "Kit Vale");
+	await post(mf, { action: "invite", email: "member@example.test" }, admin);
+	const joined = await post(mf, {
+		action: "verify",
+		code: mf.messages.at(-1).code,
+	});
+	const member = joined.headers.get("set-cookie").split(";")[0];
+	await post(mf, { action: "profile", name: "Mina Sato" }, member);
+	const ids = (await db.prepare("SELECT id FROM tp_members").all()).results.map(
+		(row) => row.id,
+	);
+	const env = await mf.getBindings();
+	const as = (cookie) =>
+		memberArticles(
+			env,
+			new Request(origin, { method: "POST", headers: { origin, cookie } }),
+		);
+	const api = as(admin);
+	const write = (values, publish = true) =>
+		api.save(
+			{ title: "", summary: "", topic: "Notes", body: "Text", ...values },
+			{ expected: 0, key: crypto.randomUUID(), publish },
+		);
+	const fold = await write({
+		title: "A fold through the harbour",
+		summary: "One square east",
+		topic: "Design",
+	});
+	const deep = await write({
+		title: "Weekly queue",
+		summary: "Nothing here",
+		topic: "Operations",
+		body: "## Plan\n\n:::note\nBring the **folded** map to [the *harbour* gate](https://example.test/zebra) at noon.\n:::\n\n```js\nconst x = 1;\n```",
+	});
+	await write({
+		title: "海と川を刷り分ける",
+		summary: "青を二色に分けた記録",
+		topic: "印刷",
+	});
+	await write({
+		title: `100% "done" <img src=x onerror=alert(1)>`,
+		summary: "under_score & <b>bold</b>",
+		topic: "Design",
+	});
+	await write({ title: "Hidden harbour draft", topic: "Secret" }, false);
+	await as(member).organize({ action: "star", post: fold.id, add: true });
+
+	const load = async (query, cookie = member, init = {}) => {
+		const path = cookie ? "/?view=feed&" : "/public?";
+		const response = await mf.dispatchFetch(
+			origin + path + new URLSearchParams({ panel: "1", ...query }),
+			{ headers: { cookie, accept: "text/html" }, redirect: "manual", ...init },
+		);
+		const html = await response.text();
+		return {
+			response,
+			html,
+			total: Number(html.match(/data-found="(\d+)"/)?.[1]),
+			next: html.match(/data-next="([^"]*)"/)?.[1],
+			titles: [...html.matchAll(/<h3><a[^>]*>(.*?)<\/a>/gs)].map((m) =>
+				m[1].replace(/<[^>]*>/g, ""),
+			),
+			topics: [
+				...html.matchAll(/<button[^>]*value="([^"]+)"[^>]*>.*?<small>(\d+)/gs),
+			].map((m) => m[1] + ":" + m[2]),
+		};
+	};
+
+	// Private team: the guest's answer is the one /public always gives.
+	const closed = await load({ q: "fold" }, "");
+	const plain = await mf.dispatchFetch(origin + "/public", {
+		headers: { accept: "text/html" },
+	});
+	assert.equal(closed.response.status, 404);
+	assert.equal(closed.html, await plain.text());
+	assert.deepEqual(
+		[...closed.response.headers].filter(([k]) => k !== "date"),
+		[...plain.headers].filter(([k]) => k !== "date"),
+	);
+	const outside = await mf.dispatchFetch(
+		origin + "/?view=feed&panel=1&q=fold",
+		{ headers: { accept: "text/html" }, redirect: "manual" },
+	);
+	assert.equal(outside.status, 303);
+	assert.match(outside.headers.get("location"), /^\/account\?back=/);
+	assert.equal(await outside.text(), "");
+
+	const { generation } = await db
+		.prepare("SELECT generation FROM tp_public_site")
+		.first();
+	const opened = await fetch(origin + "/?view=public", {
+		method: "POST",
+		headers: { origin, cookie: admin },
+		body: new URLSearchParams({
+			generation: String(generation),
+			ack: "yes",
+			action: "enable",
+		}),
+		redirect: "manual",
+	});
+	assert.equal(opened.status, 303);
+
+	for (const cookie of [member, ""]) {
+		const who = cookie ? "member" : "guest";
+		const titles = async (q, more = {}) =>
+			(await load({ q, ...more }, cookie)).titles;
+		const both = await load({ q: "HARBOUR\u3000fold" }, cookie);
+		assert.equal(both.response.status, 200, who);
+		assert.match(both.response.headers.get("cache-control"), /no-store/);
+		assert.match(both.response.headers.get("content-type"), /^text\/html/);
+		assert.deepEqual(both.titles, ["Weekly queue", "A fold through the harbour"]);
+		assert.equal(both.total, 2);
+		assert.deepEqual(both.topics, ["Design:1", "Operations:1"]);
+		assert.match(both.html, /<mark>fold<\/mark> through the <mark>harbour</);
+		// Only the body of the other post matches, so it shows where.
+		const quote = both.html.match(/<p class="excerpt">(.*?)<\/p>/s)[1];
+		assert.equal(
+			quote.replace(/<[^>]*>/g, ""),
+			"Plan Bring the folded map to the harbour gate at noon. const x = 1;",
+		);
+		assert.equal(both.html.split('class="excerpt"').length, 2);
+		assert.deepEqual(await titles("fold harbour zebra"), ["Weekly queue"]);
+		assert.deepEqual(await titles("fold missing"), []);
+		assert.deepEqual(await titles("刷り 二色"), ["海と川を刷り分ける"]);
+		assert.deepEqual(await titles("川"), ["海と川を刷り分ける"]);
+		assert.deepEqual(await titles("%"), [
+			`100% "done" &lt;img src=x onerror=alert(1)&gt;`,
+		]);
+		assert.equal((await titles("_")).length, 1);
+		assert.equal((await titles(`"done" 'x' OR 1=1`)).length, 0);
+		assert.equal((await titles("draft")).length, 0, "no drafts");
+		// Ten words count; a longer query still finds its post.
+		assert.equal((await titles("a b c d e f g h i zzzz")).length, 0);
+		assert.equal((await titles("a b c d e f g h i j zzzz")).length, 1);
+		assert.equal((await titles("kit")).length, 4, "authors match");
+
+		const hostile = await load({ q: `<img "done"` }, cookie);
+		assert.equal(hostile.total, 1);
+		assert.doesNotMatch(hostile.html, /<img src|<b>|onerror=alert\(1\)>/);
+		assert.match(hostile.html, /<mark>&lt;img<\/mark>/);
+
+		// A topic narrows the posts and the total, not the other choices.
+		const design = await load({ q: "a", topic: "Design" }, cookie);
+		assert.equal(design.total, design.titles.length);
+		assert.ok(design.topics.length > 1);
+		assert.match(design.html, /value="Design" aria-pressed(="true")?>/);
+		const gone = await load({ q: "川", topic: "Design" }, cookie);
+		assert.equal(gone.total, 0);
+		assert.ok(gone.topics.includes("Design:0"));
+		assert.deepEqual(await titles("harbour", { kind: "agent" }), []);
+		assert.deepEqual(await titles("harbour", { sort: "oldest" }), [
+			"A fold through the harbour",
+			"Weekly queue",
+		]);
+
+		assert.equal(
+			(await load({ q: "x".repeat(201) }, cookie)).response.status,
+			400,
+		);
+		assert.equal(
+			(await load({ q: "a", cursor: "../1" }, cookie)).response.status,
+			400,
+		);
+		const head = await load({ q: "harbour" }, cookie, { method: "HEAD" });
+		const get = await load({ q: "harbour" }, cookie);
+		assert.equal(head.html, "");
+		assert.equal(head.response.status, 200);
+		for (const name of [
+			"content-type",
+			"cache-control",
+			"content-security-policy",
+		])
+			assert.equal(
+				head.response.headers.get(name),
+				get.response.headers.get(name),
+			);
+		assert.match(
+			get.response.headers.get("content-security-policy"),
+			/^default-src 'none'/,
+		);
+		assert.doesNotMatch(get.html, /<form|<script|example\.test/);
+		if (!cookie)
+			for (const secret of [...ids, "view=", "/account", "stars", "comments"])
+				assert.ok(!get.html.includes(secret), secret);
+	}
+	assert.deepEqual((await load({ q: "harbour", sort: "stars" })).titles, [
+		"A fold through the harbour",
+		"Weekly queue",
+	]);
+
+	// Agents get the same matching, and their page size and fields stay.
+	const agent = agentArticles(env, async () => ({
+		member: ids[0],
+		client: "client-x",
+		scopes: ["read"],
+		expiresAt: Date.now() + 10000,
+	}));
+	const found = await agent.feed({ q: "harbour　fold" });
+	assert.deepEqual(
+		found.items.map((item) => item.id),
+		[deep.id, fold.id],
+	);
+	assert.equal("body" in found.items[0], false);
+	assert.deepEqual(Object.keys(found), ["items", "next"]);
+	assert.equal(agent.search, undefined);
+
+	// The full page of results names the search and offers to leave it.
+	for (const [path, cookie] of [
+		["/?view=feed&q=harbour%20fold&kind=human", member],
+		["/public?q=harbour%20fold&kind=human", ""],
+	]) {
+		const page = await (
+			await mf.dispatchFetch(origin + path, { headers: { cookie } })
+		).text();
+		assert.match(page, /<h1>Results for “harbour fold”<\/h1>/);
+		assert.doesNotMatch(page, /class="hero"|<h2>Team feed/);
+		assert.match(
+			page,
+			cookie
+				? /class="clear-search" href="\/\?view=feed&amp;kind=human"/
+				: /class="clear-search" href="\/public\?kind=human"/,
+		);
+	}
+
+	// Pages of 24, with every sort order.
+	for (let i = 0; i < 27; i++) await write({ title: "Paging " + i });
+	for (const cookie of [member, ""])
+		for (const sort of cookie ? ["", "oldest", "stars"] : ["", "oldest"]) {
+			const first = await load({ q: "paging", sort }, cookie);
+			assert.equal(first.titles.length, 24);
+			assert.equal(first.total, 27);
+			assert.ok(first.next);
+			const rest = await load({ q: "paging", sort, cursor: first.next }, cookie);
+			assert.equal(rest.titles.length, 3);
+			assert.equal(rest.total, 27, "the total does not depend on the page");
+			assert.equal(rest.next, "");
+			assert.equal(new Set([...first.titles, ...rest.titles]).size, 27);
+		}
+});

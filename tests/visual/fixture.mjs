@@ -83,6 +83,7 @@ export async function visualFixture() {
 		},
 		paths: {
 			feed: "/?view=feed",
+			results: "/?view=feed&q=harbour",
 			article: `/?view=post&id=${posts.harbour}`,
 			articleJa: `/?view=post&id=${posts.tide}`,
 			notation: `/?view=post&id=${posts.notation}`,

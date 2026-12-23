@@ -82,20 +82,34 @@ export function Hero({
 }
 /** Address parameters that choose the posts of a feed. */
 export const feedQuery = "kind sort q topic cursor";
+/** The same feed without its search. */
+export function clearSearch(action: string, params: URLSearchParams) {
+	const rest = new URLSearchParams(params);
+	for (const name of ["q", "cursor", "layout"]) rest.delete(name);
+	return action + (rest.size ? "?" + rest : "");
+}
 export function FeedControls({
 	action,
 	params,
 	title,
+	clear,
 	stars = true,
 }: {
 	action: string;
 	params: URLSearchParams;
 	title: string;
+	/** Set on search results: where the visitor leaves them. */
+	clear?: string;
 	stars?: boolean;
 }) {
 	const sort = params.get("sort");
 	return (
-		<FeedToolbar title={title}>
+		<FeedToolbar title={title} main={!!clear}>
+			{clear && (
+				<a class="clear-search" href={clear}>
+					Clear search
+				</a>
+			)}
 			<form class="push sort" action={action}>
 				{Array.from(params)
 					.filter(([k]) =>

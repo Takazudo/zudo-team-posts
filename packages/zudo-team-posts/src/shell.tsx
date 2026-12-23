@@ -7,6 +7,7 @@ import { Icon } from "./icons.js";
 import { Bell, unreadCount } from "./inbox.js";
 import { publicReading } from "./publication.js";
 import { integrity, script } from "./resources.js";
+import { SearchField, SearchPanel } from "./search.js";
 import { Portrait, StudioMark } from "./studio.js";
 import { ThemeButton, ThemeDialog } from "./theme.js";
 import {
@@ -14,6 +15,7 @@ import {
 	inboxHash,
 	navigationHash,
 	preferenceHash,
+	searchHash,
 	writerHash,
 } from "./writerbundle.js";
 import { SyncStatus } from "./writer.js";
@@ -101,6 +103,7 @@ export async function memberFrame(
 	const policy = pagePolicy(
 		reader,
 		inboxHash,
+		searchHash,
 		// The first page's policy governs every page swapped in after it,
 		// so all of them allow the article's comment composer.
 		...(view === "account"
@@ -135,19 +138,7 @@ export async function memberFrame(
 						<StudioMark />
 						Team Posts
 					</a>
-					<a class="mobile-search" href="/?view=search" aria-label="Search">
-						<Icon name="search" />
-					</a>
-					<form action="/">
-						<Icon name="search" />
-						<input type="hidden" name="view" value="feed" />
-						<input
-							name="q"
-							aria-label="Search posts"
-							placeholder="Search posts…"
-							value={query}
-						/>
-					</form>
+					<SearchField action="/" view="feed" query={query} />
 					{view === "write" && <SyncStatus />}
 					<Bell unread={unread} />
 					<a href="/?view=assets" aria-label="Assets">
@@ -171,6 +162,7 @@ export async function memberFrame(
 						/>
 					</a>
 				</header>
+				<SearchPanel source="/?view=feed" stars />
 				<ThemeDialog member />
 				<dialog aria-label="Navigation" data-drawer="">
 					<form method="dialog">

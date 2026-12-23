@@ -296,14 +296,17 @@ function rows(posts: Post[]) {
 type Slot = Parameters<typeof renderToString>[0];
 export function FeedToolbar({
 	title,
+	main,
 	children,
 }: {
 	title: string;
+	/** The title is the page's own when nothing stands above it. */
+	main?: boolean;
 	children?: Slot;
 }) {
 	return (
 		<div class="line toolbar">
-			<h2>{title}</h2>
+			{main ? <h1>{title}</h1> : <h2>{title}</h2>}
 			{children ?? (
 				<>
 					<div class="push sort">

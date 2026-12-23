@@ -21,6 +21,7 @@ import "./comments.test.mjs";
 import "./preferences.test.mjs";
 import "./theme.test.mjs";
 import "./frame.test.mjs";
+import "./search.test.mjs";
 import "./autosave.test.mjs";
 import "./git-capture.test.mjs";
 import "./git-delivery.test.mjs";

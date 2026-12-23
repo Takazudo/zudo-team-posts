@@ -128,7 +128,9 @@ const tools = [
 		"Use this when you need to find published team articles. Returns ten at a time, newest first, without bodies.",
 		"read",
 		{
-			q: text("Words to find in the title, summary or body."),
+			q: text(
+				"Words to find. An article matches when every word is in its title, summary, topic, author names or body, in any order.",
+			),
 			cursor: text(
 				"The next value of the previous page, with the same q and topic.",
 			),

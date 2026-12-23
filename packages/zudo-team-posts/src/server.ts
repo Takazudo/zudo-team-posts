@@ -1,7 +1,7 @@
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { invitationPath, invitations } from "./invitations.js";
 import { memberFrame, pagePolicy } from "./shell.js";
-import { navigationCode, preferenceHash } from "./writerbundle.js";
+import { navigationCode, preferenceHash, searchCode } from "./writerbundle.js";
 
 export {
 	FakeNotifications,
@@ -470,12 +470,17 @@ async function route_(
 			return typeAsset(view);
 		// The same fixed bundle for members and guests; it holds no team data.
 		if (view === "navigation" && request.method === "GET")
-			return new Response(navigationCode, {
-				headers: {
-					...headers,
-					"Content-Type": "text/javascript; charset=utf-8",
+			return new Response(
+				url.searchParams.get("asset") === "search"
+					? searchCode
+					: navigationCode,
+				{
+					headers: {
+						...headers,
+						"Content-Type": "text/javascript; charset=utf-8",
+					},
 				},
-			});
+			);
 		if (view !== null) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
 			const required =

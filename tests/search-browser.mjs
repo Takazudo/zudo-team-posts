@@ -1,0 +1,478 @@
+// The search panel under the header: typing, filters, layouts, keyboard, Back,
+// phones, guests and failures, on the Studio pals fixture with more posts.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { chromium } from "playwright";
+import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
+import { signedIn, visualFixture } from "./visual/fixture.mjs";
+
+const axe = readFileSync(
+	createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+	"utf8",
+);
+const fixture = await visualFixture();
+const browser = await chromium.launch({
+	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+});
+const problems = [];
+const origin = new URL(fixture.url).origin;
+
+async function open(who, path, options = {}) {
+	const settings = {
+		reducedMotion: "reduce",
+		locale: "en-US",
+		viewport: { width: 1280, height: 720 },
+		...options,
+	};
+	const context = who
+		? await signedIn(browser, fixture.url, fixture.cookies[who], settings)
+		: await browser.newContext(settings);
+	const page = await context.newPage();
+	page.setDefaultTimeout(5000);
+	page.on("pageerror", (error) => problems.push(error.message));
+	page.on("console", (message) => {
+		if (/Content Security|Refused/i.test(message.text()))
+			problems.push(message.text());
+	});
+	await page.goto(origin + path);
+	return page;
+}
+const field = (page) => page.locator("header input[name=q]");
+const panel = (page) => page.locator("[data-search-panel]");
+const titles = (page) => panel(page).locator("[data-hits] h3").allInnerTexts();
+const total = (page, text) =>
+	panel(page).locator("[data-total]", { hasText: text }).waitFor();
+const calm = (page) =>
+	page.locator("[data-search-panel]:not([aria-busy])").waitFor();
+const focused = (page) =>
+	page.evaluate(() => {
+		const node = document.activeElement;
+		return node.getAttribute("aria-label") ?? node.textContent.trim();
+	});
+const covered = (page) =>
+	page.evaluate(() => document.querySelector(".tp > main").inert);
+const fits = async (page) =>
+	assert.ok(
+		await page.evaluate(
+			() =>
+				document.documentElement.scrollWidth <= innerWidth &&
+				document.querySelector("[data-search-panel]").scrollWidth <=
+					document.querySelector("[data-search-panel]").clientWidth,
+		),
+		"no sideways scrolling",
+	);
+const accessible = async (page) => {
+	// The page's policy refuses added scripts, so axe runs in its own world.
+	const client = await page.context().newCDPSession(page);
+	const { frameTree } = await client.send("Page.getFrameTree");
+	const { executionContextId: contextId } = await client.send(
+		"Page.createIsolatedWorld",
+		{ frameId: frameTree.frame.id, worldName: "axe" },
+	);
+	const { result } = await client.send("Runtime.evaluate", {
+		contextId,
+		expression:
+			axe +
+			";axe.run(document,{runOnly:['wcag2a','wcag2aa','wcag21aa','wcag22aa']}).then(r=>JSON.stringify(r.violations.map(v=>v.id+' '+v.nodes.map(n=>n.target))))",
+		awaitPromise: true,
+		returnByValue: true,
+	});
+	assert.deepEqual(JSON.parse(result.value), []);
+};
+
+const tests = {
+	async "typing, filters and layouts"() {
+		const page = await open("admin", "/?view=feed");
+		const requests = [];
+		page.on("request", (request) => {
+			if (request.url().includes("panel=1") && !request.url().includes("inbox"))
+				requests.push(new URL(request.url()).searchParams.get("q"));
+		});
+		const length = await page.evaluate(() => history.length);
+		await field(page).pressSequentially("harbour", { delay: 20 });
+		await total(page, "posts");
+		assert.deepEqual(requests, ["harbour"], "one request after the pause");
+		assert.equal(await covered(page), true);
+		await panel(page)
+			.getByRole("heading", { name: "Results for “harbour”" })
+			.waitFor();
+		assert.ok((await panel(page).locator("mark").count()) > 0);
+		await accessible(page);
+
+		// The whole width under the header, with the page behind held still.
+		const box = await panel(page).boundingBox();
+		const header = await page.locator(".tp > header").boundingBox();
+		assert.deepEqual([box.x, box.width], [0, 1280]);
+		assert.equal(box.y, header.y + header.height);
+		assert.equal(
+			await page.evaluate(
+				() => getComputedStyle(document.documentElement).overflowY,
+			),
+			"hidden",
+		);
+
+		// Filters answer at once and change neither address nor history.
+		await field(page).fill("paging");
+		await total(page, "60 posts");
+		await panel(page).getByRole("button", { name: "AI agents" }).click();
+		await panel(page).getByText("No posts match.").waitFor();
+		await panel(page).getByRole("button", { name: "Clear filters" }).click();
+		await total(page, "60 posts");
+		assert.equal(await focused(page), "All");
+		await panel(page).getByRole("button", { name: "Even" }).click();
+		await total(page, "30 posts");
+		assert.equal(
+			await panel(page)
+				.getByRole("button", { name: "Even" })
+				.getAttribute("aria-pressed"),
+			"true",
+		);
+		assert.match(await focused(page), /^Even/);
+		await panel(page).getByRole("button", { name: "Any" }).click();
+		await total(page, "60 posts");
+		assert.equal((await titles(page))[0], "Paging 59");
+		const order = panel(page).getByLabel("Sort results");
+		assert.deepEqual(await order.locator("option").allInnerTexts(), [
+			"Latest",
+			"Oldest",
+			"Most stars",
+		]);
+		await order.selectOption("oldest");
+		await page.waitForFunction(
+			() =>
+				document.querySelector("[data-hits] h3")?.textContent === "Paging 0",
+		);
+		assert.equal(page.url(), origin + "/?view=feed");
+		assert.equal(await page.evaluate(() => history.length), length);
+
+		// One layout for the panel and the feed, kept on the device.
+		await panel(page).getByRole("button", { name: "Cards" }).click();
+		const columns = await panel(page)
+			.locator("[data-hits]")
+			.evaluate(
+				(list) =>
+					getComputedStyle(list).gridTemplateColumns.split(" ").length,
+			);
+		assert.equal(columns, 3);
+		assert.equal(
+			await page.locator(".tp").first().getAttribute("data-layout"),
+			"cards",
+		);
+		await fits(page);
+		await panel(page).getByRole("button", { name: "Close search" }).click();
+		assert.equal(await panel(page).isVisible(), false);
+		assert.equal(await covered(page), false);
+		assert.equal(await focused(page), "Search posts");
+		assert.equal(await field(page).inputValue(), "paging");
+		await page
+			.locator("main")
+			.getByRole("button", { name: "Compact" })
+			.click();
+		await page.reload();
+		await field(page).fill("harbour");
+		await total(page, "posts");
+		assert.equal(await panel(page).getAttribute("data-layout"), "list");
+		assert.equal(page.url(), origin + "/?view=feed");
+
+		// Blank closes; spaces alone are blank.
+		await field(page).fill("\u3000 ");
+		await panel(page).waitFor({ state: "hidden" });
+		assert.equal(await page.evaluate(() => history.state.search), undefined);
+	},
+
+	async "late answers and composition"() {
+		const page = await open("member", "/?view=feed");
+		let release;
+		const held = new Promise((done) => {
+			release = done;
+		});
+		const asked = [];
+		await page.route(/panel=1/, async (route) => {
+			const q = new URL(route.request().url()).searchParams.get("q");
+			asked.push(q);
+			if (q === "harbour") await held;
+			await route.continue().catch(() => {});
+		});
+		await field(page).fill("harbour");
+		await panel(page).getByText("Searching…").waitFor();
+		await field(page).fill("印刷");
+		await total(page, "post");
+		const shown = await titles(page);
+		assert.ok(shown.length);
+		release();
+		await page.waitForTimeout(300);
+		assert.deepEqual(await titles(page), shown);
+
+		// Japanese input: nothing is searched before the composition ends.
+		const client = await page.context().newCDPSession(page);
+		await field(page).fill("");
+		await panel(page).waitFor({ state: "hidden" });
+		asked.length = 0;
+		await field(page).focus();
+		await client.send("Input.imeSetComposition", {
+			text: "かわ",
+			selectionStart: 2,
+			selectionEnd: 2,
+		});
+		await page.waitForTimeout(350);
+		assert.deepEqual(asked, []);
+		assert.equal(await panel(page).isVisible(), false);
+		await client.send("Input.insertText", { text: "川" });
+		await total(page, "1 post");
+		assert.deepEqual(asked, ["川"]);
+	},
+
+	async "keyboard"() {
+		const page = await open("admin", "/?view=drafts");
+		await page.keyboard.press("/");
+		assert.equal(await focused(page), "Search posts");
+		assert.equal(await field(page).inputValue(), "");
+		await page.keyboard.type("paging");
+		await total(page, "60 posts");
+		await page.keyboard.press("ArrowDown");
+		assert.equal(await focused(page), "Paging 59");
+		await page.keyboard.press("ArrowDown");
+		assert.equal(await focused(page), "Paging 58");
+		await page.keyboard.press("ArrowUp");
+		await page.keyboard.press("ArrowUp");
+		assert.equal(await focused(page), "Search posts");
+		await page.keyboard.press("Tab");
+		assert.equal(await focused(page), "Close search");
+		await page.keyboard.press("Tab");
+		assert.equal(await focused(page), "All");
+		await page.keyboard.press("Shift+Tab");
+		await page.keyboard.press("Shift+Tab");
+		assert.equal(await focused(page), "Search posts");
+		await page.keyboard.press("Escape");
+		await panel(page).waitFor({ state: "hidden" });
+		assert.equal(await focused(page), "Search posts");
+		assert.equal(await field(page).inputValue(), "paging");
+		await page.keyboard.press("ArrowDown");
+		await total(page, "60 posts");
+		// A dialog takes Escape first.
+		await page.getByRole("button", { name: "Theme", exact: true }).click();
+		await page.keyboard.press("Escape");
+		await page.locator("dialog[open]").waitFor({ state: "detached" });
+		assert.equal(await panel(page).isVisible(), true);
+		// Following a header link leaves the search behind.
+		await page.getByRole("link", { name: "Assets", exact: true }).click();
+		await page.getByRole("heading", { name: "Private images" }).waitFor();
+		assert.equal(await panel(page).isVisible(), false);
+		await page.goBack();
+		await page.getByRole("heading", { name: "My posts" }).waitFor();
+		assert.equal(await panel(page).isVisible(), false);
+		// Ctrl+K, and Enter for the shareable page.
+		await page.locator("main h1").click();
+		await page.keyboard.press("Control+k");
+		await page.keyboard.type("harbour fold");
+		await page.keyboard.press("Enter");
+		await page
+			.getByRole("heading", { level: 1, name: "Results for “harbour fold”" })
+			.waitFor();
+		assert.equal(new URL(page.url()).searchParams.get("q"), "harbour fold");
+		await page.waitForTimeout(300);
+		assert.equal(await panel(page).isVisible(), false);
+		await page.getByRole("link", { name: "Clear search" }).click();
+		await page.getByRole("heading", { level: 2, name: "Team feed" }).waitFor();
+		assert.equal(await field(page).inputValue(), "");
+	},
+
+	async "opening a result and Back"() {
+		for (const [who, path, swapped] of [
+			["admin", "/?view=starred", true],
+			["admin", "/account", false],
+			["", "/public", true],
+		]) {
+			const page = await open(who, path);
+			await field(page).fill("paging");
+			await total(page, "60 posts");
+			await panel(page).getByRole("button", { name: "Even" }).click();
+			await total(page, "30 posts");
+			await panel(page).getByRole("button", { name: "Show more" }).click();
+			await page.waitForFunction(
+				() => document.querySelectorAll("[data-hits] li").length === 30,
+			);
+			await calm(page);
+			assert.equal(await focused(page), "Paging 10", "the first new result");
+			const link = panel(page).getByRole("link", { name: "Paging 4", exact: true });
+			await link.scrollIntoViewIfNeeded();
+			const top = await panel(page).evaluate((node) => node.scrollTop);
+			assert.ok(top > 100);
+			const start = await page.evaluate(() => performance.timeOrigin);
+			await link.click();
+			await page
+				.getByRole("heading", { level: 1, name: "Paging 4" })
+				.waitFor();
+			assert.equal(await panel(page).isVisible(), false);
+			assert.equal(await covered(page), false);
+			assert.equal(
+				(await page.evaluate(() => performance.timeOrigin)) === start,
+				swapped,
+				path,
+			);
+			await page.goBack();
+			await page.waitForFunction(
+				() =>
+					document.querySelectorAll("[data-hits] li").length === 30 &&
+					document.activeElement?.textContent === "Paging 4",
+			);
+			assert.equal(page.url(), origin + path);
+			await total(page, "30 posts");
+			assert.equal(await field(page).inputValue(), "paging");
+			assert.equal(
+				await panel(page)
+					.getByRole("button", { name: "Even" })
+					.getAttribute("aria-pressed"),
+				"true",
+			);
+			assert.ok(
+				Math.abs(
+					(await panel(page).evaluate((node) => node.scrollTop)) - top,
+				) < 2,
+				path,
+			);
+			// Closed for good: going away and back does not open it again.
+			await page.keyboard.press("Escape");
+			await page.reload();
+			await page.waitForTimeout(300);
+			assert.equal(await panel(page).isVisible(), false);
+			await page.context().close();
+		}
+	},
+
+	async "phones"() {
+		for (const [who, path] of [
+			["member", "/?view=feed"],
+			["", "/public"],
+		]) {
+			const page = await open(who, path, {
+				viewport: { width: 390, height: 780 },
+				hasTouch: true,
+			});
+			assert.equal(await field(page).isVisible(), false);
+			await page.locator("[data-search-open]").tap();
+			assert.equal(await focused(page), "Search posts");
+			const box = await field(page).boundingBox();
+			assert.ok(box.width > 330, "the field spans the header");
+			await panel(page).getByText("Type to search").waitFor();
+			await page.keyboard.type("harbour");
+			await total(page, "posts");
+			await fits(page);
+			await accessible(page);
+			assert.equal(await page.locator("input[name=q]").count(), 1);
+			await field(page).fill("");
+			await panel(page).getByText("Type to search").waitFor();
+			await panel(page).getByRole("button", { name: "Close search" }).tap();
+			assert.equal(await panel(page).isVisible(), false);
+			assert.equal(await field(page).isVisible(), false);
+			assert.equal(await focused(page), "Search");
+			if (!who)
+				assert.equal(
+					await page.locator("[data-order-hits] option").count(),
+					2,
+					"guests cannot sort by stars",
+				);
+			await page.context().close();
+		}
+		const plain = await open("member", "/?view=feed", {
+			viewport: { width: 390, height: 780 },
+			javaScriptEnabled: false,
+		});
+		await plain.getByRole("link", { name: "Search" }).click();
+		await plain.getByRole("heading", { name: "Search" }).waitFor();
+	},
+
+	async "failures"() {
+		const page = await open("member", "/account");
+		await field(page).fill("x".repeat(201));
+		await panel(page).getByText("Shorten the search to 200").waitFor();
+		let answer = { status: 503, body: "" };
+		await page.route(/panel=1/, (route) =>
+			answer ? route.fulfill(answer) : route.continue(),
+		);
+		await field(page).fill("harbour");
+		const retry = panel(page).getByRole("button", { name: "Retry" });
+		await retry.waitFor();
+		answer = undefined;
+		await retry.click();
+		await total(page, "posts");
+		// The rest of a list may fail without losing the start.
+		await field(page).fill("paging");
+		await total(page, "60 posts");
+		answer = { status: 503, body: "" };
+		await panel(page).getByRole("button", { name: "Show more" }).click();
+		await retry.waitFor();
+		assert.equal((await titles(page)).length, 24);
+		answer = undefined;
+		await retry.click();
+		await page.waitForFunction(
+			() => document.querySelectorAll("[data-hits] li").length === 48,
+		);
+		await page.context().clearCookies();
+		await field(page).fill("fold");
+		const again = panel(page).getByRole("link", { name: "Sign in" });
+		await again.waitFor();
+		assert.equal(await again.getAttribute("href"), "/account?back=%2Faccount");
+		assert.equal((await titles(page)).length, 0);
+	},
+
+	async "unsaved writing survives opening a result"() {
+		const page = await open("admin", "/?view=write");
+		// The editor keeps its own keys.
+		await page.locator(".cm-content").click();
+		await page.keyboard.type("/ kept while searching");
+		assert.equal(await field(page).inputValue(), "");
+		await field(page).fill("harbour");
+		await total(page, "posts");
+		await panel(page).locator("[data-hits] h3 a").first().click();
+		await page.locator(".article-body").waitFor();
+		assert.match(
+			await page.evaluate(() => JSON.stringify({ ...localStorage })),
+			/kept while searching/,
+		);
+		// The editor offers the text again.
+		await page.goto(origin + "/?view=write");
+		await page.locator("dialog#choices[open]").waitFor();
+	},
+};
+
+try {
+	const env = await fixture.mf.getBindings();
+	const api = memberArticles(
+		env,
+		new Request(origin, {
+			method: "POST",
+			headers: { origin, cookie: fixture.cookies.admin },
+		}),
+	);
+	for (let i = 0; i < 60; i++)
+		await api.save(
+			{
+				title: "Paging " + i,
+				summary: "Synthetic",
+				body: "Text",
+				topic: i % 2 ? "Odd" : "Even",
+			},
+			{ expected: 0, key: crypto.randomUUID(), publish: true },
+		);
+	const only = process.argv[2];
+	const failed = [];
+	for (const [name, run] of Object.entries(tests)) {
+		if (only && !name.includes(only)) continue;
+		try {
+			await run();
+			console.log("ok " + name);
+		} catch (error) {
+			failed.push(name);
+			console.error("not ok " + name, error);
+		}
+		for (const context of browser.contexts()) await context.close();
+	}
+	assert.deepEqual(failed, []);
+	assert.deepEqual(problems, []);
+	console.log("Search panel passed");
+} finally {
+	await browser.close();
+	await Promise.all([fixture.mf.dispose(), fixture.gate.dispose()]);
+}

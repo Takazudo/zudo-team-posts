@@ -9,7 +9,7 @@ Configure the client on the server. Give each integration a stable unique ID, on
 | Permission | REST | MCP tool | Effect |
 | --- | --- | --- | --- |
 | any | GET /api/v1/authoring_guide | authoring_guide | Return the writing guide as Markdown |
-| read | GET /api/v1/search?q=build | search | Find published articles by q, topic or cursor |
+| read | GET /api/v1/search?q=build | search | Find published articles by q, topic or cursor. Every word of q must match, in any order |
 | read | GET /api/v1/articles/{id} | fetch | Return the published version |
 | draft | POST /api/v1/create_draft | create_draft | Save a new private draft |
 | draft | POST /api/v1/update | update | Replace the editing head without publishing |

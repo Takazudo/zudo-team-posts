@@ -261,6 +261,7 @@ const paths = {
 		</>
 	),
 	check: <path d="M20 6 9 17l-5-5" />,
+	x: <path d="M18 6 6 18M6 6l12 12" />,
 };
 export type SymbolName = keyof typeof paths;
 export function Icon({ name }: { name: SymbolName }) {
