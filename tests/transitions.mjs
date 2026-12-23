@@ -735,7 +735,7 @@ async function slow(role) {
 	assert.equal(look.box, look.view, "The cover fills the viewport");
 	assert.deepEqual(
 		[look.top, look.background, look.color, look.clicks, look.spin],
-		[true, "rgba(7, 19, 22, 0.76)", "rgb(255, 255, 255)", "none", "tp-spin"],
+		[true, "rgba(20, 17, 14, 0.76)", "rgb(255, 255, 255)", "none", "tp-spin"],
 	);
 	assert.equal(await page.getByRole("status").getByText("Loading…").count(), 1);
 	await page.screenshot({ path: `${evidence}/${role}-cover.png` });

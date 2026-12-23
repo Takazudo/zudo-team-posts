@@ -3,11 +3,11 @@
 export const siteStyle = `
 	:root {
 		color-scheme: light dark;
-		--base: light-dark(#fff, #191d27);
-		--text: light-dark(#151922, #edf0f7);
-		--sub: light-dark(#596272, #bec7d7);
-		--key: light-dark(#3158d8, #9eb5ff);
-		--soft: light-dark(#f8f9fb, #21242d);
+		--base: light-dark(oklch(.965 .004 65), oklch(.185 .005 65));
+		--text: light-dark(oklch(.185 .005 65), oklch(.965 .004 65));
+		--sub: light-dark(oklch(.48 .008 65), oklch(.705 .008 65));
+		--key: light-dark(oklch(.47 .12 56), oklch(.7 .158 62));
+		--soft: var(--base);
 		--rule: color-mix(in srgb, var(--text) 12%, transparent);
 	}
 	* { box-sizing: border-box; }
