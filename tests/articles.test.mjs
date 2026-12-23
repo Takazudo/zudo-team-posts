@@ -530,7 +530,7 @@ test("assets count referencing posts; hidden and missing views share one not-fou
 	const uses = async () =>
 		(await media.list()).assets.find((a) => a.id === asset).uses;
 	assert.equal(await uses(), 0);
-	assert.match(await assets(), /Work \/ Logo · Not used/);
+	assert.match(await assets(), /Work<\/bdi> · Not used/);
 	assert.doesNotMatch(await assets(), /No private images yet/);
 	const body = "![Logo](asset:" + asset + ")";
 	const first = await api.save({ ...article, body }, fresh(false));
@@ -547,10 +547,10 @@ test("assets count referencing posts; hidden and missing views share one not-fou
 		2,
 	);
 	assert.equal(await uses(), 1);
-	assert.match(await assets(), /Work \/ Logo · Used in 1 post\b/);
+	assert.match(await assets(), /Work<\/bdi> · Used in 1 post\b/);
 	await api.save({ ...article, title: "Another", body }, fresh(false));
 	assert.equal(await uses(), 2);
-	assert.match(await assets(), /Work \/ Logo · Used in 2 posts/);
+	assert.match(await assets(), /Work<\/bdi> · Used in 2 posts/);
 	assert.doesNotMatch(await assets(), /\d+ references/);
 
 	// A private collection and an unknown id render the same not-found page.

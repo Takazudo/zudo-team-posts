@@ -58,7 +58,8 @@ export async function accountTheme(response: Response, value: string | null) {
 	if (!theme || !isPage(response)) return response;
 	return edit(response, (html) =>
 		html.replace(
-			"<html ",
+			// A page that already carries the theme starts differently.
+			/<html (?!data-account-theme)/,
 			"<html data-account-theme" +
 				(theme.slug === "graphite" ? "" : ` data-theme-pack="${theme.slug}"`) +
 				(theme.mode === "system" ? " " : ` data-color-mode="${theme.mode}" `),

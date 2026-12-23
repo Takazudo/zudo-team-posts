@@ -292,7 +292,7 @@ try {
 	assert.equal(await used.count(), 1);
 	assert.match(
 		await used.innerText(),
-		/^Maps \/ Harbour proof · Used in 2 posts\n/,
+		/^Harbour proof\s+Maps · Used in 2 posts\n/,
 	);
 	assert.equal(await kit.getByText("No private images yet.").count(), 0);
 	assert.equal(await used.getByRole("button", { name: "Delete" }).count(), 0);
@@ -322,7 +322,7 @@ try {
 	await uploader.getByRole("button", { name: "Upload image" }).click();
 	const fresh = kit.locator("main article", { hasText: "港の校正 second" });
 	await fresh.waitFor();
-	assert.match(await fresh.innerText(), /proofs \/ 港の校正 second · Not used/);
+	assert.match(await fresh.innerText(), /港の校正 second\s+proofs · Not used/);
 	assert.match(
 		await fresh.locator("code").innerText(),
 		/^!\[港の校正 second\]\(asset:[\w-]+\)$/,

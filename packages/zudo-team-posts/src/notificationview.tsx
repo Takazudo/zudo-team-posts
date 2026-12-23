@@ -1,7 +1,7 @@
-import { page } from "./account.js";
 import type { Bindings, Identity } from "./auth.js";
 import { Icon } from "./icons.js";
 import { channels, notificationPreview, type Policy } from "./notifications.js";
+import { type Frame, problemPage } from "./shell.js";
 import { StudioMark } from "./studio.js";
 
 function SlackMark() {
@@ -35,31 +35,24 @@ function historyStatus(value: string) {
 		? value
 		: "unknown";
 }
-const reject = (status: number, message?: string) =>
-	new Response(
-		page(
-			<div class="tp account">
-				<main>
-					<h1>Settings unchanged</h1>
-					<p role="alert" tabindex={-1} autofocus>
-						{status === 409
-							? "Settings changed. Reload before saving."
-							: (message ??
-								"Check the channel, filters and disclosure acknowledgment.")}
-					</p>
-					<a href="/?view=slack">Reload settings</a>
-				</main>
-			</div>,
-		),
-		{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
-	);
 export async function notificationSettings(
 	request: Request,
 	env: Bindings,
 	me: Identity,
 	team: boolean,
-	shell: (content: Parameters<typeof page>[0]) => Response,
+	shell: Frame,
 ) {
+	const reject = (status: number, message?: string) =>
+		problemPage(
+			shell,
+			status,
+			"Settings unchanged",
+			status === 409
+				? "Settings changed. Reload before saving."
+				: (message ??
+						"Check the channel, filters and disclosure acknowledgment."),
+			{ href: "/?view=slack", label: "Reload settings" },
+		);
 	if (me.role !== "admin") return reject(403);
 	const db = env.DB;
 	const current =
@@ -233,13 +226,16 @@ export async function notificationSettings(
 					<div class="line">
 						<div>
 							<strong>
-								<Icon name="bot" /> Agent connections
+								<Icon name="bot" /> Your connected apps
 							</strong>
-							<em>Connection management is unavailable in this preview.</em>
+							<em>
+								Review or revoke the apps that act for you. Each member manages
+								their own.
+							</em>
 						</div>
-						<button type="button" class="push" disabled>
-							Manage
-						</button>
+						<a class="push" href="/connections">
+							Manage your apps <Icon name="chevron-right" />
+						</a>
 					</div>
 				</section>
 			</div>,

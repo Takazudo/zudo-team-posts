@@ -1,7 +1,5 @@
-import { page } from "./account.js";
 import { historyRequest, historyView } from "./history.js";
 import type { Bindings, Identity } from "./auth.js";
-import { ThemeButton, ThemeDialog } from "./theme.js";
 import { Elements } from "./blocks.js";
 import { type Article, ArticleError, memberArticles } from "./domain.js";
 import {
@@ -12,24 +10,22 @@ import {
 	OutlineDisclosure,
 	OutlineRail,
 	timestamp,
-	transitions,
 } from "./feedview.js";
 import { Icon } from "./icons.js";
 import { font } from "./inter.js";
 import { memberMedia } from "./media.js";
 import { notificationSettings } from "./notificationview.js";
-import { publicReading, released } from "./publication.js";
+import { released } from "./publication.js";
 import { publicSettings } from "./publicview.js";
-import { script } from "./resources.js";
-import { Bell, commentRequest, inboxRequest, unreadCount } from "./inbox.js";
+import { creation, type Frame, memberFrame, problemPage } from "./shell.js";
+import { commentRequest, inboxRequest } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
-import { Byline, Portrait, PostList, StudioMark } from "./studio.js";
+import { Byline, Portrait, PostList } from "./studio.js";
 import { memberLifecycle, type PostFilter } from "./lifecycle.js";
 import { articleView } from "./view.js";
 import {
 	EditorSettings,
 	historyHref,
-	SyncStatus,
 	writingRequest,
 	writingView,
 } from "./writer.js";
@@ -70,31 +66,6 @@ function credit(p: Omit<Article, "body">) {
 		/>
 	);
 }
-function creation() {
-	return (
-		<details>
-			<summary class="new-collection">
-				<Icon name="plus" />
-				New collection
-			</summary>
-			<form method="post">
-				<input
-					required
-					name="name"
-					placeholder="Collection name"
-					aria-label="Collection name"
-				/>
-				<select name="visibility" aria-label="Visibility">
-					<option value="public">Public · team only</option>
-					<option value="private">Private</option>
-				</select>
-				<button type="submit" name="action" value="create">
-					Create
-				</button>
-			</form>
-		</details>
-	);
-}
 function visibility(id: string, shared: number) {
 	return (
 		<form method="post">
@@ -130,7 +101,9 @@ function star(p: Omit<Article, "body">) {
 function upload(companion?: string) {
 	return (
 		<form method="post" enctype="multipart/form-data" data-upload="">
-			<output>PNG only · 8-bit RGB or RGBA, up to 5 MiB and 2 megapixels.</output>
+			<output>
+				PNG only · 8-bit RGB or RGBA, up to 5 MiB and 2 megapixels.
+			</output>
 			{companion ? (
 				<input type="hidden" name="companion" value={companion} />
 			) : (
@@ -157,38 +130,11 @@ function upload(companion?: string) {
 		</form>
 	);
 }
-const html = (
-	content: Parameters<typeof page>[0],
-	status = 200,
-	navigation = false,
-) =>
-	new Response(
-		status === 200
-			? page(content)
-					.replace(
-						"</head>",
-						() =>
-							'<link rel="stylesheet" href="/?view=typography">' +
-							(navigation ? transitions : "") +
-							"</head>",
-					)
-					.replace(
-						"</body>",
-						() =>
-							'<script id="reader:script" data-zfb-rerun>' +
-							script +
-							"</script></body>",
-					)
-			: page(content),
-		{
-			status,
-			headers: { "Content-Type": "text/html; charset=utf-8" },
-		},
-	);
+const toFeed = { href: "/?view=feed", label: "Team feed" };
 // One page for missing and hidden resources alike, so it reveals neither.
-function notFound(
+async function notFound(
 	request: Request,
-	framed?: (inside: Parameters<typeof page>[0]) => Response,
+	refusalFrame: () => Promise<Frame | undefined>,
 ) {
 	const browser =
 		request.method === "GET" &&
@@ -204,8 +150,16 @@ function notFound(
 			</a>
 		</section>
 	);
-	const res = framed ? framed(inside) : html(<main>{inside}</main>, 404);
-	return new Response(res.body, { status: 404, headers: res.headers });
+	const frame = await refusalFrame();
+	return frame
+		? frame(inside, { status: 404 })
+		: problemPage(
+				undefined,
+				404,
+				"Not available",
+				"This page does not exist, or you do not have access to it.",
+				toFeed,
+			);
 }
 export async function articlePage(
 	request: Request,
@@ -225,8 +179,12 @@ export async function articlePage(
 		q.set(key, value);
 		return "/?" + q;
 	};
-	// Assigned once the reader shell exists, so a refusal can reuse it.
-	let framed: ((inside: Parameters<typeof page>[0]) => Response) | undefined;
+	const teammate =
+		view === "profile" && id === me.id && params.get("as") === "team";
+	const framed = () => memberFrame(request, env, me, view ?? "feed", teammate);
+	// A refusal still answers when the frame itself cannot be read.
+	const refusalFrame = async () =>
+		(await framed().catch(() => undefined))?.render;
 	try {
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
@@ -328,13 +286,12 @@ export async function articlePage(
 			}
 			if (!rejected || view !== "post" || target !== id)
 				return rejected
-					? html(
-							<main>
-								<h1>Could not post the comment</h1>
-								<p>{rejected.problem}</p>
-								<a href="/?view=feed">Team feed</a>
-							</main>,
+					? problemPage(
+							await refusalFrame(),
 							rejected.status,
+							"Could not post the comment",
+							rejected.problem,
+							toFeed,
 						)
 					: new Response(null, {
 							status: 303,
@@ -343,217 +300,13 @@ export async function articlePage(
 		}
 		if (view === "typography" || view === "font") return typeAsset(view);
 		if (view === "media") return await media.get(id);
-		const mine = await api.profile(me.id);
-		const [unread, open] = await Promise.all([
-			unreadCount(env, request),
-			publicReading(env),
-		]);
-		const preview =
-			view === "profile" && id === me.id && params.get("as") === "team";
-		const own = me.id === id && !preview;
+		const { open, collections, render } = await framed();
+		const own = me.id === id && !teammate;
 		const visible = <T extends { shared: number }>(rows: T[]) =>
-			preview ? rows.filter((row) => row.shared) : rows;
-		const screen =
-			view === "post"
-				? "article"
-				: view === "profile" || view === "history"
-					? view
-					: "feed";
+			teammate ? rows.filter((row) => row.shared) : rows;
 		// A refused no-JS comment re-renders the post with its text at the failure status.
-		const settle = (res: Response) =>
-			rejected
-				? new Response(res.body, {
-						status: rejected.status,
-						headers: res.headers,
-					})
-				: res;
-		const shell = (inside: Parameters<typeof page>[0], hasOutline = false) =>
-			settle(
-				html(
-					<div
-						class="tp"
-						data-reader={me.id}
-						data-screen={settings ? "settings" : screen}
-						data-layout="blog"
-						data-outline={String(hasOutline)}
-					>
-						<a class="skip" href="#content">
-							Skip to content
-						</a>
-						<header data-zfb-transition-persist={"tp-header:" + me.id}>
-							<button
-								type="button"
-								hidden
-								data-menu=""
-								aria-label="Open navigation"
-								aria-haspopup="dialog"
-							>
-								<Icon name="menu" />
-							</button>
-							<a href="/?view=feed">
-								<StudioMark />
-								Team Posts
-							</a>
-							<a class="mobile-search" href="/?view=search" aria-label="Search">
-								<Icon name="search" />
-							</a>
-							<form action="/">
-								<Icon name="search" />
-								<input type="hidden" name="view" value="feed" />
-								<input
-									name="q"
-									aria-label="Search posts"
-									placeholder="Search posts…"
-									value={params.get("q") ?? ""}
-								/>
-							</form>
-							{view === "write" && <SyncStatus />}
-							<Bell unread={unread} />
-							<a href="/?view=assets" aria-label="Assets">
-								<Icon name="images" />
-							</a>
-							<ThemeButton />
-							<a class="new-post" href="/?view=write" aria-label="New post">
-								<Icon name="plus" />
-								<span>New post</span>
-							</a>
-							<a href={href("profile", me.id)} aria-label="My profile">
-								<Portrait
-									fallback="user-round"
-									person={{
-										id: me.id,
-										name: me.name,
-										image: mine.avatar
-											? "/account?image=" + encodeURIComponent(me.id)
-											: undefined,
-									}}
-								/>
-							</a>
-						</header>
-						<ThemeDialog member />
-						<dialog aria-label="Navigation" data-drawer="">
-							<form method="dialog">
-								<button type="submit">Close navigation</button>
-							</form>
-						</dialog>
-						<div
-							class="rail"
-							id="reader:rail"
-							data-zfb-transition-persist={
-								"tp-rail:" + me.id + ":" + me.role + (open ? ":public" : "")
-							}
-						>
-							<nav aria-label="Team">
-								<div class="line">
-									<StudioMark />
-									<span>
-										Team Posts
-										<small>
-											<Icon name={open ? "eye" : "lock"} />{" "}
-											{open ? "Public team" : "Private team"}
-										</small>
-									</span>
-									<button
-										hidden
-										type="button"
-										data-action="compact"
-										aria-label="Compact navigation"
-									>
-										<Icon name="chevrons-left" />
-									</button>
-								</div>
-								<a
-									href="/?view=feed"
-									aria-current={
-										view === "feed" || view === "post" ? "page" : undefined
-									}
-								>
-									<Icon name="house" />
-									Team feed
-								</a>
-								<a
-									href="/?view=starred"
-									aria-current={view === "starred" ? "page" : undefined}
-								>
-									<Icon name="star" />
-									Starred
-								</a>
-								<a
-									href="/?view=drafts"
-									aria-current={
-										["drafts", "write", "history"].includes(view ?? "")
-											? "page"
-											: undefined
-									}
-								>
-									<Icon name="file-pen-line" />
-									My posts
-								</a>
-								{me.role === "admin" && (
-									<a
-										href="/?view=team"
-										aria-current={settings ? "page" : undefined}
-									>
-										<Icon name="settings" />
-										Team settings
-									</a>
-								)}
-								{view !== "write" && (
-									<a href="/account">
-										<Icon name="settings" />
-										Your account
-									</a>
-								)}
-								<a href="/?view=assets">
-									<Icon name="bot" />
-									AI companions
-								</a>
-								<hr />
-								<strong>Collections</strong>
-								{visible(mine.collections).map((c) => (
-									<a href={href("collection", c.id)}>
-										<Icon name={c.shared ? "folder" : "folder-lock"} />
-										{c.name}
-										<span class="push">{c.total}</span>
-									</a>
-								))}
-								{creation()}
-								{view === "write" && (
-									<>
-										<a class="writer-profile" href={href("profile", me.id)}>
-											<Icon name="user-round" />
-											My profile
-										</a>
-										<a href="/account">
-											<Icon name="settings" />
-											Personal settings
-										</a>
-									</>
-								)}
-							</nav>
-						</div>
-						<button
-							hidden
-							type="button"
-							data-action="sidebar"
-							aria-label="Hide navigation"
-						>
-							<Icon name="chevron-left" />
-						</button>
-						<main id="content">
-							{inside}
-							<footer>
-								<a href="/?view=feed">Team feed</a> ·{" "}
-								<a href="/?view=starred">Starred</a> ·{" "}
-								<a href="/account">Your account</a>
-							</footer>
-						</main>
-					</div>,
-					200,
-					view !== "write" && view !== "settings",
-				),
-			);
-		framed = (inside) => shell(inside);
+		const shell: Frame = (inside, options) =>
+			render(inside, { status: rejected?.status, ...options });
 		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write")
 			return shell(
@@ -725,55 +478,71 @@ export async function articlePage(
 							<p>No private images yet.</p>
 						</div>
 					)}
-					{library.assets.map((a) => (
-						<article>
-							<img width="96" src={href("media", a.id)} alt={a.label} />
-							<p>
-								{a.folder} / {a.label} ·{" "}
-								{a.uses
-									? `Used in ${a.uses} ${a.uses === 1 ? "post" : "posts"}`
-									: "Not used"}
-							</p>
-							<code>
-								![{a.label}](asset:{a.id})
-							</code>
-							{!a.uses && (
-								<form method="post">
-									<input type="hidden" name="id" value={a.id} />
-									<button type="submit" name="action" value="delete">
-										Delete
-									</button>
-								</form>
-							)}
-						</article>
-					))}
+					<div class="library">
+						{library.assets.map((a) => (
+							<article>
+								<img width="96" src={href("media", a.id)} alt={a.label} />
+								<div>
+									<strong>
+										<bdi>{a.label}</bdi>
+									</strong>
+									<p>
+										{a.folder && (
+											<>
+												<bdi>{a.folder}</bdi> ·{" "}
+											</>
+										)}
+										{a.uses
+											? `Used in ${a.uses} ${a.uses === 1 ? "post" : "posts"}`
+											: "Not used"}
+									</p>
+									<code>
+										![{a.label}](asset:{a.id})
+									</code>
+								</div>
+								{!a.uses && (
+									<form method="post">
+										<input type="hidden" name="id" value={a.id} />
+										<button type="submit" name="action" value="delete">
+											Delete
+										</button>
+									</form>
+								)}
+							</article>
+						))}
+					</div>
 					<h2>AI companions</h2>
 					{!library.companions.length && (
 						<div class="empty-list">
 							<p>No AI companions yet.</p>
 						</div>
 					)}
-					{library.companions.map((c) => (
-						<article>
-							<Portrait
-								person={{
-									id: c.id,
-									name: c.name,
-									image: c.image ? href("media", c.image) : undefined,
-								}}
-							/>
-							<bdi>{c.name}</bdi>
-							{upload(c.id)}
-							{c.image && (
-								<form method="post">
-									<input type="hidden" name="id" value={c.id} />
-									<button type="submit" name="action" value="clear">
-										Remove image
-									</button>
-								</form>
-							)}
-						</article>
-					))}
+					<div class="library companions">
+						{library.companions.map((c) => (
+							<article>
+								<Portrait
+									fallback="bot"
+									person={{
+										id: c.id,
+										name: c.name,
+										image: c.image ? href("media", c.image) : undefined,
+									}}
+								/>
+								<strong>
+									<bdi>{c.name}</bdi>
+								</strong>
+								{c.image && (
+									<form method="post">
+										<input type="hidden" name="id" value={c.id} />
+										<button type="submit" name="action" value="clear">
+											Remove image
+										</button>
+									</form>
+								)}
+								{upload(c.id)}
+							</article>
+						))}
+					</div>
 				</>,
 			);
 		}
@@ -880,7 +649,7 @@ export async function articlePage(
 					</OutlineRail>
 					<details open={params.has("save")}>
 						<summary id="save">Save to collection</summary>
-						{visible(mine.collections).map((c) => (
+						{collections.map((c) => (
 							<form method="post">
 								<input type="hidden" name="id" value={id} />
 								<input type="hidden" name="collection" value={c.id} />
@@ -923,7 +692,7 @@ export async function articlePage(
 						</details>
 					)}
 				</>,
-				outline.length > 0,
+				{ outline: outline.length > 0 },
 			);
 		}
 		const profile = view === "profile" ? await api.profile(id) : null;
@@ -995,13 +764,13 @@ export async function articlePage(
 							{me.id === id && (
 								<div class="profile-actions">
 									<a
-										href={href("profile", id) + (preview ? "" : "&as=team")}
+										href={href("profile", id) + (teammate ? "" : "&as=team")}
 										class="line"
 									>
 										<Icon name="eye" />
-										{preview ? "Exit preview" : "View as teammate"}
+										{teammate ? "Exit preview" : "View as teammate"}
 									</a>
-									{!preview && (
+									{!teammate && (
 										<a href="/account" class="line">
 											<Icon name="pencil" />
 											Edit profile
@@ -1074,7 +843,7 @@ export async function articlePage(
 					<div
 						data-outlet={
 							profile
-								? "profile:" + profile.id + (preview ? ":team" : "")
+								? "profile:" + profile.id + (teammate ? ":team" : "")
 								: collection
 									? "collection:" + collection.id
 									: "feed"
@@ -1135,14 +904,14 @@ export async function articlePage(
 		);
 	} catch (error) {
 		if (!(error instanceof ArticleError)) throw error;
-		if (error.code === "unavailable") return notFound(request, framed);
-		return html(
-			<main>
-				<h1>Could not complete the request</h1>
-				<p>{error.message}</p>
-				<a href="/?view=feed">Team feed</a>
-			</main>,
+		if (error.code === "unavailable")
+			return await notFound(request, refusalFrame);
+		return problemPage(
+			await refusalFrame(),
 			error.code === "invalid" ? 400 : 409,
+			"Could not complete the request",
+			error.message,
+			toFeed,
 		);
 	}
 }

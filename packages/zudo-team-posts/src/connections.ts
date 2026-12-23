@@ -13,7 +13,14 @@ import { brandHead, connectionCodeError, connectionSignIn } from "./account.js";
 import { gateMessages, mcpSignInAllowed, type SiteAccess } from "./gate.js";
 import type { Grant } from "./domain.js";
 
-import { type Client, clientFor, permissions } from "./registry.js";
+import { connectionDetails, connectionList } from "./connectionview.js";
+import {
+	type Client,
+	clientFor,
+	descriptions,
+	permissions,
+} from "./registry.js";
+import { memberFrame, problemPage } from "./shell.js";
 const resources = ["/api/mcp", "/api/v1"];
 const offlineAccess = "offline_access";
 const tokenLife = 900000;
@@ -142,20 +149,11 @@ interface Connection {
 	last_used: number | null;
 	requests: number;
 }
-const descriptions = {
-	read: "Read published team articles",
-	draft: "Create and edit drafts for this app",
-	publish:
-		"Publish articles to the team, including first-publication notifications",
-};
-function when(time: number) {
-	return new Date(time).toISOString().slice(0, 16).replace("T", " ") + " UTC";
-}
-function details(c: Connection) {
-	const scopes = permissions.filter((p) => c.scopes.split(" ").includes(p));
-	return `<p>${escapeHtml(c.resource)}</p>
- <ul>${scopes.map((p) => `<li>${descriptions[p]}</li>`).join("")}</ul>
- <p>Last used: ${c.last_used ? when(c.last_used) : "never"}<br>Expires: ${when(c.expires)}</p>`;
+/** A page in the member frame brings its own policy for the frame's scripts. */
+function framed(response: Response) {
+	for (const [name, value] of Object.entries(headers))
+		if (!response.headers.has(name)) response.headers.set(name, value);
+	return response;
 }
 async function connections(request: Request, env: Bindings, member: Identity) {
 	const params = new URL(request.url).searchParams;
@@ -177,47 +175,35 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 			.all<Connection>()
 	).results;
 	const current = rows.find((c) => c.id === manage);
+	const { render } = await memberFrame(request, env, member, "account");
 	if (manage && !current)
-		return page(
-			"Connection unavailable",
-			'<p role="alert" tabindex="-1" autofocus>This connection has expired or is no longer available.</p><a href="/connections">Back to connections</a>',
-			404,
+		return framed(
+			problemPage(
+				render,
+				404,
+				"Connection unavailable",
+				"This connection has expired or is no longer available.",
+				{ href: "/connections", label: "Back to connections" },
+			),
 		);
-	if (current && !post) {
-		const id = escapeHtml(current.id);
-		return page(
-			"Manage connection",
-			`<section class="box"><h2 tabindex="-1" autofocus>${escapeHtml(current.client)}</h2>
- ${details(current)}
- <p id="consequence">Revoking access stops this connection immediately. Existing articles stay in the team. To reconnect, you’ll need to approve access again.</p>
- <form method="post" class="line"><a href="/connections?focus=${id}">Cancel</a>
- <button class="primary" name="confirm" value="${id}" aria-describedby="consequence">Confirm revocation</button></form></section>`,
-		);
-	}
-	let status = "";
-	if (current && post) {
+	if (current && !post) return framed(connectionDetails(render, current));
+	if (current) {
 		const result = await db
 			.prepare("DELETE FROM tp_connections WHERE id=? AND member=?")
 			.bind(current.id, member.id)
 			.run();
 		if (result.meta.changes !== 1) return error(404, "unavailable");
-		status = `<p id="feedback" role="status" tabindex="-1" autofocus>Access revoked for ${escapeHtml(current.client)}.</p>`;
 	}
-	const cards = rows
-		.filter((c) => c !== current)
-		.map((c) => {
-			const id = escapeHtml(c.id);
-			const channel = c.resource.endsWith("/api/mcp") ? "MCP" : "REST";
-			const access = escapeHtml(c.scopes.split(" ").join(", "));
-			return `<div class="line"><div class="identity"><strong>${escapeHtml(c.client)} · ${channel}</strong>
- <p>${access} · via ${escapeHtml(member.name)}<br>Last used: ${c.last_used ? when(c.last_used) : "never"}<br>Expires: ${when(c.expires)}</p></div>
- <a class="push" href="/connections?manage=${id}" aria-label="Manage ${escapeHtml(c.client)} ${channel} · ${access}"${params.get("focus") === c.id && !post ? " autofocus" : ""}>Manage</a></div>`;
-		});
-	return page(
-		"Connections",
-		`${status}<p>Signed in as ${escapeHtml(member.name)}</p>
- <p>Each connection gives one app access on your behalf. Manage a connection to review or revoke its permissions.</p>
- <a href="/account">Personal settings</a><section class="box" aria-label="Connected agents">${cards.join("") || "<p>No active connections.</p>"}</section>`,
+	return framed(
+		connectionList(
+			render,
+			member,
+			rows.filter((c) => c !== current),
+			{
+				focus: post ? null : params.get("focus"),
+				revoked: current?.client,
+			},
+		),
 	);
 }
 

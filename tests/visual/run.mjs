@@ -161,6 +161,11 @@ async function applyState(page, state) {
 		await page.getByRole("button", { name: "Open navigation" }).click();
 		await page.locator("dialog[data-drawer][open]").waitFor();
 	}
+	if (state === "new-collection") {
+		const menu = page.getByRole("button", { name: "Open navigation" });
+		if (await menu.isVisible()) await menu.click();
+		await page.locator("nav summary", { hasText: "New collection" }).click();
+	}
 	if (state === "theme") {
 		await page.getByRole("button", { name: "Theme", exact: true }).click();
 		await page.getByRole("dialog", { name: "Theme" }).waitFor();

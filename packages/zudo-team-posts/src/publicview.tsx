@@ -20,6 +20,7 @@ import {
 	released,
 } from "./publication.js";
 import { integrity, script } from "./resources.js";
+import { type Frame, problemPage } from "./shell.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
 import { articleView } from "./view.js";
 import { navigationHash } from "./writerbundle.js";
@@ -32,23 +33,16 @@ export async function publicSettings(
 	request: Request,
 	env: Bindings,
 	me: Identity,
-	shell: (children: Content) => Response,
+	shell: Frame,
 ) {
 	if (me.role !== "admin") return new Response(null, { status: 403 });
 	const error = (status: number) =>
-		new Response(
-			page(
-				<div class="tp account">
-					<main>
-						<h1>Public reading unchanged</h1>
-						<p role="alert" tabindex={-1} autofocus>
-							Review the latest settings before trying again.
-						</p>
-						<a href={settings}>Reload public reading</a>
-					</main>
-				</div>,
-			),
-			{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
+		problemPage(
+			shell,
+			status,
+			"Public reading unchanged",
+			"Review the latest settings before trying again.",
+			{ href: settings, label: "Reload public reading" },
 		);
 	if (request.method === "POST") {
 		const status = await decide(request, env, me);

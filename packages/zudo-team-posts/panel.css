@@ -90,11 +90,7 @@ body:has(.tp) {
 		var(--inserted) 8%,
 		var(--theme-code)
 	);
-	--theme-deleted-row: color-mix(
-		in srgb,
-		var(--deleted) 8%,
-		var(--theme-code)
-	);
+	--theme-deleted-row: color-mix(in srgb, var(--deleted) 8%, var(--theme-code));
 	--inserted-row: var(
 		--zfb-hi-ins-bg,
 		var(--theme-inserted-row, light-dark(#e2e5e2, #303534))
@@ -511,7 +507,7 @@ body:has(.tp) {
 .tp .line {
 	flex-wrap: wrap;
 }
-.tp[data-screen="personal"] main,
+.tp[data-screen="personal"]:not([data-reader]) main,
 .tp[data-screen="settings"] main {
 	max-width: 908px;
 }
@@ -1012,7 +1008,7 @@ body:has(.tp) {
 	max-width: 450px;
 }
 .tp [data-action="preview"],
-.tp[data-screen="settings"] .push {
+.tp[data-screen="settings"] main .push {
 	border: 1px solid var(--rule);
 	padding: 8px 14px;
 	border-radius: var(--radius-md);
@@ -1430,28 +1426,31 @@ body:has(.tp) {
 	display: inline;
 	padding: 0;
 }
-.tp.account .fields button:not(.primary) {
+:is(.tp.account, .tp .account) .fields button:not(.primary) {
 	border-color: var(--rule);
 }
-.tp.account section {
+:is(.tp.account, .tp .account) section {
 	margin-top: 24px;
 }
-.tp.account :target,
-.tp.account #feedback {
+:is(.tp.account, .tp .account) :target,
+:is(.tp.account, .tp .account) #feedback {
 	scroll-margin-top: calc(var(--bar) + 14px);
 }
-.tp.account #feedback:focus {
+:is(.tp.account, .tp .account) output#feedback {
+	display: block;
+}
+:is(.tp.account, .tp .account) #feedback:focus {
 	outline: 3px solid var(--key);
 	outline-offset: 4px;
 }
-.tp.account .identity {
+:is(.tp.account, .tp .account) .identity {
 	flex: 1 1 205px;
 }
-.tp.account .portrait {
+:is(.tp.account, .tp .account) .portrait {
 	width: 50px;
 	height: 50px;
 }
-.tp.account dialog {
+:is(.tp.account, .tp .account) dialog {
 	width: min(460px, 94vw);
 	max-width: 94vw;
 	max-height: 88dvh;
@@ -1462,42 +1461,42 @@ body:has(.tp) {
 	color: var(--text);
 	box-shadow: 0 22px 72px #0003;
 }
-.tp.account dialog::backdrop {
+:is(.tp.account, .tp .account) dialog::backdrop {
 	background: var(--scrim);
 	backdrop-filter: blur(3px);
 }
-html:has(.tp.account dialog[open]) {
+html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	overflow: hidden;
 }
-.tp.account dialog .line {
+:is(.tp.account, .tp .account) dialog .line {
 	padding: 0;
 	border: 0;
 }
-.tp.account dialog h2 {
+:is(.tp.account, .tp .account) dialog h2 {
 	margin: 0;
 	font-size: 20px;
 	line-height: 27px;
 }
-.tp.account dialog .dismiss {
+:is(.tp.account, .tp .account) dialog .dismiss {
 	width: 34px;
 	height: 34px;
 	justify-content: center;
 	font-size: 23px;
 	color: var(--sub);
 }
-.tp.account .fields {
+:is(.tp.account, .tp .account) .fields {
 	display: grid;
 	margin-top: 17px;
 	gap: 15px;
 }
-.tp.account .fields label {
+:is(.tp.account, .tp .account) .fields label {
 	display: grid;
 	gap: 7px;
 	font-size: 14.48px;
 	line-height: 21.72px;
 	font-weight: 600;
 }
-.tp.account .fields :is(input, textarea, select) {
+:is(.tp.account, .tp .account) .fields :is(input, textarea, select) {
 	width: 100%;
 	height: 45px;
 	padding: 10px 12px;
@@ -1508,43 +1507,43 @@ html:has(.tp.account dialog[open]) {
 	font: 400 15.2px / 22.8px var(--font-sans, Inter, system-ui, sans-serif);
 	cursor: text;
 }
-.tp.account .fields input::placeholder,
+:is(.tp.account, .tp .account) .fields input::placeholder,
 .tp header input[name="q"]:read-write::placeholder,
 .tp[data-reader] :is(input, textarea):read-write::placeholder {
 	color: var(--sub);
 	opacity: 1;
 }
-.tp.account .fields select {
+:is(.tp.account, .tp .account) .fields select {
 	cursor: pointer;
 }
-.tp.account .fields select:disabled {
+:is(.tp.account, .tp .account) .fields select:disabled {
 	cursor: default;
 	color: var(--sub);
 }
-.tp.account .fields textarea {
+:is(.tp.account, .tp .account) .fields textarea {
 	height: 90px;
 	resize: vertical;
 }
-.tp.account .fields p {
+:is(.tp.account, .tp .account) .fields p {
 	margin: 0;
 	font-size: 14.96px;
 	line-height: 23.936px;
 }
-.tp.account .dialog-actions {
+:is(.tp.account, .tp .account) .dialog-actions {
 	margin-top: 24px;
 	justify-content: flex-end;
 }
-.tp.account .dialog-actions button {
+:is(.tp.account, .tp .account) .dialog-actions button {
 	min-height: 39px;
 	padding: 8px 14px;
 	font-size: 14px;
 	font-weight: 600;
 }
-.tp.account .dialog-actions button:first-child {
+:is(.tp.account, .tp .account) .dialog-actions button:first-child {
 	border-color: var(--rule);
 }
 @media (max-width: 740px) {
-	.tp.account dialog {
+	:is(.tp.account, .tp .account) dialog {
 		padding: 16px 17px 19px;
 	}
 }
@@ -3036,39 +3035,7 @@ html.writing-full {
 	}
 }
 
-.tp.account .member-nav {
-	flex-direction: row;
-	height: auto;
-	padding: 0;
-	overflow: visible;
-	align-items: center;
-	gap: 18px;
-	flex-wrap: wrap;
-	border-bottom: 1px solid var(--rule);
-	margin: 2px 0 16px;
-}
-.tp.account .member-nav a {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	padding: 9px 1px 10px;
-	color: var(--sub);
-	text-decoration: none;
-	position: relative;
-}
-.tp.account .member-nav a[aria-current] {
-	color: var(--key);
-	font-weight: 700;
-}
-.tp.account .member-nav a[aria-current]::after {
-	content: "";
-	position: absolute;
-	inset: auto 0 -1px;
-	height: 2px;
-	border-radius: 2px;
-	background: var(--key);
-}
-.tp.account .inv-tools {
+:is(.tp.account, .tp .account) .inv-tools {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -3076,22 +3043,22 @@ html.writing-full {
 	margin: 0 0 12px;
 	flex-wrap: wrap;
 }
-.tp.account .inv-tools h3,
-.tp.account .inv-empty h3 {
+:is(.tp.account, .tp .account) .inv-tools h3,
+:is(.tp.account, .tp .account) .inv-empty h3 {
 	font-size: 1rem;
 	margin: 0;
 }
-.tp.account .inv-tools select {
+:is(.tp.account, .tp .account) .inv-tools select {
 	border-color: var(--edge);
 	background: var(--base);
 	color: inherit;
 	min-height: 40px;
 }
-.tp.account #invitations ul {
+:is(.tp.account, .tp .account) #invitations ul {
 	margin: 0;
 	list-style: none;
 }
-.tp.account .inv-item {
+:is(.tp.account, .tp .account) .inv-item {
 	display: grid;
 	grid-template-columns: minmax(0, 1.35fr) minmax(8em, 1fr) auto;
 	align-items: center;
@@ -3099,73 +3066,73 @@ html.writing-full {
 	padding: 14px 0;
 	overflow-wrap: anywhere;
 }
-.tp.account .inv-item + .inv-item {
+:is(.tp.account, .tp .account) .inv-item + .inv-item {
 	border-top: 1px solid var(--rule);
 }
-.tp.account .inv-item > div > p {
+:is(.tp.account, .tp .account) .inv-item > div > p {
 	margin: 0;
 	font-size: 0.875rem;
 }
-.tp.account .inv-state {
+:is(.tp.account, .tp .account) .inv-state {
 	font-size: 0.875rem;
 }
-.tp.account .inv-status {
+:is(.tp.account, .tp .account) .inv-status {
 	font-weight: 700;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
 }
-.tp.account .inv-status.pending {
+:is(.tp.account, .tp .account) .inv-status.pending {
 	color: var(--key);
 }
-.tp.account .inv-status.accepted {
+:is(.tp.account, .tp .account) .inv-status.accepted {
 	color: var(--green);
 }
-.tp.account .inv-status.expired {
+:is(.tp.account, .tp .account) .inv-status.expired {
 	color: var(--amber);
 }
-.tp.account .inv-status.cancelled {
+:is(.tp.account, .tp .account) .inv-status.cancelled {
 	color: var(--sub);
 }
-.tp.account .inv-actions {
+:is(.tp.account, .tp .account) .inv-actions {
 	display: flex;
 	justify-content: flex-end;
 	align-items: center;
 	gap: 5px;
 	flex-wrap: wrap;
 }
-.tp.account .inv-actions > button {
+:is(.tp.account, .tp .account) .inv-actions > button {
 	min-height: 40px;
 }
-.tp.account .inv-note {
+:is(.tp.account, .tp .account) .inv-note {
 	font-size: 0.875rem;
 	line-height: 1.55;
 }
-.tp.account .inv-empty {
+:is(.tp.account, .tp .account) .inv-empty {
 	padding: 20px;
 	text-align: center;
 }
 @media (max-width: 700px) {
-	.tp.account .inv-item {
+	:is(.tp.account, .tp .account) .inv-item {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
 		gap: 6px 8px;
 	}
-	.tp.account .inv-state {
+	:is(.tp.account, .tp .account) .inv-state {
 		text-align: right;
 	}
-	.tp.account .inv-actions {
+	:is(.tp.account, .tp .account) .inv-actions {
 		grid-column: 1 / -1;
 		justify-content: flex-start;
 	}
-	.tp.account .inv-actions:empty {
+	:is(.tp.account, .tp .account) .inv-actions:empty {
 		display: none;
 	}
 }
 @media (max-width: 350px) {
-	.tp.account .inv-item {
+	:is(.tp.account, .tp .account) .inv-item {
 		display: block;
 	}
-	.tp.account .inv-state {
+	:is(.tp.account, .tp .account) .inv-state {
 		text-align: left;
 		margin-top: 4px;
 	}
@@ -3751,19 +3718,28 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding: 9px 16px;
 	border-radius: var(--radius-md);
 }
-.tp .post-tabs,
-.tp .pref-tabs {
+/* A row of tabs scrolls sideways when it is too narrow, without a scrollbar. */
+.tp :is(.post-tabs, .pref-tabs, .member-nav) {
 	display: flex;
 	align-items: stretch;
 	gap: 25px;
 	margin-top: 23px;
-	border-bottom: 1px solid var(--rule);
+	box-shadow: inset 0 -1px var(--rule);
 	flex-direction: row;
 	height: auto;
 	padding: 0;
+	overflow: auto hidden;
+	scrollbar-width: none;
 }
-.tp .post-tabs a,
-.tp .pref-tabs a {
+.tp :is(.post-tabs, .pref-tabs, .member-nav)::-webkit-scrollbar {
+	display: none;
+}
+.tp :is(.post-tabs, .pref-tabs, .member-nav) a:focus-visible {
+	outline-offset: -3px;
+}
+.tp main :is(.post-tabs, .pref-tabs, .member-nav) a {
+	flex: none;
+	text-decoration: none;
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
@@ -3773,7 +3749,6 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding: 10px 2px 12px;
 	white-space: nowrap;
 	border-bottom: 2px solid transparent;
-	margin-bottom: -1px;
 	border-radius: 0;
 	background: none;
 }
@@ -3784,7 +3759,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	text-align: center;
 	font-size: 12px;
 }
-.tp :is(.post-tabs, .pref-tabs) a[aria-current="page"] {
+.tp main :is(.post-tabs, .pref-tabs, .member-nav) a[aria-current="page"] {
 	color: var(--key);
 	border-bottom-color: var(--key);
 	background: none;
@@ -3910,7 +3885,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	margin: 20px 0 30px;
 	gap: 26px;
 }
-.tp .pref-tabs a {
+.tp main .pref-tabs a {
 	font-size: 15px;
 }
 .tp .back-to-post {
@@ -5627,35 +5602,36 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 
 /* Private images upload form and collection visibility toggle. */
-.tp main > form[data-upload] {
+.tp main form[data-upload] {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	margin: 8px 0 20px;
+	margin: 16px 0 20px;
 	border: 1px solid var(--rule);
 	border-radius: var(--radius-surface);
 	padding: 12px 16px;
 	background: var(--soft);
 	font-size: 14px;
 }
-.tp main > form[data-upload] output {
+.tp main form[data-upload] output {
 	flex: 1 0 100%;
 	color: var(--sub);
 }
-.tp main > form[data-upload] input:not([type="file"]) {
+.tp main form[data-upload] input:not([type="file"]) {
 	flex: 1 1 160px;
 	border: 1px solid var(--edge);
-	border-radius: var(--radius-surface);
+	border-radius: var(--radius-lg);
 	padding: 6px 10px;
 	background: var(--base);
 	color: var(--text);
 }
-.tp main > form[data-upload] input[type="file"] {
-	flex: 1 1 100%;
+.tp main form[data-upload] input[type="file"] {
+	flex: 1 1 220px;
 	min-width: 0;
+	padding-inline: 0;
 }
-.tp main > form[data-upload] button,
+.tp main form[data-upload] button,
 .tp main > form:has(> button[value="visibility"]) button {
 	border-color: var(--rule);
 	padding: 4px 10px;
@@ -5764,12 +5740,233 @@ html[data-zfb-transition] [data-arriving="2"] {
 	line-height: 1.4;
 	color: var(--sub);
 }
-.tp.account #theme .fields {
+:is(.tp.account, .tp .account) #theme .fields {
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 	align-items: end;
 }
-.tp.account #theme .fields button {
+:is(.tp.account, .tp .account) #theme .fields button {
 	justify-self: start;
 	height: 45px;
 	padding-inline: 16px;
+}
+
+/* Rows of the settings pages: text, then one control. */
+.tp .outlined {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	flex: none;
+	min-height: 38px;
+	padding: 7px 14px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-md);
+	font-size: 14px;
+	font-weight: 550;
+	color: var(--text);
+}
+.tp .outlined svg {
+	width: 16px;
+	height: 16px;
+}
+.tp .personal.account {
+	container-type: inline-size;
+}
+.tp .setting-row {
+	display: flex;
+	align-items: center;
+	gap: 14px 18px;
+}
+.tp .setting-row > :is(div, span:not(.portrait)) {
+	flex: 1;
+}
+.tp .setting-row + .setting-row {
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid var(--rule);
+}
+.tp .setting-row strong {
+	font-weight: 600;
+}
+.tp .setting-row em {
+	margin: 2px 0 0;
+}
+.tp .setting-row > input[type="checkbox"] {
+	flex: none;
+	margin: 0;
+}
+.tp[data-reader] .personal.account .setting-row > button {
+	flex: none;
+	gap: 7px;
+	min-height: 38px;
+	padding: 7px 14px;
+	border: 1px solid var(--rule);
+	font-size: 14px;
+	font-weight: 550;
+}
+.tp[data-reader] .personal.account .setting-row > button svg {
+	width: 16px;
+	height: 16px;
+}
+.tp[data-reader] .personal.account .box .primary {
+	padding: 8px 16px;
+	font-weight: 600;
+	color: var(--on-fill);
+}
+.tp[data-reader] .personal.account .box .primary:hover {
+	background: var(--key-hover);
+}
+@container (max-width: 480px) {
+	.tp div.setting-row:not(.box, :has(> .portrait)),
+	.tp form.setting-row {
+		flex-direction: column;
+		align-items: start;
+	}
+}
+.tp .section-heading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin-top: 44px;
+}
+.tp .section-heading h2 {
+	flex: 1 1 auto;
+	margin: 0;
+}
+.tp .section-heading > button {
+	min-height: 38px;
+	margin: 0;
+	padding: 7px 14px;
+	border: 1px solid var(--rule);
+	font-size: 14px;
+	font-weight: 550;
+}
+.tp .personal #members .pref-tabs {
+	margin: 10px 0 16px;
+}
+.tp .personal.account #feedback a {
+	color: var(--key);
+	text-decoration: underline;
+}
+.tp .personal .back-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	margin: 0 0 8px -4px;
+	padding: 4px 8px 4px 0;
+	font-size: 14px;
+	color: var(--key);
+}
+.tp .personal.account .box :is(ul, .line:last-child) {
+	margin-bottom: 0;
+}
+.tp .personal.account .box .line:last-child {
+	padding-bottom: 0;
+}
+.tp .personal.account .box > .line:first-child {
+	padding-top: 0;
+}
+
+.tp main .library + h2 {
+	margin-top: 36px;
+}
+/* Images and companions: picture, text and actions in one row each. */
+.tp .library article {
+	display: grid;
+	grid-template-columns: 96px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px 18px;
+	padding: 16px 0;
+}
+.tp .library article:last-child {
+	border-bottom: 0;
+}
+.tp .library img[width] {
+	display: block;
+	max-height: 96px;
+	object-fit: contain;
+	background: var(--soft);
+}
+.tp .library :is(strong, p) {
+	margin: 0;
+	font-size: 15px;
+}
+.tp .library p {
+	font-size: 14px;
+}
+.tp .library code {
+	font-size: 12.5px;
+	color: var(--sub);
+}
+.tp .library article > form:not([data-upload]) button {
+	min-height: 36px;
+	border-color: var(--rule);
+	padding: 6px 12px;
+	font-size: 14px;
+}
+.tp .library.companions article {
+	grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+.tp .library.companions .portrait {
+	width: 40px;
+	height: 40px;
+}
+.tp main .library form[data-upload] {
+	grid-column: 2 / -1;
+	margin: 0;
+}
+@media (max-width: 690px) {
+	.tp .library article {
+		grid-template-columns: 72px minmax(0, 1fr);
+	}
+	.tp .library img[width] {
+		width: 72px;
+	}
+	.tp .library article > form:not([data-upload]) {
+		grid-column: 2;
+		justify-self: start;
+	}
+	.tp main .library form[data-upload] {
+		grid-column: 1 / -1;
+	}
+}
+
+/* The same small form in the rail, the drawer, a profile and "Save to collection". */
+.tp form.collection-form {
+	display: grid;
+	gap: 8px;
+	padding: 4px 12px 12px;
+}
+.tp main form.collection-form {
+	display: flex;
+	flex-wrap: wrap;
+	padding: 6px 0 12px;
+}
+.tp .collection-form :is(input, select) {
+	width: 100%;
+	border: 1px solid var(--edge);
+	padding: 7px 10px;
+	background: var(--base);
+	font-size: 14px;
+}
+.tp main .collection-form :is(input, select) {
+	flex: 1 1 180px;
+	width: auto;
+}
+.tp .collection-form input {
+	cursor: text;
+}
+.tp .collection-form button.primary {
+	justify-content: center;
+	padding: 7px 14px;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--on-fill);
+}
+:is(.tp.account, .tp .account) .fields > button {
+	justify-content: center;
+}
+.tp main .search-form,
+.tp .notifications.public-settings > .box {
+	margin-top: 16px;
 }

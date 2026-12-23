@@ -129,7 +129,7 @@ try {
 	const pair = candidate
 		? JSON.parse(readFileSync(join(candidate, "manifest.json"))).packages
 		: packPair(root);
-	assert.equal(pair[0].files.length, 113);
+	assert.equal(pair[0].files.length, 117);
 	for (const path of [
 		"dist/google.js",
 		"dist/google.d.ts",
@@ -164,6 +164,8 @@ try {
 		"dist/notation.js",
 		"dist/view.js",
 		"dist/highlight.js",
+		"dist/shell.js",
+		"dist/connectionview.js",
 		"dist/gate.js",
 		"dist/gate.d.ts",
 	])

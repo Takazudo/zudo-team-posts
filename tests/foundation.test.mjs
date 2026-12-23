@@ -14,13 +14,13 @@ import assert from "node:assert/strict";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
 import { fakeDelivery } from "../examples/local/bindings.ts";
 import { handle } from "../packages/zudo-team-posts/dist/server.js";
-import { headScript } from "../packages/zudo-team-posts/dist/theme.js";
 import "./protocol.test.mjs";
 import "./lifecycle.test.mjs";
 import "./history.test.mjs";
 import "./comments.test.mjs";
 import "./preferences.test.mjs";
 import "./theme.test.mjs";
+import "./frame.test.mjs";
 import "./autosave.test.mjs";
 import "./git-capture.test.mjs";
 import "./git-delivery.test.mjs";
@@ -254,7 +254,11 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 	await status(render("home", member), 200);
 	assert.equal(viewsSeen[0].accountHref, "/account");
 	assert.equal(viewsSeen[0].viewer.id, memberId);
-	await status(render("account", member), 200);
+	// A custom account view is the whole page; the frame is the default view's.
+	assert.doesNotMatch(
+		await (await status(render("account", member), 200)).text(),
+		/class="rail"/,
+	);
 	assert.deepEqual(viewsSeen[1].members, []);
 	await status(render("account", admin), 200);
 	assert.equal(viewsSeen[2].members.length, 2);
@@ -288,13 +292,7 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 	);
 	const profile = await (await status(get("/account", member), 200)).text();
 	assert.match(profile, /日本語/);
-	assert.doesNotMatch(
-		profile.replace(
-			/<script defer integrity="sha256-[a-zA-Z0-9+/]+=*" src="\/\?view=write&amp;action=preference"><\/script>/,
-			"",
-		).replace(`<script>${headScript}</script>`, ""),
-		/Manage members|invite-dialog|@example.test|<script/,
-	);
+	assert.doesNotMatch(profile, /Manage members|invite-dialog|@example.test/);
 	assert.match(profile, /commandfor="profile-dialog" command="show-modal"/);
 	assert.match(profile, /commandfor="profile-dialog" command="close"/);
 	const image = "/account?image=" + memberId;
