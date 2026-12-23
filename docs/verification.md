@@ -16,7 +16,7 @@ Legend: **✓** covered by an assertion in CI · **◐** partial (one path, one 
 | Unit + workerd integration | `pnpm test` = `node --test tests/foundation.test.mjs`, which imports every other `tests/*.test.mjs` except `release` and `oidc-pair` | verify | 51 tests; Miniflare D1/R2 via `scripts/local.mjs` |
 | Package boundary | `pnpm boundary` (`scripts/boundary.mjs`) | verify | public assets allowlist, tarball install outside the checkout, exports load |
 | Cloudflare dry run | `pnpm dry-run` | verify | `cf deploy --prebuilt --mode preview --dry-run`, no account |
-| Browser (Chromium) | `pnpm browser` = `browser.mjs` (+`reading.mjs`), `writing.mjs`, `history.mjs`, `comments.mjs`, `notifications-browser.mjs`, `transitions.mjs` | verify | Playwright 1.58.2, system Chrome in CI |
+| Browser (Chromium) | `pnpm browser` = `browser.mjs` (+`reading.mjs`), `writing.mjs`, `pictures-browser.mjs`, `history.mjs`, `comments.mjs`, `notifications-browser.mjs`, `transitions.mjs` | verify | Playwright 1.58.2, system Chrome in CI |
 | Public before/after diff | `tests/public-visual.mjs` | **M** | needs two built checkouts (`TEAM_POSTS_BASE`); not in any script or workflow |
 | Theme/Studio browser | `pnpm themes` = `themes.mjs`, `studio.mjs` | verify | needs `pnpm run catalog`; documented in `scripts/studio.md` |
 | Initializer | `pnpm --filter create-zudo-team-posts test`, `packages/create-zudo-team-posts/test/consumer.js` | `initializer.yml` | scaffold + fresh npm consumer |
@@ -69,7 +69,7 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 | History diff and restore | ✓ | ◐ | – | – | – | – | ✓ denied | SSR, form POST | success, denied, Japanese | history.test (4), history.mjs |
 | Search | ◐ | ◐ | – | – | ✗ | – | – | SSR | success | writing.mjs opens `view=search`; **✗** empty and long-query states, no permission assertions |
 | Feed, post, starred, collections, bookmarks | ✓ | ✓ | – | – | – | ◐ | – | SSR, form POST | success | reading.mjs, articles.test; **✗** `view=collection`, `view=assets` pages unvisited |
-| Images: upload, private R2, JPEG/WebP, companion portrait | ✓ | ✓ | – | ◐ | ✓ public PNG | ◐ | ✓ denied | form POST, images | success, in-use, denied | articles.test, reading.mjs, public.test |
+| Images: upload, private R2, JPEG/WebP, shrinking large files, companion portrait | ✓ | ✓ | – | ◐ | ✓ public PNG | ◐ | ✓ denied | form POST, fetch, images | success, resized, unsupported, too large, unreadable, in-use, denied | images.test, pictures-browser.mjs (dialog, paste, drop, Assets page), articles.test, reading.mjs, public.test |
 | Migrations up/down and upgrade from 0007 | – | – | – | – | – | – | – | D1 | success, rollback | lifecycle "upgrades a populated 0007", "migration 0008 keeps earlier checksums"; **◐** no test applies every migration twice from empty |
 
 ### Public reading

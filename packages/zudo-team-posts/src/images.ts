@@ -76,7 +76,8 @@ async function decode(bytes: Uint8Array<ArrayBuffer>) {
 			);
 		pos = last + 4;
 	}
-	check(end && parts.length && parts.length <= 1024, "Invalid PNG data");
+	// Chromium's canvas writes 4096-byte chunks, so 5 MiB can hold about 1280.
+	check(end && parts.length && parts.length <= 8192, "Invalid PNG data");
 	const rows = new Uint8Array((width * channels + 1) * height);
 	const reader = new Blob(parts)
 		.stream()

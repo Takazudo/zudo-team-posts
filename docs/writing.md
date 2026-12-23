@@ -11,6 +11,10 @@ covers every preference below, so no upstream change is needed. Preview uses the
 lists, code blocks and images, and links to the public
 [notation page](https://zudo-team-posts.zudolab.dev/notation.html).
 
+Images can be pasted, dropped or chosen with Insert image. PNG, JPEG and WebP
+up to 30 MiB work, and the browser shrinks an image over two megapixels before
+the upload. The notice shows the new size.
+
 ## Working draft, Save and Publish
 
 The writer keeps three operations apart.

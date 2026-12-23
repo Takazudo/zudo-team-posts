@@ -130,7 +130,7 @@ function star(p: Omit<Article, "body">) {
 function upload(companion?: string) {
 	return (
 		<form method="post" enctype="multipart/form-data" data-upload="">
-			<output>PNG · up to 5 MiB and 2 megapixels.</output>
+			<output>PNG only · 8-bit RGB or RGBA, up to 5 MiB and 2 megapixels.</output>
 			{companion ? (
 				<input type="hidden" name="companion" value={companion} />
 			) : (

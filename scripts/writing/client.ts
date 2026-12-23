@@ -2,6 +2,14 @@ import type { Editor } from "@takazudo/zudo-editor";
 import { createEditor } from "./editor.js";
 import { byId, layout } from "./layout.js";
 import { element, preview } from "./preview.js";
+import {
+	formats,
+	hint,
+	PictureError,
+	pictured,
+	prepare,
+	unreadable,
+} from "./picture.js";
 import { edits, reconcile, type Fields } from "./merge.js";
 import {
 	load,
@@ -305,6 +313,10 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 	}
 	function report(error: unknown) {
+		if (error instanceof PictureError) {
+			notify(error.message);
+			return;
+		}
 		notify(
 			error instanceof Failure &&
 				["401", "403", "unavailable", "404"].includes(error.code)
@@ -1132,7 +1144,7 @@ function writer(root: HTMLElement, viewer: string) {
 		range.dispose();
 		if (!at || composing) {
 			notify("Location changed. Choose a position and reopen Insert image.");
-			return;
+			return false;
 		}
 		const label = asset.label.replace(/[\[\]<>{}]/g, "").trim() || "Image";
 		editor.replace(
@@ -1141,28 +1153,50 @@ function writer(root: HTMLElement, viewer: string) {
 			"\n![" + label + "](asset:" + asset.id + ")\n",
 		);
 		editor.focus();
+		return true;
 	}
 	async function upload(file: File, range: Anchor) {
 		const signal = editor.signal;
 		uploading++;
 		try {
+			notify("Preparing image…");
+			const picture = await prepare(file);
+			if (signal.aborted) return;
 			const form = new FormData();
-			form.set("file", file);
+			// The name becomes the label, which the server refuses with invisible characters.
+			form.set(
+				"file",
+				picture.file,
+				file.name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim() || "Image",
+			);
 			notify("Uploading…");
 			const asset = await request<Asset>("upload", form);
 			if (!signal.aborted) {
 				notify("");
-				insertImage(asset, range);
+				// Inserting clears the notice, so the new size is shown afterwards.
+				if (insertImage(asset, range) && picture.resized)
+					notify(
+						"Image resized to " +
+							picture.resized.width +
+							" × " +
+							picture.resized.height +
+							".",
+					);
 			}
 		} catch (error) {
-			if (!signal.aborted) report(error);
+			if (!signal.aborted)
+				report(
+					error instanceof Failure && error.code === "invalid"
+						? new PictureError(unreadable)
+						: error,
+				);
 		} finally {
 			range.dispose();
 			uploading--;
 		}
 	}
 	function acceptImage(file?: File, offset?: number | null) {
-		if (!file?.type.startsWith("image/")) return false;
+		if (!file || !pictured(file)) return false;
 		void upload(file, anchor(offset));
 		return true;
 	}
@@ -1179,8 +1213,8 @@ function writer(root: HTMLElement, viewer: string) {
 		);
 		const file = element("input");
 		file.type = "file";
-		file.accept = "image/png";
-		file.setAttribute("aria-label", "Upload PNG");
+		file.accept = formats;
+		file.setAttribute("aria-label", "Upload image");
 		file.onchange = () => {
 			const picked = file.files?.[0];
 			if (!picked) return;
@@ -1189,10 +1223,7 @@ function writer(root: HTMLElement, viewer: string) {
 			void upload(picked, range);
 		};
 		answers.append(
-			element(
-				"p",
-				"Upload a PNG up to 5 MiB and two megapixels, or choose an existing image.",
-			),
+			element("p", "Upload an image, or choose an existing one. " + hint),
 			file,
 		);
 		try {
