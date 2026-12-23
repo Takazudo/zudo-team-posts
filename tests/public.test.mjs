@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate, worker, post, seed } from "../scripts/local.mjs";
-import { headScript } from "../packages/zudo-team-posts/dist/theme.js";
 
 test("one team setting decides whether every published post is public", async (t) => {
 	const generated = process.env.PROTOCOL_GENERATED === "1";
@@ -18,6 +17,7 @@ test("one team setting decides whether every published post is public", async (t
 		runtime + "/dist/server.js"
 	);
 	const { integrity } = await import(runtime + "/dist/resources.js");
+	const { headScript } = await import(runtime + "/dist/theme.js");
 	const { navigationCode, navigationHash } = await import(
 		runtime + "/dist/writerbundle.js"
 	);
