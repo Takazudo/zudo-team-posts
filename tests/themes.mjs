@@ -148,9 +148,9 @@ function colors(values) {
 	const ctx = document
 		.createElement("canvas")
 		.getContext("2d", { willReadFrequently: true });
-	const probe = document.querySelector(".tp").appendChild(
-		document.createElement("i"),
-	);
+	const probe = document
+		.querySelector(".tp")
+		.appendChild(document.createElement("i"));
 	const found = values.map((value) => {
 		probe.style.color = "";
 		probe.style.color = value;
@@ -223,8 +223,9 @@ async function worst({ shot, inks }) {
 		const [r, g, b] = hex.match(/\w\w/g).map((part) => parseInt(part, 16));
 		const ink = luminance(r | (g << 8) | (b << 16));
 		return Math.min(
-			...[Math.min(...papers), Math.max(...papers)].map((paper) =>
-				(Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05),
+			...[Math.min(...papers), Math.max(...papers)].map(
+				(paper) =>
+					(Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05),
 			),
 			...(ink > Math.min(...papers) && ink < Math.max(...papers) ? [1] : []),
 		);
@@ -371,6 +372,17 @@ try {
 			const [ours, theirs] = own[mode];
 			assert.deepEqual(ours, theirs, `${slug} ${mode} background or type`);
 		}
+		await p.setContent(
+			`<!doctype html><html data-theme-pack="${slug}"><style>${css}</style><body><div class="tp"><h1></h1><div class="posts"><h3></h3></div><b style="font-family:var(--zdc-doc-title-font, inherit);font-weight:var(--zdc-doc-title-weight, 680)"></b><b style="font-family:var(--zdc-doc-h2-font, inherit);font-weight:var(--zdc-doc-h2-weight, 675)"></b></div>`,
+		);
+		const [title, entry, ...theirs] = await p.evaluate(() =>
+			[...document.querySelectorAll("h1, h3, b")].map((node) => {
+				const { fontFamily, fontWeight } = getComputedStyle(node);
+				return `${fontWeight} ${fontFamily}`;
+			}),
+		);
+		if (slug !== "graphite")
+			assert.deepEqual([title, entry], theirs, `${slug} heading fonts`);
 		const { body, before } = own.light[0];
 		const plain = body[0] === "none" && before[0] === "none";
 		if (!plain) drawn.push(slug);

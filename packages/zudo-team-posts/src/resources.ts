@@ -274,13 +274,19 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			if (saved) result.textContent = "Saved.";
 			else unsaved("your account");
 		}
+		// Writing the same words again would make a screen reader repeat them.
+		function say(node, text) {
+			if (node.textContent !== text) node.textContent = text;
+		}
 		function show() {
 			for (const input of modes) input.checked = input.value === chosen.mode;
 			for (const input of cards) {
 				input.checked = input.value === chosen.theme;
 				if (input.checked)
-					themes.querySelector("strong").textContent =
-						input.parentElement.querySelector(".theme-name").textContent;
+					say(
+						themes.querySelector("strong"),
+						input.parentElement.querySelector(".theme-name").textContent,
+					);
 			}
 		}
 		function filter() {
@@ -297,7 +303,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				input.name = match ? "theme" : "";
 				count += match;
 			}
-			none.textContent = count ? "" : "No matching themes";
+			say(none, count ? "" : "No matching themes");
 			show();
 		}
 		function reveal() {

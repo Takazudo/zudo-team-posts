@@ -150,8 +150,8 @@ html[data-theme-pack="phosphor"][data-zfb-transition] body::after {
 }
 /* Titles use the pack's heading font; navigation and tools keep Inter. */
 html[data-theme-pack]:not([data-theme-pack="graphite"])
-	:is(.tp h1, .writer #title) {
-	font-family: var(--zdc-doc-title-font, var(--font-display, inherit));
+:is(.tp h1, .writer #title) {
+	font-family: var(--zdc-doc-title-font, inherit);
 	font-weight: var(--zdc-doc-title-weight, 680);
 	letter-spacing: var(--zdc-doc-title-tracking, -0.045em);
 }
@@ -162,7 +162,7 @@ html[data-theme-pack]:not([data-theme-pack="graphite"])
 		.tp .article-body h2,
 		.search-panel .hits h3
 	) {
-	font-family: var(--zdc-doc-h2-font, var(--font-display, inherit));
+	font-family: var(--zdc-doc-h2-font, inherit);
 	font-weight: var(--zdc-doc-h2-weight, 675);
 	letter-spacing: var(--zdc-doc-h2-tracking, -0.03em);
 }
@@ -201,20 +201,20 @@ html[data-theme-pack]
 }
 /* Bordered buttons that sit directly on the page. */
 .tp
-	:is(a, button):where(
-		.outlined,
-		.push,
-		.edit-link,
-		.article-tools .edit,
-		.article-tools a:last-child:not(:first-child),
-		.empty-list a,
-		.notifications button,
-		.pref-reset button,
-		.search-form button,
-		.section-heading > button,
-		#historyScreen .outline,
-		#historyScreen .plain
-	) {
+:is(a, button):where(
+	.outlined,
+	.push,
+	.edit-link,
+	.article-tools .edit,
+	.article-tools a:last-child:not(:first-child),
+	.empty-list a,
+	.notifications button,
+	.pref-reset button,
+	.search-form button,
+	.section-heading > button,
+	#historyScreen .outline,
+	#historyScreen .plain
+) {
 	background: var(--sheet);
 }
 .tp fieldset.seg button,
@@ -1155,6 +1155,8 @@ html[data-theme-pack]
 .tp .toolbar .sort select {
 	width: 100%;
 	padding-inline: 6px;
+}
+.tp .toolbar .sort select:not(:hover) {
 	background: var(--sheet);
 }
 .tp .hero {
@@ -5845,6 +5847,12 @@ html[data-zfb-transition] [data-arriving="2"] {
 	color: var(--key);
 	font-weight: 600;
 }
+@media (forced-colors: active) {
+	.tp .theme-modes label:has(:checked) {
+		outline: 1px solid;
+		outline-offset: -1px;
+	}
+}
 .tp .theme-modes svg {
 	width: 16px;
 	height: 16px;
@@ -6044,10 +6052,10 @@ html[data-zfb-transition] [data-arriving="2"] {
 	}
 }
 /* A phone on its side: the controls stay beside the list. */
-@media (max-height: 480px) and (min-width: 600px) {
+@media (max-height: 480px) and (min-width: 540px) {
 	.tp dialog.theme-picker[open] {
 		display: grid;
-		grid-template: 1fr auto / 290px minmax(0, 1fr);
+		grid-template: 1fr auto / clamp(230px, 45%, 290px) minmax(0, 1fr);
 		width: min(680px, 100vw - 24px);
 	}
 	.tp .theme-picker .theme-list {

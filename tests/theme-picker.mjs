@@ -51,16 +51,14 @@ try {
 		await page.waitForURL(origin + "/");
 	};
 	const paper = (page) =>
-		page.evaluate(
-			() =>
-				// The frame lets a theme's own background through.
-				[".tp", "body", "html"]
-					.map(
-						(selector) =>
-							getComputedStyle(document.querySelector(selector))
-								.backgroundColor,
-					)
-					.find((color) => color !== "rgba(0, 0, 0, 0)"),
+		page.evaluate(() =>
+			// The frame lets a theme's own background through.
+			[".tp", "body", "html"]
+				.map(
+					(selector) =>
+						getComputedStyle(document.querySelector(selector)).backgroundColor,
+				)
+				.find((color) => color !== "rgba(0, 0, 0, 0)"),
 		);
 	const stored = (page) =>
 		page.evaluate(() => localStorage.getItem("team-posts:theme"));
@@ -72,6 +70,15 @@ try {
 				.click();
 		for (const name of names)
 			await dialog(page).getByRole("radio", { name, exact: true }).check();
+	};
+
+	const tint = async (page) => {
+		const sort = page.locator(".toolbar .sort select");
+		const paint = () =>
+			sort.evaluate((node) => getComputedStyle(node).backgroundColor);
+		const rest = await paint();
+		await sort.hover();
+		return (await paint()) !== rest;
 	};
 
 	const guest = await open();
@@ -280,11 +287,8 @@ try {
 	assert.equal(await now(), "Graphite");
 	assert.equal(await stored(panel), "graphite:system");
 	assert.equal(await paper(panel), graphite.light);
-	const wide = () => panel.evaluate(() => document.body.clientWidth);
-	const during = await wide();
 	await press("Done");
 	await dialog(panel).waitFor({ state: "hidden" });
-	assert.equal(await wide(), during, "the page does not shift");
 	assert.equal(
 		await panel.evaluate(() =>
 			document.activeElement.getAttribute("aria-label"),
@@ -301,6 +305,35 @@ try {
 		}),
 		["rgba(0, 0, 0, 0)", false],
 	);
+
+	// On a small phone on its side there is still a list to choose from.
+	await panel.setViewportSize({ width: 568, height: 320 });
+	assert.ok(
+		(await dialog(panel).locator(".theme-list").boundingBox()).height > 200,
+	);
+	await press("Done");
+	await panel.setViewportSize({ width: 1280, height: 900 });
+	assert.equal(await tint(panel), true, "the sort menu answers the pointer");
+
+	// Headless Chromium hides scrollbars, so this needs one that shows them.
+	const bars = await chromium.launch({
+		executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+		ignoreDefaultArgs: ["--hide-scrollbars"],
+	});
+	try {
+		const page = await bars.newPage({ viewport: { width: 1280, height: 400 } });
+		await page.goto(origin + "/");
+		const wide = () =>
+			page.evaluate(
+				() => document.querySelector(".tp").getBoundingClientRect().width,
+			);
+		const closed = await wide();
+		assert.ok(closed < 1280, "the scrollbar takes room");
+		await pick(page);
+		assert.equal(await wide(), closed, "the page does not shift");
+	} finally {
+		await bars.close();
+	}
 
 	// Dialogs have square corners, and so has the phone's navigation.
 	let dialogs = 0;
