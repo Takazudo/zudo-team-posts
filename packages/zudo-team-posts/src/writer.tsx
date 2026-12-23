@@ -631,6 +631,15 @@ export async function writingView(
 							<button type="button" id="heading" aria-label="H₂ Heading">
 								H₂
 							</button>
+							<button type="button" id="bold" aria-label="Bold">
+								<Icon name="bold" />
+							</button>
+							<button type="button" id="italic" aria-label="Italic">
+								<Icon name="italic" />
+							</button>
+							<button type="button" id="list" aria-label="List">
+								<Icon name="list" />
+							</button>
 							<button type="button" id="code" aria-label="Code block">
 								<Icon name="code" />
 							</button>
@@ -660,6 +669,16 @@ export async function writingView(
 							</button>
 						</div>
 						<div class="options">
+							<a
+								id="notation"
+								href="https://zudo-team-posts.zudolab.dev/notation.html"
+								target="_blank"
+								rel="noreferrer"
+								aria-label="Markdown guide (new tab)"
+								title="Markdown guide"
+							>
+								<Icon name="help" />
+							</a>
 							<output
 								id="focus-sync"
 								class="sync-status"

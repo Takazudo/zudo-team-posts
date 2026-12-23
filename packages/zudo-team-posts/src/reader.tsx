@@ -1,13 +1,8 @@
 import { page } from "./account.js";
 import { historyRequest, historyView } from "./history.js";
 import type { Bindings, Identity } from "./auth.js";
-import { block } from "./blocks.js";
-import {
-	type Article,
-	ArticleError,
-	memberArticles,
-	parseArticle,
-} from "./domain.js";
+import { Elements } from "./blocks.js";
+import { type Article, ArticleError, memberArticles } from "./domain.js";
 import {
 	FeedControls,
 	FeedFilters,
@@ -29,6 +24,7 @@ import { Bell, commentRequest, inboxRequest, unreadCount } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { Byline, Portrait, PostList, StudioMark } from "./studio.js";
 import { memberLifecycle, type PostFilter } from "./lifecycle.js";
+import { articleView } from "./view.js";
 import {
 	EditorSettings,
 	historyHref,
@@ -786,7 +782,7 @@ export async function articlePage(
 			)
 				.bind(id, p.version)
 				.first();
-			const { blocks, outline } = parseArticle(p.body);
+			const { content, outline } = articleView(p.body);
 			const history = await api.history(id);
 			const discussion =
 				!version &&
@@ -857,13 +853,9 @@ export async function articlePage(
 						<OutlineDisclosure outline={outline} />
 						<p class="intro">{p.summary}</p>
 					</div>
-					{blocks.map((b) =>
-						b.kind === "details" || b.kind === "tab" ? (
-							block(b)
-						) : (
-							<div class="reading">{block(b)}</div>
-						),
-					)}
+					<div class="article-body">
+						<Elements of={content} />
+					</div>
 					{discussion && (
 						<div class="reading">
 							<CommentSection

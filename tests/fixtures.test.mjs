@@ -172,7 +172,7 @@ test("Studio pals fixture covers every role and lifecycle state and seeds once",
 		),
 		1,
 	);
-	assert.equal(await count("SELECT count(*) n FROM tp_checkpoints"), 5);
+	assert.equal(await count("SELECT count(*) n FROM tp_checkpoints"), 6);
 	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 2);
 	assert.equal(await count("SELECT count(*) n FROM tp_stars"), 1);
 	assert.equal(await count("SELECT count(*) n FROM tp_bookmarks"), 1);
@@ -281,7 +281,7 @@ test("revision, publication and public-release triggers", async () => {
 			)
 			.all()
 	).results.map((r) => r.first_seq);
-	assert.deepEqual(firsts, [1, 2, 3, 4]);
+	assert.deepEqual(firsts, [1, 2, 3, 4, 5]);
 	const log = (generation, action) =>
 		db
 			.prepare(

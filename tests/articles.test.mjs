@@ -34,13 +34,12 @@ test("shared article syntax creates a text-only AST and stable heading anchors",
 		["japanese", "japanese-1"],
 	);
 	assert.deepEqual(parsed.assets, ["icon"]);
-	assert.equal(parsed.blocks.at(-1).kind, "tab");
-	for (const name of ["Note", "Tip", "Info", "Warning"]) {
+	assert.equal(parsed.blocks.at(-1).kind, "tabs");
+	for (const name of ["Note", "Tip", "Info", "Warning", "Danger", "Caution"]) {
 		assert.ok(ADMONITION_COMPONENTS.has(name));
-		assert.equal(
-			parseArticle(`<${name}>Short text</${name}>`).blocks[0].kind,
-			name,
-		);
+		const [block] = parseArticle(`<${name}>Short text</${name}>`).blocks;
+		assert.equal(block.kind, "admonition");
+		assert.equal(block.variant, name.toLowerCase());
 	}
 	assert.equal(
 		parseArticle(
@@ -51,14 +50,12 @@ test("shared article syntax creates a text-only AST and stable heading anchors",
 	assert.equal(
 		parseArticle(
 			`<Tabs>\n<${TAB_ITEM_COMPONENT} label="Read">\nMore\n</${TAB_ITEM_COMPONENT}>\n</Tabs>`,
-		).blocks[0].label,
+		).blocks[0].items[0].label,
 		"Read",
 	);
 
 	for (const source of [
 		"<Unsupported>",
-		"{expression}",
-		"import module",
 		"[Bad](file:example)",
 		"![Outside](https://example.test)",
 	])
@@ -363,17 +360,25 @@ test("cloud preview v1 plain notices and details preserve labels and Japanese te
 		for (const text of ["本文", "\n本文\n"]) {
 			assert.deepEqual(parseArticle(open + text + close).blocks, [
 				{
-					kind: tag === "Details" ? "details" : tag,
+					...(tag === "Details"
+						? { kind: "details" }
+						: { kind: "admonition", variant: tag.toLowerCase() }),
 					label: "表示",
-					text: "本文",
+					children: [
+						{
+							kind: "paragraph",
+							text: "本文",
+							tight: false,
+							children: [{ kind: "text", text: "本文" }],
+						},
+					],
 				},
 			]);
 		}
 	}
 	for (const unsupported of [
-		"<Danger>Text</Danger>",
 		'<Tabs groupId="demo">',
-		'<Note title="{value}">Text</Note>',
+		"<Note title={value}>Text</Note>",
 	]) {
 		assert.throws(() => parseArticle(unsupported), { code: "invalid" });
 	}
@@ -426,7 +431,8 @@ test("cloud authored tabs and hierarchical anchors v1", () => {
 	];
 	for (const [source, label, value] of cases) {
 		const { blocks } = parseArticle(source);
-		const selected = blocks.find((b) => b.selected) ?? blocks[0];
+		const { items } = blocks[0];
+		const selected = items.find((t) => t.selected) ?? items[0];
 		assert.equal(selected.label, label);
 		assert.equal(selected.value, value);
 	}

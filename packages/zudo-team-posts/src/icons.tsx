@@ -1,5 +1,15 @@
 // Lucide and Feather. Licenses in the runtime package NOTICE.txt.
 const paths = {
+	bold: (
+		<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" />
+	),
+	italic: <path d="M19 4h-9M14 20H5M15 4 9 20" />,
+	help: (
+		<>
+			<circle cx="12" cy="12" r="10" />
+			<path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+		</>
+	),
 	mail: (
 		<>
 			<rect x="2" y="4" width="20" height="16" rx="2" />

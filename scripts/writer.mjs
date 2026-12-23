@@ -45,16 +45,25 @@ const preference = (
 ).outputFiles[0].text;
 const preferenceHash =
 	"sha256-" + createHash("sha256").update(preference).digest("base64");
+// markdown-it/browser is one prebuilt file that already contains these packages.
+const prebuilt = {
+	"markdown-it": ["entities", "linkify-it", "mdurl", "punycode.js", "uc.micro"],
+};
 function noticesFor(metafile) {
 	const notices = new Map();
-	for (const file of Object.keys(metafile.inputs)) {
-		const path = file.match(/^(.*node_modules\/((?:@[^/]+\/)?[^/]+))\//);
-		if (!path || notices.has(path[2])) continue;
-		const license = readdirSync(path[1]).find((name) =>
-			/^licen[cs]e(?:\..*)?$/i.test(name),
+	const add = (modules, name) => {
+		if (notices.has(name)) return;
+		const license = readdirSync(modules + name).find((file) =>
+			/^licen[cs]e(?:[-.].*)?$/i.test(file),
 		);
-		if (!license) throw Error("Missing license for " + path[2]);
-		notices.set(path[2], readFileSync(path[1] + "/" + license, "utf8"));
+		if (!license) throw Error("Missing license for " + name);
+		notices.set(name, readFileSync(modules + name + "/" + license, "utf8"));
+	};
+	for (const file of Object.keys(metafile.inputs)) {
+		const path = file.match(/^(.*node_modules\/)((?:@[^/]+\/)?[^/]+)\//);
+		if (!path) continue;
+		for (const name of [path[2], ...(prebuilt[path[2]] ?? [])])
+			add(path[1], name);
 	}
 	return Array.from(notices, ([name, license]) => name + "\n" + license)
 		.join("\n")

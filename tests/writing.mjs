@@ -743,8 +743,28 @@ try {
 		"pnpm",
 	);
 	await page.getByRole("tab", { name: "Second" }).press("Home");
-	assert.equal(await page.getByRole("tabpanel").textContent(), "A");
+	assert.equal(await page.getByRole("tabpanel").innerText(), "A");
 	await shot(page, "preview-tabs");
+	const lastLine = () =>
+		page.locator("#mount .cm-line").last().evaluate((el) => el.textContent);
+	await body.click();
+	await page.keyboard.press(docEnd);
+	await page.keyboard.insertText("\n\nfold");
+	for (const _ of "fold") await page.keyboard.press("Shift+ArrowLeft");
+	await page.click("#bold");
+	assert.equal(await lastLine(), "**fold**");
+	await page.click("#italic");
+	assert.equal(await lastLine(), "***fold***");
+	assert.equal(await page.locator("#paper strong").last().textContent(), "fold");
+	await page.click("#list");
+	assert.equal(await lastLine(), "- ***fold***");
+	await page.locator("#paper li").last().waitFor();
+	assert.equal(
+		await page.locator("#notation").getAttribute("href"),
+		"https://zudo-team-posts.zudolab.dev/notation.html",
+	);
+	for (let i = 0; i < 4; i++) await page.click("#undo");
+	assert.equal(await lastLine(), "</Tabs>");
 
 	// Phone layout with Write and Preview tabs.
 	const touch = await open(admin, path, true);

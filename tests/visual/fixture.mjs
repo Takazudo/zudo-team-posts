@@ -73,6 +73,8 @@ export async function visualFixture() {
 			feed: "/?view=feed",
 			article: `/?view=post&id=${posts.harbour}`,
 			articleJa: `/?view=post&id=${posts.tide}`,
+			notation: `/?view=post&id=${posts.notation}`,
+			notationEditor: `/?view=write&id=${posts.notation}`,
 			notFound: "/?view=post&id=missing",
 			editor: `/?view=write&id=${posts.harbour}`,
 			editorNew: "/?view=write",

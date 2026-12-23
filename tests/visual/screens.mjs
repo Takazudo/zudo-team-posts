@@ -30,6 +30,13 @@ export const screens = [
 		state: "end",
 	},
 	{ id: "article-ja", role: "editor", path: "articleJa", widths: sideWidths },
+	{ id: "notation", role: "admin", path: "notation", widths: sideWidths },
+	{
+		id: "notation-editor",
+		role: "admin",
+		path: "notationEditor",
+		widths: [390, 1440],
+	},
 	{ id: "article-member", role: "member", path: "article", widths: sideWidths },
 	{
 		id: "not-found",

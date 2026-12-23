@@ -38,7 +38,7 @@ test("plain excerpts use graphemes, safe attribution and no links", () => {
 			},
 			limit,
 		);
-		assert.equal(fallback, "First\nAI · ＠here\nHello ＠channel");
+		assert.equal(fallback, "First\nAI · ＠here\nlink Hello ＠channel");
 		assert.match(
 			notificationPreview(
 				{ ...sample, summary: "asset:private", body: "<Bad>" },
