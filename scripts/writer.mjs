@@ -43,6 +43,18 @@ const preference = (
 		minify: true,
 	})
 ).outputFiles[0].text;
+// The reader script embeds this text, so both upload paths share one rule.
+const picture = (
+	await build({
+		entryPoints: ["scripts/writing/picture.ts"],
+		bundle: true,
+		write: false,
+		format: "iife",
+		globalName: "picture",
+		target: "es2022",
+		minify: true,
+	})
+).outputFiles[0].text.trim();
 const preferenceHash =
 	"sha256-" + createHash("sha256").update(preference).digest("base64");
 // markdown-it/browser is one prebuilt file that already contains these packages.
@@ -91,7 +103,9 @@ const hash = digest(source);
 const navigationSource = withNotices(navigation);
 writeFileSync(
 	"packages/zudo-team-posts/src/writerbundle.ts",
-	"export const preferenceCode:string=" +
+	"export const pictureCode:string=" +
+		JSON.stringify(picture).replaceAll("$" + "{", "\\u0024{") +
+		";\nexport const preferenceCode:string=" +
 		JSON.stringify(preference) +
 		";\nexport const preferenceHash:string=" +
 		JSON.stringify(preferenceHash) +

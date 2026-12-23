@@ -3,6 +3,7 @@
 // on the Studio pals fixture. Asserts DOM, behaviour, focus and computed
 // layout; screenshots and visual baselines belong to the visual suite (#65).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { worker } from "../scripts/local.mjs";
 import {
@@ -342,19 +343,21 @@ try {
 	});
 	await bad.getByRole("button", { name: "Upload image" }).click();
 	await bad
-		.locator("output", { hasText: "Cannot convert this image" })
+		.locator("output", { hasText: "This image cannot be read" })
 		.waitFor();
 	assert.match(kit.url(), /view=assets$/);
 	assert.equal(
 		await bad.getByRole("button", { name: "Upload image" }).isEnabled(),
 		true,
 	);
-	// Error: a non-PNG body labelled PNG reaches the server and is refused.
+	// Error: a PNG with a wrong checksum reaches the server and is refused.
+	const damaged = readFileSync(png);
+	damaged[damaged.length - 20] ^= 1;
 	await bad.getByLabel("Image label").fill("not an image");
 	await bad.getByLabel("Choose image").setInputFiles({
-		name: "fake.png",
+		name: "damaged.png",
 		mimeType: "image/png",
-		buffer: Buffer.from("not a png"),
+		buffer: damaged,
 	});
 	const [rejected] = await Promise.all([
 		kit.waitForResponse((r) => r.request().method() === "POST"),

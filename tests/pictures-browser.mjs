@@ -1,0 +1,431 @@
+// Pictures in the editor, on the Assets page and for companions: which files
+// are taken, what is sent to the server and what the member is told.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright";
+import { worker } from "../scripts/local.mjs";
+import {
+	agentClients,
+	people,
+	studioPals,
+} from "../scripts/fixtures/studio-pals.mjs";
+import { quickSignIn } from "../scripts/fixtures/quick-signin.mjs";
+import { encoded, palette, png, rotated, watchUploads } from "./pictures.mjs";
+
+const mf = await worker(false, undefined, agentClients);
+const browser = await chromium.launch({
+	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+});
+const errors = [];
+// What the page opened last has sent.
+let files = [];
+const mebibytes = 1024 * 1024;
+const small = readFileSync("scripts/studio/zudo-team-posts-slack.png");
+const mime = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
+const as = (name, buffer, mimeType = mime[name.split(".").at(-1)]) => ({
+	name,
+	mimeType,
+	buffer,
+});
+try {
+	await studioPals(mf);
+	const helper = await quickSignIn(mf);
+	const origin = new URL(await mf.ready).origin;
+	async function open(who, path, options = {}) {
+		const context = await browser.newContext({
+			reducedMotion: "reduce",
+			viewport: { width: 1440, height: 900 },
+			...options,
+		});
+		files = await watchUploads(context);
+		const page = await context.newPage();
+		page.setDefaultTimeout(15000);
+		page.on("pageerror", (error) => errors.push(error.message));
+		await page.goto(helper);
+		await page.getByRole("link", { name: people[who].name }).click();
+		await page.waitForURL(origin + "/");
+		await page.goto(origin + path);
+		return page;
+	}
+	const maker = await browser.newPage();
+	const photo = await encoded(maker, {
+		width: 2400,
+		height: 1800,
+		type: "image/jpeg",
+		noise: 28,
+	});
+	const noisy = await encoded(maker, {
+		width: 1700,
+		height: 1300,
+		type: "image/webp",
+		noise: 200,
+	});
+	const jpeg = await encoded(maker, {
+		width: 300,
+		height: 200,
+		type: "image/jpeg",
+	});
+	const clear = await encoded(maker, {
+		width: 300,
+		height: 200,
+		type: "image/webp",
+		clear: true,
+	});
+	const screenshot = await encoded(maker, {
+		width: 2880,
+		height: 1800,
+		type: "image/png",
+	});
+	await maker.close();
+
+	// The editor.
+	const page = await open("member", "/?view=write");
+	await page.waitForSelector(".cm-content");
+	const body = page.locator("#mount .cm-content");
+	const uploads = [];
+	page.on("request", (request) => {
+		if (request.url().includes("action=upload")) uploads.push(request);
+	});
+	const source = () =>
+		page
+			.locator("#mount .cm-line")
+			.evaluateAll((lines) => lines.map((line) => line.textContent));
+	const notice = (expected) =>
+		page.waitForFunction(
+			(value) => document.getElementById("notice").textContent === value,
+			expected,
+		);
+	/** The uploaded file and the stored picture as the preview shows it. */
+	async function stored(label, run) {
+		const before = uploads.length;
+		await run();
+		const image = page.getByRole("img", { name: label, exact: true });
+		await image.waitFor();
+		assert.equal(uploads.length, before + 1, label);
+		return {
+			sent: files.at(-1),
+			...(await image.evaluate(async (img) => {
+				await img.decode();
+				const canvas = document.createElement("canvas");
+				const { naturalWidth: width, naturalHeight: height } = img;
+				canvas.width = width;
+				canvas.height = height;
+				const context = canvas.getContext("2d");
+				context.drawImage(img, 0, 0);
+				const at = (x, y) =>
+					Array.from(context.getImageData(width * x, height * y, 1, 1).data);
+				return {
+					width,
+					height,
+					left: at(0.1, 0.5),
+					right: at(0.9, 0.5),
+					top: at(0.5, 0.1),
+					bottom: at(0.5, 0.9),
+				};
+			})),
+		};
+	}
+	const pick = async (file) => {
+		await page.click("#assets");
+		await page.getByLabel("Upload image").setInputFiles(file);
+	};
+	const transfer = (file) =>
+		page.evaluateHandle(
+			({ name, mimeType, data }) => {
+				const value = new DataTransfer();
+				const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+				value.items.add(new File([bytes], name, { type: mimeType }));
+				return value;
+			},
+			{ ...file, buffer: undefined, data: file.buffer.toString("base64") },
+		);
+	const paste = async (file) => {
+		const data = await transfer(file);
+		await body.evaluate(
+			(node, clipboardData) =>
+				node.dispatchEvent(
+					new ClipboardEvent("paste", {
+						clipboardData,
+						bubbles: true,
+						cancelable: true,
+					}),
+				),
+			data,
+		);
+	};
+	const red = ([r, , b]) => r > 150 && b < 100;
+	const blue = ([r, , b]) => b > 150 && r < 100;
+
+	await page.fill("#title", "Pictures");
+	await body.click();
+	await page.keyboard.insertText("First line\nSecond line\nThird line");
+
+	await page.click("#assets");
+	assert.equal(
+		await page.getByLabel("Upload image").getAttribute("accept"),
+		"image/png,image/jpeg,image/webp",
+	);
+	await page
+		.getByText(
+			"PNG, JPEG or WebP up to 30 MiB. Large images are shrunk automatically.",
+		)
+		.waitFor();
+	await page.keyboard.press("Escape");
+
+	// A small PNG is sent byte for byte, with nothing to report.
+	const plain = await stored("small.png", () => pick(as("small.png", small)));
+	assert.ok(plain.sent.bytes.equals(small));
+	assert.deepEqual([plain.width, plain.height], [1024, 1024]);
+	await notice("");
+
+	// JPEG and WebP through the dialog keep their size, name and transparency.
+	const dialogJpeg = await stored("harbour.jpg", () =>
+		pick(as("harbour.jpg", jpeg)),
+	);
+	assert.equal(dialogJpeg.sent.name, "harbour.jpg");
+	assert.deepEqual([dialogJpeg.width, dialogJpeg.height], [300, 200]);
+	assert.ok(red(dialogJpeg.left) && blue(dialogJpeg.right));
+	await notice("");
+	const dialogWebp = await stored("clear.webp", () =>
+		pick(as("clear.webp", clear)),
+	);
+	assert.deepEqual([dialogWebp.width, dialogWebp.height], [300, 200]);
+	assert.ok(red(dialogWebp.left));
+	assert.equal(dialogWebp.right[3], 0);
+
+	// PNGs the server refuses are converted: here one with a palette.
+	const indexed = await stored("palette.png", () =>
+		pick(as("palette.png", png({ color: 3, extra: [palette] }))),
+	);
+	assert.deepEqual([indexed.width, indexed.height], [40, 30]);
+
+	// The camera's rotation is applied: left becomes top.
+	const turned = await stored("turned.jpg", () =>
+		pick(as("turned.jpg", rotated(jpeg))),
+	);
+	assert.deepEqual([turned.width, turned.height], [200, 300]);
+	assert.ok(red(turned.top) && blue(turned.bottom));
+
+	// Paste replaces the selection, and typing during the upload keeps the place.
+	await body.click();
+	await page.keyboard.press("ControlOrMeta+Home");
+	await page.keyboard.press("End");
+	const release = Promise.withResolvers();
+	await page.route(
+		"**/?view=write&action=upload**",
+		async (route) => {
+			await release.promise;
+			await route.continue();
+		},
+		{ times: 1 },
+	);
+	const pasted = await stored("pasted.webp", async () => {
+		await paste(as("pasted.webp", clear));
+		await notice("Uploading…");
+		await page.keyboard.press("ControlOrMeta+Home");
+		await page.keyboard.insertText("Intro. ");
+		release.resolve();
+	});
+	assert.equal(pasted.sent.name, "pasted.webp");
+	const lines = await source();
+	assert.equal(lines[0], "Intro. First line");
+	assert.match(lines[1], /^!\[pasted\.webp\]\(asset:/);
+
+	// The operating system's clipboard.
+	await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+		origin,
+	});
+	await page.evaluate(
+		async (data) => {
+			const blob = await (await new Response(
+				Uint8Array.from(atob(data), (c) => c.charCodeAt(0)),
+				{ headers: { "Content-Type": "image/png" } },
+			)).blob();
+			await navigator.clipboard.write([
+				new ClipboardItem({ "image/png": blob }),
+			]);
+		},
+		png().toString("base64"),
+	);
+	await body.press("ControlOrMeta+End");
+	const clipboard = await stored("image.png", () =>
+		page.keyboard.press("ControlOrMeta+v"),
+	);
+	assert.deepEqual([clipboard.width, clipboard.height], [40, 30]);
+
+	// A drop lands where the pointer is, not at the caret, and is shrunk.
+	const target = page.locator("#mount .cm-line", { hasText: "Second line" });
+	await target.scrollIntoViewIfNeeded();
+	const box = await target.boundingBox();
+	const dropped = await stored("photo.jpg", async () => {
+		await target.dispatchEvent("drop", {
+			dataTransfer: await transfer(as("photo.jpg", photo)),
+			clientX: box.x + box.width - 5,
+			clientY: box.y + box.height / 2,
+		});
+		await notice("Image resized to 1632 × 1224.");
+	});
+	assert.deepEqual([dropped.width, dropped.height], [1632, 1224]);
+	assert.ok(red(dropped.left) && blue(dropped.right));
+	const { sent } = dropped;
+	assert.ok(
+		sent.bytes.length > 4.2 * 1000 * 1000 && sent.bytes.length <= 5 * mebibytes,
+		"Photo PNG of " + sent.bytes.length + " bytes",
+	);
+	assert.ok(sent.chunks > 1024, sent.chunks + " chunks");
+	const after = await source();
+	assert.match(
+		after[after.indexOf("Second line") + 1],
+		/^!\[photo\.jpg\]\(asset:/,
+	);
+
+	// A large PNG, and a picture that is still over 5 MiB at two megapixels.
+	const wide = await stored("screen.png", async () => {
+		await pick(as("screen.png", screenshot));
+		await notice("Image resized to 1788 × 1118.");
+	});
+	assert.deepEqual([wide.width, wide.height], [1788, 1118]);
+	const detailed = await stored("noisy.webp", () =>
+		pick(as("noisy.webp", noisy)),
+	);
+	assert.ok(detailed.sent.bytes.length <= 5 * mebibytes);
+	assert.ok(detailed.width < 1617 && detailed.width > 800);
+	assert.ok(Math.abs(detailed.width / detailed.height - 17 / 13) < 0.01);
+	await notice(
+		"Image resized to " + detailed.width + " × " + detailed.height + ".",
+	);
+
+	// Refusals say what to do, send nothing and leave the text alone.
+	const count = uploads.length;
+	const text = await source();
+	const unsupported = "Use a PNG, JPEG or WebP image.";
+	const unreadable = "This image cannot be read. Choose another file.";
+	for (const [file, message] of [
+		[as("a.gif", Buffer.from("GIF89a"), "image/gif"), unsupported],
+		[as("a.svg", Buffer.from("<svg/>"), "image/svg+xml"), unsupported],
+		[as("a.heic", Buffer.from("ftypheic"), ""), unsupported],
+		[
+			as("huge.jpg", Buffer.alloc(30 * mebibytes + 1, 255)),
+			"Choose an image up to 30 MiB.",
+		],
+		[as("fake.jpg", Buffer.from("not a jpeg")), unreadable],
+		[as("cut.png", png().subarray(0, 60)), unreadable],
+	]) {
+		await page.evaluate(() => {
+			document.getElementById("notice").textContent = "";
+		});
+		if (file.buffer.length > mebibytes) await pick(file);
+		else await paste(file);
+		await notice(message);
+	}
+	assert.equal(uploads.length, count);
+	// Damage only the server notices reads the same.
+	const damaged = Buffer.from(png());
+	damaged[damaged.length - 20] ^= 1;
+	await pick(as("damaged.png", damaged));
+	await notice(unreadable);
+	assert.equal(uploads.length, count + 1);
+	assert.deepEqual(await source(), text);
+
+	// Leaving asks first while a picture is prepared, and then sends nothing.
+	await page.waitForSelector(
+		'header [data-sync-status][data-state="synced"]',
+		{ timeout: 20000 },
+	);
+	const sentBefore = uploads.length;
+	await page.evaluate(() => {
+		window.createImageBitmap = () => new Promise(() => {});
+	});
+	await paste(as("pending.jpg", jpeg));
+	await notice("Preparing image…");
+	const asked = page.waitForEvent("dialog");
+	const leaving = page.close({ runBeforeUnload: true });
+	const question = await asked;
+	assert.equal(question.type(), "beforeunload");
+	await Promise.all([page.waitForEvent("close"), question.accept(), leaving]);
+	assert.equal(uploads.length, sentBefore);
+
+	// The Assets page.
+	const kit = await open("admin", "/?view=assets");
+	const form = () => kit.locator("main form[data-upload]").first();
+	async function send(target, file) {
+		await target.getByLabel("Choose image").setInputFiles(file);
+		const [response] = await Promise.all([
+			target
+				.page()
+				.waitForResponse((reply) => reply.request().method() === "POST"),
+			target.getByRole("button", { name: /^(Upload|Set) image$/ }).click(),
+		]);
+		assert.equal(response.status(), 303);
+		return files.at(-1);
+	}
+	for (const [label, file, size] of [
+		["Same", as("same.png", small), [1024, 1024]],
+		["Photo", as("photo.jpg", photo), [1632, 1224]],
+		["Screen", as("screen.png", screenshot), [1788, 1118]],
+		["Clear", as("clear.webp", clear), [300, 200]],
+	]) {
+		await form().getByLabel("Image label").fill(label);
+		const request = await send(form(), file);
+		assert.equal(request.name, file.name);
+		assert.equal(request.size === file.buffer.length, label === "Same", label);
+		const image = kit.getByAltText(label, { exact: true });
+		await image.waitFor();
+		assert.deepEqual(
+			await image.evaluate(async (img) => {
+				await img.decode();
+				return [img.naturalWidth, img.naturalHeight];
+			}),
+			size,
+			label,
+		);
+	}
+	await form().getByLabel("Image label").fill("Refused");
+	for (const [file, message] of [
+		[as("a.gif", Buffer.from("GIF89a"), "image/gif"), unsupported],
+		[as("fake.png", Buffer.from("not a png")), unreadable],
+	]) {
+		await form().getByLabel("Choose image").setInputFiles(file);
+		await form().getByRole("button", { name: "Upload image" }).click();
+		await form().locator("output", { hasText: message }).waitFor();
+		assert.ok(
+			await form().getByRole("button", { name: "Upload image" }).isEnabled(),
+		);
+	}
+
+	// A companion image.
+	const mina = await open("member", "/?view=assets");
+	const pico = mina.locator("main article", { hasText: "Pico" });
+	const portrait = await send(pico, as("portrait.jpg", photo));
+	assert.equal(portrait.name, "portrait.jpg");
+	await pico.getByRole("button", { name: "Remove image" }).waitFor();
+	assert.equal(
+		await pico.locator("img").evaluate(async (img) => {
+			await img.decode();
+			return img.naturalWidth;
+		}),
+		128,
+	);
+
+	// Without JavaScript the form takes only what the server accepts, and says so.
+	const storageState = await kit.context().storageState();
+	const basic = await (
+		await browser.newContext({ javaScriptEnabled: false, storageState })
+	).newPage();
+	await basic.goto(origin + "/?view=assets");
+	const field = basic.getByLabel("Choose image").first();
+	assert.equal(await field.getAttribute("accept"), "image/png");
+	await basic
+		.getByText("PNG only · 8-bit RGB or RGBA, up to 5 MiB and 2 megapixels.")
+		.first()
+		.waitFor();
+
+	assert.deepEqual(errors, []);
+	console.log(
+		"Passed pictures in the editor, on the Assets page and for companions.",
+	);
+} finally {
+	await browser.close();
+	mf.quickSignIn?.close();
+	await mf.dispose();
+}
