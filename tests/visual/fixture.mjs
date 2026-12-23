@@ -155,7 +155,8 @@ async function connectApps(mf, { ids, cookies }) {
 				ids.admin,
 				agentClients[0].id,
 				agentClients[0].redirect,
-				url.origin + resource,
+				// The page shows it, and the fixture's own port changes.
+				"https://team.example.test" + resource,
 				scopes,
 				Date.UTC(2099, 0, 1),
 				used,
