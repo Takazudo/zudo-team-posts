@@ -7,8 +7,13 @@ import { navigationHash } from "./writerbundle.js";
 
 type Children = Parameters<typeof FeedToolbar>[0]["children"];
 type Outline = { id: string; depth: number; text: string }[];
-/** Head markup that lets the navigation bundle swap reader pages in place. */
+/**
+ * Head markup that lets the navigation bundle swap reader pages in place.
+ * The first paint waits for the reader script, which applies what the device
+ * stores; browsers without this link type may paint the defaults first.
+ */
 export const transitions =
+	'<link rel="expect" href="#reader:script" blocking="render">' +
 	'<meta name="zfb-view-transitions-enabled" content="true"><meta name="zfb-view-transitions-fallback" content="swap"><script src="/?view=navigation" integrity="' +
 	navigationHash +
 	'" defer data-zfb-transition-persist="tp-navigation"></script>';

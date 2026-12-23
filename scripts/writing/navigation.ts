@@ -34,13 +34,22 @@ function inside(url: URL) {
 		: url.pathname === "/" && view !== "write" && view !== "settings";
 }
 
-/** Applies the stored layout before the first new frame; the reader script does it on a full load. */
+/**
+ * Shows the layout control and the stored layout before the first new frame,
+ * so the control keeps its place and focus. The reader script does the same on
+ * a full load.
+ */
 function arrange(next: Document) {
 	const app = next.querySelector<HTMLElement>("[data-reader]");
-	if (!app?.querySelector("[data-layouts]")) return;
+	const layouts = app?.querySelector<HTMLElement>("[data-layouts]");
+	if (!app || !layouts) return;
+	layouts.hidden = false;
 	try {
 		const stored = localStorage.getItem("team-posts:" + reader + ":layout");
-		if (stored === "cards" || stored === "list") app.dataset.layout = stored;
+		if (stored !== "cards" && stored !== "list") return;
+		app.dataset.layout = stored;
+		for (const button of layouts.querySelectorAll("button"))
+			button.setAttribute("aria-pressed", String(button.value === stored));
 	} catch {
 		/* Device preferences are optional. */
 	}

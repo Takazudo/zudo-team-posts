@@ -306,7 +306,10 @@ function guestShell(
 		)
 		.replace(
 			"</body>",
-			() => "<script data-zfb-rerun>" + script + "</script></body>",
+			() =>
+				'<script id="reader:script" data-zfb-rerun>' +
+				script +
+				"</script></body>",
 		);
 }
 // Private sites, private articles and wrong addresses must look the same here.

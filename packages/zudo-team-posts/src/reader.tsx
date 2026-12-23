@@ -177,7 +177,10 @@ const html = (
 					)
 					.replace(
 						"</body>",
-						() => "<script data-zfb-rerun>" + script + "</script></body>",
+						() =>
+							'<script id="reader:script" data-zfb-rerun>' +
+							script +
+							"</script></body>",
 					)
 			: page(content),
 		{

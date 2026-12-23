@@ -171,7 +171,16 @@ async function inPlace(role) {
 			new Promise((resolve) =>
 				document.addEventListener(
 					"zfb:after-swap",
-					() => resolve(document.querySelector("[data-reader]").dataset.layout),
+					() =>
+						resolve([
+							document.querySelector("[data-reader]").dataset.layout,
+							...Array.from(
+								document.querySelectorAll(
+									'[data-layouts]:not([hidden]) [aria-pressed="true"]',
+								),
+								(node) => node.value,
+							),
+						]),
 					{ once: true },
 				),
 			),
@@ -181,7 +190,11 @@ async function inPlace(role) {
 		.locator(`.article-tools a[href="${list}"]`, { hasText: "Back" })
 		.click();
 	await swapped(page, 4);
-	assert.equal(await first, "cards", "The other layout never flashes");
+	assert.deepEqual(
+		await first,
+		["cards", "cards"],
+		"The first new frame has the layout and its control",
+	);
 	assert.equal(new URL(page.url()).searchParams.has("layout"), false);
 	assert.equal(await kept(page), "true,true,true", role + " stored layout");
 	assert.equal(loads.length, 1, "The stored layout asks once: " + loads);
@@ -561,7 +574,13 @@ async function inside(role, width, colorScheme) {
 		["list", 300],
 	);
 	assert.deepEqual(await step(() => tab("People").click()), ["feed"]);
+	await page.getByRole("button", { name: "Compact", exact: true }).focus();
 	assert.deepEqual(await step(() => page.goBack()), ["feed"], "Back");
+	assert.equal(
+		await page.evaluate(() => document.activeElement.value),
+		"list",
+		"Focus stays on the layout control",
+	);
 	// The layout belongs to the device, so Back keeps it.
 	assert.equal(
 		await page.locator("[data-reader]").getAttribute("data-layout"),

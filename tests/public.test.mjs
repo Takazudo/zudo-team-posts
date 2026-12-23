@@ -202,7 +202,7 @@ test("one team setting decides whether every published post is public", async (t
 				.replaceAll('href="/?view=typography"', "")
 				.replace('<a class="push sign-in" href="/account">', "")
 				.replace(/<script src="\/\?view=navigation"[^>]*>/, "")
-				.split("<script data-zfb-rerun>")[0],
+				.split('<script id="reader:script" data-zfb-rerun>')[0],
 			/Hidden draft|example.test|Private label|Hidden folder|view=|\/account|\/connections|method="post"|class="reaction"|comment|collection|New post|Your account|Team settings/i,
 		);
 		assert.ok(!shown.includes(owner) && !shown.includes(draft));

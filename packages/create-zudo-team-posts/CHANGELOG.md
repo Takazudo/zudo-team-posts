@@ -1,3 +1,7 @@
+# 0.6.2
+
+Generate a private app pinned to runtime 0.6.2. An existing app needs no template change: update the runtime and build again.
+
 # 0.6.1
 
 Generate a private app pinned to runtime 0.6.1. An existing app needs no template change: update the runtime and build again.
