@@ -9,6 +9,7 @@ import {
 	OutlineDisclosure,
 	OutlineRail,
 	timestamp,
+	transitions,
 } from "./feedview.js";
 import { Icon } from "./icons.js";
 import {
@@ -19,6 +20,7 @@ import {
 } from "./publication.js";
 import { integrity, script } from "./resources.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
+import { navigationHash } from "./writerbundle.js";
 
 type Content = Parameters<typeof page>[0];
 const settings = "/?view=public";
@@ -217,7 +219,7 @@ function guestShell(
 			<a class="skip" href="#content">
 				Skip to content
 			</a>
-			<header>
+			<header data-zfb-transition-persist="tp-header:guest">
 				<button
 					type="button"
 					hidden
@@ -250,7 +252,11 @@ function guestShell(
 					<button type="submit">Close navigation</button>
 				</form>
 			</dialog>
-			<div class="rail" id="reader:rail">
+			<div
+				class="rail"
+				id="reader:rail"
+				data-zfb-transition-persist="tp-rail:guest"
+			>
 				<nav aria-label="Team">
 					<div class="line">
 						<StudioMark />
@@ -293,9 +299,15 @@ function guestShell(
 	)
 		.replace(
 			"</head>",
-			() => '<link rel="stylesheet" href="/?view=typography"></head>',
+			() =>
+				'<link rel="stylesheet" href="/?view=typography">' +
+				transitions +
+				"</head>",
 		)
-		.replace("</body>", () => "<script>" + script + "</script></body>");
+		.replace(
+			"</body>",
+			() => "<script data-zfb-rerun>" + script + "</script></body>",
+		);
 }
 // Private sites, private articles and wrong addresses must look the same here.
 const notFound = () =>
@@ -338,6 +350,8 @@ export async function guest(request: Request, env: Bindings) {
 				"Content-Security-Policy":
 					"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src '" +
 					(await integrity()) +
+					"' '" +
+					navigationHash +
 					"'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 				"Content-Type": "text/html; charset=utf-8",
 			},

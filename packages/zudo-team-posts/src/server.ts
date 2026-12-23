@@ -3,6 +3,7 @@ import { invitationPath, invitations } from "./invitations.js";
 import {
 	commentHash,
 	inboxHash,
+	navigationCode,
 	navigationHash,
 	preferenceHash,
 	writerHash,
@@ -457,6 +458,14 @@ async function route_(
 		}
 		if ((view === "typography" || view === "font") && request.method === "GET")
 			return typeAsset(view);
+		// The same fixed bundle for members and guests; it holds no team data.
+		if (view === "navigation" && request.method === "GET")
+			return new Response(navigationCode, {
+				headers: {
+					...headers,
+					"Content-Type": "text/javascript; charset=utf-8",
+				},
+			});
 		if (view !== null) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
 			const required =
@@ -472,8 +481,6 @@ async function route_(
 				result.headers.get("Content-Type")?.startsWith("text/html")
 			) {
 				const writing = view === "write" || view === "settings";
-				// Article pages carry the comment composer, which uses the same editor styles.
-				const discussing = view === "post";
 				result.headers.set(
 					"Content-Security-Policy",
 					headers["Content-Security-Policy"] +
@@ -483,16 +490,11 @@ async function route_(
 						inboxHash +
 						"'" +
 						(writing
-							? " '" + writerHash + "'; style-src-elem 'self' 'unsafe-inline'"
-							: " '" +
-								navigationHash +
-								"'" +
-								(discussing
-									? " '" +
-										commentHash +
-										"'; style-src-elem 'self' 'unsafe-inline'"
-									: "")) +
-						"; connect-src 'self'",
+							? " '" + writerHash
+							: // The first page's policy governs every page swapped in after it,
+								// so all of them allow the article's comment composer.
+								" '" + navigationHash + "' '" + commentHash) +
+						"'; style-src-elem 'self' 'unsafe-inline'; connect-src 'self'",
 				);
 			}
 			return result;

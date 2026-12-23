@@ -1,0 +1,673 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { signedIn, visualFixture } from "./visual/fixture.mjs";
+
+// Page transitions of the reader, for members and guests: what stays, what
+// moves, when the dark cover shows, and which pages load normally.
+const evidence = "dist/evidence/transitions";
+mkdirSync(evidence, { recursive: true });
+const fixture = await visualFixture();
+const { url, paths, posts, cookies } = fixture;
+const origin = url.origin;
+const browser = await chromium.launch({
+	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+});
+const roles = {
+	member: {
+		cookie: cookies.member,
+		feed: paths.feed,
+		article: paths.article,
+		list: "/?view=feed",
+	},
+	guest: {
+		cookie: undefined,
+		feed: "/public",
+		article: "/public/articles/" + posts.harbour,
+		list: "/public",
+	},
+};
+const cover = ".tp-loading";
+
+async function open(role, path, options = {}) {
+	const context = await signedIn(browser, url, roles[role].cookie, {
+		viewport: { width: 1440, height: 900 },
+		...options,
+	});
+	const page = await context.newPage();
+	page.setDefaultTimeout(10000);
+	const errors = [];
+	page.on("pageerror", (error) => errors.push(error.message));
+	page.on("console", (message) => {
+		if (message.type() === "error") errors.push(message.text());
+	});
+	// Page requests only: fetches the router makes and full document loads.
+	const loads = [];
+	page.on("request", (request) => {
+		const { search, pathname } = new URL(request.url());
+		const type = request.resourceType();
+		if (type === "document" || (type === "fetch" && !/count=1/.test(search)))
+			loads.push(type + " " + pathname + search);
+	});
+	await page.goto(origin + path);
+	await page.waitForLoadState("networkidle");
+	loads.length = 0;
+	return { context, page, errors, loads };
+}
+/** Marks the document, header and rail, and counts swaps. */
+const mark = (page) =>
+	page.evaluate(() => {
+		window.trace = { swaps: 0, cover: [] };
+		let begun = 0;
+		document.addEventListener("zfb:before-preparation", () => {
+			begun = performance.now();
+		});
+		document.querySelector(".tp > header").kept = true;
+		document.querySelector(".tp > .rail").kept = true;
+		document.addEventListener("zfb:page-load", () => window.trace.swaps++);
+		const cover = document.querySelector(".tp-loading");
+		new MutationObserver(() => {
+			if (!cover.hidden) window.trace.cover.push(performance.now() - begun);
+		}).observe(cover, { attributes: true });
+	});
+const kept = (page) =>
+	page.evaluate(() =>
+		[
+			!!window.trace,
+			!!document.querySelector(".tp > header")?.kept,
+			!!document.querySelector(".tp > .rail")?.kept,
+		].join(),
+	);
+const swapped = (page, count) =>
+	page.waitForFunction((n) => window.trace?.swaps === n, count);
+/** Holds the first matching request until released. */
+async function hold(page, matches) {
+	const started = Promise.withResolvers();
+	const released = Promise.withResolvers();
+	let taken = false;
+	await page.route(
+		(address) => matches(address),
+		async (route) => {
+			if (taken) return route.fallback();
+			taken = true;
+			started.resolve();
+			await released.promise;
+			await route.continue().catch(() => {});
+		},
+	);
+	return { started: started.promise, release: released.resolve };
+}
+const post = (role, id) => (address) =>
+	role === "guest"
+		? address.pathname === "/public/articles/" + id
+		: address.searchParams.get("view") === "post" &&
+			address.searchParams.get("id") === id;
+const title = (page, role, id) =>
+	page
+		.locator(
+			role === "guest"
+				? `.posts h3 a[href="/public/articles/${id}"]`
+				: `.posts h3 a[href="/?view=post&id=${id}"]`,
+		)
+		.first();
+
+async function inPlace(role) {
+	const { list, feed } = roles[role];
+	const { context, page, errors, loads } = await open(role, feed);
+	await mark(page);
+	await title(page, role, posts.harbour).click();
+	await swapped(page, 1);
+	assert.equal(await kept(page), "true,true,true", role + " feed to article");
+	assert.equal(loads.length, 1, role + " one request: " + loads);
+	assert.match(loads[0], /^fetch /);
+	assert.equal(
+		await page.evaluate(() => document.activeElement.id),
+		"content",
+		"Focus moves to the new content",
+	);
+	assert.equal(await page.evaluate(() => scrollY), 0);
+	if (role === "member") {
+		const editor = page.locator("#answer .cm-editor");
+		await editor.waitFor();
+		assert.equal(await editor.count(), 1);
+		assert.equal(
+			await editor.evaluate((node) => getComputedStyle(node).display),
+			"flex",
+			"The editor's own styles apply after a swap from the feed",
+		);
+		await page.locator("#answer .cm-content").click();
+		await page.keyboard.insertText("After a swap");
+		assert.equal(
+			await page.locator("#answer textarea").inputValue(),
+			"After a swap",
+		);
+		await page.keyboard.press("Control+a");
+		await page.keyboard.press("Delete");
+	}
+	loads.length = 0;
+	await page.goBack();
+	await swapped(page, 2);
+	assert.equal(await kept(page), "true,true,true", role + " Back");
+	assert.equal(loads.length, 1, "Back asks once: " + loads);
+	await page.locator(".posts").waitFor();
+
+	// A stored layout must not make the next feed visit load twice.
+	await page.getByRole("button", { name: "Cards", exact: true }).click();
+	await swapped(page, 3);
+	await title(page, role, posts.tide).click();
+	await swapped(page, 4);
+	loads.length = 0;
+	await page
+		.locator(`.article-tools a[href="${list}"]`, { hasText: "Back" })
+		.click();
+	await swapped(page, 5);
+	await page.locator('[data-layout="cards"] .posts').waitFor();
+	assert.equal(await kept(page), "true,true,true", role + " stored layout");
+	assert.equal(loads.length, 1, "The stored layout asks once: " + loads);
+	await page.getByRole("button", { name: "AI agents", exact: true }).click();
+	await swapped(page, 6);
+	await page.locator(".tp > header input[name=q]").fill("harbour");
+	await page.locator(".tp > header input[name=q]").press("Enter");
+	await swapped(page, 7);
+	assert.equal(await kept(page), "true,true,true", role + " search");
+	assert.equal(
+		await page.evaluate(() => document.activeElement.name),
+		"q",
+		"Focus stays in the kept header",
+	);
+	// A busy machine can be slower than the delay, so check the delay itself.
+	assert.deepEqual(
+		(await page.evaluate(() => trace.cover)).filter((after) => after < 119),
+		[],
+		"No cover on fast pages",
+	);
+
+	// Compact and hidden rails stay so through a swap.
+	await page.getByRole("button", { name: "Hide navigation" }).click();
+	const collapsed = page.evaluate(
+		() =>
+			new Promise((resolve) =>
+				document.addEventListener(
+					"zfb:after-swap",
+					() =>
+						resolve(
+							document
+								.querySelector("[data-reader]")
+								.classList.contains("collapsed"),
+						),
+					{ once: true },
+				),
+			),
+	);
+	await title(page, role, posts.harbour).click();
+	assert.equal(await collapsed, true, "The hidden rail never flashes back");
+	await swapped(page, 8);
+
+	// Pages outside the reader load once, without a swap fetch first.
+	loads.length = 0;
+	await page.goto(origin + roles[role].feed);
+	loads.length = 0;
+	await page.locator('.tp a[href="/account"]:visible').first().click();
+	await page.waitForURL(/\/account/);
+	assert.deepEqual(loads, ["document /account"]);
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** An open tab from before a release must not run into its old policy. */
+async function released() {
+	const { context, page, errors } = await open("member", paths.feed);
+	await mark(page);
+	await page.route(
+		(address) => post("member", posts.harbour)(address),
+		async (route) => {
+			if (route.request().resourceType() !== "fetch") return route.continue();
+			const response = await route.fetch();
+			const body = (await response.text()).replace(
+				/(asset=comment" integrity="sha256-)[^"]+/,
+				"$1newer",
+			);
+			await route.fulfill({ response, body });
+		},
+	);
+	await title(page, "member", posts.harbour).click();
+	await page.locator("#answer .cm-editor").waitFor();
+	assert.equal(await page.evaluate(() => !!window.trace), false);
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** Stopping a normal load, or finishing the first one, leaves the right cover. */
+async function cancelled() {
+	const { context, page } = await open("guest", roles.guest.feed);
+	await page.route(
+		(address) => post("guest", posts.harbour)(address),
+		async (route) => {
+			if (route.request().resourceType() === "fetch")
+				return route.fulfill({ contentType: "text/plain", body: "no" });
+			// The document request stays open until the visitor stops it.
+		},
+	);
+	for (const stop of ["stop", "Escape"]) {
+		const asked = page.waitForRequest(
+			(request) =>
+				request.resourceType() === "document" &&
+				request.url().includes(posts.harbour),
+		);
+		await page.evaluate((stop) => {
+			const cover = document.querySelector(".tp-loading");
+			window.steps = [];
+			const watch = new MutationObserver(() => {
+				const step = cover.hidden ? "hidden" : "shown";
+				if (window.steps.at(-1) === step) return;
+				window.steps.push(step);
+				if (step === "hidden") return watch.disconnect();
+				// Evaluations wait for a pending load, so the page stops itself.
+				setTimeout(() => {
+					if (stop === "Escape")
+						dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+					window.stop();
+				}, 100);
+			});
+			watch.observe(cover, { attributes: true });
+		}, stop);
+		await title(page, "guest", posts.harbour).click({ noWaitAfter: true });
+		await asked;
+		await page.waitForFunction(() => window.steps.length === 2);
+		assert.deepEqual(await page.evaluate(() => window.steps), [
+			"shown",
+			"hidden",
+		]);
+	}
+	assert.equal(new URL(page.url()).pathname, "/public");
+	await context.close();
+
+	// The first page's own load event must not take down a pending cover.
+	const early = await open("guest", roles.guest.feed);
+	const held = await hold(early.page, post("guest", posts.harbour));
+	await title(early.page, "guest", posts.harbour).click();
+	await held.started;
+	await early.page.locator(cover).waitFor();
+	await early.page.evaluate(() =>
+		dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })),
+	);
+	assert.equal(await early.page.locator(cover).isVisible(), true);
+	held.release();
+	await early.context.close();
+}
+
+/** Freezes the arrival at its first frame and reads every running animation. */
+async function motion(role, width, colorScheme) {
+	const { context, page, errors } = await open(role, roles[role].feed, {
+		viewport: { width, height: width === 390 ? 844 : 900 },
+		colorScheme,
+	});
+	await mark(page);
+	const name = [role, width, colorScheme].join("-");
+	const bar = { x: 0, y: 0, width, height: 60 };
+	const still = await page.screenshot({ clip: bar });
+	await page.evaluate(() => {
+		const start = document.startViewTransition.bind(document);
+		document.startViewTransition = (update) => {
+			const transition = start(update);
+			window.arrival = transition.ready.then(() =>
+				document.getAnimations().map((animation) => {
+					const { target, pseudoElement } = animation.effect;
+					if (target === document.documentElement) {
+						animation.pause();
+						animation.currentTime = 0;
+					}
+					const style = getComputedStyle(target, pseudoElement);
+					return {
+						pseudo: pseudoElement,
+						name: animation.animationName,
+						duration: animation.effect.getTiming().duration,
+						opacity: Number(style.opacity),
+						y: new DOMMatrix(style.transform).m42,
+					};
+				}),
+			);
+			return transition;
+		};
+	});
+	await title(page, role, posts.harbour).click();
+	await swapped(page, 1);
+	const running = (await page.evaluate(() => window.arrival)).filter((item) =>
+		item.pseudo?.startsWith("::view-transition"),
+	);
+	assert.equal(running.length, 1, name + " " + JSON.stringify(running));
+	const [arrive] = running;
+	assert.deepEqual(
+		[arrive.pseudo, arrive.name, arrive.duration],
+		["::view-transition-new(tp-main)", "tp-arrive", 300],
+	);
+	assert.ok(Math.abs(arrive.opacity - 0.2) < 0.01, name + " opacity");
+	assert.ok(Math.abs(arrive.y + 12) < 0.1, name + " offset");
+	await page.mouse.move(width / 2, 400);
+	const first = await page.screenshot({ path: `${evidence}/${name}-0.png` });
+	await page.evaluate(() => {
+		for (const animation of document.getAnimations())
+			if (animation.animationName === "tp-arrive") animation.currentTime = 150;
+	});
+	const middle = await page.screenshot({
+		path: `${evidence}/${name}-150.png`,
+	});
+	assert.ok(!first.equals(middle), name + " content moves");
+	// Pixel-identical: neither lighter, shifted nor redrawn while content moves.
+	const during = await page.screenshot({ clip: bar });
+	assert.ok(during.equals(still), name + " header stays the same");
+	await page.evaluate(() => {
+		for (const animation of document.getAnimations())
+			if (animation.animationName === "tp-arrive") animation.finish();
+	});
+	await page.waitForFunction(
+		() => !document.documentElement.hasAttribute("data-zfb-transition"),
+	);
+	await page.screenshot({ path: `${evidence}/${name}-end.png` });
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+async function slow(role) {
+	const { context, page, errors } = await open(role, roles[role].feed);
+	await mark(page);
+	const scrim = page.locator(cover);
+	assert.equal(await scrim.isVisible(), false);
+	const first = await hold(page, post(role, posts.harbour));
+	await title(page, role, posts.harbour).click();
+	await first.started;
+	await scrim.waitFor();
+	const look = await scrim.evaluate((node) => {
+		const box = node.getBoundingClientRect();
+		const style = getComputedStyle(node);
+		return {
+			box: [box.x, box.y, box.width, box.height].join(),
+			view: [0, 0, innerWidth, innerHeight].join(),
+			top: node.matches(":popover-open"),
+			background: style.backgroundColor,
+			color: style.color,
+			clicks: style.pointerEvents,
+			spin: getComputedStyle(node.querySelector("i")).animationName,
+		};
+	});
+	assert.equal(look.box, look.view, "The cover fills the viewport");
+	assert.deepEqual(
+		[look.top, look.background, look.color, look.clicks, look.spin],
+		[true, "rgba(7, 19, 22, 0.76)", "rgb(255, 255, 255)", "none", "tp-spin"],
+	);
+	assert.equal(await page.getByRole("status").getByText("Loading…").count(), 1);
+	await page.screenshot({ path: `${evidence}/${role}-cover.png` });
+
+	// A newer click goes through the cover and keeps it up without a gap.
+	const second = await hold(page, post(role, posts.tide));
+	await page.evaluate(() => {
+		window.gaps = 0;
+		const cover = document.querySelector(".tp-loading");
+		new MutationObserver(() => {
+			if (cover.hidden) window.gaps++;
+		}).observe(cover, { attributes: true });
+	});
+	await title(page, role, posts.tide).click();
+	await second.started;
+	first.release();
+	await page.waitForTimeout(200);
+	assert.equal(await scrim.isVisible(), true, "The old page cannot clear it");
+	assert.equal(await page.evaluate(() => window.gaps), 0);
+	second.release();
+	await swapped(page, 1);
+	assert.equal(await scrim.isVisible(), false);
+	assert.equal(await page.locator(cover).count(), 1);
+	assert.match(page.url(), new RegExp(posts.tide));
+
+	// Back during a slow load, then the same page again.
+	await page.goBack();
+	await swapped(page, 2);
+	const third = await hold(page, post(role, posts.harbour));
+	await title(page, role, posts.harbour).click();
+	await third.started;
+	await scrim.waitFor();
+	await page.goBack().catch(() => {});
+	await page.waitForFunction(
+		() => document.querySelector(".tp-loading")?.hidden !== false,
+	);
+	third.release();
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** A response the router cannot show: the cover stays until the page is left. */
+async function handover(role) {
+	const { context, page } = await open(role, roles[role].feed);
+	const target = post(role, posts.harbour);
+	const document_ = Promise.withResolvers();
+	const release = Promise.withResolvers();
+	await page.route(
+		(address) => target(address),
+		async (route) => {
+			if (route.request().resourceType() === "fetch") {
+				await new Promise((resolve) => setTimeout(resolve, 250));
+				return route.fulfill({ contentType: "text/plain", body: "no" });
+			}
+			document_.resolve();
+			await release.promise;
+			await route.continue();
+		},
+	);
+	// Evaluations wait for a pending document load, so the page reports itself.
+	let shown;
+	page.on("console", (message) => {
+		if (message.text().startsWith("cover ")) shown = message.text();
+	});
+	await page.evaluate(() =>
+		setInterval(() => {
+			const cover = document.querySelector(".tp-loading");
+			console.log("cover " + (cover.hidden ? "hidden" : "shown"));
+		}, 20),
+	);
+	await title(page, role, posts.harbour).click({ noWaitAfter: true });
+	await document_.promise;
+	shown = undefined;
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	assert.equal(shown, "cover shown", role + " keeps it until the page is left");
+	release.resolve();
+	await page.locator(".article-tools").waitFor();
+	assert.equal(await page.locator(cover).isVisible(), false);
+	await page.goBack();
+	await page.locator(".posts").waitFor();
+	assert.equal(await page.locator(cover).isVisible(), false, "Back is clear");
+	// The browser may also restore the page as it was left.
+	await page.evaluate(() => {
+		document.querySelector(".tp-loading").hidden = false;
+		dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+	});
+	assert.equal(await page.locator(cover).isVisible(), false);
+	await context.close();
+}
+
+async function preferences() {
+	const reduced = await open("guest", roles.guest.feed, {
+		reducedMotion: "reduce",
+	});
+	await mark(reduced.page);
+	const held = await hold(reduced.page, post("guest", posts.harbour));
+	await title(reduced.page, "guest", posts.harbour).click();
+	await held.started;
+	await reduced.page.locator(cover).waitFor();
+	assert.equal(
+		await reduced.page
+			.locator(cover + " i")
+			.evaluate((node) => getComputedStyle(node).animationName),
+		"none",
+		"Reduced motion shows a still ring",
+	);
+	await reduced.page.evaluate(() => {
+		const start = document.startViewTransition.bind(document);
+		document.startViewTransition = (update) => {
+			const transition = start(update);
+			window.arrival = transition.ready.then(
+				() => document.getAnimations().length,
+			);
+			return transition;
+		};
+	});
+	held.release();
+	await swapped(reduced.page, 1);
+	assert.equal(await reduced.page.evaluate(() => window.arrival), 0);
+	assert.deepEqual(reduced.errors, []);
+	await reduced.context.close();
+
+	const forced = await open("guest", roles.guest.feed, {
+		forcedColors: "active",
+	});
+	const busy = await hold(forced.page, post("guest", posts.harbour));
+	await title(forced.page, "guest", posts.harbour).click();
+	await busy.started;
+	await forced.page.locator(cover).waitFor();
+	const colors = await forced.page.locator(cover).evaluate((node) => {
+		const style = getComputedStyle(node);
+		return [style.color, style.backgroundColor];
+	});
+	assert.notEqual(colors[0], colors[1]);
+	busy.release();
+	await forced.context.close();
+
+	const context = await signedIn(browser, url, undefined);
+	await context.addInitScript(() =>
+		Object.defineProperty(document, "startViewTransition", {
+			value: undefined,
+		}),
+	);
+	const page = await context.newPage();
+	await page.goto(origin + roles.guest.feed);
+	await mark(page);
+	await title(page, "guest", posts.harbour).click();
+	await swapped(page, 1);
+	assert.equal(await kept(page), "true,true,true", "Swaps without the API");
+	await context.close();
+
+	const plain = await signedIn(browser, url, undefined, {
+		javaScriptEnabled: false,
+	});
+	const reader = await plain.newPage();
+	await reader.goto(origin + roles.guest.feed);
+	await title(reader, "guest", posts.harbour).click();
+	await reader.locator(".article-tools").waitFor();
+	await plain.close();
+}
+
+/** The phone drawer is a modal dialog; the cover must still be above it. */
+async function drawer() {
+	const { context, page, errors } = await open("member", paths.feed, {
+		viewport: { width: 390, height: 844 },
+	});
+	await mark(page);
+	const held = await hold(
+		page,
+		(address) => address.searchParams.get("view") === "starred",
+	);
+	await page.getByRole("button", { name: "Open navigation" }).click();
+	await page
+		.locator("[data-drawer]")
+		.getByRole("link", { name: "Starred", exact: true })
+		.click();
+	await held.started;
+	await page.locator(cover).waitFor();
+	await page.screenshot({ path: `${evidence}/member-drawer-cover.png` });
+	held.release();
+	await swapped(page, 1);
+	assert.equal(await page.locator("[data-drawer]").getAttribute("open"), null);
+	assert.equal(
+		await page.evaluate(() => document.activeElement?.isConnected),
+		true,
+	);
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** Comment links from the feed land on their target after a swap. */
+async function targets() {
+	const { context, page, errors } = await open("member", paths.feed);
+	await mark(page);
+	await page
+		.locator(
+			`.posts a.reaction[href="/?view=post&id=${posts.harbour}#comments"]`,
+		)
+		.first()
+		.click();
+	await swapped(page, 1);
+	assert.match(page.url(), /#comments$/);
+	await page.waitForFunction(() => {
+		const { top } = document.querySelector("#comments").getBoundingClientRect();
+		return top >= 0 && top < innerHeight;
+	});
+	assert.equal(await kept(page), "true,true,true");
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** Who is reading changes while a page is open. */
+async function access() {
+	const guest = await open("guest", "/public");
+	const member = await open("member", paths.feed);
+	await mark(guest.page);
+	await mark(member.page);
+	// A guest document must not show a member page under the guest policy.
+	await guest.context.addCookies([
+		{
+			name: cookies.member.split("=")[0],
+			value: cookies.member.slice(cookies.member.indexOf("=") + 1),
+			url: origin,
+			httpOnly: true,
+		},
+	]);
+	await guest.page.evaluate(() => {
+		const link = document.createElement("a");
+		link.href = "/";
+		link.id = "probe";
+		link.textContent = "home";
+		document.querySelector("main").prepend(link);
+	});
+	await guest.page.locator("#probe").click();
+	await guest.page.locator("[data-reader]:not([data-reader=guest])").waitFor();
+	assert.equal(await guest.page.evaluate(() => !!window.trace), false);
+	await guest.context.clearCookies();
+
+	await member.context.clearCookies();
+	await title(member.page, "member", posts.harbour).click();
+	await member.page.waitForURL(/\/account\?back=/);
+	assert.equal(await member.page.locator("[data-reader]").count(), 0);
+	await member.context.close();
+
+	await guest.page.goto(origin + "/public");
+	await guest.page.waitForLoadState("networkidle");
+	await title(guest.page, "guest", posts.harbour).click();
+	await guest.page.locator(".article-tools").waitFor();
+	await guest.page.waitForFunction(() => location.pathname !== "/public");
+	const db = await fixture.mf.getD1Database("DB");
+	await db.prepare("UPDATE tp_public_site SET enabled=0").run();
+	await guest.page.goBack();
+	await guest.page.getByRole("heading", { name: "Not found" }).waitFor();
+	assert.equal(await guest.page.locator("[data-reader]").count(), 0);
+	assert.doesNotMatch(await guest.page.innerText("body"), /harbour/i);
+	await guest.context.close();
+}
+
+try {
+	await Promise.all([inPlace("member"), inPlace("guest")]);
+	for (const role of ["member", "guest"])
+		await Promise.all(
+			[1440, 390].flatMap((width) =>
+				["light", "dark"].map((scheme) => motion(role, width, scheme)),
+			),
+		);
+	await Promise.all([slow("member"), slow("guest")]);
+	await Promise.all([handover("member"), handover("guest")]);
+	await Promise.all([preferences(), drawer(), targets()]);
+	await Promise.all([released(), cancelled()]);
+	await access();
+	console.log("Page transitions, loading cover and reader boundaries passed");
+} finally {
+	await browser.close();
+	await fixture.mf.dispose();
+	await fixture.gate.dispose();
+}

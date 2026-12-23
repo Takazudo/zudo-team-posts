@@ -13,6 +13,7 @@ import {
 import {
 	commentHash,
 	inboxHash,
+	navigationHash,
 } from "../packages/zudo-team-posts/dist/writerbundle.js";
 
 const fixtures = JSON.parse(
@@ -153,6 +154,19 @@ test("comment posting is member-only, idempotent and validated on the server", a
 	assert.equal(page.status, 200);
 	const csp = page.headers.get("content-security-policy");
 	assert.ok(csp.includes(commentHash) && csp.includes(inboxHash));
+	// Pages that swap in place share one policy; the writer keeps its own.
+	for (const view of ["feed", "starred", "drafts", "notifications", "assets"])
+		assert.equal(
+			(await get("/?view=" + view, cookies.ren)).headers.get(
+				"content-security-policy",
+			),
+			csp,
+			view,
+		);
+	const writer = (await get("/?view=write", cookies.ren)).headers.get(
+		"content-security-policy",
+	);
+	assert.ok(!writer.includes(commentHash) && !writer.includes(navigationHash));
 	const html = await page.text();
 	assert.match(html, /id="comments"/);
 	assert.match(html, /data-comment-count="">0</);
