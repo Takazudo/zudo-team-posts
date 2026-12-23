@@ -1,8 +1,10 @@
 # 0.6.2
 
-The runtime peer pin moves from `@takazudo/zfb` 10.0.1 to 10.1.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.1.0 together with this runtime, then build the app again.
+The feed layout (cards, blog or compact) is remembered on the device and no longer appears in the address. Opening the feed keeps the plain address and loads it once, already in the chosen layout. Changing the layout asks the server for nothing. A `layout` parameter in an old feed address is ignored and removed.
 
-There is no change to pages, routes, configuration or migrations.
+Sort, filters, topic and search still appear in the address once chosen, so those links can be shared. The sort order is no longer remembered between visits: the feed opens with the latest posts first. Without JavaScript the feed uses the blog layout and has no layout control.
+
+No migration or configuration change is needed.
 
 # 0.6.1
 

@@ -202,7 +202,7 @@ test("one team setting decides whether every published post is public", async (t
 				.replaceAll('href="/?view=typography"', "")
 				.replace('<a class="push sign-in" href="/account">', "")
 				.replace(/<script src="\/\?view=navigation"[^>]*>/, "")
-				.split("<script data-zfb-rerun>")[0],
+				.split('<script id="reader:script" data-zfb-rerun>')[0],
 			/Hidden draft|example.test|Private label|Hidden folder|view=|\/account|\/connections|method="post"|class="reaction"|comment|collection|New post|Your account|Team settings/i,
 		);
 		assert.ok(!shown.includes(owner) && !shown.includes(draft));
@@ -221,7 +221,11 @@ test("one team setting decides whether every published post is public", async (t
 	const found = async (query) =>
 		(await (await get("/public?" + query, 200)).text()).includes(path);
 	assert.ok(await found("q=studio+journal"));
-	assert.ok(await found("topic=Studio&kind=human&sort=oldest&layout=cards"));
+	assert.ok(await found("topic=Studio&kind=human&sort=oldest"));
+	// The device keeps the layout, so an old address with one is only a feed.
+	const plain = await (await get("/public?layout=cards", 200)).text();
+	assert.match(plain, /data-layout="blog"/);
+	assert.doesNotMatch(plain, /[?&;]layout=|name="layout"/);
 	assert.ok(!(await found("q=Hidden+draft")));
 	assert.ok(!(await found("kind=agent")));
 	assert.ok(!(await found("topic=Other")));

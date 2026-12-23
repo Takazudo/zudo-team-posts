@@ -34,32 +34,25 @@ function inside(url: URL) {
 		: url.pathname === "/" && view !== "write" && view !== "settings";
 }
 
-const choices = {
-	sort: ["oldest", "stars"],
-	layout: ["cards", "list"],
-};
 /**
- * Adds this device's stored feed order and layout, as the reader script does
- * on a full load. Without it that script would load the swapped page again.
+ * Shows the layout control and the stored layout before the first new frame,
+ * so the control keeps its place and focus. The reader script does the same on
+ * a full load.
  */
-function preferred(url: URL) {
-	const view = url.searchParams.get("view");
-	const feed = guest
-		? !url.pathname.startsWith("/public/")
-		: view === null ||
-			["feed", "starred", "profile", "collection"].includes(view);
-	if (!feed || url.searchParams.has("cursor")) return url;
-	const next = new URL(url);
+function arrange(next: Document) {
+	const app = next.querySelector<HTMLElement>("[data-reader]");
+	const layouts = app?.querySelector<HTMLElement>("[data-layouts]");
+	if (!app || !layouts) return;
+	layouts.hidden = false;
 	try {
-		for (const [name, values] of Object.entries(choices)) {
-			const stored = localStorage.getItem("team-posts:" + reader + ":" + name);
-			if (!next.searchParams.get(name) && stored && values.includes(stored))
-				next.searchParams.set(name, stored);
-		}
+		const stored = localStorage.getItem("team-posts:" + reader + ":layout");
+		if (stored !== "cards" && stored !== "list") return;
+		app.dataset.layout = stored;
+		for (const button of layouts.querySelectorAll("button"))
+			button.setAttribute("aria-pressed", String(button.value === stored));
 	} catch {
 		/* Device preferences are optional. */
 	}
-	return next;
 }
 
 function signature(root: Element) {
@@ -112,7 +105,6 @@ document.addEventListener("zfb:before-preparation", (event) => {
 		event.preventDefault();
 		return;
 	}
-	preparation.to = preferred(preparation.to);
 	const load = preparation.loader;
 	preparation.loader = async () => {
 		await load();
@@ -138,6 +130,7 @@ document.addEventListener("zfb:before-swap", (event) => {
 	for (const name of ["icons", "collapsed"])
 		if (app?.classList.contains(name))
 			next.querySelector("[data-reader]")?.classList.add(name);
+	arrange(next);
 	for (const old of Array.from(document.querySelectorAll(`[${persist}]`))) {
 		const key = old.getAttribute(persist);
 		const fresh = Array.from(next.querySelectorAll(`[${persist}]`)).find(
@@ -173,20 +166,6 @@ const describe = (node: Element) =>
 		(node.getAttribute("aria-label") ?? node.textContent)?.replace(/\d+/g, ""),
 	].join("\u0000");
 let restore: (() => void) | undefined;
-document.addEventListener("zfb:before-swap", (event) => {
-	const { to, navigationType } = event as Event & {
-		to: URL;
-		navigationType: string;
-	};
-	// Back has already moved to its entry, so that entry gets the stored
-	// choices only now: a page that loads normally needs the address unchanged.
-	if (
-		navigationType === "traverse" &&
-		preferred(new URL(location.href)).href === to.href &&
-		to.href !== location.href
-	)
-		history.replaceState(history.state, "", to);
-});
 document.addEventListener("zfb:before-swap", (event) => {
 	const { newDocument, from, to, navigationType, sourceElement } =
 		event as Event & {

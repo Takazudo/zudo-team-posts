@@ -43,8 +43,9 @@ export async function exerciseReading(mf, context, cookie) {
 		assert.ok(Math.abs(sizes[0] - hero) < 0.01, "Hero type at " + width);
 		assert.ok(Math.abs(sizes[1] - title) < 0.01, "Blog type at " + width);
 	}
-	await page.getByRole("button", { name: "Cards", exact: true }).click();
-	await page.locator('[data-layout="cards"] article').waitFor();
+	// Without scripting nothing could remember a layout, so there is no control.
+	assert.equal(await page.locator("[data-layouts]").isVisible(), false);
+	await page.locator('[data-layout="blog"] article').first().waitFor();
 	await page.getByRole("button", { name: "Star · 0", exact: true }).click();
 	await page.getByRole("button", { name: "Unstar · 1", exact: true }).waitFor();
 	await page
@@ -217,8 +218,7 @@ async function exerciseEnhancements(context, articles, url) {
 			{ title: "Paging " + n, topic: "Paging", body: "A short note." },
 			{ expected: 0, key: "paging-" + n, publish: true },
 		);
-	const path =
-		url.href + "?view=feed&topic=Paging&kind=human&sort=oldest&layout=blog";
+	const path = url.href + "?view=feed&topic=Paging&kind=human&sort=oldest";
 	const fallback = await context.newPage();
 	await fallback.goto(path);
 	const link = fallback.getByRole("link", { name: "Load more" });
@@ -280,8 +280,7 @@ async function exerciseEnhancements(context, articles, url) {
 		await end.waitFor();
 		await page.waitForFunction((y) => Math.abs(scrollY - y) < 5, y);
 		await auto.uncheck();
-		await page.goto(url.href + "?view=feed&topic=Paging");
-		await page.waitForURL(/sort=oldest/);
+		await page.goto(url.href + "?view=feed&topic=Paging&sort=oldest");
 		assert.equal(await auto.isChecked(), false);
 		await more.focus();
 		assert.equal(await page.locator(".posts article").count(), 10);
@@ -423,19 +422,20 @@ async function exercisePanels(page, articles, url) {
 		.locator('aside a[href="#beta"][aria-current="location"]')
 		.waitFor();
 	await page.goto(url.href + "?view=feed");
-	await page.waitForURL(/sort=oldest/);
+	assert.equal(await page.getByLabel("Sort posts").inputValue(), "latest");
 	await page.getByLabel("Sort posts").selectOption("stars");
 	await page.waitForURL(/sort=stars/);
 	await page.getByRole("button", { name: "Cards", exact: true }).click();
 	await page.locator('[data-layout="cards"]').waitFor();
-	await page.goto(url.href + "?view=feed");
-	await page.waitForURL(/layout=cards/);
-	assert.equal(await page.getByLabel("Sort posts").inputValue(), "stars");
 	assert.equal(
 		await page.locator(".posts h3").first().innerText(),
 		"Team updates · 読書",
 	);
+	await page.goto(url.href);
+	await page.locator('[data-layout="cards"]').waitFor();
+	assert.equal(page.url(), url.href, "Preferences stay out of the address");
+	assert.equal(await page.getByLabel("Sort posts").inputValue(), "latest");
 	console.log(
-		"Section keyboard focus, independent panels, tabs and saved sort/layout passed",
+		"Section keyboard focus, independent panels, tabs and saved layout passed",
 	);
 }
