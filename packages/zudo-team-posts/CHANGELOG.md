@@ -1,3 +1,19 @@
+# 0.7.0
+
+Articles and comments accept full Markdown and a small set of components. The notation is documented at https://zudo-team-posts.zudolab.dev/notation.html.
+
+- Nested and task lists, tables, quotes and links are laid out like zudo-doc pages, in light and dark and on phones. Code blocks have colors, a caption from `title="…"` and a copy button.
+- Notices (`:::note[Title]` or `<Note title="…">`, also tip, info, warning, danger and caution), `Details`, `Tabs` and `CodeGroup` hold Markdown.
+- The writer has bold, italic and list buttons and a link to the notation page.
+
+AI clients learn this notation when they connect. MCP sends short instructions, and the new `authoring_guide` tool and `GET /api/v1/authoring_guide` return the full guide with examples. Tools and parameters have fuller descriptions, and a refused article names the line and the fix. Clients keep the tool list they loaded: refresh the connection in the client (in ChatGPT, in the settings of the connected app) and start a new chat to see the change.
+
+The built-in colors are now zudo-doc's defaults: warm neutrals with an orange accent instead of blue. A theme that sets `--zd-*` variables is unaffected.
+
+`parseArticle` returns a new block shape. Code that reads its `blocks` needs a change, described in the article contract. Saved articles keep their heading links; one that no longer parses is shown as written.
+
+The Worker grows by about 0.35 MB gzip. No migration or configuration change is needed. Build the app again, so its compiled stylesheet includes the new rules.
+
 # 0.6.3
 
 The runtime peer pin moves from `@takazudo/zfb` 10.0.1 to 10.1.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.1.0 together with this runtime, then build the app again.
