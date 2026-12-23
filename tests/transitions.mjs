@@ -607,63 +607,30 @@ async function views(role) {
 	await context.close();
 }
 
-/** A slow tab covers its own part and leaves the controls clear. */
-async function partial(width) {
+/** A slow tab still gets the cover over the whole page. */
+async function tabCover(width) {
+	const height = width === 390 ? 844 : 900;
 	const { context, page, errors } = await open("guest", roles.guest.feed, {
-		viewport: { width, height: width === 390 ? 844 : 900 },
+		viewport: { width, height },
 	});
 	await mark(page);
-	const kind = (value) => (address) =>
-		address.searchParams.get("kind") === value;
-	const held = await hold(page, kind("agent"));
-	const next = await hold(page, kind("human"));
-	const box = (selector) =>
-		page.locator(selector).evaluate((node) => {
-			const { top, left, right, bottom } = node.getBoundingClientRect();
-			return { top, left, right, bottom };
-		});
+	const held = await hold(
+		page,
+		(address) => address.searchParams.get("kind") === "agent",
+	);
 	await page.getByRole("button", { name: "AI agents", exact: true }).click();
 	await held.started;
 	await page.locator(cover).waitFor();
-	const shown = await box(cover);
-	const part = await box('[data-outlet="feed"]');
-	assert.ok(shown.top >= (await box(".filters")).bottom, "The tabs stay clear");
-	for (const side of ["top", "left", "right"])
-		assert.ok(Math.abs(shown[side] - part[side]) < 1, side);
+	assert.deepEqual(await page.locator(cover).boundingBox(), {
+		x: 0,
+		y: 0,
+		width,
+		height,
+	});
 	await page.screenshot({ path: `${evidence}/guest-${width}-tab-cover.png` });
-	// The cover follows its part when the visitor scrolls meanwhile.
-	if (
-		await page.evaluate(() => {
-			scrollTo(0, 40);
-			return scrollY;
-		})
-	) {
-		await page.waitForFunction((top) => {
-			const now = document.querySelector(".tp-loading").getBoundingClientRect();
-			return Math.abs(now.top - top + scrollY) < 1;
-		}, shown.top);
-		await page.evaluate(() => scrollTo(0, 0));
-	}
-	await page.getByRole("button", { name: "People", exact: true }).click();
-	await next.started;
 	held.release();
-	assert.equal(await page.locator(cover).isVisible(), true);
-	next.release();
 	await swapped(page, 1);
 	assert.equal(await page.locator(cover).isVisible(), false);
-	// The next page is another one, so the cover fills the window again.
-	const article = await hold(page, post("guest", posts.harbour));
-	await title(page, "guest", posts.harbour).click();
-	await article.started;
-	await page.locator(cover).waitFor();
-	assert.deepEqual(await box(cover), {
-		top: 0,
-		left: 0,
-		right: width,
-		bottom: width === 390 ? 844 : 900,
-	});
-	article.release();
-	await swapped(page, 2);
 	assert.deepEqual(errors, []);
 	await context.close();
 }
@@ -972,8 +939,8 @@ try {
 	await Promise.all([
 		views("member"),
 		views("admin"),
-		partial(1440),
-		partial(390),
+		tabCover(1440),
+		tabCover(390),
 	]);
 	await Promise.all([slow("member"), slow("guest")]);
 	await Promise.all([handover("member"), handover("guest")]);

@@ -116,7 +116,7 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 | Signed-in `/` is the team feed | ✓ | browser.mjs, foundation.test; feed screens in tests/visual |
 | Writer, comments, notifications: overflow and layout at review widths, light/dark | ✓ | writing.mjs, comments.mjs, notifications-browser.mjs |
 | Theme packs (34 zudo-doc entries) and system mode | **M** | studio.mjs, manual only |
-| Page transitions and loading cover | ✓ | transitions.mjs: members and guests, kept header and rail, one request per page, 300 ms arrival at 1440 and 390 px in light and dark, cover on held, superseded, handed-over and restored pages, stored layout, sign-out and public reading turned off mid-visit; inside the feed, Starred, profile, collection, My posts, notifications and history only the changed part moves, with still controls, kept focus and scrolling, and a cover over that part |
+| Page transitions and loading cover | ✓ | transitions.mjs: members and guests, kept header and rail, one request per page, 300 ms arrival at 1440 and 390 px in light and dark, cover on held, superseded, handed-over and restored pages, stored layout, sign-out and public reading turned off mid-visit; inside the feed, Starred, profile, collection, My posts, notifications and history only the changed part moves, with still controls, kept focus and scrolling, and a cover over the whole page |
 | Reduced motion | ◐ | transitions.mjs asserts instant swaps and a still loading ring; other contexts only use `reducedMotion: "reduce"` |
 | Keyboard and focus | ✓ | reading tabs, writer, comments composer, account link focus |
 | Automated accessibility rules (axe or equivalent) | ✗ | none |
