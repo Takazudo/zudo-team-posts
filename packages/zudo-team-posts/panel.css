@@ -2817,7 +2817,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	}
 }
 
-/* Dark cover for a slow load: the page, or only the part that changes. Its colors do not follow the theme. */
+/* Dark cover for a slow page load. Its colors do not follow the theme. */
 .tp-loading {
 	view-transition-name: tp-loading;
 	position: fixed;

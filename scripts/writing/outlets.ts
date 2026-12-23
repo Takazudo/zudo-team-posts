@@ -64,21 +64,3 @@ export function staying(old: HTMLElement, fresh: HTMLElement, parts: Part[]) {
 		},
 	);
 }
-
-const page = (url: URL) =>
-	[
-		// Guests also read the feed at the top address.
-		url.pathname === "/public" ? "/" : url.pathname,
-		value(url, "view"),
-		value(url, "id"),
-		value(url, "as"),
-	].join("\u0000");
-
-/** The parts a pending address will replace; none when it is another page. */
-export function pending(from: URL, to: URL) {
-	const main = document.querySelector<HTMLElement>(".tp > main");
-	if (!main || page(from) !== page(to)) return [];
-	return Array.from(main.querySelectorAll<HTMLElement>(`[${outlet}]`)).filter(
-		(node) => changed(node, from, to),
-	);
-}
