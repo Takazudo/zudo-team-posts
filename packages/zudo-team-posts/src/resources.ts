@@ -275,8 +275,9 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		palette.addEventListener(
 			"click",
 			() => {
-				for (const kept of themes.querySelectorAll("[data-kept]"))
-					kept.hidden = (kept.dataset.kept === "account") !== onAccount();
+				if (onAccount())
+					themes.querySelector("p").textContent =
+						"Saved to your account and used on all your devices.";
 				theme.value = root.dataset.themePack ?? "graphite";
 				if (!theme.value) theme.value = "graphite";
 				mode.value = root.dataset.colorMode ?? "system";

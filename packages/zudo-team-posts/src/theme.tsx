@@ -113,12 +113,9 @@ export function ThemeDialog({ member }: { member: boolean }) {
 					</button>
 				</div>
 				<p>
-					<span data-kept="account" hidden={!member}>
-						Saved to your account and used on all your devices.
-					</span>
-					<span data-kept="browser" hidden={member}>
-						Remembered in this browser.
-					</span>
+					{member
+						? "Saved to your account and used on all your devices."
+						: "Remembered in this browser."}
 				</p>
 				<fieldset class="theme-modes">
 					<legend>Color mode</legend>
