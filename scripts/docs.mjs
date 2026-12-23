@@ -86,7 +86,7 @@ function page(title, content, current) {
 	.intro :is(h2, h3) { word-break: auto-phrase; }
 	.hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1.5rem 2.5rem; align-items: center; }
 	.hero h2 { margin-block-start: 0; font-size: clamp(1.6rem, 4.5vw, 2.1rem); }
-	.hero img { width: 100%; height: auto; border-radius: 12px; background: #eef2ff; }
+	.hero img { width: 100%; height: auto; border-radius: 12px; background: #f7f1ea; }
 	.button { display: inline-block; margin-inline-end: .75rem; padding: .5rem 1rem; border-radius: 6px; background: var(--key); color: var(--base); font-weight: 600; text-decoration: none; }
 	.intro ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem 2rem; margin: 1.5rem 0 0; padding: 0; list-style: none; counter-reset: step; }
 	.intro li { margin: 0; padding-block-start: .75rem; border-block-start: 2px solid var(--rule); counter-increment: step; }

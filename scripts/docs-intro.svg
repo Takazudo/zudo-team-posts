@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 340">
 <defs>
-<pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1" fill="#8096cb"/></pattern>
+<pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r="1" fill="#c4b5a5"/></pattern>
 <clipPath id="crop"><rect x="112" y="65" width="218" height="137" rx="6"/></clipPath>
 </defs>
 <rect y="12" width="440" height="316" rx="24" fill="url(#dots)"/>
-<g stroke="#19295a" stroke-width="3" stroke-linejoin="round">
-<rect x="91" y="42" width="260" height="256" rx="14" transform="rotate(11 221 170)" fill="#3158d8"/>
+<g stroke="#2b2017" stroke-width="3" stroke-linejoin="round">
+<rect x="91" y="42" width="260" height="256" rx="14" transform="rotate(11 221 170)" fill="#b8621b"/>
 <g transform="rotate(-7 221 170)">
 <rect x="91" y="42" width="260" height="256" rx="14" fill="white"/>
 <g clip-path="url(#crop)" stroke="none">
 <path fill="#ffdf99" d="M112 65h218v137H112z"/>
 <circle cx="266" cy="109" r="29" fill="#f16948"/>
-<path fill="#3b68db" d="M112 144h218v58H112z"/>
-<path fill="#203872" d="M112 96l63 18 31 35 61 12-155 30z"/>
+<path fill="#d98a3d" d="M112 144h218v58H112z"/>
+<path fill="#6f3a12" d="M112 96l63 18 31 35 61 12-155 30z"/>
 <path stroke="white" d="M272 155h31m-64 22h41m-19 11h18"/>
 <path fill="white" d="M152 132l6-42h11l6 42z"/>
 <path fill="#eb5539" d="M151 93l13-11 12 11z"/>

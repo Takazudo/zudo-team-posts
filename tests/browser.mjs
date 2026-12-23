@@ -102,7 +102,9 @@ try {
 					]);
 				assert.deepEqual(layout, [
 					width,
-					colorScheme === "dark" ? "rgb(25, 29, 39)" : "rgb(255, 255, 255)",
+					colorScheme === "dark"
+						? "oklch(0.185 0.005 65)"
+						: "oklch(0.965 0.004 65)",
 					true,
 				]);
 				await page.screenshot({
@@ -156,7 +158,9 @@ try {
 						await dialog
 							.getByLabel(field)
 							.evaluate((el) => getComputedStyle(el, "::placeholder").color),
-						colorScheme === "dark" ? "rgb(190, 199, 215)" : "rgb(89, 98, 114)",
+						colorScheme === "dark"
+							? "oklch(0.705 0.008 65)"
+							: "oklch(0.48 0.008 65)",
 					);
 				}
 				assert.ok(
