@@ -185,7 +185,7 @@ An MCP client cannot type a shared password, so its connection is protected by O
 | `GET` and `POST /oauth/authorize` when `resource` is this site's `/api/mcp` | A registered client, exact callback, PKCE, then the member's own sign-in and consent. |
 | `POST /oauth/token` | A one-time code with its PKCE verifier, or a refresh token. Requests for the REST resource still need the pass. |
 
-A member without a site pass signs in with an email code on the authorization page itself. It accepts existing members only: invitations, first enrollment and Google sign-in stay on Your account, behind the password. Code requests and attempts there are limited by `SITE_GATE_LIMIT`, 10 per minute per client address, counted apart from password attempts. A code request always takes at least two seconds, so its timing does not reveal which addresses are members. The member session it creates does not open any other page without the site password. `/connections` also stays behind the password, so a member needs the password to revoke a connection. Otherwise the app can renew its access for 30 days after approval. To stop it from outside, remove the client from `AGENT_CLIENTS` or revoke the member. Register each client in `AGENT_CLIENTS` as described in [Connect a Team Posts client](agent-protocol.md). With the default empty list no client can connect.
+A member without a site pass signs in with an email code on the authorization page itself. It accepts existing members only: invitations, first enrollment and Google sign-in stay on Your account, behind the password. Code requests and attempts there are limited by `SITE_GATE_LIMIT`, 10 per minute per client address, counted apart from password attempts. A code request always takes at least two seconds, so its timing does not reveal which addresses are members. The member session it creates does not open any other page without the site password. `/connections` also stays behind the password, so a member needs the password to revoke a connection. Otherwise the app can renew its access for 30 days after approval. To stop it from outside, remove the client from `AGENT_CLIENTS` or revoke the member. Register each client in `AGENT_CLIENTS` as described in [Connect a zudo-team-posts client](agent-protocol.md). With the default empty list no client can connect.
 
 For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic value of at least 12 characters to `.dev.vars`, then rebuild and preview. `node --test tests/mcp-gate.test.mjs` covers the MCP flow. The workspace test `node --test tests/site-gate.test.mjs` covers disabled mode, correct and incorrect passwords, the missing secret, expiry, rotation, logout, redirects, assets, images and caching.
 
@@ -207,7 +207,7 @@ An installation can copy the versions people save to private Git repositories in
 
 `npm run routes:check` accepts either home route and, when present, requires `pages/git.tsx` to match `gitRouteSource`.
 
-Then a post's owner turns Git history on, pauses or resumes it from the post's History page. The page shows each version's status, and it shows the owner a banner when delivery stops. Pausing keeps the repository. Nothing in Team Posts deletes a repository.
+Then a post's owner turns Git history on, pauses or resumes it from the post's History page. The page shows each version's status, and it shows the owner a banner when delivery stops. Pausing keeps the repository. Nothing in zudo-team-posts deletes a repository.
 
 ## Optional guest reader
 

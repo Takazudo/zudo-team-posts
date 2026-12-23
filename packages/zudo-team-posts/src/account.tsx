@@ -15,7 +15,7 @@ export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 export const colors = { pine: "#155c54", blue: "#3564a6", plum: "#883f80" };
 export const brandHead =
 	'<link rel="icon" href="/favicon.svg" type="image/svg+xml">' +
-	'<meta property="og:site_name" content="Team Posts">' +
+	'<meta property="og:site_name" content="zudo-team-posts">' +
 	'<meta property="og:image" content="/img/social-card.png">' +
 	'<meta property="og:image:width" content="1200">' +
 	'<meta property="og:image:height" content="630">' +
@@ -27,7 +27,7 @@ export function page(content: Parameters<typeof renderToString>[0]) {
 		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>zudo-team-posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
 }
 export function home(name: string, accountHref = "/account") {
 	return (
@@ -35,7 +35,7 @@ export function home(name: string, accountHref = "/account") {
 			<header>
 				<span class="line">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</span>
 			</header>
 			<main class="flex">
@@ -275,7 +275,7 @@ export function connectionSignIn(props: {
 			<header>
 				<span class="line">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</span>
 			</header>
 			<main>
@@ -526,7 +526,7 @@ function account(props: AccountProps) {
 			<header>
 				<a href="/">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</a>
 			</header>
 			<main>

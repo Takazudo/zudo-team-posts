@@ -98,7 +98,7 @@ const escapeHtml = (value: string) =>
 		.replaceAll('"', "&quot;");
 function page(title: string, body: string, status = 200) {
 	return new Response(
-		`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${brandHead}<link rel="stylesheet" href="/team.css"><body><div class="tp account"><header><span class="line">${renderToString(StudioMark())} Team Posts</span></header><main class="flex"><h1>${title}</h1>${body}</main></div></body></html>`,
+		`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${brandHead}<link rel="stylesheet" href="/team.css"><body><div class="tp account"><header><span class="line">${renderToString(StudioMark())} zudo-team-posts</span></header><main class="flex"><h1>${title}</h1>${body}</main></div></body></html>`,
 		{
 			status,
 			headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },

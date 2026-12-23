@@ -37,7 +37,7 @@ export default {
 			await env.OUTBOUND.send({
 				from: env.FROM,
 				to: env.TO,
-				subject: "Team Posts sign-in code",
+				subject: "zudo-team-posts sign-in code",
 				text: `Enter ${message.code} at ${env.APP_ORIGIN}/account within 15 minutes.`,
 			});
 			return reply(204, "accepted");

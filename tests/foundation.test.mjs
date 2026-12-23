@@ -129,7 +129,7 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	assert.match(html, /data-screen="feed"/);
 	assert.match(html, /New post/);
 	assert.match(html, /property="og:image" content="\/img\/social-card.png"/);
-	assert.match(html, /property="og:site_name" content="Team Posts"/);
+	assert.match(html, /property="og:site_name" content="zudo-team-posts"/);
 	assert.match(html, /name="twitter:card" content="summary_large_image"/);
 	assert.match(html, /rel="icon" href="\/favicon.svg"/);
 	assert.match(await request("/team.css", 200), /\.flex\s*\{/);

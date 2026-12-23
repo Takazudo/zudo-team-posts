@@ -5,9 +5,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import catalog from "@takazudo/zudo-doc/catalog";
 import { createRouteContextPayload } from "@takazudo/zudo-doc/route-context-payload";
 
-// Reuse registry projection only. Full chrome would duplicate the Team Posts header and routes.
+// Reuse registry projection only. Full chrome would duplicate the zudo-team-posts header and routes.
 export const payload = createRouteContextPayload({
-	siteTitle: "Team Posts",
+	siteTitle: "zudo-team-posts",
 	catalog,
 	themePack: "graphite",
 	settings: { themePackSwitcher: true },

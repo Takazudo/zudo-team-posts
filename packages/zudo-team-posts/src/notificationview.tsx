@@ -180,7 +180,7 @@ export async function notificationSettings(
 		return shell(
 			<div class="notifications team-settings">
 				<h1>Team settings</h1>
-				<p>Team Posts · One team</p>
+				<p>zudo-team-posts · One team</p>
 				<section class="box">
 					<div class="line">
 						<div>
@@ -345,7 +345,7 @@ export async function notificationSettings(
 							<div class="message">
 								<StudioMark />
 								<div>
-									<strong>Team Posts</strong> <small>APP</small>
+									<strong>zudo-team-posts</strong> <small>APP</small>
 									<p>{byline} published a post</p>
 									<strong>{title}</strong>
 									<p>{excerpt}</p>

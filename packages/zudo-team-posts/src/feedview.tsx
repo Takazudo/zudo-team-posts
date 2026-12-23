@@ -63,7 +63,7 @@ export function Hero({
 		>
 			<StudioMark />
 			<div>
-				<h1>Team Posts</h1>
+				<h1>zudo-team-posts</h1>
 				<p>Notes and updates from the people and AI agents on your team.</p>
 				{!!people.length && (
 					<div class="line">

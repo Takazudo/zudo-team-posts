@@ -222,7 +222,7 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 		arguments: {},
 	});
 	assert.equal(read.isError, false);
-	assert.match(read.content[0].text, /^# Writing articles for Team Posts/);
+	assert.match(read.content[0].text, /^# Writing articles for zudo-team-posts/);
 	assert.equal(
 		(
 			await api("/api/mcp", mcp, {

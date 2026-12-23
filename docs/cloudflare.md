@@ -1,4 +1,4 @@
-# Deploy Team Posts to an isolated Cloudflare environment
+# Deploy zudo-team-posts to an isolated Cloudflare environment
 
 This guide is for the person setting up a team. Start with an isolated QA installation. A regular installation starts in **Members only** mode. Turning on public reading is a separate administrator decision, not a deployment step.
 
@@ -154,6 +154,6 @@ Slack is **off by default**. To exercise the fake transport only, run `pnpm buil
 
 <!-- site:omit -->
 
-**Operator evidence, December 17, 2026:** The Team Posts maintainer owns updates to this guide and reviews them at the V1/V2 acceptance gates. An earlier hosted QA build verified: dedicated custom host, private R2, D1 migration ledger, no-public-route mail Worker with provider-enforced single recipient, real sign-in code receipt and authentication, bootstrap removal, continued session, anonymous denial and readiness. This does not attest a public npm installation, hosted public-content/media isolation on the final candidate, external Slack, a full backup restore, physical IME or production rollout. Repeat those checks where applicable on the final candidate.
+**Operator evidence, December 17, 2026:** The zudo-team-posts maintainer owns updates to this guide and reviews them at the V1/V2 acceptance gates. An earlier hosted QA build verified: dedicated custom host, private R2, D1 migration ledger, no-public-route mail Worker with provider-enforced single recipient, real sign-in code receipt and authentication, bootstrap removal, continued session, anonymous denial and readiness. This does not attest a public npm installation, hosted public-content/media isolation on the final candidate, external Slack, a full backup restore, physical IME or production rollout. Repeat those checks where applicable on the final candidate.
 
 <!-- /site:omit -->

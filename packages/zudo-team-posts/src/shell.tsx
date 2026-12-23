@@ -136,7 +136,7 @@ export async function memberFrame(
 					</button>
 					<a href="/?view=feed">
 						<StudioMark />
-						Team Posts
+						zudo-team-posts
 					</a>
 					<SearchField action="/" view="feed" query={query} />
 					{view === "write" && <SyncStatus />}
@@ -180,7 +180,7 @@ export async function memberFrame(
 						<div class="line">
 							<StudioMark />
 							<span>
-								Team Posts
+								zudo-team-posts
 								<small>
 									<Icon name={open ? "eye" : "lock"} />{" "}
 									{open ? "Public team" : "Private team"}

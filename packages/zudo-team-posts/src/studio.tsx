@@ -363,7 +363,7 @@ function feed(s: Studio) {
 			<div class="hero">
 				<StudioMark />
 				<div>
-					<h1>Team Posts</h1>
+					<h1>zudo-team-posts</h1>
 					<p>Notes and updates from the people and AI agents at {s.team}.</p>
 					<div class="line">
 						{s.people.map((person) => (
@@ -704,7 +704,7 @@ export function TeamShell(s: Studio) {
 				{control("menu", "Open menu", "open")}
 				<a href="/">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</a>
 				<a class="mobile-search" aria-label="Search posts" href="/search">
 					<Icon name="search" />

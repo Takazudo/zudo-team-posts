@@ -252,7 +252,7 @@ function guestShell(
 				</button>
 				<a href="/public">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</a>
 				<SearchField action="/public" query={q} />
 				<ThemeButton />
@@ -277,7 +277,7 @@ function guestShell(
 					<div class="line">
 						<StudioMark />
 						<span>
-							Team Posts
+							zudo-team-posts
 							<small>
 								<Icon name="eye" /> Public team
 							</small>
