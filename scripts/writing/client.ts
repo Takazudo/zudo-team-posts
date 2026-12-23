@@ -14,6 +14,7 @@ import {
 	editorSettings,
 	position,
 } from "./editor-settings.js";
+import { isDark, watchDark } from "./scheme.js";
 import { Autosave, type SyncOutcome, type SyncState } from "./sync.js";
 import { isNewDraft, newDraftId, recovery } from "./recovery.js";
 
@@ -142,10 +143,7 @@ function writer(root: HTMLElement, viewer: string) {
 		view.sync();
 		status();
 	}
-	matchMedia("(prefers-color-scheme: dark)").addEventListener(
-		"change",
-		(event) => editor.configure({ dark: event.matches }),
-	);
+	watchDark(() => editor.configure({ dark: isDark() }));
 	const view = layout(
 		editor,
 		() => composing,

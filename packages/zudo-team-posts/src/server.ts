@@ -65,6 +65,7 @@ import {
 	sameOrigin,
 	validEmail,
 } from "./auth.js";
+import { accountTheme, browserTheme, themeValue } from "./theme.js";
 export type { Bindings, Identity };
 export type {
 	AccountError,
@@ -141,7 +142,7 @@ export async function withMember(
 		}
 		if (required !== "member" && !(required === "admin" && me.role === "admin"))
 			return Response.json({ error: "forbidden" }, { status: 403, headers });
-		const response = await load(me);
+		const response = await accountTheme(await load(me), me.theme);
 		const result = new Response(response.body, response);
 		for (const [name, value] of Object.entries(headers))
 			result.headers.set(name, value);
@@ -195,7 +196,7 @@ async function renderAccount(
 		/(?:^|;\s*)tp-invitation=(accepted|cancelled)(?:;|$)/.exec(
 			request.headers.get("Cookie") ?? "",
 		)?.[1];
-	const response = html(
+	let response = html(
 		page(
 			render({
 				viewer: me,
@@ -228,6 +229,7 @@ async function renderAccount(
 		),
 		status,
 	);
+	response = await accountTheme(response, me?.theme ?? null);
 	if (me && render === teamViews.account)
 		response.headers.set(
 			"Content-Security-Policy",
@@ -310,7 +312,7 @@ async function settings(
 	return withMember(
 		request,
 		env,
-		action === "profile" ? "member" : "admin",
+		action === "profile" || action === "theme" ? "member" : "admin",
 		async (me) => {
 			const db = env.DB;
 			if (action === "profile") {
@@ -336,6 +338,13 @@ async function settings(
 						)
 						.bind(intro, avatar || null, me.id),
 				]);
+			} else if (action === "theme") {
+				const theme = themeValue(get("theme"), get("mode"));
+				if (!theme) return reply(400);
+				await db
+					.prepare("UPDATE tp_members SET theme=? WHERE id=?")
+					.bind(theme, me.id)
+					.run();
 			} else if (
 				action === "cancel" ||
 				action === "resend" ||
@@ -415,7 +424,9 @@ export async function handle(
 	route: "home" | "ready" | "account",
 	views: Partial<TeamViews> = teamViews,
 ): Promise<Response> {
-	return siteGate(request, env, () => route_(request, env, route, views));
+	return siteGate(request, env, async () =>
+		browserTheme(await route_(request, env, route, views)),
+	);
 }
 async function route_(
 	request: Request,

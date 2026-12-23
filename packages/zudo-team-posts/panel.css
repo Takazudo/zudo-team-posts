@@ -1,8 +1,15 @@
+@import "./themes.css";
 :root {
 	color-scheme: light dark;
 	--paper: var(--zd-bg, light-dark(#f2f3f2, #242629));
 	--panel: var(--paper);
 	--accent: var(--zd-accent, light-dark(#9a4919, #e9aa79));
+}
+html[data-color-mode="light"] {
+	color-scheme: light;
+}
+html[data-color-mode="dark"] {
+	color-scheme: dark;
 }
 body {
 	background: var(--paper);
@@ -5662,4 +5669,113 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-size: 14px;
 	font-weight: 500;
 	white-space: nowrap;
+}
+
+/* Theme picker: the header button, its dialog and the account page's form. */
+.tp header [data-action="theme"] {
+	padding: 8px;
+}
+.tp dialog.theme-picker {
+	width: min(94%, 640px);
+	max-height: min(88dvh, 720px);
+	overflow: auto;
+}
+.tp .theme-picker :is(h2, p) {
+	margin: 0;
+}
+.tp .theme-picker p {
+	color: var(--sub);
+	font-size: 14px;
+}
+.tp .theme-picker fieldset {
+	display: grid;
+	gap: 8px;
+	margin: 18px 0 0;
+}
+.tp .theme-picker .theme-modes {
+	grid-template-columns: repeat(3, 1fr);
+}
+.tp .theme-picker .theme-list {
+	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+.tp .theme-picker legend {
+	margin-bottom: 8px;
+	font-size: 14px;
+	font-weight: 600;
+}
+.tp .theme-picker label {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 40px;
+	padding: 5px 10px 5px 6px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-md);
+	font-size: 14px;
+	cursor: pointer;
+}
+.tp .theme-picker .theme-modes label {
+	justify-content: center;
+}
+.tp .theme-picker label:hover {
+	border-color: var(--key);
+}
+.tp .theme-picker label:has(:checked) {
+	border-color: var(--key);
+	background: var(--tint);
+	color: var(--key);
+	font-weight: 600;
+}
+.tp .theme-picker label:has(:focus-visible) {
+	outline: 3px solid var(--key);
+	outline-offset: 2px;
+}
+.tp .theme-picker input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+}
+.tp .theme-sample {
+	flex: none;
+	padding: 4px 8px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-sm);
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--zd-accent, light-dark(#9a4919, #e9aa79));
+	background: var(--zd-bg, light-dark(#f2f3f2, #242629));
+}
+.tp .theme-picker .line {
+	position: sticky;
+	top: -24px;
+	z-index: 1;
+	flex-wrap: nowrap;
+	margin-block: -24px 8px;
+	padding-block: 18px 8px;
+	background: var(--base);
+}
+.tp .theme-picker output {
+	font-size: 14px;
+	line-height: 1.4;
+	color: var(--sub);
+}
+/* The drawer has the same link, and a phone's header is full. */
+@media (max-width: 480px) {
+	.tp header .bell + a {
+		display: none;
+	}
+}
+.tp.account #theme .fields {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+	align-items: end;
+}
+.tp.account #theme .fields button {
+	justify-self: start;
+	height: 45px;
+	padding-inline: 16px;
 }

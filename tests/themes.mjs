@@ -1,4 +1,4 @@
-// Colors of the built-in look and of every zudo-doc theme pack in the styleguide.
+// Colors of the built-in look and of every theme pack the picker offers.
 // Needs `pnpm run catalog`.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -157,9 +157,9 @@ const browser = await chromium.launch({
 try {
 	const p = await browser.newPage();
 	const css = readFileSync("dist/catalog/team.css", "utf8");
-	const open = (slug, styles) =>
+	const open = (slug, styles = css) =>
 		p.setContent(
-			`<!doctype html><html data-theme-pack="${slug}"><style>${css}</style><style>${styles}</style><body><div class="tp" data-reader="x">${sample}</div>`,
+			`<!doctype html><html data-theme-pack="${slug}"><style>${styles}</style><body><div class="tp" data-reader="x">${sample}</div>`,
 		);
 	const scheme = (mode) =>
 		p.evaluate((value) => {
@@ -197,7 +197,7 @@ try {
 		packed = {};
 	const literals = ["--heading", "--rule", "--edge"];
 	for (const [target, styles, names] of [
-		[built, "", Object.keys(tokens).concat(literals)],
+		[built, css, Object.keys(tokens).concat(literals)],
 		[packed, graphite, Object.values(tokens)],
 	]) {
 		await open("graphite", styles);
@@ -225,10 +225,30 @@ try {
 		excepted = new Set();
 	let checked = 0;
 	for (const slug of ["graphite", ...packs]) {
-		await open(slug, slug === "graphite" ? "" : packCss(slug));
+		const shipped = Object.values(tokens);
+		const original = {};
+		if (slug !== "graphite") {
+			await open(slug, packCss(slug));
+			for (const mode of ["light", "dark"]) {
+				await scheme(mode);
+				original[mode] = await p.evaluate(
+					colors,
+					shipped.map((name) => `var(${name}, transparent)`),
+				);
+			}
+		}
+		await open(slug);
 		for (const mode of ["light", "dark"]) {
 			await scheme(mode);
 			if (slug !== "graphite") {
+				assert.deepEqual(
+					await p.evaluate(
+						colors,
+						shipped.map((name) => `var(${name}, transparent)`),
+					),
+					original[mode],
+					`${slug} ${mode} differs from zudo-doc's pack`,
+				);
 				// The built-in grays must not leak into another theme.
 				const [line, edge, heading, text] = await p.evaluate(colors, [
 					"var(--rule)",

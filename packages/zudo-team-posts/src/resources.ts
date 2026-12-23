@@ -235,6 +235,85 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			localStorage.setItem(preference + name, value);
 		} catch {}
 	}
+	const themes = app.querySelector("[data-themes]");
+	const palette = app.querySelector('[data-action="theme"]');
+	if (themes?.showModal && palette) {
+		const root = document.documentElement;
+		const { theme, mode } = themes.querySelector("form").elements;
+		const result = themes.querySelector("output");
+		let timer, latest;
+		const unsaved = (place) => {
+			result.textContent =
+				"Could not save to " +
+				place +
+				". The theme lasts until you reload the page.";
+		};
+		async function save() {
+			clearTimeout(timer);
+			timer = undefined;
+			const body = new URLSearchParams({
+				action: "theme",
+				theme: theme.value,
+				mode: mode.value,
+			});
+			const request = (latest = {});
+			let saved = false;
+			try {
+				// The account answers a saved form with a redirect to its page.
+				const response = await fetch("/account", {
+					method: "POST",
+					body,
+					redirect: "manual",
+					keepalive: true,
+				});
+				saved = response.type === "opaqueredirect";
+			} catch {}
+			if (latest !== request) return;
+			if (saved) result.textContent = "Saved.";
+			else unsaved("your account");
+		}
+		palette.hidden = false;
+		palette.addEventListener(
+			"click",
+			() => {
+				theme.value = root.dataset.themePack ?? "graphite";
+				if (!theme.value) theme.value = "graphite";
+				mode.value = root.dataset.colorMode ?? "system";
+				result.textContent = "";
+				themes.showModal();
+			},
+			{ signal },
+		);
+		themes.addEventListener("click", (event) => {
+			if (event.target === themes) themes.close();
+		});
+		themes.addEventListener("change", () => {
+			root.dataset.themePack = theme.value;
+			if (mode.value === "system") delete root.dataset.colorMode;
+			else root.dataset.colorMode = mode.value;
+			result.textContent = "";
+			if (app.dataset.reader === "guest") {
+				try {
+					localStorage.setItem(
+						"team-posts:theme",
+						theme.value + ":" + mode.value,
+					);
+				} catch {
+					unsaved("this browser");
+				}
+				return;
+			}
+			root.dataset.accountTheme = "";
+			// Arrow keys pass over many themes; only the one they stop at is saved.
+			clearTimeout(timer);
+			timer = setTimeout(save, 400);
+		});
+		const flush = () => {
+			if (timer) save();
+		};
+		themes.addEventListener("close", flush);
+		addEventListener("pagehide", flush, { signal });
+	}
 	const order = app.querySelector("[data-order]");
 	if (order) {
 		order.form.querySelector("button").hidden = true;

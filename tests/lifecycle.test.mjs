@@ -22,7 +22,7 @@ const checksum = (id) =>
 		.update(readFileSync(migrationDir + id + ".down.sql", "utf8"))
 		.digest("hex");
 
-async function setup(t, until = "0010") {
+async function setup(t, until = "0011") {
 	const mf = await worker();
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
@@ -72,7 +72,7 @@ async function setup(t, until = "0010") {
 	};
 }
 
-test("migrations 0008 to 0010 keep earlier checksums and register everywhere", () => {
+test("migrations 0008 to 0011 keep earlier checksums and register everywhere", () => {
 	const auth = readFileSync("packages/zudo-team-posts/src/auth.ts", "utf8");
 	for (const id of [
 		"0001",
@@ -84,6 +84,7 @@ test("migrations 0008 to 0010 keep earlier checksums and register everywhere", (
 		"0008",
 		"0009",
 		"0010",
+		"0011",
 	])
 		assert.ok(auth.includes(checksum(id)), "readiness pins " + id);
 	for (const file of [
@@ -94,7 +95,7 @@ test("migrations 0008 to 0010 keep earlier checksums and register everywhere", (
 	])
 		assert.match(
 			readFileSync(file, "utf8"),
-			/"0007", "0008", "0009", "0010"/,
+			/"0007", "0008", "0009", "0010", "0011"/,
 			file,
 		);
 });
@@ -569,8 +570,12 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 	await kit.withdraw(id, { published: 1 });
 	await kit.publish(id, { head: 2, revision: 0, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
-	// Roll 0010, 0009 and 0008 back: tables disappear and the original trigger returns.
+	// Roll 0011, 0010, 0009 and 0008 back: tables disappear and the original trigger returns.
 	await db.batch([
+		...readFileSync(migrationDir + "0011.down.sql", "utf8")
+			.split("\n-- next\n")
+			.map((q) => db.prepare(q)),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0011'"),
 		...readFileSync(migrationDir + "0010.down.sql", "utf8")
 			.split("\n-- next\n")
 			.map((q) => db.prepare(q)),

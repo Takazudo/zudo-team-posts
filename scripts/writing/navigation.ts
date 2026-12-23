@@ -121,6 +121,12 @@ document.addEventListener("zfb:before-preparation", (event) => {
 
 document.addEventListener("zfb:before-swap", (event) => {
 	const next = (event as Event & { newDocument: Document }).newDocument;
+	// The swap replaces the root's attributes; the theme on screen stays.
+	for (const name of ["data-account-theme", "data-theme-pack", "data-color-mode"]) {
+		const value = document.documentElement.getAttribute(name);
+		if (value === null) next.documentElement.removeAttribute(name);
+		else next.documentElement.setAttribute(name, value);
+	}
 	const drawer = document.querySelector<HTMLDialogElement>("[data-drawer]");
 	const nav = drawer?.querySelector("nav");
 	if (nav) document.querySelector("[data-reader] .rail")?.append(nav);

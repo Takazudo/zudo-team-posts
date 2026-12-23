@@ -8,6 +8,7 @@ import { preferenceHash } from "./writerbundle.js";
 import { StudioMark, Portrait } from "./studio.js";
 import { Icon } from "./icons.js";
 import type { Identity } from "./auth.js";
+import { ThemeSettings } from "./theme.js";
 export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 	email: string;
 };
@@ -384,6 +385,7 @@ function account({
 							</div>
 							{editor("profile", me)}
 						</section>
+						<ThemeSettings value={me.theme} />
 						<section hidden aria-label="Editor preferences" class="box">
 							<label class="line">
 								<span>

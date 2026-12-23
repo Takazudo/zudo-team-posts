@@ -1,38 +1,19 @@
 import { cpSync, copyFileSync, writeFileSync } from "node:fs";
-import catalog from "@takazudo/zudo-doc/catalog";
-import { createRouteContextPayload } from "@takazudo/zudo-doc/route-context-payload";
 import { createRouteContext } from "@takazudo/zudo-doc/route-context";
 import { createChrome } from "@takazudo/zudo-doc/chrome";
 import { TeamShell } from "../packages/zudo-team-posts/dist/index.js";
+import { payload, themes } from "./themes.mjs";
 
-// Reuse registry projection only. Full chrome would duplicate the Team Posts header and routes.
-const payload = createRouteContextPayload({
-	siteTitle: "Team Posts",
-	catalog,
-	themePack: "graphite",
-	settings: { themePackSwitcher: true },
-});
 const chrome = createChrome(createRouteContext(payload, { stableDocs: [] }));
-if (
-	!chrome.HeadWithDefaults ||
-	!chrome.BodyEndIslands ||
-	payload.themePackRegistry.length !== 34
-)
+if (!chrome.HeadWithDefaults || !chrome.BodyEndIslands)
 	throw Error("Review upstream appearance contract");
-// Classic stays in zudo-doc for its history only; its contrast is too strong here.
-// Graphite is the look of team.css itself, so it leads the list and loads no pack.
-const packs = payload.themePackRegistry
-	.filter(({ slug }) => slug !== "classic")
-	.sort((a, b) => Number(b.slug === "graphite") - Number(a.slug === "graphite"))
-	.map(({ slug, meta: { name, fonts, preview } }) => ({
-		slug,
-		name,
-		font: fonts.sans,
-		background: `light-dark(${preview.light.bg}, ${preview.dark.bg})`,
-		accent: `light-dark(${preview.light.accent}, ${preview.dark.accent})`,
-	}));
-if (packs.length !== 33 || packs[0].slug !== "graphite")
-	throw Error("Review the theme list");
+const packs = themes.map(({ slug, meta: { name, fonts, preview } }) => ({
+	slug,
+	name,
+	font: fonts.sans,
+	background: `light-dark(${preview.light.bg}, ${preview.dark.bg})`,
+	accent: `light-dark(${preview.light.accent}, ${preview.dark.accent})`,
+}));
 export function studioAssets(out) {
 	// Brand source files stay out: no story uses them.
 	cpSync("scripts/studio", out, {
