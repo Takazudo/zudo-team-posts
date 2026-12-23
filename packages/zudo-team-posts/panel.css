@@ -114,6 +114,8 @@ body:has(.tp) {
 	--bar: 68px;
 	--gutter: 30px;
 	--rail: 224px;
+	/* Widest content: five cards of at least 290px, never six. */
+	--wide: 1800px;
 	/* Shape scale after zudolab/zudo-text ui-components: square surfaces, rounded controls. */
 	--radius-surface: 0px;
 	--radius-sm: 3px;
@@ -403,6 +405,13 @@ html[data-theme-pack]
 	background: none;
 	border-radius: 0;
 }
+/* Pages that list posts, found by their layout buttons. */
+.tp main:has([data-layouts]) {
+	max-width: calc(var(--wide) + 2 * var(--gutter));
+}
+.tp[data-layout="blog"] .posts :is(h3, p) {
+	max-width: 1010px;
+}
 .tp main p,
 .tp em,
 .tp .posts .line,
@@ -546,7 +555,7 @@ html[data-theme-pack]
 .tp[data-layout="cards"] .posts {
 	display: grid;
 	gap: 14px;
-	grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
 	margin-top: 16px;
 }
 .tp .box,
@@ -1208,7 +1217,10 @@ html[data-theme-pack]
 	margin: 0 0 32px;
 	grid-template-columns: repeat(
 			auto-fill,
-			minmax(min(100%, max(240px, calc((100% - 28px) / 3))), 1fr)
+			minmax(
+				min(100%, max(240px, min(290px, calc((100% - 28px) / 3)))),
+				1fr
+			)
 		);
 }
 .tp [data-collections] .box {
@@ -6317,7 +6329,7 @@ html.searching {
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	background: var(--base);
-	padding: 0 max(var(--gutter), (100% - 1440px) / 2) 48px;
+	padding: 0 max(var(--gutter), (100% - var(--wide)) / 2) 48px;
 }
 .search-panel .search-tools {
 	position: sticky;

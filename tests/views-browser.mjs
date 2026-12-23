@@ -71,6 +71,35 @@ try {
 	const kit = await open("admin");
 	const sora = await open("editor");
 
+	// Wide screens: the feed and the search panel grow to 1800px and five cards.
+	const columns = (selector) =>
+		kit.locator(selector).evaluate((el) => ({
+			count: getComputedStyle(el).gridTemplateColumns.split(" ").length,
+			width: Math.round(el.getBoundingClientRect().width),
+			overflow: document.documentElement.scrollWidth > innerWidth,
+		}));
+	await kit.getByRole("button", { name: "Cards", exact: true }).click();
+	for (const [width, count, wide] of [
+		[390, 1],
+		[1280, 3],
+		[1920, 5],
+		[2560, 5, 1800],
+		[3440, 5, 1800],
+	]) {
+		await kit.setViewportSize({ width, height: 900 });
+		const feed = await columns(".posts");
+		assert.equal(feed.count, count, `feed columns at ${width}`);
+		assert.equal(feed.overflow, false, `feed overflow at ${width}`);
+		if (wide) assert.equal(feed.width, wide, `feed width at ${width}`);
+	}
+	await kit.getByLabel("Search posts").fill("a");
+	await kit.locator("[data-total]", { hasText: /post/ }).waitFor();
+	const hits = await columns(".search-panel .hits");
+	assert.deepEqual([hits.count, hits.width], [5, 1800]);
+	await kit.setViewportSize({ width: 1280, height: 900 });
+	await kit.goto(origin + "/?view=feed");
+	await kit.getByRole("button", { name: "Blog", exact: true }).click();
+
 	// Profile: reached from the header by keyboard; en/ja content; own controls.
 	await mina.goto(origin + "/?view=feed");
 	await pressUntil(mina, "My profile");
