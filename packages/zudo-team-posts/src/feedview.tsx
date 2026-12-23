@@ -3,9 +3,15 @@
 import { inlineCode } from "./blocks.js";
 import { Icon } from "./icons.js";
 import { FeedToolbar, type Person, Portrait, StudioMark } from "./studio.js";
+import { navigationHash } from "./writerbundle.js";
 
 type Children = Parameters<typeof FeedToolbar>[0]["children"];
 type Outline = { id: string; depth: number; text: string }[];
+/** Head markup that lets the navigation bundle swap reader pages in place. */
+export const transitions =
+	'<meta name="zfb-view-transitions-enabled" content="true"><meta name="zfb-view-transitions-fallback" content="swap"><script src="/?view=navigation" integrity="' +
+	navigationHash +
+	'" defer data-zfb-transition-persist="tp-navigation"></script>';
 export function timestamp(recorded: number) {
 	const date = new Date(recorded * 1000);
 	const minutes = Math.max(

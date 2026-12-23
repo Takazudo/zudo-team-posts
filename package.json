@@ -56,7 +56,7 @@
 		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs tests/sites.test.mjs",
 		"test:git-acceptance": "node --test tests/git-acceptance.test.mjs",
 		"boundary": "node scripts/boundary.mjs",
-		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/git-history-browser.mjs",
+		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/writing.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/transitions.mjs && node tests/git-history-browser.mjs",
 		"visual": "node tests/visual/run.mjs",
 		"visual:update": "node tests/visual/run.mjs --update",
 		"visual:container": "bash tests/visual/container.sh",

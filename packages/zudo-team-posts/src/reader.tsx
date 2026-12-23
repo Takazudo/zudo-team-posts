@@ -15,6 +15,7 @@ import {
 	OutlineDisclosure,
 	OutlineRail,
 	timestamp,
+	transitions,
 } from "./feedview.js";
 import { Icon } from "./icons.js";
 import { font } from "./inter.js";
@@ -34,7 +35,6 @@ import {
 	writingRequest,
 	writingView,
 } from "./writer.js";
-import { navigationCode, navigationHash } from "./writerbundle.js";
 
 const href = (view: string, id = "") =>
 	"/?view=" + view + "&id=" + encodeURIComponent(id);
@@ -159,10 +159,6 @@ function upload(companion?: string) {
 		</form>
 	);
 }
-const transitions =
-	'<meta name="zfb-view-transitions-enabled" content="true"><meta name="zfb-view-transitions-fallback" content="swap"><script src="/?view=navigation" integrity="' +
-	navigationHash +
-	'" defer data-zfb-transition-persist="tp-navigation"></script>';
 const html = (
 	content: Parameters<typeof page>[0],
 	status = 200,
@@ -344,10 +340,6 @@ export async function articlePage(
 						});
 		}
 		if (view === "typography" || view === "font") return typeAsset(view);
-		if (view === "navigation")
-			return new Response(navigationCode, {
-				headers: { "Content-Type": "text/javascript; charset=utf-8" },
-			});
 		if (view === "media") return await media.get(id);
 		const mine = await api.profile(me.id);
 		const [unread, open] = await Promise.all([

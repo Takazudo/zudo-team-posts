@@ -81,6 +81,7 @@ test("the password gate guards pages, protocols, images and static files", async
 	assert.equal(await head.text(), "");
 	for (const [path, init] of [
 		["/api/v1", {}],
+		["/?view=navigation", {}],
 		["/api/v1/search?q=x", {}],
 		["/.well-known/oauth-protected-resource/api/v1", {}],
 		["/oauth/authorize", {}],

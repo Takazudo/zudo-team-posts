@@ -16,7 +16,7 @@ Legend: **✓** covered by an assertion in CI · **◐** partial (one path, one 
 | Unit + workerd integration | `pnpm test` = `node --test tests/foundation.test.mjs`, which imports every other `tests/*.test.mjs` except `release` and `oidc-pair` | verify | 51 tests; Miniflare D1/R2 via `scripts/local.mjs` |
 | Package boundary | `pnpm boundary` (`scripts/boundary.mjs`) | verify | public assets allowlist, tarball install outside the checkout, exports load |
 | Cloudflare dry run | `pnpm dry-run` | verify | `cf deploy --prebuilt --mode preview --dry-run`, no account |
-| Browser (Chromium) | `pnpm browser` = `browser.mjs` (+`reading.mjs`), `writing.mjs`, `history.mjs`, `comments.mjs`, `notifications-browser.mjs` | verify | Playwright 1.58.2, system Chrome in CI |
+| Browser (Chromium) | `pnpm browser` = `browser.mjs` (+`reading.mjs`), `writing.mjs`, `history.mjs`, `comments.mjs`, `notifications-browser.mjs`, `transitions.mjs` | verify | Playwright 1.58.2, system Chrome in CI |
 | Public before/after diff | `tests/public-visual.mjs` | **M** | needs two built checkouts (`TEAM_POSTS_BASE`); not in any script or workflow |
 | Theme/Studio browser | `tests/studio.mjs` | **M** | documented in `scripts/studio.md`; not in `pnpm browser` |
 | Initializer | `pnpm --filter create-zudo-team-posts test`, `packages/create-zudo-team-posts/test/consumer.js` | `initializer.yml` | scaffold + fresh npm consumer |
@@ -103,7 +103,7 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 
 | Concern | Status | Evidence |
 | --- | --- | --- |
-| CSP per page type, script hashes | ✓ | articles "typed reader resources match … CSP digest", reading.mjs "Reader CSP", google.test form-action |
+| CSP per page type, script hashes | ✓ | public.test (exact guest policy), comments.test (one policy for all in-place member pages), articles "typed reader resources match … CSP digest", reading.mjs "Reader CSP", google.test form-action |
 | `Cache-Control: private, no-store` on protected and redirect responses | ◐ | foundation, public.test, notifications.test; not asserted for every route |
 | Same-origin POST enforcement | ✓ | history.test "enforces POST, origin", comments.test, media |
 | HEAD handling | ◐ | asserted on a few routes only |
@@ -116,7 +116,8 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 | Signed-in `/` is the team feed | ✓ | browser.mjs, foundation.test; feed screens in tests/visual |
 | Writer, comments, notifications: overflow and layout at review widths, light/dark | ✓ | writing.mjs, comments.mjs, notifications-browser.mjs |
 | Theme packs (34 zudo-doc entries) and system mode | **M** | studio.mjs, manual only |
-| Reduced motion | ◐ | contexts use `reducedMotion: "reduce"`; no assertion on motion |
+| Page transitions and loading cover | ✓ | transitions.mjs: members and guests, kept header and rail, one request per page, 300 ms arrival at 1440 and 390 px in light and dark, cover on held, superseded, handed-over and restored pages, stored layout, sign-out and public reading turned off mid-visit |
+| Reduced motion | ◐ | transitions.mjs asserts instant swaps and a still loading ring; other contexts only use `reducedMotion: "reduce"` |
 | Keyboard and focus | ✓ | reading tabs, writer, comments composer, account link focus |
 | Automated accessibility rules (axe or equivalent) | ✗ | none |
 | Committed visual baselines | ✗ | only story-vs-worker equality at run time; no reviewed baseline images |

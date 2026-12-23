@@ -15,6 +15,10 @@ test("one team setting decides whether every published post is public", async (t
 	const { memberArticles, memberMedia } = await import(
 		runtime + "/dist/server.js"
 	);
+	const { integrity } = await import(runtime + "/dist/resources.js");
+	const { navigationCode, navigationHash } = await import(
+		runtime + "/dist/writerbundle.js"
+	);
 	const mf = await host.worker(false);
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
@@ -197,15 +201,23 @@ test("one team setting decides whether every published post is public", async (t
 			shown
 				.replaceAll('href="/?view=typography"', "")
 				.replace('<a class="push sign-in" href="/account">', "")
-				.split("<script>")[0],
+				.replace(/<script src="\/\?view=navigation"[^>]*>/, "")
+				.split("<script data-zfb-rerun>")[0],
 			/Hidden draft|example.test|Private label|Hidden folder|view=|\/account|\/connections|method="post"|class="reaction"|comment|collection|New post|Your account|Team settings/i,
 		);
 		assert.ok(!shown.includes(owner) && !shown.includes(draft));
 	}
 	assert.match(list, /1 person · 0 AI agents/);
 	const policy = (await get(path, 200)).headers.get("content-security-policy");
-	assert.match(policy, /script-src 'sha256-[^' ]+';/);
-	assert.doesNotMatch(policy, /unsafe/);
+	assert.equal(
+		policy,
+		`default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src '${await integrity()}' '${navigationHash}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+	);
+	// Signed-out visitors get the fixed navigation bundle and no other view.
+	const bundle = await get("/?view=navigation", 200);
+	assert.equal(await bundle.text(), navigationCode);
+	assert.match(bundle.headers.get("content-type"), /^text\/javascript/);
+	assert.equal(bundle.headers.get("cache-control"), "private, no-store");
 	const found = async (query) =>
 		(await (await get("/public?" + query, 200)).text()).includes(path);
 	assert.ok(await found("q=studio+journal"));

@@ -1,12 +1,15 @@
 import type { Bindings, Identity } from "./auth.js";
-import { commentBlocks, commentLimit, commentMarkup } from "./commentmarkup.js";
+import {
+	commentBlocks,
+	commentLimit,
+	commentMarkup,
+	commentScript,
+} from "./commentmarkup.js";
 import { ArticleError } from "./content.js";
 import { Icon } from "./icons.js";
 import { memberLifecycle, type Comment } from "./lifecycle.js";
 import { Portrait } from "./studio.js";
 import { commentHash } from "./writerbundle.js";
-
-export const commentScript = "/?view=notifications&asset=comment";
 
 export function when(recorded: number) {
 	const date = new Date(recorded * 1000);

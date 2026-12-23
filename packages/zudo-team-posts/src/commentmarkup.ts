@@ -1,6 +1,7 @@
 import { ArticleError, parseArticle, type Block } from "./content.js";
 
 export const commentLimit = 3000;
+export const commentScript = "/?view=notifications&asset=comment";
 
 const escapeHtml = (text: string) =>
 	text.replace(
