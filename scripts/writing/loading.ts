@@ -16,6 +16,7 @@ export function loading() {
 
 	let owner: AbortSignal | undefined;
 	let timer = 0;
+	let handed = false;
 	function show() {
 		cover.hidden = false;
 		cover.showPopover?.();
@@ -31,6 +32,7 @@ export function loading() {
 	}
 	document.addEventListener("zfb:before-preparation", (event) => {
 		owner = (event as Event & { signal: AbortSignal }).signal;
+		handed = false;
 		clearTimeout(timer);
 		if (cover.hidden) timer = window.setTimeout(show, delay);
 	});
@@ -38,7 +40,10 @@ export function loading() {
 		// Without an aborted signal the router is loading the page normally:
 		// keep the cover until this document is left.
 		const ended = owner;
-		if (!ended?.aborted) return;
+		if (!ended?.aborted) {
+			handed = true;
+			return;
+		}
 		// A newer navigation starts in this same task and takes the cover over.
 		queueMicrotask(() => {
 			if (owner === ended) finish();
@@ -46,5 +51,17 @@ export function loading() {
 	});
 	document.addEventListener("zfb:after-swap", finish);
 	// The browser can restore this document from its cache with the cover still up.
-	addEventListener("pageshow", finish);
+	addEventListener("pageshow", (event) => {
+		if (event.persisted) finish();
+	});
+	// The visitor can stop a normal load without leaving this page.
+	const cancelled = () => {
+		if (owner && !owner.aborted && handed) finish();
+	};
+	(
+		window as Window & { navigation?: EventTarget }
+	).navigation?.addEventListener("navigateerror", cancelled);
+	addEventListener("keydown", (event) => {
+		if (event.key === "Escape") cancelled();
+	});
 }

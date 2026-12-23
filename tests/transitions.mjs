@@ -214,6 +214,88 @@ async function inPlace(role) {
 	await context.close();
 }
 
+/** An open tab from before a release must not run into its old policy. */
+async function released() {
+	const { context, page, errors } = await open("member", paths.feed);
+	await mark(page);
+	await page.route(
+		(address) => post("member", posts.harbour)(address),
+		async (route) => {
+			if (route.request().resourceType() !== "fetch") return route.continue();
+			const response = await route.fetch();
+			const body = (await response.text()).replace(
+				/(asset=comment" integrity="sha256-)[^"]+/,
+				"$1newer",
+			);
+			await route.fulfill({ response, body });
+		},
+	);
+	await title(page, "member", posts.harbour).click();
+	await page.locator("#answer .cm-editor").waitFor();
+	assert.equal(await page.evaluate(() => !!window.trace), false);
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** Stopping a normal load, or finishing the first one, leaves the right cover. */
+async function cancelled() {
+	const { context, page } = await open("guest", roles.guest.feed);
+	await page.route(
+		(address) => post("guest", posts.harbour)(address),
+		async (route) => {
+			if (route.request().resourceType() === "fetch")
+				return route.fulfill({ contentType: "text/plain", body: "no" });
+			// The document request stays open until the visitor stops it.
+		},
+	);
+	for (const stop of ["stop", "Escape"]) {
+		const asked = page.waitForRequest(
+			(request) =>
+				request.resourceType() === "document" &&
+				request.url().includes(posts.harbour),
+		);
+		await page.evaluate((stop) => {
+			const cover = document.querySelector(".tp-loading");
+			window.steps = [];
+			const watch = new MutationObserver(() => {
+				const step = cover.hidden ? "hidden" : "shown";
+				if (window.steps.at(-1) === step) return;
+				window.steps.push(step);
+				if (step === "hidden") return watch.disconnect();
+				// Evaluations wait for a pending load, so the page stops itself.
+				setTimeout(() => {
+					if (stop === "Escape")
+						dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+					window.stop();
+				}, 100);
+			});
+			watch.observe(cover, { attributes: true });
+		}, stop);
+		await title(page, "guest", posts.harbour).click({ noWaitAfter: true });
+		await asked;
+		await page.waitForFunction(() => window.steps.length === 2);
+		assert.deepEqual(await page.evaluate(() => window.steps), [
+			"shown",
+			"hidden",
+		]);
+	}
+	assert.equal(new URL(page.url()).pathname, "/public");
+	await context.close();
+
+	// The first page's own load event must not take down a pending cover.
+	const early = await open("guest", roles.guest.feed);
+	const held = await hold(early.page, post("guest", posts.harbour));
+	await title(early.page, "guest", posts.harbour).click();
+	await held.started;
+	await early.page.locator(cover).waitFor();
+	await early.page.evaluate(() =>
+		dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })),
+	);
+	assert.equal(await early.page.locator(cover).isVisible(), true);
+	held.release();
+	await early.context.close();
+}
+
 /** Freezes the arrival at its first frame and reads every running animation. */
 async function motion(role, width, colorScheme) {
 	const { context, page, errors } = await open(role, roles[role].feed, {
@@ -581,6 +663,7 @@ try {
 	await Promise.all([slow("member"), slow("guest")]);
 	await Promise.all([handover("member"), handover("guest")]);
 	await Promise.all([preferences(), drawer(), targets()]);
+	await Promise.all([released(), cancelled()]);
 	await access();
 	console.log("Page transitions, loading cover and reader boundaries passed");
 } finally {

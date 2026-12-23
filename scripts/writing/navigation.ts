@@ -7,18 +7,27 @@ const readerOf = (doc: Document) =>
 	doc.querySelector<HTMLElement>("[data-reader]")?.dataset.reader;
 const reader = readerOf(document);
 const guest = reader === "guest";
-// The response policy pins these exact scripts; a page that needs another one loads normally.
-const known = new Set(
-	Array.from(document.scripts, (script) => script.src || script.text),
-);
+// The build's hash of the comment bundle, set in scripts/writer.mjs.
+declare const COMMENT_HASH: string;
+const pinned = (src: string, integrity: string) =>
+	new URL(src, location.href).href + " " + integrity;
+const identify = (script: HTMLScriptElement) => {
+	const src = script.getAttribute("src");
+	return src ? pinned(src, script.integrity) : script.text;
+};
+// The response policy pins these exact scripts; a page that needs another one,
+// or a newer version of one, loads normally.
+const known = new Set(Array.from(document.scripts, identify));
 // Every member page allows the comment composer, so any of them can open an article.
-if (!guest) known.add(new URL(commentScript, location.href).href);
+if (!guest) known.add(pinned(commentScript, COMMENT_HASH));
 
 /** Whether an address can be shown inside this reader; others load normally at once. */
 function inside(url: URL) {
 	const view = url.searchParams.get("view");
 	// A notification redirects to its comment, and fetch hides that fragment.
 	if (view === "notifications" && url.searchParams.has("open")) return false;
+	// Attachments are files, not pages.
+	if (view === "media") return false;
 	return guest
 		? view === null && /^\/(public(\/articles\/[^/]+)?)?$/.test(url.pathname)
 		: url.pathname === "/" && view !== "write" && view !== "settings";
@@ -112,14 +121,7 @@ document.addEventListener("zfb:before-preparation", (event) => {
 			next !== document &&
 			// Signing in, out or as someone else changes the reader and its policy.
 			(readerOf(next) !== reader ||
-				Array.from(next.scripts).some(
-					(script) =>
-						!known.has(
-							script.getAttribute("src")
-								? new URL(script.getAttribute("src") ?? "", location.href).href
-								: script.text,
-						),
-				))
+				Array.from(next.scripts).some((script) => !known.has(identify(script))))
 		)
 			event.preventDefault();
 	};

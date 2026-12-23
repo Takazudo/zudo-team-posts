@@ -45,16 +45,6 @@ const preference = (
 ).outputFiles[0].text;
 const preferenceHash =
 	"sha256-" + createHash("sha256").update(preference).digest("base64");
-const navigation = await build({
-	entryPoints: ["scripts/writing/navigation.ts"],
-	bundle: true,
-	metafile: true,
-	write: false,
-	format: "iife",
-	target: "es2022",
-	minify: true,
-	legalComments: "eof",
-});
 function noticesFor(metafile) {
 	const notices = new Map();
 	for (const file of Object.keys(metafile.inputs)) {
@@ -74,10 +64,22 @@ const withNotices = (output) =>
 	output.outputFiles[0].text + "\n/*! " + noticesFor(output.metafile) + " */\n";
 const digest = (text) =>
 	"sha256-" + createHash("sha256").update(text).digest("base64");
+const commentSource = withNotices(comment);
+const commentHash = digest(commentSource);
+const navigation = await build({
+	entryPoints: ["scripts/writing/navigation.ts"],
+	bundle: true,
+	define: { COMMENT_HASH: JSON.stringify(commentHash) },
+	metafile: true,
+	write: false,
+	format: "iife",
+	target: "es2022",
+	minify: true,
+	legalComments: "eof",
+});
 const source = withNotices(result);
 const hash = digest(source);
 const navigationSource = withNotices(navigation);
-const commentSource = withNotices(comment);
 writeFileSync(
 	"packages/zudo-team-posts/src/writerbundle.ts",
 	"export const preferenceCode:string=" +
@@ -95,7 +97,7 @@ writeFileSync(
 		";\nexport const commentCode:string=" +
 		JSON.stringify(commentSource).replaceAll("$" + "{", "\\u0024{") +
 		";\nexport const commentHash:string=" +
-		JSON.stringify(digest(commentSource)) +
+		JSON.stringify(commentHash) +
 		";\nexport const inboxCode:string=" +
 		JSON.stringify(inbox).replaceAll("$" + "{", "\\u0024{") +
 		";\nexport const inboxHash:string=" +
