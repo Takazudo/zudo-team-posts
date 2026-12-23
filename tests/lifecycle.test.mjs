@@ -27,6 +27,10 @@ async function setup(t, until = "0012") {
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db, false, until);
+	// Signing in reads the member's theme, so an older schema borrows that
+	// column for the seeding; the upgrade test drops it again before migrating.
+	if (until < "0011")
+		await db.prepare(readFileSync(migrationDir + "0011.sql", "utf8")).run();
 	const env = await mf.getBindings(),
 		url = await mf.ready;
 	const admin = await seed(mf, "Kit Vale");
@@ -84,6 +88,7 @@ test("migrations 0008 to 0012 keep earlier checksums and register everywhere", (
 		"0008",
 		"0009",
 		"0010",
+		"0011",
 		"0012",
 	])
 		assert.ok(auth.includes(checksum(id)), "readiness pins " + id);
@@ -95,7 +100,7 @@ test("migrations 0008 to 0012 keep earlier checksums and register everywhere", (
 	])
 		assert.match(
 			readFileSync(file, "utf8"),
-			/"0007", "0008", "0009", "0010", "0012"/,
+			/"0007", "0008", "0009", "0010", "0011", "0012"/,
 			file,
 		);
 });
@@ -560,6 +565,7 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 		)
 		.bind(ids.owner, id)
 		.run();
+	await db.prepare(readFileSync(migrationDir + "0011.down.sql", "utf8")).run();
 	await migrate(db);
 	const kit = as(cookies.admin);
 	const state = await kit.draft(id);
@@ -570,8 +576,12 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 	await kit.withdraw(id, { published: 1 });
 	await kit.publish(id, { head: 2, revision: 0, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
-	// Roll 0010, 0009 and 0008 back: tables disappear and the original trigger returns.
+	// Roll 0011, 0010, 0009 and 0008 back: tables disappear and the original trigger returns.
 	await db.batch([
+		...readFileSync(migrationDir + "0011.down.sql", "utf8")
+			.split("\n-- next\n")
+			.map((q) => db.prepare(q)),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0011'"),
 		...readFileSync(migrationDir + "0010.down.sql", "utf8")
 			.split("\n-- next\n")
 			.map((q) => db.prepare(q)),

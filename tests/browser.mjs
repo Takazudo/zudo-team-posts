@@ -103,8 +103,8 @@ try {
 				assert.deepEqual(layout, [
 					width,
 					colorScheme === "dark"
-						? "oklch(0.185 0.005 65)"
-						: "oklch(0.965 0.004 65)",
+						? "rgb(36, 38, 41)"
+						: "rgb(242, 243, 242)",
 					true,
 				]);
 				await page.screenshot({
@@ -159,8 +159,8 @@ try {
 							.getByLabel(field)
 							.evaluate((el) => getComputedStyle(el, "::placeholder").color),
 						colorScheme === "dark"
-							? "oklch(0.705 0.008 65)"
-							: "oklch(0.48 0.008 65)",
+							? "rgb(173, 178, 184)"
+							: "rgb(86, 97, 104)",
 					);
 				}
 				assert.ok(

@@ -161,6 +161,10 @@ async function applyState(page, state) {
 		await page.getByRole("button", { name: "Open navigation" }).click();
 		await page.locator("dialog[data-drawer][open]").waitFor();
 	}
+	if (state === "theme") {
+		await page.getByRole("button", { name: "Theme", exact: true }).click();
+		await page.getByRole("dialog", { name: "Theme" }).waitFor();
+	}
 	if (state === "gate-error") {
 		await page.getByLabel("Password").fill("incorrect password");
 		await page.getByRole("button", { name: "Enter site" }).click();

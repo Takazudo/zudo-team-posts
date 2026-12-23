@@ -1,6 +1,7 @@
 import { page } from "./account.js";
 import { historyRequest, historyView } from "./history.js";
 import type { Bindings, Identity } from "./auth.js";
+import { ThemeButton, ThemeDialog } from "./theme.js";
 import { Elements } from "./blocks.js";
 import { type Article, ArticleError, memberArticles } from "./domain.js";
 import {
@@ -411,6 +412,7 @@ export async function articlePage(
 							<a href="/?view=assets" aria-label="Assets">
 								<Icon name="images" />
 							</a>
+							<ThemeButton />
 							<a class="new-post" href="/?view=write" aria-label="New post">
 								<Icon name="plus" />
 								<span>New post</span>
@@ -428,6 +430,7 @@ export async function articlePage(
 								/>
 							</a>
 						</header>
+						<ThemeDialog member />
 						<dialog aria-label="Navigation" data-drawer="">
 							<form method="dialog">
 								<button type="submit">Close navigation</button>

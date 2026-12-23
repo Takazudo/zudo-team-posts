@@ -37,8 +37,8 @@
 		"typescript": "7.1.2"
 	},
 	"scripts": {
-		"prepare": "node scripts/writer.mjs",
-		"build": "node scripts/writer.mjs && tsc -p packages/zudo-team-posts && node scripts/routes.mjs && pnpm --filter local-installation build",
+		"prepare": "node scripts/themes.mjs && node scripts/writer.mjs",
+		"build": "node scripts/themes.mjs && node scripts/writer.mjs && tsc -p packages/zudo-team-posts && node scripts/routes.mjs && pnpm --filter local-installation build",
 		"dev": "node scripts/local.mjs serve",
 		"dev:fixture": "node scripts/fixtures/cli.mjs serve",
 		"db:reset:local": "node scripts/fixtures/cli.mjs reset",
@@ -51,16 +51,17 @@
 		"typecheck": "tsc -p examples/local && tsc -p scripts/writing",
 		"docs": "node scripts/docs.mjs",
 		"catalog": "node scripts/catalog.mjs",
+		"themes": "node tests/themes.mjs && node tests/studio.mjs",
 		"sites": "node scripts/sites.mjs",
 		"sites:browser": "node tests/sites-browser.mjs",
 		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs tests/sites.test.mjs",
 		"test:git-acceptance": "node --test tests/git-acceptance.test.mjs",
 		"boundary": "node scripts/boundary.mjs",
-		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/writing.mjs && node tests/pictures-browser.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/notation-browser.mjs && node tests/transitions.mjs && node tests/git-history-browser.mjs",
+		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/writing.mjs && node tests/pictures-browser.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/theme-picker.mjs && node tests/notation-browser.mjs && node tests/transitions.mjs && node tests/git-history-browser.mjs",
 		"visual": "node tests/visual/run.mjs",
 		"visual:update": "node tests/visual/run.mjs --update",
 		"visual:container": "bash tests/visual/container.sh",
 		"gallery": "node scripts/gallery/build.mjs",
-		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run sites && pnpm run sites:browser && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
+		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run themes && pnpm run sites && pnpm run sites:browser && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }

@@ -42,7 +42,9 @@ try {
 	const choices = await p
 		.locator("[data-pack]")
 		.evaluateAll((xs) => xs.map((x) => x.dataset.pack));
-	assert.equal(choices.length, 34);
+	assert.equal(choices.length, 33);
+	assert.equal(choices[0], "graphite");
+	assert.ok(!choices.includes("classic"));
 	for (const pack of choices) {
 		await p.click('[data-pack="' + pack + '"]');
 		await p.waitForFunction(
@@ -65,11 +67,25 @@ try {
 				.evaluate(placeholderContrast);
 			assert.ok(ratio >= 4.5, `Search posts ${pack} ${mode}: ${ratio}:1`);
 			assert.equal(scheme, mode);
+			// Each sample shows the pack's own colors for the current mode.
+			const [sample, page] = await p
+				.locator('[data-pack="' + pack + '"] span')
+				.evaluate((el) => {
+					const ctx = document
+						.createElement("canvas")
+						.getContext("2d", { willReadFrequently: true });
+					return [el, el.closest(".tp")].map((node) => {
+						ctx.fillStyle = getComputedStyle(node).backgroundColor;
+						ctx.fillRect(0, 0, 1, 1);
+						return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+					});
+				});
+			assert.deepEqual(sample, page, `Sample ${pack} ${mode}`);
 			assert.notEqual(bg, ink);
-			if (pack !== "classic") assert.ok(token, pack);
+			if (pack !== "graphite") assert.ok(token, pack);
 		}
 	}
-	console.log("68 pass");
+	console.log("66 pass");
 	await p.selectOption("[data-mode]", "system");
 	for (const colorScheme of ["light", "dark", "light"]) {
 		await p.emulateMedia({ colorScheme });
@@ -79,7 +95,7 @@ try {
 		);
 	}
 	console.log("System pass");
-	await p.click("[data-pack=classic]");
+	await p.click("[data-pack=graphite]");
 	await p.keyboard.press("Escape");
 	await show("Owner");
 	await p.click("[data-action=preview]");
@@ -242,18 +258,33 @@ try {
 	});
 	assert.match(await p.textContent("[data-notice]"), /PNG/);
 	await p.click("header [data-action=appearance]");
-	await p.route("**/graphite/pack.css", (r) => r.abort());
-	await p.click("[data-pack=graphite]");
+	await p.route("**/washi/pack.css", (r) => r.abort());
+	await p.click("[data-pack=washi]");
 	await p.waitForSelector("[data-theme] output:not(:empty)");
-	assert.equal(await p.getAttribute("html", "data-theme-pack"), "classic");
+	assert.equal(await p.getAttribute("html", "data-theme-pack"), "graphite");
 	await p.route("**/academia/pack.css", async (r) => {
 		await new Promise((done) => setTimeout(done, 180));
 		await r.fallback();
 	});
 	await p.click("[data-pack=academia]");
-	await p.click("[data-pack=classic]");
+	await p.click("[data-pack=graphite]");
 	await p.waitForTimeout(250);
-	assert.equal(await p.getAttribute("html", "data-theme-pack"), "classic");
+	assert.equal(await p.getAttribute("html", "data-theme-pack"), "graphite");
+	// Saved before Classic left the list: Graphite, with the chosen color mode.
+	await p.evaluate(() =>
+		localStorage.setItem("tp.appearance.v1", "classic:dark"),
+	);
+	await p.reload();
+	assert.deepEqual(
+		await p.evaluate(() => [
+			document.documentElement.dataset.themePack,
+			document.documentElement.style.colorScheme,
+			document.querySelector("[data-mode]").value,
+			document.querySelectorAll("link[data-active-pack]").length,
+			getComputedStyle(document.querySelector(".tp")).backgroundColor,
+		]),
+		["graphite", "dark", "dark", 0, "rgb(36, 38, 41)"],
+	);
 	await p.route("**/*.woff2", (r) => r.abort());
 	await p.reload();
 	await p.evaluate(() => document.fonts.ready);

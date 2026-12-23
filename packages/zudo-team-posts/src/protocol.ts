@@ -3,7 +3,8 @@ import { guest } from "./publicview.js";
 import { authoringGuide, bodyNotation, instructions } from "./guide.js";
 import { limits } from "./notation.js";
 import { validRegistry, type Client } from "./registry.js";
-import type { Bindings } from "./auth.js";
+import { type Bindings, identity } from "./auth.js";
+import { accountTheme, browserTheme } from "./theme.js";
 import { type SiteAccess, siteGate, staticAsset } from "./gate.js";
 import {
 	agentArticles,
@@ -474,9 +475,21 @@ export function handleProtocol(
 	return siteGate(
 		request,
 		env,
-		() => protocol(request, env, clients, "site"),
-		() => protocol(request, env, clients, "mcp"),
+		() => themed(request, env, protocol(request, env, clients, "site")),
+		() => themed(request, env, protocol(request, env, clients, "mcp")),
 	);
+}
+async function themed(
+	request: Request,
+	env: Bindings,
+	answer: Promise<Response>,
+) {
+	const response = await answer;
+	if (!response.headers.get("Content-Type")?.startsWith("text/html"))
+		return response;
+	// A public page does not depend on the theme, so a failed lookup means none.
+	const me = await identity(request, env).catch(() => null);
+	return browserTheme(await accountTheme(response, me?.theme ?? null));
 }
 async function protocol(
 	request: Request,

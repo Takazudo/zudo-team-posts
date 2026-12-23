@@ -135,6 +135,10 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
 | logout | No other fields. Returns to sign-in. |
 
+### Themes
+
+The built-in look is zudo-doc's Graphite. The Graphite entry adds no colors of its own, so a host that sets `--zd-*` tokens keeps its look under it. The Theme button in the header lists zudo-doc's themes and a light, dark or system color mode. A visitor's choice stays in that browser's localStorage. A member's choice is saved on the account and follows them to every device. Without scripting, members change it under Personal settings. Nothing about it appears in an address. The page styled by the site password gate always uses the built-in look.
+
 ### Invitation feedback and host composition
 
 The private mail service returns 2xx for accepted requests. Only a non-2xx with `X-Team-Posts-Handoff: rejected` confirms rejection before sending (HTTP 503, `feedback.code="rejected"`). A lost acknowledgement, transport exception or unmarked non-2xx leaves the handoff unconfirmed (HTTP 503, `feedback.code="delivery"`). Do not automatically retry. The code can still be redeemed until expiry or invalidation. An immediate retry during the one-minute cooldown sends no new request and returns 409 with `feedback.code="suppressed"`. Other ineligible invitations use the same message. Keep both alerts focused and link back to `#members`. For the successful 303 redirect, show the optional `invitationAccepted` notice only to administrators. The server sets a 30-second HttpOnly, SameSite=Strict notice cookie scoped to /account and clears it on the next account page. It contains no identity or code and indicates submission to the mail service. Inbox delivery still needs separate verification. Signed-out requests always use the generic redirect and notice.

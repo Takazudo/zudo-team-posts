@@ -21,6 +21,13 @@ export const screens = [
 		widths: [390, 768],
 		state: "drawer",
 	},
+	{
+		id: "theme-picker",
+		role: "admin",
+		path: "feed",
+		widths: sideWidths,
+		state: "theme",
+	},
 	{ id: "article", role: "admin", path: "article", widths: allWidths },
 	{
 		id: "article-end",
@@ -54,6 +61,12 @@ export const screens = [
 	},
 	{ id: "editor-new", role: "admin", path: "editorNew", widths: sideWidths },
 	{ id: "history", role: "admin", path: "history", widths: allWidths },
+	{
+		id: "history-changes",
+		role: "member",
+		path: "historyChanges",
+		widths: sideWidths,
+	},
 	{ id: "drafts", role: "member", path: "drafts", widths: sideWidths },
 	{
 		id: "notifications",

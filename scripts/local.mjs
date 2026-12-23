@@ -133,7 +133,7 @@ export async function worker(
 	throw Error("Local fixture could not bind a loopback port");
 }
 export async function migrate(db, down = false, until = "0012") {
-	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0012"].filter(
+	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012"].filter(
 		(id) => id <= until,
 	);
 	const statements = [];

@@ -41,6 +41,8 @@ export interface Identity {
 	role: "admin" | "member";
 	introduction: string;
 	avatar: string | null;
+	/** The theme saved on the account, see theme.tsx. */
+	theme: string | null;
 }
 export function sameOrigin(request: Request, env: Bindings) {
 	const url = new URL(request.url);
@@ -83,6 +85,7 @@ export async function ready(request: Request, env: Bindings) {
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_publish','tp_draft_open','tp_draft_edit','tp_checkpoint_notice','tp_publication_notice','tp_comment_post'))=6 AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0009' AND checksum='2c1c1ddda717221d15505b3d52817daec615cbdeb371f5eeb04727b38d47a9fd') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0010' AND checksum='30a7d0ca1ceb774350ba3236b379969f0289d5f6a9cb0e262f8dee1b9fee5c53') AND
+ EXISTS(SELECT 1 FROM tp_migrations WHERE id='0011' AND checksum='6b8b0d1215b3cf4e10d7ec1ad0d9181ede7920e1efec8dd0fafc8df2839aaed9') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0012' AND checksum='5f45cf732297525729c150821541849413e2aec4d77c6a4d17ede7be01d63f70') AND
  EXISTS(SELECT 1 FROM tp_git_settings WHERE singleton=1) AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_git_capture','tp_version_fixed','tp_version_kept','tp_intent_fixed','tp_intent_kept','tp_asset_hash_fixed','tp_asset_hash_drop'))=7 AND
@@ -145,7 +148,7 @@ export async function identity(request: Request, env: Bindings) {
 	if (!request.headers.has("cookie")) return null;
 	const result = await auth(env).api.getSession({ headers: request.headers });
 	if (!result?.user.emailVerified) return null;
-	return env.DB.prepare(`SELECT m.id,m.role,u.name,m.introduction,m.avatar
+	return env.DB.prepare(`SELECT m.id,m.role,u.name,m.introduction,m.avatar,m.theme
  FROM tp_members m JOIN user u ON u.id=m.id
  WHERE m.id=? AND m.role IN ('admin','member')`)
 		.bind(result.user.id)

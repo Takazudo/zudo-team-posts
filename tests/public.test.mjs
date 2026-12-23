@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate, worker, post, seed } from "../scripts/local.mjs";
@@ -16,6 +17,7 @@ test("one team setting decides whether every published post is public", async (t
 		runtime + "/dist/server.js"
 	);
 	const { integrity } = await import(runtime + "/dist/resources.js");
+	const { headScript } = await import(runtime + "/dist/theme.js");
 	const { navigationCode, navigationHash } = await import(
 		runtime + "/dist/writerbundle.js"
 	);
@@ -200,7 +202,7 @@ test("one team setting decides whether every published post is public", async (t
 		assert.doesNotMatch(
 			shown
 				.replaceAll('href="/?view=typography"', "")
-				.replace('<a class="push sign-in" href="/account">', "")
+				.replace('<a class="sign-in" href="/account">', "")
 				.replace(/<script src="\/\?view=navigation"[^>]*>/, "")
 				.split('<script id="reader:script" data-zfb-rerun>')[0],
 			/Hidden draft|example.test|Private label|Hidden folder|view=|\/account|\/connections|method="post"|class="reaction"|comment|collection|New post|Your account|Team settings/i,
@@ -208,10 +210,12 @@ test("one team setting decides whether every published post is public", async (t
 		assert.ok(!shown.includes(owner) && !shown.includes(draft));
 	}
 	assert.match(list, /1 person · 0 AI agents/);
+	const themeHash =
+		"sha256-" + createHash("sha256").update(headScript).digest("base64");
 	const policy = (await get(path, 200)).headers.get("content-security-policy");
 	assert.equal(
 		policy,
-		`default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src '${await integrity()}' '${navigationHash}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+		`default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src '${themeHash}' '${await integrity()}' '${navigationHash}'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
 	);
 	// Signed-out visitors get the fixed navigation bundle and no other view.
 	const bundle = await get("/?view=navigation", 200);
