@@ -1,3 +1,11 @@
+# 0.6.1
+
+Only the part of a page that changes is animated. Switching the feed's tabs, order or layout, or searching, moves the posts and leaves the introduction, title and tabs still. The same goes for Starred, profiles, collections, My posts, notifications and post history. The dark loading cover fills that part too, instead of the whole window; opening another page still covers the window.
+
+The control you used keeps the keyboard focus and its place on the screen, and the history timeline keeps its scroll position. Going back past a changed feed layout no longer reloads the page.
+
+No migration or configuration change is needed. Build the app again, so its compiled stylesheet includes the new rules.
+
 # 0.6.0
 
 Moving between the feed, articles and other reader pages keeps the header and navigation still and animates only the content that changes. When a page takes longer than a moment to load, a dark cover with a spinner fills the window until it is ready. This works the same for members and for signed-out visitors of a public team, on phones and desktops. With reduced motion, pages change without animation.
