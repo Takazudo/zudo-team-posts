@@ -99,12 +99,13 @@ body:has(.tp) {
 	/* Text on an accent or danger fill: the page color is the readable pair. */
 	--on-fill: var(--base);
 	--scrim: rgb(20 22 25 / 0.5);
-	/* Quiet separators, the article's own lines, and the edge of form fields. */
+	/* Quiet separators, the article's own lines, and the edge of form fields; the header search and topic field use the softer one. */
 	--theme-rule: color-mix(in srgb, var(--text) 12%, var(--zd-bg));
 	--theme-line: color-mix(in srgb, var(--sub) 55%, var(--zd-bg));
 	--rule: var(--theme-rule, light-dark(#d2d8dc, #41464d));
 	--line: var(--theme-line, var(--rule));
 	--edge: var(--theme-line, light-dark(#737d86, #858d96));
+	--soft-edge: color-mix(in srgb, var(--edge) 50%, var(--base));
 	--theme-tint: color-mix(in srgb, var(--key) 8%, var(--zd-bg));
 	--tint: var(--theme-tint, color-mix(in srgb, var(--key) 10%, var(--base)));
 	--bar: 68px;
@@ -231,7 +232,7 @@ body:has(.tp) {
 	flex: 1;
 }
 .tp header input {
-	border-color: var(--edge);
+	border-color: var(--soft-edge);
 	background: var(--soft);
 	width: min(100%, 466px);
 	padding: 10px 16px;
@@ -2653,7 +2654,7 @@ html:has(.tp.account dialog[open]) {
 	padding: 6px 12px;
 	cursor: text;
 	width: 100%;
-	border: 1px solid var(--edge);
+	border: 1px solid var(--soft-edge);
 }
 .writer :is(input, textarea):read-only::placeholder {
 	color: var(--sub);
