@@ -3,6 +3,7 @@ import {
 	studioPals,
 } from "../../scripts/fixtures/studio-pals.mjs";
 import { migrate, worker } from "../../scripts/local.mjs";
+import { memberLifecycle } from "../../packages/zudo-team-posts/dist/server.js";
 
 // Every visible timestamp is moved onto this fixed hour, keeping the
 // fixture's relative spacing, so screenshots never depend on the wall clock.
@@ -43,6 +44,7 @@ export async function visualFixture() {
 	let pals;
 	try {
 		pals = await studioPals(mf);
+		await reviseSamples(mf, pals);
 	} finally {
 		crypto.randomUUID = randomUUID;
 	}
@@ -79,6 +81,7 @@ export async function visualFixture() {
 			editor: `/?view=write&id=${posts.harbour}`,
 			editorNew: "/?view=write",
 			history: `/?view=history&id=${posts.harbour}`,
+			historyChanges: `/?view=history&id=${posts.samples}&mode=changes`,
 			drafts: "/?view=drafts",
 			notifications: "/?view=notifications",
 			account: "/account",
@@ -99,6 +102,27 @@ export async function visualFixture() {
 			gate: "/?view=feed",
 		},
 	};
+}
+
+/** Gives one post a change with added, removed and rewritten lines. */
+async function reviseSamples(mf, { posts, cookies }) {
+	const url = await mf.ready;
+	const member = memberLifecycle(
+		await mf.getBindings(),
+		new Request(url, {
+			method: "POST",
+			headers: { cookie: cookies.member, origin: url.origin },
+		}),
+	);
+	const { revision, fields } = await member.draft(posts.samples);
+	await member.sync(posts.samples, {
+		revision,
+		fields: {
+			...fields,
+			body: "## Shortlist\n\n- Cream 100 gsm\n- Newsprint 55 gsm\n\nCream wins if the ink dries overnight.",
+		},
+		key: crypto.randomUUID(),
+	});
 }
 
 export async function signedIn(browser, url, cookie, options = {}) {

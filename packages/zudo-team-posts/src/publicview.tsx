@@ -1,5 +1,6 @@
 import { page } from "./account.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
+import { ThemeButton, ThemeDialog } from "./theme.js";
 import { Elements } from "./blocks.js";
 import {
 	FeedControls,
@@ -242,11 +243,13 @@ function guestShell(
 						value={q}
 					/>
 				</form>
-				<a class="push sign-in" href="/account">
+				<ThemeButton />
+				<a class="sign-in" href="/account">
 					<Icon name="user-round" />
 					Sign in
 				</a>
 			</header>
+			<ThemeDialog member={false} />
 			<dialog aria-label="Navigation" data-drawer="">
 				<form method="dialog">
 					<button type="submit">Close navigation</button>

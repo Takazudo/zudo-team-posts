@@ -1,30 +1,18 @@
 import { cpSync, copyFileSync, writeFileSync } from "node:fs";
-import catalog from "@takazudo/zudo-doc/catalog";
-import { createRouteContextPayload } from "@takazudo/zudo-doc/route-context-payload";
 import { createRouteContext } from "@takazudo/zudo-doc/route-context";
 import { createChrome } from "@takazudo/zudo-doc/chrome";
 import { TeamShell } from "../packages/zudo-team-posts/dist/index.js";
+import { payload, themes } from "./themes.mjs";
 
-// Reuse registry projection only. Full chrome would duplicate the Team Posts header and routes.
-const payload = createRouteContextPayload({
-	siteTitle: "Team Posts",
-	catalog,
-	themePack: "classic",
-	settings: { themePackSwitcher: true },
-});
 const chrome = createChrome(createRouteContext(payload, { stableDocs: [] }));
-if (
-	!chrome.HeadWithDefaults ||
-	!chrome.BodyEndIslands ||
-	payload.themePackRegistry.length !== 34
-)
+if (!chrome.HeadWithDefaults || !chrome.BodyEndIslands)
 	throw Error("Review upstream appearance contract");
-export const packs = payload.themePackRegistry.map(({ slug, meta }) => ({
+const packs = themes.map(({ slug, meta: { name, fonts, preview } }) => ({
 	slug,
-	name: meta.name,
-	font: meta.fonts.sans,
-	background: meta.preview.light.bg,
-	accent: meta.preview.light.accent,
+	name,
+	font: fonts.sans,
+	background: `light-dark(${preview.light.bg}, ${preview.dark.bg})`,
+	accent: `light-dark(${preview.light.accent}, ${preview.dark.accent})`,
 }));
 export function studioAssets(out) {
 	// Brand source files stay out: no story uses them.
@@ -33,7 +21,7 @@ export function studioAssets(out) {
 		filter: (file) => !file.includes("zudo-team-posts-"),
 	});
 	for (const { slug } of packs)
-		if (slug !== "classic") {
+		if (slug !== "graphite") {
 			const dir = new URL(
 				".",
 				import.meta.resolve(
@@ -52,11 +40,11 @@ export function studioAssets(out) {
  const [slug,mode]=(localStorage.getItem("tp.appearance.v1")||"").split(":")
  const html=document.documentElement
  html.style.colorScheme=["dark","light"].includes(mode)?mode:matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"
- if(slug!=="classic"&&${JSON.stringify(packs.map((p) => p.slug))}.includes(slug)){
+ if(slug!=="graphite"&&${JSON.stringify(packs.map((p) => p.slug))}.includes(slug)){
  const sheet=document.createElement("link")
  sheet.rel="stylesheet";sheet.href="/studio/"+slug+"/pack.css";sheet.dataset.activePack=""
  sheet.setAttribute("blocking","render");html.dataset.themePack=slug
- sheet.onerror=()=>{html.dataset.themePack="classic";sheet.remove()}
+ sheet.onerror=()=>{html.dataset.themePack="graphite";sheet.remove()}
  document.head.append(sheet)
  }
  }catch{}`,

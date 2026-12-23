@@ -1,11 +1,19 @@
+@import "./themes.css";
 :root {
 	color-scheme: light dark;
-	--paper: light-dark(oklch(0.965 0.004 65), oklch(0.185 0.005 65));
+	--paper: var(--zd-bg, light-dark(#f2f3f2, #242629));
 	--panel: var(--paper);
-	--accent: light-dark(oklch(0.47 0.12 56), oklch(0.7 0.158 62));
+	--accent: var(--zd-accent, light-dark(#9a4919, #e9aa79));
+}
+html[data-color-mode="light"] {
+	color-scheme: light;
+}
+html[data-color-mode="dark"] {
+	color-scheme: dark;
 }
 body {
 	background: var(--paper);
+	color: var(--zd-fg, light-dark(#3a4146, #d3d5d9));
 	font: 1rem / 1.55 system-ui;
 	margin: 0;
 	padding: 1rem;
@@ -38,56 +46,75 @@ body:has(.tp) {
 	padding: 0;
 }
 .tp {
-	/* Fallbacks are zudo-doc's Default Light and Default Dark schemes. */
-	--base: var(
-		--zd-bg,
-		light-dark(oklch(0.965 0.004 65), oklch(0.185 0.005 65))
-	);
-	--text: var(
-		--zd-fg,
-		light-dark(oklch(0.185 0.005 65), oklch(0.965 0.004 65))
-	);
-	--sub: var(
-		--zd-muted,
-		light-dark(oklch(0.48 0.008 65), oklch(0.705 0.008 65))
-	);
-	--key: var(--zd-accent, light-dark(oklch(0.47 0.12 56), oklch(0.7 0.158 62)));
+	/*
+	 * Fallbacks are zudo-doc's Graphite theme pack. Its line, control border and
+	 * heading colors have no --zd-* token, so they repeat the values written in
+	 * the pack's rules. A --theme-* value exists only while the host sets the
+	 * --zd-* token it reads; it then replaces the Graphite color with one mixed
+	 * from the host's own theme.
+	 */
+	--base: var(--zd-bg, light-dark(#f2f3f2, #242629));
+	--text: var(--zd-fg, light-dark(#3a4146, #d3d5d9));
+	--heading: var(--zd-fg, light-dark(#2e363c, #e0e3e6));
+	--sub: var(--zd-muted, light-dark(#566168, #adb2b8));
+	--key: var(--zd-accent, light-dark(#9a4919, #e9aa79));
 	--key-hover: var(
 		--zd-accent-hover,
-		light-dark(oklch(0.4 0.096 56), oklch(0.755 0.13 64))
+		var(--zd-accent, light-dark(#934619, #eaaf81))
 	);
-	--soft: var(--zd-surface, var(--base));
-	--info: var(
-		--zd-info,
-		light-dark(oklch(0.485 0.122 245), oklch(0.68 0.13 245))
-	);
-	--amber: var(
-		--zd-warning,
-		light-dark(oklch(0.49 0.1 82), oklch(0.76 0.135 82))
-	);
-	--green: var(
-		--zd-success,
-		light-dark(oklch(0.47 0.14 145), oklch(0.68 0.145 145))
-	);
-	--red: var(
-		--zd-danger,
-		light-dark(oklch(0.505 0.17 25), oklch(0.655 0.17 25))
-	);
-	--inserted: var(
-		--zd-syntax-inserted,
-		light-dark(oklch(0.46 0.14 145), oklch(0.75 0.145 145))
-	);
-	--deleted: var(
-		--zd-syntax-deleted,
-		light-dark(oklch(0.49 0.17 25), oklch(0.82 0.1 25))
-	);
-	--code-base: var(--zd-code-bg, light-dark(var(--base), oklch(0.3 0.006 65)));
+	--soft: var(--zd-surface, var(--zd-bg, light-dark(#e8ebea, #2d3034)));
+	/* Navigation sits halfway between the page and its surfaces. */
+	--side: color-mix(in srgb, var(--base), var(--soft));
+	--info: var(--zd-info, light-dark(#4b6373, #9db6c5));
+	--amber: var(--zd-warning, light-dark(#775b2e, #ceb077));
+	--green: var(--zd-success, light-dark(#4e6552, #9dba9a));
+	--red: var(--zd-danger, light-dark(#89504e, #ce9b97));
+	--theme-code: var(--zd-code-bg, var(--zd-bg));
+	--code-base: var(--theme-code, light-dark(#e8ebea, #202225));
 	--code-text: var(--zd-code-fg, var(--text));
+	/* Diff text moves toward the ink because many packs tint it too closely. */
+	--theme-inserted: color-mix(
+		in srgb,
+		var(--zd-syntax-inserted) 90%,
+		var(--text)
+	);
+	--theme-deleted: color-mix(
+		in srgb,
+		var(--zd-syntax-deleted) 90%,
+		var(--text)
+	);
+	--inserted: var(--theme-inserted, var(--green));
+	--deleted: var(--theme-deleted, var(--red));
+	--theme-inserted-row: color-mix(
+		in srgb,
+		var(--inserted) 8%,
+		var(--theme-code)
+	);
+	--theme-deleted-row: color-mix(
+		in srgb,
+		var(--deleted) 8%,
+		var(--theme-code)
+	);
+	--inserted-row: var(
+		--zfb-hi-ins-bg,
+		var(--theme-inserted-row, light-dark(#e2e5e2, #303534))
+	);
+	--deleted-row: var(
+		--zfb-hi-del-bg,
+		var(--theme-deleted-row, light-dark(#e8e3e2, #353234))
+	);
 	/* Text on an accent or danger fill: the page color is the readable pair. */
 	--on-fill: var(--base);
-	--scrim: rgb(20 17 14 / 0.5);
-	--rule: color-mix(in srgb, var(--text) 12%, transparent);
-	--tint: color-mix(in srgb, var(--key) 11%, var(--base));
+	--scrim: rgb(20 22 25 / 0.5);
+	/* Quiet separators, the article's own lines, and the edge of form fields; the header search and topic field use the softer one. */
+	--theme-rule: color-mix(in srgb, var(--text) 12%, var(--zd-bg));
+	--theme-line: color-mix(in srgb, var(--sub) 55%, var(--zd-bg));
+	--rule: var(--theme-rule, light-dark(#d2d8dc, #41464d));
+	--line: var(--theme-line, var(--rule));
+	--edge: var(--theme-line, light-dark(#737d86, #858d96));
+	--soft-edge: color-mix(in srgb, var(--edge) 50%, var(--base));
+	--theme-tint: color-mix(in srgb, var(--key) 8%, var(--zd-bg));
+	--tint: var(--theme-tint, color-mix(in srgb, var(--key) 10%, var(--base)));
 	--bar: 68px;
 	--gutter: 30px;
 	--rail: 224px;
@@ -212,7 +239,7 @@ body:has(.tp) {
 	flex: 1;
 }
 .tp header input {
-	border-color: var(--rule);
+	border-color: var(--soft-edge);
 	background: var(--soft);
 	width: min(100%, 466px);
 	padding: 10px 16px;
@@ -229,7 +256,7 @@ body:has(.tp) {
 	inset: var(--bar) auto 0 0;
 	width: var(--rail);
 	z-index: 3;
-	background: var(--soft);
+	background: var(--side);
 	border-right: 1px solid var(--rule);
 }
 .tp nav {
@@ -341,6 +368,10 @@ body:has(.tp) {
 	letter-spacing: -0.045em;
 	line-height: 1.16;
 	margin: 8px 0;
+}
+.tp h1,
+.tp .article-body :is(h1, h2, h3, h4, h5, h6) {
+	color: var(--heading);
 }
 .tp h2 {
 	font-size: 25px;
@@ -593,6 +624,7 @@ body:has(.tp) {
 }
 .tp [data-drawer] {
 	margin: 0;
+	background: var(--side);
 	padding: 12px;
 	width: min(85%, 310px);
 	height: 100dvh;
@@ -787,7 +819,7 @@ body:has(.tp) {
 	width: 168px;
 }
 .tp [data-theme] input {
-	border-color: var(--rule);
+	border-color: var(--edge);
 	margin: 8px;
 }
 @media (min-width: 741px) {
@@ -1471,7 +1503,7 @@ html:has(.tp.account dialog[open]) {
 	padding: 10px 12px;
 	color: inherit;
 	background: var(--base);
-	border: 1px solid var(--rule);
+	border: 1px solid var(--edge);
 	border-radius: var(--radius-lg);
 	font: 400 15.2px / 22.8px var(--font-sans, Inter, system-ui, sans-serif);
 	cursor: text;
@@ -1575,7 +1607,7 @@ html:has(.tp.account dialog[open]) {
 .tp[data-reader] .credit:has(small) .portrait:first-child,
 .tp[data-reader] .credit small {
 	color: var(--notice);
-	background: color-mix(in srgb, var(--notice) 12%, var(--base));
+	background: color-mix(in srgb, var(--notice) 8%, var(--base));
 }
 .tp[data-reader] .credit {
 	font-size: var(--reader-name);
@@ -2015,7 +2047,7 @@ html:has(.tp.account dialog[open]) {
 }
 .tp .notifications select {
 	width: 100%;
-	border-color: var(--rule);
+	border-color: var(--edge);
 	background: var(--soft);
 }
 .tp .notifications .notice {
@@ -2137,7 +2169,11 @@ html:has(.tp.account dialog[open]) {
  */
 .tp :is(.article-body, .comment-body) {
 	--flow: 1.5rem;
-	--line: color-mix(in srgb, var(--sub) 55%, var(--base));
+	--theme-heading-rule: color-mix(in srgb, var(--text), var(--zd-bg) 0%);
+	--heading-rule: var(
+		--theme-heading-rule,
+		color-mix(in srgb, var(--edge) 65%, var(--base))
+	);
 	overflow-wrap: anywhere;
 }
 .tp .article-body {
@@ -2183,7 +2219,7 @@ html:has(.tp.account dialog[open]) {
 	line-height: 1.35;
 	padding-block-start: 1.1rem;
 	border-block-start-width: 3px;
-	border-image: linear-gradient(to right, var(--text), transparent) 1;
+	border-image: linear-gradient(to right, var(--heading-rule), transparent) 1;
 }
 .tp .article-body h1 {
 	font-size: 1.65em;
@@ -2193,13 +2229,13 @@ html:has(.tp.account dialog[open]) {
 	font-size: 1.15em;
 	padding-block-start: 0.8rem;
 	border-block-start-width: 2px;
-	border-image: linear-gradient(to right, var(--sub), transparent) 1;
+	border-image: linear-gradient(to right, var(--line), transparent) 1;
 }
 .tp .article-body h4 {
 	--space: 1.9rem;
 	padding-block-start: 0.7rem;
 	border-block-start-width: 1px;
-	border-image: linear-gradient(to right, var(--sub), transparent) 1;
+	border-image: linear-gradient(to right, var(--line), transparent) 1;
 }
 .tp .article-body :is(h5, h6) {
 	--space: 1.6rem;
@@ -2370,11 +2406,11 @@ html:has(.tp.account dialog[open]) {
 }
 .tp .syntax-inserted {
 	color: var(--inserted);
-	background: color-mix(in srgb, var(--inserted) 15%, var(--code-base));
+	background: var(--inserted-row);
 }
 .tp .syntax-deleted {
 	color: var(--deleted);
-	background: color-mix(in srgb, var(--deleted) 15%, var(--code-base));
+	background: var(--deleted-row);
 }
 .tp .table-scroll {
 	overflow-x: auto;
@@ -2408,12 +2444,12 @@ html:has(.tp.account dialog[open]) {
 	padding: 1rem 1.1rem 1.1rem;
 	border-inline-start: 4px solid var(--tone);
 	border-radius: 0 var(--radius-md) var(--radius-md) 0;
-	background: color-mix(in srgb, var(--tone) 12%, var(--base));
+	background: color-mix(in srgb, var(--tone) 8%, var(--base));
 }
 .tp .admonition .admonition-title {
 	font-size: 0.92em;
 	font-weight: 650;
-	color: var(--tone);
+	color: color-mix(in srgb, var(--tone) 90%, var(--text));
 }
 .tp .admonition .admonition-title + * {
 	margin-block-start: 0.45rem;
@@ -2592,6 +2628,7 @@ html:has(.tp.account dialog[open]) {
 	outline: 0;
 }
 .writer #title {
+	color: var(--heading);
 	font-family: inherit;
 	field-sizing: content;
 	resize: none;
@@ -2624,7 +2661,7 @@ html:has(.tp.account dialog[open]) {
 	padding: 6px 12px;
 	cursor: text;
 	width: 100%;
-	border: 1px solid var(--rule);
+	border: 1px solid var(--soft-edge);
 }
 .writer :is(input, textarea):read-only::placeholder {
 	color: var(--sub);
@@ -3045,7 +3082,7 @@ html.writing-full {
 	margin: 0;
 }
 .tp.account .inv-tools select {
-	border-color: var(--rule);
+	border-color: var(--edge);
 	background: var(--base);
 	color: inherit;
 	min-height: 40px;
@@ -3264,8 +3301,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .tp {
 	--draft-ink: color-mix(in srgb, var(--text) 40%, var(--sub));
-	--draft-fill: color-mix(in srgb, var(--sub) 14%, var(--base));
-	--published-fill: color-mix(in srgb, var(--green) 12%, var(--base));
+	--draft-fill: color-mix(in srgb, var(--sub) 10%, var(--base));
+	--published-fill: color-mix(in srgb, var(--green) 8%, var(--base));
 }
 .tp .status-tag {
 	display: inline-flex;
@@ -3381,7 +3418,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .writer .sync-panel select,
 .tp .pref-row select {
-	border: 1px solid var(--rule);
+	border: 1px solid var(--edge);
 	border-radius: var(--radius-lg);
 	background: var(--base);
 	color: var(--text);
@@ -3605,7 +3642,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-weight: 400;
 }
 .writer dialog .checkpoint :is(input, textarea) {
-	border: 1px solid var(--rule);
+	border: 1px solid var(--edge);
 	border-radius: var(--radius-lg);
 	padding: 10px 12px;
 	font: inherit;
@@ -4111,7 +4148,6 @@ html[data-zfb-transition] [data-arriving="2"] {
 	display: none;
 }
 #historyScreen {
-	--lines: color-mix(in srgb, var(--text) 20%, transparent);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) clamp(330px, 26vw, 386px);
 	grid-template-rows: auto minmax(0, 1fr);
@@ -4136,7 +4172,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	border-bottom: 1px solid var(--rule);
 }
 #historyScreen .history-notice.warn {
-	background: color-mix(in srgb, var(--red) 12%, var(--base));
+	background: color-mix(in srgb, var(--red) 8%, var(--base));
 }
 #historyScreen .history-notices {
 	grid-column: 1 / -1;
@@ -4200,7 +4236,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	overflow: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
-	scrollbar-color: var(--lines) transparent;
+	scrollbar-color: var(--edge) transparent;
 }
 #histbody {
 	flex: 1;
@@ -4229,7 +4265,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 #historyScreen .outline {
 	padding: 8px 14px;
-	border: 1px solid var(--lines);
+	border: 1px solid var(--edge);
 	color: var(--text);
 }
 #historyScreen .quiet {
@@ -4453,7 +4489,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	top: 41px;
 	bottom: -21px;
 	width: 1.5px;
-	background: var(--lines);
+	background: var(--line);
 	pointer-events: none;
 }
 #historyScreen .event-icon {
@@ -4466,7 +4502,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	margin-top: -2px;
 	border-radius: 50%;
 	background: var(--base);
-	border: 1px solid var(--lines);
+	border: 1px solid var(--line);
 	color: var(--sub);
 }
 #historyScreen .event-icon svg {
@@ -4476,7 +4512,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 #historyScreen .event.publish .event-icon,
 #historyScreen .marker.publish .event-icon {
 	color: var(--green);
-	background: color-mix(in srgb, var(--green) 12%, var(--base));
+	background: color-mix(in srgb, var(--green) 8%, var(--base));
 	border-color: transparent;
 }
 #historyScreen .event.head .event-icon {
@@ -4542,7 +4578,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 #historyScreen .live {
 	color: var(--green);
-	background: color-mix(in srgb, var(--green) 12%, var(--base));
+	background: color-mix(in srgb, var(--green) 8%, var(--base));
 }
 #historyScreen .event-git {
 	color: var(--sub);
@@ -4590,7 +4626,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-size: 14px;
 }
 #historyScreen.rows .listback > span {
-	border-left: 1px solid var(--lines);
+	border-left: 1px solid var(--line);
 	padding-left: 16px;
 }
 #historyScreen.rows .time-head h2 {
@@ -4605,7 +4641,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding: 3px 9px;
 }
 #historyScreen.rows #inline {
-	border: 1px solid var(--lines);
+	border: 1px solid var(--line);
 	margin: 12px 0 16px 48px;
 	overflow: hidden;
 	background: var(--base);
@@ -4662,7 +4698,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding: 9px 31px 9px 12px;
 	width: 100%;
 	appearance: none;
-	border: 1px solid var(--lines);
+	border: 1px solid var(--edge);
 	border-radius: 6px;
 	background: var(--base);
 	font-weight: 500;
@@ -4688,7 +4724,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	gap: 8px;
 }
 #historyScreen .diffbox {
-	border: 1px solid var(--lines);
+	border: 1px solid var(--line);
 	padding: 10px 0;
 	font:
 		14px / 1.65 ui-monospace,
@@ -4720,21 +4756,22 @@ html[data-zfb-transition] [data-arriving="2"] {
 #historyScreen .dline b {
 	text-align: center;
 }
+/* On the page, so page colors: some packs keep a dark code surface in light mode. */
 #historyScreen :is(.plus, .add) {
-	color: var(--inserted);
+	color: var(--green);
 }
 #historyScreen :is(.minus, .del) {
-	color: var(--deleted);
+	color: var(--red);
 }
 #historyScreen .add {
-	background: color-mix(in srgb, var(--inserted) 10%, var(--base));
+	background: color-mix(in srgb, var(--green) 8%, var(--base));
 }
 #historyScreen .del {
-	background: color-mix(in srgb, var(--deleted) 10%, var(--base));
+	background: color-mix(in srgb, var(--red) 8%, var(--base));
 }
 #historyScreen mark {
-	color: inherit;
-	background: color-mix(in srgb, currentColor 8%, transparent);
+	color: var(--text);
+	background: color-mix(in srgb, currentColor 6%, transparent);
 }
 #historyScreen .history-dialog {
 	position: fixed;
@@ -4767,7 +4804,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 #historyScreen .history-dialog :is(input, textarea) {
 	width: 100%;
-	border: 1px solid var(--lines);
+	border: 1px solid var(--edge);
 	border-radius: 6px;
 	padding: 9px 11px;
 	font: inherit;
@@ -5085,7 +5122,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .tp .composer {
 	padding: 13px 16px;
-	border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+	border: 1px solid var(--edge);
 	border-radius: var(--radius-surface);
 	background: var(--base);
 }
@@ -5138,7 +5175,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	color: var(--text);
 	font-weight: 600;
 	background: var(--base);
-	border-color: color-mix(in srgb, var(--text) 18%, transparent);
+	border-color: var(--rule);
 }
 .tp .comment-mount {
 	--comment-pad: 0px;
@@ -5299,7 +5336,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-weight: 620;
 	color: var(--text);
 	background: var(--base);
-	border-color: color-mix(in srgb, var(--text) 18%, transparent);
+	border-color: var(--rule);
 }
 .tp .inbox .quiet {
 	display: inline-flex;
@@ -5525,9 +5562,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 		display: none;
 	}
 }
-/* With the sync status in the header, the smallest phones keep only the mark. */
-@media (max-width: 420px) {
-	.tp header:has(.sync-status:not([hidden])) a:first-of-type {
+/* A member's header is full on a phone, which keeps only the mark. */
+@media (max-width: 440px) {
+	.tp header:has(.bell) a:first-of-type {
 		font-size: 0;
 	}
 }
@@ -5537,7 +5574,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .tp main .search-form input[type="search"] {
 	flex: 1 1 auto;
-	border-color: var(--rule);
+	border-color: var(--edge);
 	background: var(--soft);
 }
 .tp main .search-form button {
@@ -5608,7 +5645,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .tp main > form[data-upload] input:not([type="file"]) {
 	flex: 1 1 160px;
-	border: 1px solid var(--rule);
+	border: 1px solid var(--edge);
 	border-radius: var(--radius-surface);
 	padding: 6px 10px;
 	background: var(--base);
@@ -5632,4 +5669,107 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-size: 14px;
 	font-weight: 500;
 	white-space: nowrap;
+}
+
+/* Theme picker: the header button, its dialog and the account page's form. */
+.tp header [data-action="theme"] {
+	padding: 8px;
+}
+.tp dialog.theme-picker {
+	width: min(94%, 640px);
+	max-height: min(88dvh, 720px);
+	overflow: auto;
+}
+.tp .theme-picker :is(h2, p) {
+	margin: 0;
+}
+.tp .theme-picker p {
+	color: var(--sub);
+	font-size: 14px;
+}
+.tp .theme-picker fieldset {
+	display: grid;
+	gap: 8px;
+	margin: 18px 0 0;
+}
+.tp .theme-picker .theme-modes {
+	grid-template-columns: repeat(3, 1fr);
+}
+.tp .theme-picker .theme-list {
+	grid-template-columns: repeat(auto-fill, minmax(min(152px, 50% - 8px), 1fr));
+}
+.tp .theme-picker legend {
+	margin-bottom: 8px;
+	font-size: 14px;
+	font-weight: 600;
+}
+.tp .theme-picker label {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 40px;
+	padding: 5px 10px 5px 6px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-md);
+	font-size: 14px;
+	cursor: pointer;
+}
+.tp .theme-picker .theme-modes label {
+	justify-content: center;
+}
+.tp .theme-picker label:hover {
+	border-color: var(--key);
+}
+.tp .theme-picker label:has(:checked) {
+	border-color: var(--key);
+	background: var(--tint);
+	color: var(--key);
+	font-weight: 600;
+}
+.tp .theme-picker label:has(:focus-visible) {
+	outline: 3px solid var(--key);
+	outline-offset: 2px;
+}
+.tp .theme-picker input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+}
+.tp .theme-sample {
+	flex: none;
+	padding: 4px 8px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-sm);
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: var(--zd-accent, light-dark(#9a4919, #e9aa79));
+	background: var(--zd-bg, light-dark(#f2f3f2, #242629));
+}
+.tp .theme-picker .line {
+	position: sticky;
+	top: -24px;
+	z-index: 1;
+	flex-wrap: nowrap;
+	margin-block: -24px 8px;
+	padding-block: 18px 8px;
+	background: var(--base);
+}
+.tp .theme-picker output {
+	font-size: 14px;
+	line-height: 1.4;
+	color: var(--sub);
+}
+.tp.account #theme .fields {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+	align-items: end;
+}
+.tp.account #theme .fields button {
+	justify-self: start;
+	height: 45px;
+	padding-inline: 16px;
 }

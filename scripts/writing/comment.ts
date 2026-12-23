@@ -1,3 +1,4 @@
+import { isDark, watchDark } from "./scheme.js";
 import { createEditor } from "./editor.js";
 import { nodes } from "./elements.js";
 import { vimMode, type VimStatus } from "@takazudo/zudo-editor/vim";
@@ -46,7 +47,6 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	const previewTab = part<HTMLButtonElement>("[data-mode=preview]", modes);
 	const target = post,
 		root = form;
-	const os = matchMedia("(prefers-color-scheme: dark)");
 	// Unsent comments are kept apart from article drafts and other posts.
 	const slot =
 		"team-posts:" + location.origin + ":" + member + ":comment:" + post;
@@ -128,7 +128,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		markdown: true,
 		markdownKeys: "continue-markup",
 		tokenClasses: true,
-		dark: os.matches,
+		dark: isDark(),
 		...editorConfig(preferences, "comment", attributes),
 		vim: vim(),
 		commands: [
@@ -149,8 +149,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			schedule();
 		},
 	});
-	const theme = () => editor.configure({ dark: os.matches });
-	os.addEventListener("change", theme);
+	const unthemed = watchDark(() => editor.configure({ dark: isDark() }));
 	const unwatch = watch(member, (next) => {
 		preferences = next;
 		editor.configure({
@@ -267,7 +266,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		() => {
 			flush();
 			removeEventListener("pagehide", flush);
-			os.removeEventListener("change", theme);
+			unthemed();
 			unwatch();
 			editor.destroy();
 		},

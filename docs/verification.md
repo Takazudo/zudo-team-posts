@@ -18,7 +18,7 @@ Legend: **✓** covered by an assertion in CI · **◐** partial (one path, one 
 | Cloudflare dry run | `pnpm dry-run` | verify | `cf deploy --prebuilt --mode preview --dry-run`, no account |
 | Browser (Chromium) | `pnpm browser` = `browser.mjs` (+`reading.mjs`), `writing.mjs`, `pictures-browser.mjs`, `history.mjs`, `comments.mjs`, `notifications-browser.mjs`, `transitions.mjs` | verify | Playwright 1.58.2, system Chrome in CI |
 | Public before/after diff | `tests/public-visual.mjs` | **M** | needs two built checkouts (`TEAM_POSTS_BASE`); not in any script or workflow |
-| Theme/Studio browser | `tests/studio.mjs` | **M** | documented in `scripts/studio.md`; not in `pnpm browser` |
+| Theme/Studio browser | `pnpm themes` = `themes.mjs`, `studio.mjs` | verify | needs `pnpm run catalog`; documented in `scripts/studio.md` |
 | Initializer | `pnpm --filter create-zudo-team-posts test`, `packages/create-zudo-team-posts/test/consumer.js` | `initializer.yml` | scaffold + fresh npm consumer |
 | Release evidence | `tests/release.test.mjs`, `tests/oidc-pair.test.mjs` | `rehearse.yml` only | not in `pnpm verify` |
 | Isolated hosted fixture | `ops/isolated/*` | operator, manual | builds and checks a separate hosted QA installation; not ordinary CI |
@@ -115,7 +115,7 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 | --- | --- | --- |
 | Signed-in `/` is the team feed | ✓ | browser.mjs, foundation.test; feed screens in tests/visual |
 | Writer, comments, notifications: overflow and layout at review widths, light/dark | ✓ | writing.mjs, comments.mjs, notifications-browser.mjs |
-| Theme packs (34 zudo-doc entries) and system mode | **M** | studio.mjs, manual only |
+| Theme packs (33 zudo-doc entries) and system mode | ✓ | theme.test.mjs and theme-picker.mjs: the app's own picker, kept in the browser for guests and on the account for members; themes.mjs: contrast of text, states, buttons and code in every pack and mode, and the built-in colors against zudo-doc's Graphite; studio.mjs: the picker |
 | Page transitions and loading cover | ✓ | transitions.mjs: members and guests, kept header and rail, one request per page, 300 ms arrival at 1440 and 390 px in light and dark, cover on held, superseded, handed-over and restored pages, stored layout without an address change or a request, sign-out and public reading turned off mid-visit; inside the feed, Starred, profile, collection, My posts, notifications and history only the changed part moves, with still controls, kept focus and scrolling, and a cover over the whole page |
 | Reduced motion | ◐ | transitions.mjs asserts instant swaps and a still loading ring; other contexts only use `reducedMotion: "reduce"` |
 | Keyboard and focus | ✓ | reading tabs, writer, comments composer, account link focus |
@@ -138,7 +138,7 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 
 1. **V3-2 (#63) fixtures:** a deterministic multi-role fixture (admin, members, invited, revoked, agent client; articles in every lifecycle state, comments, stars, collections, notifications, images, public reading with approved releases), a reset command, local-only quick sign-in, mock Slack/Google/MAIL services, an outbound fetch guard, and migration-twice/trigger/pragma tests.
 2. **View verification:** browser coverage for `view=profile`, `view=collection`, `view=assets`, search empty and denied states, the public reader at all widths, Japanese content in reader and writer.
-3. **Visual and accessibility:** committed, reviewed baselines; an automated accessibility pass; CI artifact upload plus an HTML gallery; theme packs in CI.
+3. **Visual and accessibility:** committed, reviewed baselines; an automated accessibility pass; CI artifact upload plus an HTML gallery.
 4. **Protocol depth:** per-tool MCP validation and error cases; HEAD and cache headers asserted for every route family.
-5. **CI shape:** run `public-visual.mjs` and `studio.mjs` in CI or retire them; consider splitting `pnpm test` and `pnpm browser` into parallel jobs, since together they take about 200 s of the 255 s run.
+5. **CI shape:** run `public-visual.mjs` in CI or retire it; consider splitting `pnpm test` and `pnpm browser` into parallel jobs, since together they take about 200 s of the 255 s run.
 6. **Password gate** (#60): every row above needs a gate-on variant once the gate exists.

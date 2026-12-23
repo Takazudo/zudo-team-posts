@@ -224,6 +224,113 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			localStorage.setItem(preference + name, value);
 		} catch {}
 	}
+	const themes = app.querySelector("[data-themes]");
+	const palette = app.querySelector('[data-action="theme"]');
+	if (themes?.showModal && palette) {
+		const root = document.documentElement;
+		const { theme, mode } = themes.querySelector("form").elements;
+		const result = themes.querySelector("output");
+		let timer, latest, sending;
+		// A member with a saved theme can also be on a public page.
+		const onAccount = () =>
+			app.dataset.reader !== "guest" || root.hasAttribute("data-account-theme");
+		const unsaved = (place) => {
+			result.textContent =
+				"Could not save to " +
+				place +
+				". The theme lasts until you reload the page.";
+		};
+		async function save(leaving) {
+			clearTimeout(timer);
+			timer = undefined;
+			const body = new URLSearchParams({
+				action: "theme",
+				theme: theme.value,
+				mode: mode.value,
+			});
+			const request = (latest = {});
+			// One at a time, so an older choice cannot arrive last.
+			if (!leaving) while (sending) await sending;
+			if (latest !== request) return;
+			let done;
+			sending = new Promise((resolve) => (done = resolve));
+			let saved = false;
+			try {
+				// The account answers a saved form with a redirect to its page.
+				const response = await fetch("/account", {
+					method: "POST",
+					body,
+					redirect: "manual",
+					keepalive: true,
+				});
+				saved = response.type === "opaqueredirect";
+			} catch {}
+			sending = undefined;
+			done();
+			if (latest !== request) return;
+			if (saved) result.textContent = "Saved.";
+			else unsaved("your account");
+		}
+		palette.hidden = false;
+		palette.addEventListener(
+			"click",
+			() => {
+				if (onAccount())
+					themes.querySelector("p").textContent =
+						"Saved to your account and used on all your devices.";
+				theme.value = root.dataset.themePack ?? "graphite";
+				if (!theme.value) theme.value = "graphite";
+				mode.value = root.dataset.colorMode ?? "system";
+				result.textContent = "";
+				themes.showModal();
+			},
+			{ signal },
+		);
+		themes.addEventListener("click", (event) => {
+			// The dialog is also the target of a click on its own padding.
+			const box = themes.getBoundingClientRect();
+			if (
+				event.target === themes &&
+				(event.clientX < box.left ||
+					event.clientX > box.right ||
+					event.clientY < box.top ||
+					event.clientY > box.bottom)
+			)
+				themes.close();
+		});
+		themes.addEventListener("change", () => {
+			if (theme.value === "graphite") delete root.dataset.themePack;
+			else root.dataset.themePack = theme.value;
+			if (mode.value === "system") delete root.dataset.colorMode;
+			else root.dataset.colorMode = mode.value;
+			result.textContent = "";
+			if (!onAccount()) {
+				try {
+					localStorage.setItem(
+						"team-posts:theme",
+						theme.value + ":" + mode.value,
+					);
+				} catch {
+					unsaved("this browser");
+				}
+				return;
+			}
+			root.dataset.accountTheme = "";
+			// Arrow keys pass over many themes; only the one they stop at is saved.
+			clearTimeout(timer);
+			timer = setTimeout(save, 400);
+		});
+		themes.addEventListener("close", () => {
+			if (timer) save();
+		});
+		addEventListener(
+			"pagehide",
+			() => {
+				if (timer) save(true);
+			},
+			{ signal },
+		);
+	}
 	const order = app.querySelector("[data-order]");
 	if (order) {
 		order.form.querySelector("button").hidden = true;

@@ -1,6 +1,7 @@
 import type { Editor } from "@takazudo/zudo-editor";
 import { createEditor } from "./editor.js";
 import { vimMode } from "@takazudo/zudo-editor/vim";
+import { isDark, watchDark } from "./scheme.js";
 import {
 	defaults,
 	editorConfig,
@@ -14,8 +15,6 @@ import {
 
 export const sampleText =
 	"## Friday at the pier\n\nBring the **folded map** and a pencil.\n\n- Walk from the station to the ferry and check that the orange marker stays in view.\n- Note the departure time.\n\n次の船は午前10時発です。";
-
-const dark = matchMedia("(prefers-color-scheme: dark)");
 
 /** Apply preferences to an editor and the element that frames it. */
 export function applyPreferences(
@@ -33,7 +32,7 @@ export function applyPreferences(
 	const config = editorConfig(preferences, surface, {
 		"aria-label": options.label,
 	});
-	editor.configure({ ...config, dark: dark.matches });
+	editor.configure({ ...config, dark: isDark() });
 	if (options.previousVim !== preferences.vim)
 		editor.configure({
 			vim: preferences.vim
@@ -165,7 +164,7 @@ export function editorSettings(
 		refresh();
 		onChange(preferences);
 	});
-	dark.addEventListener("change", refresh);
+	watchDark(refresh);
 	fill();
 	root.querySelector("fieldset")?.removeAttribute("disabled");
 	return {
