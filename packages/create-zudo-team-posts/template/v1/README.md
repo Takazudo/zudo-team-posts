@@ -1,6 +1,6 @@
 # __team_name__
 
-Private single-team preview for Linux x64 and Node 26.15.0. The build also needs pnpm on PATH, even if you use npm: run `npm install -g pnpm` if `pnpm --version` fails. Start with the [Team Posts setup overview](https://github.com/Takazudo/zudo-team-posts/blob/main/docs/setup.md). If you skipped installation, run npm install or pnpm install first. Use the same manager to run scripts.
+Private single-team preview for Linux x64 and Node 26.15.0. The build also needs pnpm on PATH, even if you use npm: run `npm install -g pnpm` if `pnpm --version` fails. Start with the [zudo-team-posts setup overview](https://github.com/Takazudo/zudo-team-posts/blob/main/docs/setup.md). If you skipped installation, run npm install or pnpm install first. Use the same manager to run scripts.
 
 ```sh
 npm run setup:local

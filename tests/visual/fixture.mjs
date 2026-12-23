@@ -1,9 +1,18 @@
+import { readFileSync } from "node:fs";
 import {
 	agentClients,
 	studioPals,
 } from "../../scripts/fixtures/studio-pals.mjs";
 import { migrate, worker } from "../../scripts/local.mjs";
-import { memberLifecycle } from "../../packages/zudo-team-posts/dist/server.js";
+import {
+	memberLifecycle,
+	memberMedia,
+} from "../../packages/zudo-team-posts/dist/server.js";
+
+const portrait = new URL(
+	"../../scripts/studio/zudo-team-posts-slack.png",
+	import.meta.url,
+);
 
 // Every visible timestamp is moved onto this fixed hour, keeping the
 // fixture's relative spacing, so screenshots never depend on the wall clock.
@@ -45,6 +54,7 @@ export async function visualFixture() {
 	try {
 		pals = await studioPals(mf);
 		await reviseSamples(mf, pals);
+		await connectApps(mf, pals);
 	} finally {
 		crypto.randomUUID = randomUUID;
 	}
@@ -73,6 +83,7 @@ export async function visualFixture() {
 		},
 		paths: {
 			feed: "/?view=feed",
+			results: "/?view=feed&q=harbour",
 			article: `/?view=post&id=${posts.harbour}`,
 			articleJa: `/?view=post&id=${posts.tide}`,
 			notation: `/?view=post&id=${posts.notation}`,
@@ -92,6 +103,9 @@ export async function visualFixture() {
 			search: "/?view=feed&q=fold",
 			searchEmpty: "/?view=feed&q=zzzz",
 			assets: "/?view=assets",
+			connections: "/connections",
+			connection: "/connections?manage=fixture-mcp",
+			invitations: "/account?section=invitations#members",
 			profile: `/?view=profile&id=${ids.member}`,
 			collection: `/?view=collection&id=${collection}`,
 			starred: "/?view=starred",
@@ -123,6 +137,52 @@ async function reviseSamples(mf, { posts, cookies }) {
 		},
 		key: crypto.randomUUID(),
 	});
+}
+
+/** Active connections for the admin, and a second companion with an image for the member. */
+async function connectApps(mf, { ids, cookies }) {
+	const db = await mf.getD1Database("DB");
+	const url = await mf.ready;
+	for (const [id, resource, scopes, used] of [
+		["fixture-mcp", "/api/mcp", "read draft publish", frozen * 1000],
+		["fixture-rest", "/api/v1", "read", null],
+	])
+		await db
+			.prepare(
+				"INSERT INTO tp_connections(id,member,client,redirect,resource,scopes,challenge,token_digest,expires,ends,last_used) VALUES(?1,?2,?3,?4,?5,?6,'',?1,?7,?7,?8)",
+			)
+			.bind(
+				id,
+				ids.admin,
+				agentClients[0].id,
+				agentClients[0].redirect,
+				// The page shows it, and the fixture's own port changes.
+				"https://team.example.test" + resource,
+				scopes,
+				Date.UTC(2099, 0, 1),
+				used,
+			)
+			.run();
+	const env = await mf.getBindings();
+	const companion = "fixture-companion";
+	await db
+		.prepare(
+			"INSERT INTO tp_companions(id,owner,name,last_used) VALUES(?,?,'Margin',?)",
+		)
+		.bind(companion, ids.member, 1)
+		.run();
+	await memberMedia(
+		env,
+		new Request(url, {
+			method: "POST",
+			headers: { cookie: cookies.member, origin: url.origin },
+		}),
+	).upload(
+		new File([readFileSync(portrait)], "margin.png", { type: "image/png" }),
+		"Companion",
+		"",
+		companion,
+	);
 }
 
 export async function signedIn(browser, url, cookie, options = {}) {

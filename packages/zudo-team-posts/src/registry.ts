@@ -1,6 +1,12 @@
 import type { Grant } from "./domain.js";
 export type Client = { id: string; redirect: string; scopes: Grant["scopes"] };
 export const permissions = ["read", "draft", "publish"] as const;
+export const descriptions = {
+	read: "Read published team articles",
+	draft: "Create and edit drafts for this app",
+	publish:
+		"Publish articles to the team, including first-publication notifications",
+};
 export function validRegistry(input: unknown): input is readonly Client[] {
 	if (!Array.isArray(input)) return false;
 	const ids = new Set<string>();

@@ -49,7 +49,7 @@ export const inventory = [
 		"panel.css",
 		"themes.css",
 		"NOTICE.txt",
-		..."account appearance auth blocks commentmarkup comments connections content delivery domain feedview gate githistory google guide highlight history icons images inbox index inter invitations lifecycle media notation notifications notificationview protocol publication publicview reader registry resources routes server studio theme themelist view writer writerbundle"
+		..."account appearance auth blocks commentmarkup comments connections connectionview content delivery domain feedview gate githistory google guide highlight history icons images inbox index inter invitations lifecycle media notation notifications notificationview protocol publication publicview query reader registry resources routes search server shell studio theme themelist view writer writerbundle"
 			.split(" ")
 			.flatMap((name) => ["dist/" + name + ".js", "dist/" + name + ".d.ts"]),
 		...["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012"].flatMap(

@@ -832,7 +832,7 @@ function convert(tokens: Token[], env: Env) {
 						reject(
 							env,
 							line,
-							"Images must be uploaded to Team Posts first: ![Description](asset:ID). For an image elsewhere, write a normal link",
+							"Images must be uploaded to zudo-team-posts first: ![Description](asset:ID). For an image elsewhere, write a normal link",
 						);
 					const target = src.slice(6);
 					assets.add(target);

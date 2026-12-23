@@ -47,7 +47,7 @@ const page = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Team Posts visual review</title>
+<title>zudo-team-posts visual review</title>
 <style>
 :root{color-scheme:light dark;font:14px/1.5 system-ui,sans-serif}
 body{margin:0 auto;max-width:1600px;padding:1rem 2rem}
@@ -66,7 +66,7 @@ table{border-collapse:collapse;margin:.5rem 0 1rem}
 td,th{border:1px solid #8886;padding:.2rem .5rem;text-align:left;vertical-align:top}
 nav label{margin-right:1rem}
 </style>
-<h1>Team Posts visual review</h1>
+<h1>zudo-team-posts visual review</h1>
 <p>Chromium ${html(reports[0].browser)} · CJK font ${html(reports[0].cjkFont ?? "unknown")} · tolerance: channel &gt; ${reports[0].tolerance.channel}, fail above ${reports[0].tolerance.pixels} differing pixels · shards ${reports.map((r) => `${r.shard} (${r.seconds}s)`).join(", ")}</p>
 <p>${captures.length} captures: ${Object.entries(counts)
 	.map(([k, v]) => `${v.length} ${k}`)

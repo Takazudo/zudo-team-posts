@@ -334,8 +334,8 @@ test("stopped deliveries show the owner a banner and a retry", async (t) => {
 	assert.equal(await db.prepare("SELECT state FROM tp_git_intents WHERE post=?").bind(id).first("state"), "queued");
 	await db.prepare("UPDATE tp_git_intents SET state='conflict' WHERE post=?").bind(id).run();
 	const html = await page(admin);
-	assert.match(html, /repository was changed outside Team Posts\. Nothing was overwritten/);
-	assert.match(html, /Check the repository outside Team Posts/, "an admin owner is not told to ask an admin");
+	assert.match(html, /repository was changed outside zudo-team-posts\. Nothing was overwritten/);
+	assert.match(html, /Check the repository outside zudo-team-posts/, "an admin owner is not told to ask an admin");
 	assert.doesNotMatch(html, />Try again</, "a conflict is never retried from here");
 	assert.match(html, /copying has stopped/);
 	assert.doesNotMatch(html, /Saved versions are copied/);

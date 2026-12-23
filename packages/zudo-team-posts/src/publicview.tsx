@@ -3,6 +3,7 @@ import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { ThemeButton, ThemeDialog } from "./theme.js";
 import { Elements } from "./blocks.js";
 import {
+	clearSearch,
 	FeedControls,
 	FeedFilters,
 	feedQuery,
@@ -20,9 +21,17 @@ import {
 	released,
 } from "./publication.js";
 import { integrity, script } from "./resources.js";
+import {
+	searchPageSize,
+	searchTerm,
+	searchWords,
+	type Topics,
+} from "./query.js";
+import { SearchField, SearchPanel, searchResults } from "./search.js";
+import { type Frame, problemPage } from "./shell.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
 import { articleView } from "./view.js";
-import { navigationHash } from "./writerbundle.js";
+import { navigationHash, searchHash } from "./writerbundle.js";
 
 type Content = Parameters<typeof page>[0];
 const settings = "/?view=public";
@@ -32,23 +41,16 @@ export async function publicSettings(
 	request: Request,
 	env: Bindings,
 	me: Identity,
-	shell: (children: Content) => Response,
+	shell: Frame,
 ) {
 	if (me.role !== "admin") return new Response(null, { status: 403 });
 	const error = (status: number) =>
-		new Response(
-			page(
-				<div class="tp account">
-					<main>
-						<h1>Public reading unchanged</h1>
-						<p role="alert" tabindex={-1} autofocus>
-							Review the latest settings before trying again.
-						</p>
-						<a href={settings}>Reload public reading</a>
-					</main>
-				</div>,
-			),
-			{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
+		problemPage(
+			shell,
+			status,
+			"Public reading unchanged",
+			"Review the latest settings before trying again.",
+			{ href: settings, label: "Reload public reading" },
 		);
 	if (request.method === "POST") {
 		const status = await decide(request, env, me);
@@ -146,7 +148,11 @@ const credit = (p: PublicPost) => (
 		agent={p.isAgent ? { id: "", name: p.agent ?? "" } : undefined}
 	/>
 );
-async function publicFeed(db: Bindings["DB"], params: URLSearchParams) {
+async function publicFeed(
+	db: Bindings["DB"],
+	params: URLSearchParams,
+	size = pageSize,
+) {
 	const q = params.get("q") ?? "",
 		topic = params.get("topic") ?? "",
 		kind = params.get("kind"),
@@ -163,14 +169,26 @@ async function publicFeed(db: Bindings["DB"], params: URLSearchParams) {
 		where.push(term);
 		if (value !== undefined) values.push(value);
 	};
-	if (topic) add("v.topic=?", topic);
 	if (kind === "agent") add("p.client!=''");
 	if (kind === "human") add("p.client=''");
-	if (q)
-		add(
-			"instr(lower(v.title||char(10)||v.summary||char(10)||v.topic||char(10)||u.name||char(10)||coalesce(p.agent,'')||char(10)||v.body),lower(?))>0",
-			q,
-		);
+	for (const word of searchWords(q)) add(searchTerm, word);
+	// The panel offers the other topics too, so they are counted before that filter.
+	const topics =
+		size === pageSize
+			? []
+			: (
+					await db
+						.prepare(
+							"SELECT v.topic,count(*) n FROM " +
+								publicPosts +
+								" WHERE " +
+								where.join(" AND ") +
+								" GROUP BY v.topic ORDER BY n DESC,v.topic",
+						)
+						.bind(...values)
+						.all<Topics[number]>()
+				).results;
+	if (topic) add("v.topic=?", topic);
 	if (cursor)
 		add(
 			"p.first_seq" +
@@ -183,6 +201,7 @@ async function publicFeed(db: Bindings["DB"], params: URLSearchParams) {
 			.prepare(
 				"SELECT " +
 					columns +
+					(size === pageSize ? "" : ",v.body") +
 					" FROM " +
 					publicPosts +
 					" WHERE " +
@@ -190,14 +209,15 @@ async function publicFeed(db: Bindings["DB"], params: URLSearchParams) {
 					" ORDER BY p.first_seq " +
 					(oldest ? "ASC" : "DESC") +
 					" LIMIT " +
-					(pageSize + 1),
+					(size + 1),
 			)
 			.bind(...values)
-			.all<PublicPost>()
+			.all<PublicPost & { body: string }>()
 	).results;
 	return {
-		items: rows.slice(0, pageSize),
-		next: rows.length > pageSize ? rows[pageSize - 1].id : null,
+		topics,
+		items: rows.slice(0, size),
+		next: rows.length > size ? rows[size - 1].id : null,
 	};
 }
 /** The members' shell without account, writing, reaction or settings links. */
@@ -232,23 +252,16 @@ function guestShell(
 				</button>
 				<a href="/public">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</a>
-				<form action="/public">
-					<Icon name="search" />
-					<input
-						name="q"
-						aria-label="Search posts"
-						placeholder="Search posts…"
-						value={q}
-					/>
-				</form>
+				<SearchField action="/public" query={q} />
 				<ThemeButton />
 				<a class="sign-in" href="/account">
 					<Icon name="user-round" />
 					Sign in
 				</a>
 			</header>
+			<SearchPanel source="/public" stars={false} />
 			<ThemeDialog member={false} />
 			<dialog aria-label="Navigation" data-drawer="">
 				<form method="dialog">
@@ -264,7 +277,7 @@ function guestShell(
 					<div class="line">
 						<StudioMark />
 						<span>
-							Team Posts
+							zudo-team-posts
 							<small>
 								<Icon name="eye" /> Public team
 							</small>
@@ -358,6 +371,8 @@ export async function guest(request: Request, env: Bindings) {
 					(await integrity()) +
 					"' '" +
 					navigationHash +
+					"' '" +
+					searchHash +
 					"'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 				"Content-Type": "text/html; charset=utf-8",
 			},
@@ -367,8 +382,27 @@ export async function guest(request: Request, env: Bindings) {
 			db = env.DB;
 		if (path === "/public") {
 			if (!(await publicReading(env))) return fail();
-			const feed = await publicFeed(db, params);
+			const panel = params.has("panel");
+			const feed = await publicFeed(
+				db,
+				params,
+				panel ? searchPageSize : pageSize,
+			);
 			if (!feed) return fail(400);
+			const q = params.get("q") ?? "";
+			if (panel) {
+				const found = searchResults({
+					...feed,
+					query: q,
+					topic: params.get("topic") ?? "",
+					href: article,
+					credit,
+				});
+				return new Response(head ? null : found.body, {
+					headers: { ...headers, ...Object.fromEntries(found.headers) },
+				});
+			}
+			const searching = !!q.trim();
 			const team = await db
 				.prepare(
 					"SELECT count(DISTINCT p.owner) people,count(DISTINCT p.companion) agents FROM " +
@@ -385,6 +419,7 @@ export async function guest(request: Request, env: Bindings) {
 			};
 			return render(
 				<>
+					{!searching && (
 					<Hero
 						people={Array.from({ length: Math.min(people, 5) }, () => ({
 							id: "",
@@ -393,10 +428,12 @@ export async function guest(request: Request, env: Bindings) {
 						total={people}
 						agents={team?.agents ?? 0}
 					/>
+					)}
 					<FeedControls
 						action="/public"
 						params={params}
-						title="Team feed"
+						title={searching ? `Results for “${q.trim()}”` : "Team feed"}
+						clear={searching ? clearSearch("/public", params) : undefined}
 						stars={false}
 					/>
 					<FeedFilters action="/public" params={params} />
@@ -439,7 +476,7 @@ export async function guest(request: Request, env: Bindings) {
 				</>,
 				{
 					screen: "feed",
-					q: params.get("q") ?? "",
+					q,
 				},
 			);
 		}

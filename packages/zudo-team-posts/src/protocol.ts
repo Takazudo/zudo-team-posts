@@ -128,7 +128,9 @@ const tools = [
 		"Use this when you need to find published team articles. Returns ten at a time, newest first, without bodies.",
 		"read",
 		{
-			q: text("Words to find in the title, summary or body."),
+			q: text(
+				"Words to find. An article matches when every word is in its title, summary, topic, author names or body, in any order.",
+			),
 			cursor: text(
 				"The next value of the previous page, with the same q and topic.",
 			),
@@ -517,7 +519,7 @@ async function protocol(
 			return await googleCallback(request, env);
 		if (path === "/public" || path.startsWith("/public/"))
 			return guest(request, env);
-		// The catch-all route reaches here for paths no Team Posts route claims.
+		// The catch-all route reaches here for paths no zudo-team-posts route claims.
 		if (!protocolRoute.test(path)) return await staticAsset(request, env);
 		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");
 		if (!validRegistry(registry)) return error(503, "unavailable");

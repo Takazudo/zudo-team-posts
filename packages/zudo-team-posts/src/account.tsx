@@ -15,7 +15,7 @@ export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 export const colors = { pine: "#155c54", blue: "#3564a6", plum: "#883f80" };
 export const brandHead =
 	'<link rel="icon" href="/favicon.svg" type="image/svg+xml">' +
-	'<meta property="og:site_name" content="Team Posts">' +
+	'<meta property="og:site_name" content="zudo-team-posts">' +
 	'<meta property="og:image" content="/img/social-card.png">' +
 	'<meta property="og:image:width" content="1200">' +
 	'<meta property="og:image:height" content="630">' +
@@ -27,7 +27,7 @@ export function page(content: Parameters<typeof renderToString>[0]) {
 		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Team Posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>zudo-team-posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
 }
 export function home(name: string, accountHref = "/account") {
 	return (
@@ -35,7 +35,7 @@ export function home(name: string, accountHref = "/account") {
 			<header>
 				<span class="line">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</span>
 			</header>
 			<main class="flex">
@@ -275,7 +275,7 @@ export function connectionSignIn(props: {
 			<header>
 				<span class="line">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</span>
 			</header>
 			<main>
@@ -291,195 +291,250 @@ export function connectionSignIn(props: {
 		</div>,
 	);
 }
-function account({
-	viewer: me,
-	members,
-	back,
-	sent,
-	invitationAccepted,
-	invitationCancelled,
-	invitations,
-	google,
+function Messages({
 	googleError,
-	siteGate,
 	feedback,
-}: AccountProps) {
+}: Pick<AccountProps, "googleError" | "feedback">) {
+	return (
+		<>
+			{googleError && (
+				<p role="alert">
+					Google sign-in was not completed. Use your email code and check your
+					Google connection in Personal settings.
+				</p>
+			)}
+			{feedback && (
+				<p id="feedback" role="alert" tabindex={-1} autofocus>
+					{feedback.message}{" "}
+					<a
+						href={
+							feedback.target === "#members"
+								? (["stale", "suppressed", "delivery", "rejected"].includes(
+										feedback.code,
+									)
+										? invitationPath
+										: "/account") + "#members"
+								: feedback.target
+						}
+					>
+						Review form
+					</a>
+				</p>
+			)}
+		</>
+	);
+}
+function SiteAccess() {
+	return (
+		<form class="fields" method="post" action="/__site-gate/logout">
+			<h2>Site access</h2>
+			<p>Lock this browser to require the shared site password again.</p>
+			<button type="submit">Lock site</button>
+		</form>
+	);
+}
+/** The General section of Personal settings, for the member frame. */
+export function accountSettings(
+	{
+		members,
+		invitationAccepted,
+		invitationCancelled,
+		invitations,
+		google,
+		googleError,
+		siteGate,
+		feedback,
+	}: AccountProps,
+	me: Identity,
+) {
+	return (
+		<div class="personal account">
+			<Messages googleError={googleError} feedback={feedback} />
+			<div class="prefs-heading">
+				<h1>Personal settings</h1>
+				<form method="post" action="/account">
+					<button type="submit" class="outlined" name="action" value="logout">
+						Sign out
+					</button>
+				</form>
+			</div>
+			<nav class="pref-tabs" aria-label="Personal settings sections">
+				<a href="/account" aria-current="page">
+					<Icon name="settings" />
+					General
+				</a>
+				<a href="/?view=settings&section=editor">
+					<Icon name="code" />
+					Editor
+				</a>
+			</nav>
+			<section
+				tabindex={-1}
+				id="profile"
+				class="box setting-row"
+				aria-label="Your profile"
+			>
+				<Portrait person={person(me)} />
+				<div class="identity">
+					<strong>{me.name}</strong>
+					<em>
+						{me.introduction || "Add a short introduction for your team."}
+					</em>
+				</div>
+				{editor("profile", me)}
+			</section>
+			<ThemeSettings value={me.theme} />
+			<section hidden aria-label="Editor preferences" class="box">
+				<label class="setting-row">
+					<span>
+						<strong>Vim mode</strong>
+						<em id="vim-status">
+							On this device, use i to insert, Esc for normal mode and :w to
+							save a checkpoint. More options are under Editor.
+						</em>
+					</span>
+					<input
+						type="checkbox"
+						aria-label="Vim mode"
+						data-vim-member={me.id}
+					/>
+				</label>
+			</section>
+			<script
+				defer
+				integrity={preferenceHash}
+				src="/?view=write&action=preference"
+			/>
+			<section class="box" aria-label="Connections">
+				<div class="setting-row">
+					<div>
+						<strong>Connected apps</strong>
+						<em>Apps and AI agents that act for you.</em>
+					</div>
+					<a class="outlined" href="/connections">
+						Manage connected apps
+					</a>
+				</div>
+				{google === "connected" ? (
+					<div class="setting-row">
+						<div>
+							<strong>Google</strong>
+							<em>Google sign-in connected</em>
+						</div>
+					</div>
+				) : (
+					google && (
+						<form class="setting-row" method="post" action="/account">
+							<div>
+								<strong>Google</strong>
+								<em>Choose the Google account matching your team email.</em>
+							</div>
+							<button
+								type="submit"
+								class="outlined"
+								name="action"
+								value="connect-google"
+							>
+								Connect Google
+							</button>
+						</form>
+					)
+				)}
+			</section>
+			{me.role === "admin" && (
+				<section tabindex={-1} id="members">
+					<div class="section-heading">
+						<h2>Manage members</h2>
+						<a class="outlined" href="/?view=team">
+							<Icon name="settings" />
+							Team settings
+						</a>
+						{editor("invite", me)}
+					</div>
+					<nav class="pref-tabs" aria-label="Manage members">
+						<a
+							href="/account#members"
+							aria-current={invitations ? undefined : "page"}
+						>
+							<Icon name="users" />
+							Members
+						</a>
+						<a
+							href={invitationPath + "#members"}
+							aria-current={invitations ? "page" : undefined}
+						>
+							<Icon name="mail" />
+							Invitations
+						</a>
+					</nav>
+					{invitationCancelled && (
+						<output>Invitation cancelled. The code no longer works.</output>
+					)}
+					{invitationAccepted && (
+						<output>
+							The mail service accepted the invitation for delivery.
+						</output>
+					)}
+					{invitations ? (
+						<InvitationList {...invitations} />
+					) : members.length === 0 ? (
+						<p>Open Members to refresh the roster.</p>
+					) : (
+						<div class="box">
+							{members.map((m) => (
+								<form class="line" key={m.id} method="post" action="/account">
+									<div class="identity">
+										<strong>
+											{m.name} · {m.role}
+										</strong>
+										<em>{m.email}</em>
+									</div>
+									<input type="hidden" name="id" value={m.id} />
+									<button
+										type="submit"
+										name="action"
+										value={m.role === "admin" ? "member" : "admin"}
+									>
+										{m.role === "admin" ? "Make member" : "Make admin"}
+									</button>
+									<button type="submit" name="action" value="revoked">
+										Revoke access
+									</button>
+								</form>
+							))}
+						</div>
+					)}
+				</section>
+			)}
+			{siteGate && <SiteAccess />}
+		</div>
+	);
+}
+// Signed in, this plain frame only stands in when the member frame is unavailable.
+function account(props: AccountProps) {
+	const {
+		viewer: me,
+		back,
+		sent,
+		google,
+		googleError,
+		siteGate,
+		feedback,
+	} = props;
 	return (
 		<div class="tp account" data-screen={me ? "personal" : "signin"}>
 			<header>
 				<a href="/">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</a>
-				{me && (
-					<form class="push" method="post" action="/account">
-						<button type="submit" name="action" value="logout">
-							Sign out
-						</button>
-					</form>
-				)}
 			</header>
 			<main>
-				{googleError && (
-					<p role="alert">
-						Google sign-in was not completed. Use your email code and check your
-						Google connection in Personal settings.
-					</p>
-				)}
-				{feedback && (
-					<p id="feedback" role="alert" tabindex={-1} autofocus>
-						{feedback.message}{" "}
-						<a
-							href={
-								feedback.target === "#members"
-									? (["stale", "suppressed", "delivery", "rejected"].includes(
-											feedback.code,
-										)
-											? invitationPath
-											: "/account") + "#members"
-									: feedback.target
-							}
-						>
-							Review form
-						</a>
-					</p>
-				)}
 				{me ? (
-					<>
-						<h1>Personal settings</h1>
-						<nav class="pref-tabs" aria-label="Personal settings sections">
-							<a href="/account" aria-current="page">
-								<Icon name="settings" />
-								General
-							</a>
-							<a href="/?view=settings&section=editor">
-								<Icon name="code" />
-								Editor
-							</a>
-						</nav>
-						<a href="/connections">Manage connected apps</a>
-						{google === "connected" ? (
-							<p>Google sign-in connected</p>
-						) : (
-							google && (
-								<form class="fields" method="post" action="/account">
-									<p>Choose the Google account matching your team email.</p>
-									<button type="submit" name="action" value="connect-google">
-										Connect Google
-									</button>
-								</form>
-							)
-						)}
-						<section
-							tabindex={-1}
-							id="profile"
-							class="box line"
-							aria-label="Your profile"
-						>
-							<Portrait person={person(me)} />
-							<div class="identity">
-								<strong>{me.name}</strong>
-								<em>
-									{me.introduction || "Add a short introduction for your team."}
-								</em>
-							</div>
-							{editor("profile", me)}
-						</section>
-						<ThemeSettings value={me.theme} />
-						<section hidden aria-label="Editor preferences" class="box">
-							<label class="line">
-								<span>
-									Vim mode
-									<em id="vim-status">
-										On this device, use i to insert, Esc for normal mode and :w
-										to save a checkpoint. More options are under Editor.
-									</em>
-								</span>
-								<input
-									class="push"
-									type="checkbox"
-									aria-label="Vim mode"
-									data-vim-member={me.id}
-								/>
-							</label>
-						</section>
-						<script
-							defer
-							integrity={preferenceHash}
-							src="/?view=write&action=preference"
-						/>
-						{me.role === "admin" && (
-							<section tabindex={-1} id="members">
-								<a href="/?view=team">Team settings</a>
-								<div class="line">
-									<h2>Manage members</h2>
-									{editor("invite", me)}
-								</div>
-								<nav class="member-nav" aria-label="Manage members">
-									<a
-										href="/account#members"
-										aria-current={invitations ? undefined : "page"}
-									>
-										<Icon name="users" />
-										Members
-									</a>
-									<a
-										href={invitationPath + "#members"}
-										aria-current={invitations ? "page" : undefined}
-									>
-										<Icon name="mail" />
-										Invitations
-									</a>
-								</nav>
-								{invitationCancelled && (
-									<output>
-										Invitation cancelled. The code no longer works.
-									</output>
-								)}
-								{invitationAccepted && (
-									<output>
-										The mail service accepted the invitation for delivery.
-									</output>
-								)}
-								{invitations ? (
-									<InvitationList {...invitations} />
-								) : members.length === 0 ? (
-									<p>Open Members to refresh the roster.</p>
-								) : (
-									<div class="box">
-										{members.map((m) => (
-											<form
-												class="line"
-												key={m.id}
-												method="post"
-												action="/account"
-											>
-												<div class="identity">
-													<strong>
-														{m.name} · {m.role}
-													</strong>
-													<em>{m.email}</em>
-												</div>
-												<input type="hidden" name="id" value={m.id} />
-												<button
-													type="submit"
-													name="action"
-													value={m.role === "admin" ? "member" : "admin"}
-												>
-													{m.role === "admin" ? "Make member" : "Make admin"}
-												</button>
-												<button type="submit" name="action" value="revoked">
-													Revoke access
-												</button>
-											</form>
-										))}
-									</div>
-								)}
-							</section>
-						)}
-					</>
+					accountSettings(props, me)
 				) : (
 					<>
+						<Messages googleError={googleError} feedback={feedback} />
 						<h1>Sign in</h1>
 						{google && (
 							<form class="fields" method="post" action="/account">
@@ -494,14 +549,8 @@ function account({
 							</form>
 						)}
 						<CodeForms action="/account" back={back} sent={sent} />
+						{siteGate && <SiteAccess />}
 					</>
-				)}
-				{siteGate && (
-					<form class="fields" method="post" action="/__site-gate/logout">
-						<h2>Site access</h2>
-						<p>Lock this browser to require the shared site password again.</p>
-						<button type="submit">Lock site</button>
-					</form>
 				)}
 			</main>
 		</div>

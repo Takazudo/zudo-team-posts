@@ -156,10 +156,26 @@ async function settle(page, state) {
 	}, state === "end");
 }
 
-async function applyState(page, state) {
+async function applyState(page, { state, query, layout }) {
+	if (state === "search") {
+		const icon = page.locator("[data-search-open]");
+		if (await icon.isVisible()) await icon.click();
+		await page.getByLabel("Search posts").fill(query);
+		await page.locator("[data-total]", { hasText: /post/ }).waitFor();
+		if (layout)
+			await page
+				.locator("[data-arrange]")
+				.getByRole("button", { name: layout })
+				.click();
+	}
 	if (state === "drawer") {
 		await page.getByRole("button", { name: "Open navigation" }).click();
 		await page.locator("dialog[data-drawer][open]").waitFor();
+	}
+	if (state === "new-collection") {
+		const menu = page.getByRole("button", { name: "Open navigation" });
+		if (await menu.isVisible()) await menu.click();
+		await page.locator("nav summary", { hasText: "New collection" }).click();
 	}
 	if (state === "theme") {
 		await page.getByRole("button", { name: "Theme", exact: true }).click();
@@ -292,7 +308,7 @@ try {
 					screen.status ?? 200,
 					`${screen.id} ${width}`,
 				);
-				if (screen.state) await applyState(page, screen.state);
+				if (screen.state) await applyState(page, screen);
 				await settle(page, screen.state);
 				const name = `${screen.id}/${scheme}-${width}.png`;
 				const shot = await page.screenshot({
@@ -363,7 +379,7 @@ try {
 			height: 900,
 		});
 		await page.goto(urlOf(screen), { waitUntil: "networkidle" });
-		if (screen.state) await applyState(page, screen.state);
+		if (screen.state) await applyState(page, screen);
 		await keyboard(page, screen);
 		for (const message of errors)
 			fail(`page error on ${screen.id}: ${message}`);

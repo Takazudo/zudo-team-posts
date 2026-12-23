@@ -1,6 +1,6 @@
 {
 	"name": "create-zudo-team-posts",
-	"version": "0.10.0",
+	"version": "0.11.0",
 	"license": "MIT",
 	"type": "module",
 	"engines": {
@@ -16,7 +16,7 @@
 		"index.js",
 		"template"
 	],
-	"description": "Generate a private Zudo Team Posts installation.",
+	"description": "Generate a private zudo-team-posts installation.",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/Takazudo/zudo-team-posts.git",

@@ -1,6 +1,6 @@
 # Git checkpoint history: domain mapping and access isolation (design)
 
-Status: **design draft with the capture seam (C2) and the delivery driver (C3) implemented**. Migration 0009 holds the seam. The optional `@takazudo/zudo-team-posts/delivery` entry holds delivery, read access and export, and the history timeline shows each version's Git status. The owner opts in, pauses and retries from the History page, which also shows owner banners. Hosts start delivery with `afterGitWrites` or `scheduledGitDelivery`, and read tokens are rate limited. Host setup is in [setup.md](setup.md#optional-git-history). This work ships from 0.3.0; 0.3.1 adds the route sources hosts copy to opt in. This page maps Team Posts editing history onto optional, private, Git-backed history in Cloudflare Artifacts. It also states what the shared package `@takazudo/zudo-artifacts-store` must provide. The schema, routes and UI are proposals for a later implementation change. They need their own review, migration and release gates.
+Status: **design draft with the capture seam (C2) and the delivery driver (C3) implemented**. Migration 0009 holds the seam. The optional `@takazudo/zudo-team-posts/delivery` entry holds delivery, read access and export, and the history timeline shows each version's Git status. The owner opts in, pauses and retries from the History page, which also shows owner banners. Hosts start delivery with `afterGitWrites` or `scheduledGitDelivery`, and read tokens are rate limited. Host setup is in [setup.md](setup.md#optional-git-history). This work ships from 0.3.0; 0.3.1 adds the route sources hosts copy to opt in. This page maps zudo-team-posts editing history onto optional, private, Git-backed history in Cloudflare Artifacts. It also states what the shared package `@takazudo/zudo-artifacts-store` must provide. The schema, routes and UI are proposals for a later implementation change. They need their own review, migration and release gates.
 
 It extends [Editing history and publication](./history.md), whose section on Cloudflare Artifacts kept D1 as the history store. That decision still stands: **D1 remains the source of truth**. Git is an asynchronous, read-only mirror of the permanent checkpoints, and editing never waits for it.
 
@@ -122,7 +122,7 @@ The agent display name shown in a byline (`tp_posts.agent`) is also left out. Co
 
 The intent maps the shared package's fields as follows:
 
-| `DeliveryIntent` | Team Posts value |
+| `DeliveryIntent` | zudo-team-posts value |
 | --- | --- |
 | `operationId` | `tp:<repository key>:<generation>:<version>` |
 | `repositoryKey`, `destinationGeneration` | From `tp_git_repos` |
@@ -193,7 +193,7 @@ The repository holds every content version, including versions that were never p
 
 ## Container decision
 
-Not needed. Every Git operation here is a small push of a few text objects, or a ref read. The earlier spike did this in a Worker with in-process Git against the Artifacts remote. A permanent container would add a Team Posts host requirement and standing cost without a demonstrated gap. Revisit only if a measured Worker limit (CPU, memory or subrequests per push) blocks a realistic backfill, and document the cost comparison then.
+Not needed. Every Git operation here is a small push of a few text objects, or a ref read. The earlier spike did this in a Worker with in-process Git against the Artifacts remote. A permanent container would add a zudo-team-posts host requirement and standing cost without a demonstrated gap. Revisit only if a measured Worker limit (CPU, memory or subrequests per push) blocks a realistic backfill, and document the cost comparison then.
 
 ## Requirements for the shared package
 

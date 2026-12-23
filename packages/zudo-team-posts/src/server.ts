@@ -1,13 +1,7 @@
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { invitationPath, invitations } from "./invitations.js";
-import {
-	commentHash,
-	inboxHash,
-	navigationCode,
-	navigationHash,
-	preferenceHash,
-	writerHash,
-} from "./writerbundle.js";
+import { memberFrame, pagePolicy } from "./shell.js";
+import { navigationCode, preferenceHash, searchCode } from "./writerbundle.js";
 
 export {
 	FakeNotifications,
@@ -27,7 +21,6 @@ export {
 	type SiteGateBindings,
 	type SiteGateType,
 } from "./gate.js";
-import { integrity } from "./resources.js";
 
 export * from "./domain.js";
 export type { ImageDecoder } from "./images.js";
@@ -46,6 +39,8 @@ export { memberMedia } from "./media.js";
 
 import {
 	type AccountError,
+	type AccountProps,
+	accountSettings,
 	colors,
 	errors,
 	home,
@@ -83,8 +78,7 @@ const headers = {
 	Vary: "Cookie, Origin",
 	"Referrer-Policy": "same-origin",
 	"X-Content-Type-Options": "nosniff",
-	"Content-Security-Policy":
-		"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+	"Content-Security-Policy": pagePolicy(),
 };
 const reply = (status: number) => new Response(null, { status, headers });
 // Account and home pages load the bundled Inter face like the reader shell does.
@@ -144,8 +138,11 @@ export async function withMember(
 			return Response.json({ error: "forbidden" }, { status: 403, headers });
 		const response = await accountTheme(await load(me), me.theme);
 		const result = new Response(response.body, response);
+		const policy = response.headers.get("Content-Security-Policy");
 		for (const [name, value] of Object.entries(headers))
 			result.headers.set(name, value);
+		// A page in the member frame brings the policy for its own scripts.
+		if (policy) result.headers.set("Content-Security-Policy", policy);
 		return result;
 	} catch {
 		return reply(503);
@@ -190,54 +187,56 @@ async function renderAccount(
 				).results
 			: [];
 
-	const render = views.account ?? teamViews.account;
+	const custom =
+		views.account && views.account !== teamViews.account
+			? views.account
+			: undefined;
 	const notice =
 		request.method === "GET" &&
 		/(?:^|;\s*)tp-invitation=(accepted|cancelled)(?:;|$)/.exec(
 			request.headers.get("Cookie") ?? "",
 		)?.[1];
-	let response = html(
-		page(
-			render({
-				viewer: me,
-				...(googleEnabled(env)
-					? {
-							google: await googleStatus(env, me),
-							googleError: url.searchParams.get("google") === "failed",
-						}
-					: {}),
-				members,
-				back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
-				siteGate: siteGateEnabled(env),
-				sent: !me && !error && url.searchParams.has("sent"),
-				invitations: list,
-				invitationCancelled: me?.role === "admin" && notice === "cancelled",
-				invitationAccepted: me?.role === "admin" && notice === "accepted",
-				feedback: error
-					? {
-							code: error,
-							message: errors[error],
-							target:
-								error === "code"
-									? "#code"
-									: error === "profile"
-										? "#profile"
-										: "#members",
-						}
-					: null,
-			}),
-		),
-		status,
-	);
+	const props: AccountProps = {
+		viewer: me,
+		...(googleEnabled(env)
+			? {
+					google: await googleStatus(env, me),
+					googleError: url.searchParams.get("google") === "failed",
+				}
+			: {}),
+		members,
+		back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
+		siteGate: siteGateEnabled(env),
+		sent: !me && !error && url.searchParams.has("sent"),
+		invitations: list,
+		invitationCancelled: me?.role === "admin" && notice === "cancelled",
+		invitationAccepted: me?.role === "admin" && notice === "accepted",
+		feedback: error
+			? {
+					code: error,
+					message: errors[error],
+					target:
+						error === "code"
+							? "#code"
+							: error === "profile"
+								? "#profile"
+								: "#members",
+				}
+			: null,
+	};
+	const frame =
+		me && !custom
+			? await memberFrame(request, env, me, "account").catch(() => undefined)
+			: undefined;
+	let response =
+		me && frame
+			? frame.render(accountSettings(props, me), { status })
+			: html(page((custom ?? teamViews.account)(props)), status);
+	for (const [name, value] of Object.entries(headers))
+		if (!response.headers.has(name)) response.headers.set(name, value);
 	response = await accountTheme(response, me?.theme ?? null);
-	if (me && render === teamViews.account)
-		response.headers.set(
-			"Content-Security-Policy",
-			headers["Content-Security-Policy"] +
-				"; script-src '" +
-				preferenceHash +
-				"'",
-		);
+	if (me && !custom && !frame)
+		response.headers.set("Content-Security-Policy", pagePolicy(preferenceHash));
 	// Chromium applies form-action to the external redirect after the POST.
 	if (googleEnabled(env))
 		response.headers.set(
@@ -471,44 +470,26 @@ async function route_(
 			return typeAsset(view);
 		// The same fixed bundle for members and guests; it holds no team data.
 		if (view === "navigation" && request.method === "GET")
-			return new Response(navigationCode, {
-				headers: {
-					...headers,
-					"Content-Type": "text/javascript; charset=utf-8",
+			return new Response(
+				url.searchParams.get("asset") === "search"
+					? searchCode
+					: navigationCode,
+				{
+					headers: {
+						...headers,
+						"Content-Type": "text/javascript; charset=utf-8",
+					},
 				},
-			});
+			);
 		if (view !== null) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
 			const required =
 				view === "public" || view === "team" || view === "slack"
 					? "admin"
 					: "member";
-			const result = await withMember(request, env, required, (me) =>
+			return await withMember(request, env, required, (me) =>
 				articlePage(request, env, me),
 			);
-			if (
-				// The not-found page reuses the scripted reader shell.
-				(result.status === 200 || result.status === 404) &&
-				result.headers.get("Content-Type")?.startsWith("text/html")
-			) {
-				const writing = view === "write" || view === "settings";
-				result.headers.set(
-					"Content-Security-Policy",
-					headers["Content-Security-Policy"] +
-						"; script-src '" +
-						(await integrity()) +
-						"' '" +
-						inboxHash +
-						"'" +
-						(writing
-							? " '" + writerHash
-							: // The first page's policy governs every page swapped in after it,
-								// so all of them allow the article's comment composer.
-								" '" + navigationHash + "' '" + commentHash) +
-						"'; style-src-elem 'self' 'unsafe-inline'; connect-src 'self'",
-				);
-			}
-			return result;
 		}
 		if (request.method !== "GET") return reply(405);
 		return withMember(request, env, "member", async (me) =>

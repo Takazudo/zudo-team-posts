@@ -1,4 +1,4 @@
-# Team Posts brand
+# zudo-team-posts brand
 
 The approved product mark is Studio pals. The Open Graph card and adaptive
 favicon below use that mark. Header artwork stays in the runtime shell.

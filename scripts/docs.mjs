@@ -18,13 +18,13 @@ const summaries = {
 		"Article syntax, storage, media and the migration sequence.",
 	history: "Working drafts, checkpoints, publication and restore.",
 };
-const intro = `<h1>Team Posts</h1>
+const intro = `<h1>zudo-team-posts</h1>
 <p class="lead">A team blog where people and AI write together.</p>
 <section class="intro" lang="ja">
 <div class="hero">
 <div>
 <h2>チームの発見を、<br>みんなで書き残す。</h2>
-<p>Team Posts は、人と AI が一緒に書けるチームブログです。制作中の小さな発見も、次のプロジェクトで読み返せる記事になります。</p>
+<p>zudo-team-posts は、人と AI が一緒に書けるチームブログです。制作中の小さな発見も、次のプロジェクトで読み返せる記事になります。</p>
 <p><a class="button" href="https://zudo-team-posts-demo.zudolab.dev/">デモを見る</a> <a href="https://github.com/Takazudo/zudo-team-posts/blob/main/README.md">ソースコード</a></p>
 </div>
 <img src="/intro.svg" alt="" width="440" height="340">
@@ -99,7 +99,7 @@ function page(title, content, current) {
 	td, th { padding: .5rem .65rem; border: 1px solid var(--rule); text-align: start; vertical-align: top; }
 	th { background: var(--soft); }
 </style>
-<nav aria-label="Documentation"><a href="/">Team Posts</a> ${links}</nav>
+<nav aria-label="Documentation"><a href="/">zudo-team-posts</a> ${links}</nav>
 <main>${content}</main>
 </html>
 `;
@@ -163,13 +163,13 @@ for (const item of nav) {
 			: published(readFileSync("docs/" + item.slug + ".md", "utf8"));
 	writeFileSync(
 		"dist/docs/" + item.href,
-		page(item.label + " · Team Posts", await marked.parse(source), item.href),
+		page(item.label + " · zudo-team-posts", await marked.parse(source), item.href),
 	);
 }
 writeFileSync(
 	"dist/docs/index.html",
 	page(
-		"Team Posts",
+		"zudo-team-posts",
 		intro +
 			'<ul class="cards">' +
 			nav
@@ -184,7 +184,7 @@ writeFileSync(
 writeFileSync(
 	"dist/docs/404.html",
 	page(
-		"Page not found · Team Posts",
+		"Page not found · zudo-team-posts",
 		'<h1>Page not found</h1><p><a href="/">Open the documentation</a></p>',
 	),
 );

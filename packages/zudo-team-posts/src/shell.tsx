@@ -1,0 +1,334 @@
+// The frame around every member page: header, rail, theme picker and drawer.
+import { page } from "./account.js";
+import type { Bindings, Identity } from "./auth.js";
+import { memberArticles } from "./domain.js";
+import { transitions } from "./feedview.js";
+import { Icon } from "./icons.js";
+import { Bell, unreadCount } from "./inbox.js";
+import { publicReading } from "./publication.js";
+import { integrity, script } from "./resources.js";
+import { SearchField, SearchPanel } from "./search.js";
+import { Portrait, StudioMark } from "./studio.js";
+import { ThemeButton, ThemeDialog } from "./theme.js";
+import {
+	commentHash,
+	inboxHash,
+	navigationHash,
+	preferenceHash,
+	searchHash,
+	writerHash,
+} from "./writerbundle.js";
+import { SyncStatus } from "./writer.js";
+
+type Content = Parameters<typeof page>[0];
+export type FrameOptions = {
+	outline?: boolean;
+	status?: number;
+};
+/** Puts content into the member frame and answers with the whole page. */
+export type Frame = (content: Content, options?: FrameOptions) => Response;
+
+/** The policy of private pages; `scripts` are the hashes a page may run. */
+export function pagePolicy(...scripts: string[]) {
+	return (
+		"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" +
+		(scripts.length
+			? "; script-src '" + scripts.join("' '") + "'; connect-src 'self'"
+			: "")
+	);
+}
+
+export function creation() {
+	return (
+		<details>
+			<summary class="new-collection">
+				<Icon name="plus" />
+				New collection
+			</summary>
+			<form method="post" action="/?view=feed" class="collection-form">
+				<input
+					required
+					name="name"
+					placeholder="Collection name"
+					aria-label="Collection name"
+				/>
+				<select name="visibility" aria-label="Visibility">
+					<option value="public">Public · team only</option>
+					<option value="private">Private</option>
+				</select>
+				<button type="submit" class="primary" name="action" value="create">
+					Create
+				</button>
+			</form>
+		</details>
+	);
+}
+
+/**
+ * `view` is the `view` parameter of the home route, or "account" for the pages
+ * outside it. `teammate` leaves out what other members cannot see.
+ */
+export async function memberFrame(
+	request: Request,
+	env: Bindings,
+	me: Identity,
+	view: string,
+	teammate = false,
+) {
+	const [mine, unread, open, reader] = await Promise.all([
+		memberArticles(env, request).profile(me.id),
+		unreadCount(env, request),
+		publicReading(env),
+		integrity(),
+	]);
+	const collections = teammate
+		? mine.collections.filter((c) => c.shared)
+		: mine.collections;
+	const current = (...views: string[]) =>
+		views.includes(view) ? "page" : undefined;
+	const profile = "/?view=profile&id=" + encodeURIComponent(me.id);
+	const query = new URL(request.url).searchParams.get("q") ?? "";
+	const screen = ["public", "team", "slack"].includes(view)
+		? "settings"
+		: view === "post"
+			? "article"
+			: ["profile", "history"].includes(view)
+				? view
+				: view === "account"
+					? "personal"
+					: "feed";
+	const writing = view === "write" || view === "settings";
+	// Pages with other scripts or another policy are loaded in full.
+	const swapped = !writing && view !== "account";
+	const policy = pagePolicy(
+		reader,
+		inboxHash,
+		searchHash,
+		// The first page's policy governs every page swapped in after it,
+		// so all of them allow the article's comment composer.
+		...(view === "account"
+			? [preferenceHash]
+			: writing
+				? [writerHash]
+				: [navigationHash, commentHash]),
+	);
+	const render: Frame = (content, { outline = false, status = 200 } = {}) => {
+		const body = page(
+			<div
+				class="tp"
+				data-reader={me.id}
+				data-screen={screen}
+				data-layout="blog"
+				data-outline={String(outline)}
+			>
+				<a class="skip" href="#content">
+					Skip to content
+				</a>
+				<header data-zfb-transition-persist={"tp-header:" + me.id}>
+					<button
+						type="button"
+						hidden
+						data-menu=""
+						aria-label="Open navigation"
+						aria-haspopup="dialog"
+					>
+						<Icon name="menu" />
+					</button>
+					<a href="/?view=feed">
+						<StudioMark />
+						zudo-team-posts
+					</a>
+					<SearchField action="/" view="feed" query={query} />
+					{view === "write" && <SyncStatus />}
+					<Bell unread={unread} />
+					<a href="/?view=assets" aria-label="Assets">
+						<Icon name="images" />
+					</a>
+					<ThemeButton />
+					<a class="new-post" href="/?view=write" aria-label="New post">
+						<Icon name="plus" />
+						<span>New post</span>
+					</a>
+					<a href={profile} aria-label="My profile">
+						<Portrait
+							fallback="user-round"
+							person={{
+								id: me.id,
+								name: me.name,
+								image: mine.avatar
+									? "/account?image=" + encodeURIComponent(me.id)
+									: undefined,
+							}}
+						/>
+					</a>
+				</header>
+				<SearchPanel source="/?view=feed" stars />
+				<ThemeDialog member />
+				<dialog aria-label="Navigation" data-drawer="">
+					<form method="dialog">
+						<button type="submit">Close navigation</button>
+					</form>
+				</dialog>
+				<div
+					class="rail"
+					id="reader:rail"
+					data-zfb-transition-persist={
+						"tp-rail:" + me.id + ":" + me.role + (open ? ":public" : "")
+					}
+				>
+					<nav aria-label="Team">
+						<div class="line">
+							<StudioMark />
+							<span>
+								zudo-team-posts
+								<small>
+									<Icon name={open ? "eye" : "lock"} />{" "}
+									{open ? "Public team" : "Private team"}
+								</small>
+							</span>
+							<button
+								hidden
+								type="button"
+								data-action="compact"
+								aria-label="Compact navigation"
+							>
+								<Icon name="chevrons-left" />
+							</button>
+						</div>
+						<a href="/?view=feed" aria-current={current("feed", "post")}>
+							<Icon name="house" />
+							Team feed
+						</a>
+						<a href="/?view=starred" aria-current={current("starred")}>
+							<Icon name="star" />
+							Starred
+						</a>
+						<a
+							href="/?view=drafts"
+							aria-current={current("drafts", "write", "history")}
+						>
+							<Icon name="file-pen-line" />
+							My posts
+						</a>
+						{me.role === "admin" && (
+							<a
+								href="/?view=team"
+								aria-current={current("public", "team", "slack")}
+							>
+								<Icon name="settings" />
+								Team settings
+							</a>
+						)}
+						{view !== "write" && (
+							<a href="/account" aria-current={current("account", "settings")}>
+								<Icon name="settings" />
+								Your account
+							</a>
+						)}
+						<a href="/?view=assets" aria-current={current("assets")}>
+							<Icon name="bot" />
+							AI companions
+						</a>
+						<hr />
+						<strong>Collections</strong>
+						{collections.map((c) => (
+							<a href={"/?view=collection&id=" + encodeURIComponent(c.id)}>
+								<Icon name={c.shared ? "folder" : "folder-lock"} />
+								{c.name}
+								<span class="push">{c.total}</span>
+							</a>
+						))}
+						{creation()}
+						{view === "write" && (
+							<>
+								<a class="writer-profile" href={profile}>
+									<Icon name="user-round" />
+									My profile
+								</a>
+								<a href="/account">
+									<Icon name="settings" />
+									Personal settings
+								</a>
+							</>
+						)}
+					</nav>
+				</div>
+				<button
+					hidden
+					type="button"
+					data-action="sidebar"
+					aria-label="Hide navigation"
+				>
+					<Icon name="chevron-left" />
+				</button>
+				<main id="content">
+					{content}
+					<footer>
+						<a href="/?view=feed">Team feed</a> ·{" "}
+						<a href="/?view=starred">Starred</a> ·{" "}
+						<a href="/account">Your account</a>
+					</footer>
+				</main>
+			</div>,
+		)
+			.replace(
+				"</head>",
+				() =>
+					'<link rel="stylesheet" href="/?view=typography">' +
+					(swapped ? transitions : "") +
+					"</head>",
+			)
+			.replace(
+				"</body>",
+				() =>
+					'<script id="reader:script" data-zfb-rerun>' +
+					script +
+					"</script></body>",
+			);
+		return new Response(body, {
+			status,
+			headers: {
+				"Content-Type": "text/html; charset=utf-8",
+				"Content-Security-Policy":
+					view === "account"
+						? policy
+						: policy + "; style-src-elem 'self' 'unsafe-inline'",
+			},
+		});
+	};
+	return { mine, open, collections, render };
+}
+
+/** For when the member frame's own data cannot be read. */
+export const plainFrame: Frame = (content, { status = 200 } = {}) =>
+	new Response(
+		page(
+			<div class="tp account">
+				<main>{content}</main>
+			</div>,
+		).replace(
+			"</head>",
+			() => '<link rel="stylesheet" href="/?view=typography"></head>',
+		),
+		{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
+	);
+
+/** A refusal inside the frame, or on a plain page when there is no frame. */
+export function problemPage(
+	frame: Frame | undefined,
+	status: number,
+	title: string,
+	message: string,
+	link: { href: string; label: string },
+) {
+	return (frame ?? plainFrame)(
+		<section class="empty-list" aria-labelledby="problem">
+			<h1 id="problem">{title}</h1>
+			<p role="alert" tabindex={-1} autofocus>
+				{message}
+			</p>
+			<a href={link.href}>{link.label}</a>
+		</section>,
+		{ status },
+	);
+}

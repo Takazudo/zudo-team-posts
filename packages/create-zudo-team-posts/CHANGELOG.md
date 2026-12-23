@@ -1,3 +1,7 @@
+# 0.11.0
+
+Generate a private app pinned to runtime 0.11.0, with the search panel and the name shown as "zudo-team-posts". An existing app needs no migration or template change: update the runtime and build again.
+
 # 0.10.0
 
 Generate a private app pinned to runtime 0.10.0, with migration 0012 for AI connections that renew themselves. An existing app needs the 0012 entry in its `local.mjs`, as described in its README, and a new build.

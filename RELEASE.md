@@ -1,4 +1,4 @@
-# Releasing Team Posts
+# Releasing zudo-team-posts
 
 The pair is `@takazudo/zudo-team-posts` followed by `create-zudo-team-posts`, always at the same version. 0.2.0 is the first published version; the 0.1.0 candidate was never published. The initializer pins that runtime exactly. The MIT grant covers original code in these two packages, including the initializer template. It does not extend to the workspace, operator material, user contributions, branding or third-party assets. The package history identifies Takeshi Takatsudo as the author in 2026. Preserve the template notice in generated projects. Their private manifests make no license selection.
 

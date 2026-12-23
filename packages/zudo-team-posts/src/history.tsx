@@ -131,9 +131,9 @@ function gitProblem(problem: GitHistoryProblem, admin: boolean) {
 	switch (problem) {
 		case "conflict":
 			return (
-				"Git history stopped: the repository was changed outside Team Posts. Nothing was overwritten, and every version is kept here. " +
+				"Git history stopped: the repository was changed outside zudo-team-posts. Nothing was overwritten, and every version is kept here. " +
 				(admin
-					? "Check the repository outside Team Posts. Git history won’t continue for this post until it is resolved."
+					? "Check the repository outside zudo-team-posts. Git history won’t continue for this post until it is resolved."
 					: "Ask an admin to check the repository.")
 			);
 		case "repository-capacity":

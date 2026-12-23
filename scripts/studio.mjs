@@ -224,7 +224,7 @@ export const stories = {
 	},
 };
 export const studioStories = {
-	default: { title: "Studio", category: "Team Posts" },
+	default: { title: "Studio", category: "zudo-team-posts" },
 	...Object.fromEntries(
 		Object.entries(stories).map(([name, options]) => [
 			name,

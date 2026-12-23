@@ -90,11 +90,7 @@ body:has(.tp) {
 		var(--inserted) 8%,
 		var(--theme-code)
 	);
-	--theme-deleted-row: color-mix(
-		in srgb,
-		var(--deleted) 8%,
-		var(--theme-code)
-	);
+	--theme-deleted-row: color-mix(in srgb, var(--deleted) 8%, var(--theme-code));
 	--inserted-row: var(
 		--zfb-hi-ins-bg,
 		var(--theme-inserted-row, light-dark(#e2e5e2, #303534))
@@ -511,7 +507,7 @@ body:has(.tp) {
 .tp .line {
 	flex-wrap: wrap;
 }
-.tp[data-screen="personal"] main,
+.tp[data-screen="personal"]:not([data-reader]) main,
 .tp[data-screen="settings"] main {
 	max-width: 908px;
 }
@@ -683,6 +679,7 @@ body:has(.tp) {
 	}
 	.tp header a:first-of-type {
 		width: auto;
+		font-size: 18px;
 	}
 }
 @media (max-width: 740px) {
@@ -1012,7 +1009,7 @@ body:has(.tp) {
 	max-width: 450px;
 }
 .tp [data-action="preview"],
-.tp[data-screen="settings"] .push {
+.tp[data-screen="settings"] main .push {
 	border: 1px solid var(--rule);
 	padding: 8px 14px;
 	border-radius: var(--radius-md);
@@ -1430,28 +1427,31 @@ body:has(.tp) {
 	display: inline;
 	padding: 0;
 }
-.tp.account .fields button:not(.primary) {
+:is(.tp.account, .tp .account) .fields button:not(.primary) {
 	border-color: var(--rule);
 }
-.tp.account section {
+:is(.tp.account, .tp .account) section {
 	margin-top: 24px;
 }
-.tp.account :target,
-.tp.account #feedback {
+:is(.tp.account, .tp .account) :target,
+:is(.tp.account, .tp .account) #feedback {
 	scroll-margin-top: calc(var(--bar) + 14px);
 }
-.tp.account #feedback:focus {
+:is(.tp.account, .tp .account) output#feedback {
+	display: block;
+}
+:is(.tp.account, .tp .account) #feedback:focus {
 	outline: 3px solid var(--key);
 	outline-offset: 4px;
 }
-.tp.account .identity {
+:is(.tp.account, .tp .account) .identity {
 	flex: 1 1 205px;
 }
-.tp.account .portrait {
+:is(.tp.account, .tp .account) .portrait {
 	width: 50px;
 	height: 50px;
 }
-.tp.account dialog {
+:is(.tp.account, .tp .account) dialog {
 	width: min(460px, 94vw);
 	max-width: 94vw;
 	max-height: 88dvh;
@@ -1462,42 +1462,42 @@ body:has(.tp) {
 	color: var(--text);
 	box-shadow: 0 22px 72px #0003;
 }
-.tp.account dialog::backdrop {
+:is(.tp.account, .tp .account) dialog::backdrop {
 	background: var(--scrim);
 	backdrop-filter: blur(3px);
 }
-html:has(.tp.account dialog[open]) {
+html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	overflow: hidden;
 }
-.tp.account dialog .line {
+:is(.tp.account, .tp .account) dialog .line {
 	padding: 0;
 	border: 0;
 }
-.tp.account dialog h2 {
+:is(.tp.account, .tp .account) dialog h2 {
 	margin: 0;
 	font-size: 20px;
 	line-height: 27px;
 }
-.tp.account dialog .dismiss {
+:is(.tp.account, .tp .account) dialog .dismiss {
 	width: 34px;
 	height: 34px;
 	justify-content: center;
 	font-size: 23px;
 	color: var(--sub);
 }
-.tp.account .fields {
+:is(.tp.account, .tp .account) .fields {
 	display: grid;
 	margin-top: 17px;
 	gap: 15px;
 }
-.tp.account .fields label {
+:is(.tp.account, .tp .account) .fields label {
 	display: grid;
 	gap: 7px;
 	font-size: 14.48px;
 	line-height: 21.72px;
 	font-weight: 600;
 }
-.tp.account .fields :is(input, textarea, select) {
+:is(.tp.account, .tp .account) .fields :is(input, textarea, select) {
 	width: 100%;
 	height: 45px;
 	padding: 10px 12px;
@@ -1508,43 +1508,43 @@ html:has(.tp.account dialog[open]) {
 	font: 400 15.2px / 22.8px var(--font-sans, Inter, system-ui, sans-serif);
 	cursor: text;
 }
-.tp.account .fields input::placeholder,
+:is(.tp.account, .tp .account) .fields input::placeholder,
 .tp header input[name="q"]:read-write::placeholder,
 .tp[data-reader] :is(input, textarea):read-write::placeholder {
 	color: var(--sub);
 	opacity: 1;
 }
-.tp.account .fields select {
+:is(.tp.account, .tp .account) .fields select {
 	cursor: pointer;
 }
-.tp.account .fields select:disabled {
+:is(.tp.account, .tp .account) .fields select:disabled {
 	cursor: default;
 	color: var(--sub);
 }
-.tp.account .fields textarea {
+:is(.tp.account, .tp .account) .fields textarea {
 	height: 90px;
 	resize: vertical;
 }
-.tp.account .fields p {
+:is(.tp.account, .tp .account) .fields p {
 	margin: 0;
 	font-size: 14.96px;
 	line-height: 23.936px;
 }
-.tp.account .dialog-actions {
+:is(.tp.account, .tp .account) .dialog-actions {
 	margin-top: 24px;
 	justify-content: flex-end;
 }
-.tp.account .dialog-actions button {
+:is(.tp.account, .tp .account) .dialog-actions button {
 	min-height: 39px;
 	padding: 8px 14px;
 	font-size: 14px;
 	font-weight: 600;
 }
-.tp.account .dialog-actions button:first-child {
+:is(.tp.account, .tp .account) .dialog-actions button:first-child {
 	border-color: var(--rule);
 }
 @media (max-width: 740px) {
-	.tp.account dialog {
+	:is(.tp.account, .tp .account) dialog {
 		padding: 16px 17px 19px;
 	}
 }
@@ -1837,7 +1837,7 @@ html:has(.tp.account dialog[open]) {
 		margin-bottom: 2.4rem;
 	}
 	.tp[data-reader] .hero > div {
-		max-width: clamp(20rem, 29vw, 23rem);
+		max-width: clamp(20rem, 31vw, 27rem);
 	}
 	.tp[data-reader] .hero h1 {
 		margin-top: 0;
@@ -3036,39 +3036,7 @@ html.writing-full {
 	}
 }
 
-.tp.account .member-nav {
-	flex-direction: row;
-	height: auto;
-	padding: 0;
-	overflow: visible;
-	align-items: center;
-	gap: 18px;
-	flex-wrap: wrap;
-	border-bottom: 1px solid var(--rule);
-	margin: 2px 0 16px;
-}
-.tp.account .member-nav a {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	padding: 9px 1px 10px;
-	color: var(--sub);
-	text-decoration: none;
-	position: relative;
-}
-.tp.account .member-nav a[aria-current] {
-	color: var(--key);
-	font-weight: 700;
-}
-.tp.account .member-nav a[aria-current]::after {
-	content: "";
-	position: absolute;
-	inset: auto 0 -1px;
-	height: 2px;
-	border-radius: 2px;
-	background: var(--key);
-}
-.tp.account .inv-tools {
+:is(.tp.account, .tp .account) .inv-tools {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -3076,22 +3044,22 @@ html.writing-full {
 	margin: 0 0 12px;
 	flex-wrap: wrap;
 }
-.tp.account .inv-tools h3,
-.tp.account .inv-empty h3 {
+:is(.tp.account, .tp .account) .inv-tools h3,
+:is(.tp.account, .tp .account) .inv-empty h3 {
 	font-size: 1rem;
 	margin: 0;
 }
-.tp.account .inv-tools select {
+:is(.tp.account, .tp .account) .inv-tools select {
 	border-color: var(--edge);
 	background: var(--base);
 	color: inherit;
 	min-height: 40px;
 }
-.tp.account #invitations ul {
+:is(.tp.account, .tp .account) #invitations ul {
 	margin: 0;
 	list-style: none;
 }
-.tp.account .inv-item {
+:is(.tp.account, .tp .account) .inv-item {
 	display: grid;
 	grid-template-columns: minmax(0, 1.35fr) minmax(8em, 1fr) auto;
 	align-items: center;
@@ -3099,73 +3067,73 @@ html.writing-full {
 	padding: 14px 0;
 	overflow-wrap: anywhere;
 }
-.tp.account .inv-item + .inv-item {
+:is(.tp.account, .tp .account) .inv-item + .inv-item {
 	border-top: 1px solid var(--rule);
 }
-.tp.account .inv-item > div > p {
+:is(.tp.account, .tp .account) .inv-item > div > p {
 	margin: 0;
 	font-size: 0.875rem;
 }
-.tp.account .inv-state {
+:is(.tp.account, .tp .account) .inv-state {
 	font-size: 0.875rem;
 }
-.tp.account .inv-status {
+:is(.tp.account, .tp .account) .inv-status {
 	font-weight: 700;
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
 }
-.tp.account .inv-status.pending {
+:is(.tp.account, .tp .account) .inv-status.pending {
 	color: var(--key);
 }
-.tp.account .inv-status.accepted {
+:is(.tp.account, .tp .account) .inv-status.accepted {
 	color: var(--green);
 }
-.tp.account .inv-status.expired {
+:is(.tp.account, .tp .account) .inv-status.expired {
 	color: var(--amber);
 }
-.tp.account .inv-status.cancelled {
+:is(.tp.account, .tp .account) .inv-status.cancelled {
 	color: var(--sub);
 }
-.tp.account .inv-actions {
+:is(.tp.account, .tp .account) .inv-actions {
 	display: flex;
 	justify-content: flex-end;
 	align-items: center;
 	gap: 5px;
 	flex-wrap: wrap;
 }
-.tp.account .inv-actions > button {
+:is(.tp.account, .tp .account) .inv-actions > button {
 	min-height: 40px;
 }
-.tp.account .inv-note {
+:is(.tp.account, .tp .account) .inv-note {
 	font-size: 0.875rem;
 	line-height: 1.55;
 }
-.tp.account .inv-empty {
+:is(.tp.account, .tp .account) .inv-empty {
 	padding: 20px;
 	text-align: center;
 }
 @media (max-width: 700px) {
-	.tp.account .inv-item {
+	:is(.tp.account, .tp .account) .inv-item {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 45%);
 		gap: 6px 8px;
 	}
-	.tp.account .inv-state {
+	:is(.tp.account, .tp .account) .inv-state {
 		text-align: right;
 	}
-	.tp.account .inv-actions {
+	:is(.tp.account, .tp .account) .inv-actions {
 		grid-column: 1 / -1;
 		justify-content: flex-start;
 	}
-	.tp.account .inv-actions:empty {
+	:is(.tp.account, .tp .account) .inv-actions:empty {
 		display: none;
 	}
 }
 @media (max-width: 350px) {
-	.tp.account .inv-item {
+	:is(.tp.account, .tp .account) .inv-item {
 		display: block;
 	}
-	.tp.account .inv-state {
+	:is(.tp.account, .tp .account) .inv-state {
 		text-align: left;
 		margin-top: 4px;
 	}
@@ -3751,19 +3719,28 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding: 9px 16px;
 	border-radius: var(--radius-md);
 }
-.tp .post-tabs,
-.tp .pref-tabs {
+/* A row of tabs scrolls sideways when it is too narrow, without a scrollbar. */
+.tp :is(.post-tabs, .pref-tabs, .member-nav) {
 	display: flex;
 	align-items: stretch;
 	gap: 25px;
 	margin-top: 23px;
-	border-bottom: 1px solid var(--rule);
+	box-shadow: inset 0 -1px var(--rule);
 	flex-direction: row;
 	height: auto;
 	padding: 0;
+	overflow: auto hidden;
+	scrollbar-width: none;
 }
-.tp .post-tabs a,
-.tp .pref-tabs a {
+.tp :is(.post-tabs, .pref-tabs, .member-nav)::-webkit-scrollbar {
+	display: none;
+}
+.tp :is(.post-tabs, .pref-tabs, .member-nav) a:focus-visible {
+	outline-offset: -3px;
+}
+.tp main :is(.post-tabs, .pref-tabs, .member-nav) a {
+	flex: none;
+	text-decoration: none;
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
@@ -3773,7 +3750,6 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding: 10px 2px 12px;
 	white-space: nowrap;
 	border-bottom: 2px solid transparent;
-	margin-bottom: -1px;
 	border-radius: 0;
 	background: none;
 }
@@ -3784,7 +3760,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	text-align: center;
 	font-size: 12px;
 }
-.tp :is(.post-tabs, .pref-tabs) a[aria-current="page"] {
+.tp main :is(.post-tabs, .pref-tabs, .member-nav) a[aria-current="page"] {
 	color: var(--key);
 	border-bottom-color: var(--key);
 	background: none;
@@ -3910,7 +3886,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	margin: 20px 0 30px;
 	gap: 26px;
 }
-.tp .pref-tabs a {
+.tp main .pref-tabs a {
 	font-size: 15px;
 }
 .tp .back-to-post {
@@ -5568,6 +5544,26 @@ html[data-zfb-transition] [data-arriving="2"] {
 		font-size: 0;
 	}
 }
+@media (max-width: 375px) {
+	.tp[data-reader="guest"] header a:first-of-type {
+		font-size: 15px;
+	}
+}
+@media (max-width: 340px) {
+	.tp[data-reader="guest"] header a:first-of-type {
+		font-size: 0;
+	}
+}
+/* The name has hyphens, where a line would otherwise break. */
+.tp nav > .line > span,
+.tp .hero h1 {
+	white-space: nowrap;
+}
+.tp[data-reader] nav > .line {
+	gap: 7px;
+	font-size: 13px;
+	letter-spacing: -0.02em;
+}
 
 .tp main .search-form {
 	gap: 8px;
@@ -5627,35 +5623,36 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 
 /* Private images upload form and collection visibility toggle. */
-.tp main > form[data-upload] {
+.tp main form[data-upload] {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
-	margin: 8px 0 20px;
+	margin: 16px 0 20px;
 	border: 1px solid var(--rule);
 	border-radius: var(--radius-surface);
 	padding: 12px 16px;
 	background: var(--soft);
 	font-size: 14px;
 }
-.tp main > form[data-upload] output {
+.tp main form[data-upload] output {
 	flex: 1 0 100%;
 	color: var(--sub);
 }
-.tp main > form[data-upload] input:not([type="file"]) {
+.tp main form[data-upload] input:not([type="file"]) {
 	flex: 1 1 160px;
 	border: 1px solid var(--edge);
-	border-radius: var(--radius-surface);
+	border-radius: var(--radius-lg);
 	padding: 6px 10px;
 	background: var(--base);
 	color: var(--text);
 }
-.tp main > form[data-upload] input[type="file"] {
-	flex: 1 1 100%;
+.tp main form[data-upload] input[type="file"] {
+	flex: 1 1 220px;
 	min-width: 0;
+	padding-inline: 0;
 }
-.tp main > form[data-upload] button,
+.tp main form[data-upload] button,
 .tp main > form:has(> button[value="visibility"]) button {
 	border-color: var(--rule);
 	padding: 4px 10px;
@@ -5764,12 +5761,499 @@ html[data-zfb-transition] [data-arriving="2"] {
 	line-height: 1.4;
 	color: var(--sub);
 }
-.tp.account #theme .fields {
+:is(.tp.account, .tp .account) #theme .fields {
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 	align-items: end;
 }
-.tp.account #theme .fields button {
+:is(.tp.account, .tp .account) #theme .fields button {
 	justify-self: start;
 	height: 45px;
 	padding-inline: 16px;
+}
+
+/* Rows of the settings pages: text, then one control. */
+.tp .outlined {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	flex: none;
+	min-height: 38px;
+	padding: 7px 14px;
+	border: 1px solid var(--rule);
+	border-radius: var(--radius-md);
+	font-size: 14px;
+	font-weight: 550;
+	color: var(--text);
+}
+.tp .outlined svg {
+	width: 16px;
+	height: 16px;
+}
+.tp .personal.account {
+	container-type: inline-size;
+}
+.tp .setting-row {
+	display: flex;
+	align-items: center;
+	gap: 14px 18px;
+}
+.tp .setting-row > :is(div, span:not(.portrait)) {
+	flex: 1;
+}
+.tp .setting-row + .setting-row {
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid var(--rule);
+}
+.tp .setting-row strong {
+	font-weight: 600;
+}
+.tp .setting-row em {
+	margin: 2px 0 0;
+}
+.tp .setting-row > input[type="checkbox"] {
+	flex: none;
+	margin: 0;
+}
+.tp[data-reader] .personal.account .setting-row > button {
+	flex: none;
+	gap: 7px;
+	min-height: 38px;
+	padding: 7px 14px;
+	border: 1px solid var(--rule);
+	font-size: 14px;
+	font-weight: 550;
+}
+.tp[data-reader] .personal.account .setting-row > button svg {
+	width: 16px;
+	height: 16px;
+}
+.tp[data-reader] .personal.account .box .primary {
+	padding: 8px 16px;
+	font-weight: 600;
+	color: var(--on-fill);
+}
+.tp[data-reader] .personal.account .box .primary:hover {
+	background: var(--key-hover);
+}
+@container (max-width: 480px) {
+	.tp div.setting-row:not(.box, :has(> .portrait)),
+	.tp form.setting-row {
+		flex-direction: column;
+		align-items: start;
+	}
+}
+.tp .section-heading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	margin-top: 44px;
+}
+.tp .section-heading h2 {
+	flex: 1 1 auto;
+	margin: 0;
+}
+.tp .section-heading > button {
+	min-height: 38px;
+	margin: 0;
+	padding: 7px 14px;
+	border: 1px solid var(--rule);
+	font-size: 14px;
+	font-weight: 550;
+}
+.tp .personal #members .pref-tabs {
+	margin: 10px 0 16px;
+}
+.tp .personal.account #feedback a {
+	color: var(--key);
+	text-decoration: underline;
+}
+.tp .personal .back-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	margin: 0 0 8px -4px;
+	padding: 4px 8px 4px 0;
+	font-size: 14px;
+	color: var(--key);
+}
+.tp .personal.account .box :is(ul, .line:last-child) {
+	margin-bottom: 0;
+}
+.tp .personal.account .box .line:last-child {
+	padding-bottom: 0;
+}
+.tp .personal.account .box > .line:first-child {
+	padding-top: 0;
+}
+
+.tp main .library + h2 {
+	margin-top: 36px;
+}
+/* Images and companions: picture, text and actions in one row each. */
+.tp .library article {
+	display: grid;
+	grid-template-columns: 96px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px 18px;
+	padding: 16px 0;
+}
+.tp .library article:last-child {
+	border-bottom: 0;
+}
+.tp .library img[width] {
+	display: block;
+	max-height: 96px;
+	object-fit: contain;
+	background: var(--soft);
+}
+.tp .library :is(strong, p) {
+	margin: 0;
+	font-size: 15px;
+}
+.tp .library p {
+	font-size: 14px;
+}
+.tp .library code {
+	font-size: 12.5px;
+	color: var(--sub);
+}
+.tp .library article > form:not([data-upload]) button {
+	min-height: 36px;
+	border-color: var(--rule);
+	padding: 6px 12px;
+	font-size: 14px;
+}
+.tp .library.companions article {
+	grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+.tp .library.companions .portrait {
+	width: 40px;
+	height: 40px;
+}
+.tp main .library form[data-upload] {
+	grid-column: 2 / -1;
+	margin: 0;
+}
+@media (max-width: 690px) {
+	.tp .library article {
+		grid-template-columns: 72px minmax(0, 1fr);
+	}
+	.tp .library img[width] {
+		width: 72px;
+	}
+	.tp .library article > form:not([data-upload]) {
+		grid-column: 2;
+		justify-self: start;
+	}
+	.tp main .library form[data-upload] {
+		grid-column: 1 / -1;
+	}
+}
+
+/* The same small form in the rail, the drawer, a profile and "Save to collection". */
+.tp form.collection-form {
+	display: grid;
+	gap: 8px;
+	padding: 4px 12px 12px;
+}
+.tp main form.collection-form {
+	display: flex;
+	flex-wrap: wrap;
+	padding: 6px 0 12px;
+}
+.tp .collection-form :is(input, select) {
+	width: 100%;
+	border: 1px solid var(--edge);
+	padding: 7px 10px;
+	background: var(--base);
+	font-size: 14px;
+}
+.tp main .collection-form :is(input, select) {
+	flex: 1 1 180px;
+	width: auto;
+}
+.tp .collection-form input {
+	cursor: text;
+}
+.tp .collection-form button.primary {
+	justify-content: center;
+	padding: 7px 14px;
+	font-size: 14px;
+	font-weight: 600;
+	color: var(--on-fill);
+}
+:is(.tp.account, .tp .account) .fields > button {
+	justify-content: center;
+}
+.tp main .search-form,
+.tp .notifications.public-settings > .box {
+	margin-top: 16px;
+}
+
+/* Search while typing: a panel under the header covers the rail and the page. */
+html.searching {
+	overflow: hidden;
+}
+/* The hidden page scrollbar must not move the header's controls. */
+.searching .tp > header {
+	padding-right: calc(36px + var(--scrollbar, 0px));
+}
+.search-panel [hidden],
+.search-panel[hidden],
+.tp header .mobile-search[hidden] {
+	display: none;
+}
+.tp header button.mobile-search {
+	border: 0;
+}
+.search-panel {
+	position: fixed;
+	inset: var(--bar) 0 0;
+	z-index: 4;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	background: var(--base);
+	padding: 0 max(var(--gutter), (100% - 1440px) / 2) 48px;
+}
+.search-panel .search-tools {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	background: var(--base);
+	border-bottom: 1px solid var(--rule);
+	padding: 18px 0 12px;
+}
+.search-panel h2 {
+	margin: 0;
+	font-size: 22px;
+	line-height: 1.3;
+	color: var(--heading);
+}
+.search-panel [data-total] {
+	color: var(--sub);
+	font-size: 14px;
+}
+.search-panel .search-tools > .line {
+	flex-wrap: nowrap;
+}
+.search-panel .search-tools > .line + .line {
+	margin-top: 12px;
+	gap: 8px 16px;
+}
+.search-panel fieldset {
+	margin: 0;
+	display: flex;
+	flex: none;
+	align-items: center;
+}
+.search-panel fieldset button {
+	font-size: 13px;
+	font-weight: 550;
+	min-height: 30px;
+	padding: 4px 10px;
+	gap: 6px;
+	color: var(--sub);
+	white-space: nowrap;
+}
+.search-panel fieldset button svg {
+	width: 16px;
+	height: 16px;
+}
+.search-panel fieldset [aria-pressed="true"] {
+	background: var(--tint);
+	color: var(--key);
+}
+.search-panel .search-topics {
+	flex: 1;
+	gap: 4px;
+	overflow-x: auto;
+	scrollbar-width: none;
+	/* Room for the focus ring inside the scroller. */
+	padding: 5px;
+}
+.search-panel .search-topics button {
+	flex: none;
+	border-color: var(--rule);
+	border-radius: var(--radius-full);
+}
+.search-panel .search-topics [aria-pressed="true"] {
+	border-color: var(--key);
+}
+.search-panel .search-topics bdi {
+	max-width: 180px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.search-panel select {
+	border-color: var(--edge);
+	background: var(--base);
+	font-size: 13px;
+	padding: 5px 8px;
+	min-height: 34px;
+}
+.search-panel .hits {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	transition: opacity 0.15s;
+}
+.search-panel[aria-busy="true"] .hits {
+	opacity: 0.45;
+}
+.search-panel .hits li {
+	padding: 16px 0;
+	border-bottom: 1px solid var(--rule);
+}
+.search-panel .hits .line {
+	font-size: 14px;
+	color: var(--sub);
+}
+.search-panel .hits h3 {
+	margin: 8px 0 4px;
+	font-size: 18px;
+	font-weight: 675;
+	line-height: 1.34;
+	letter-spacing: -0.02em;
+}
+.search-panel .hits h3 a {
+	color: var(--heading);
+}
+.search-panel .hits h3 a:hover {
+	background: none;
+	color: var(--key);
+	text-decoration: underline;
+}
+.search-panel .hits p {
+	margin: 0 0 8px;
+}
+.search-panel .hits .excerpt {
+	color: var(--sub);
+	font-size: 14px;
+	border-left: 2px solid var(--rule);
+	padding-left: 10px;
+}
+.search-panel .count {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 13px;
+}
+.search-panel .count svg {
+	width: 16px;
+	height: 16px;
+}
+.search-panel mark {
+	background: color-mix(in srgb, var(--key) 10%, var(--base));
+	box-shadow: inset 0 -1.5px var(--key);
+	color: var(--heading);
+	border-radius: 2px;
+	padding: 0 1px;
+}
+.search-panel[data-layout="blog"] .hits {
+	max-width: 900px;
+	margin-inline: auto;
+}
+.search-panel[data-layout="cards"] .hits {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+	gap: 16px;
+	padding-top: 18px;
+}
+.search-panel[data-layout="cards"] .hits li {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--rule);
+	padding: 16px 18px;
+}
+.search-panel[data-layout="cards"] .hits .metrics {
+	margin-top: auto;
+}
+.search-panel[data-layout="list"] .hits p {
+	display: none;
+}
+@media (min-width: 741px) {
+	.search-panel[data-layout="list"] .hits {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto auto;
+	}
+	.search-panel[data-layout="list"] .hits li {
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
+		align-items: center;
+		gap: 4px 20px;
+		padding: 8px 0;
+	}
+	.search-panel[data-layout="list"] .hits h3 {
+		order: -1;
+		margin: 0;
+		font-size: 16px;
+	}
+}
+.search-note {
+	display: block;
+	margin: 72px auto;
+	text-align: center;
+	color: var(--sub);
+}
+.search-note .outlined {
+	display: inline-flex;
+	margin-top: 6px;
+}
+.search-panel [data-more-hits] {
+	margin: 24px auto 0;
+}
+.tp .toolbar h1 {
+	margin: 0;
+	font-size: 24px;
+	line-height: 1.3;
+}
+.tp .clear-search {
+	color: var(--key);
+	font-size: 14px;
+	text-decoration: underline;
+}
+@media (max-width: 1100px) {
+	.search-panel .search-tools > .line + .line {
+		flex-wrap: wrap;
+	}
+	.search-panel .search-topics {
+		order: 1;
+		flex: 1 0 100%;
+	}
+}
+@media (max-width: 740px) {
+	.searching .tp[data-reader] > header > :not([data-search]) {
+		display: none;
+	}
+	.searching .tp > header {
+		padding-right: calc(15px + var(--scrollbar, 0px));
+	}
+	.searching .tp > header [data-search] {
+		display: block;
+		max-width: none;
+	}
+	/* Below 16px iOS zooms into a focused field. */
+	.searching .tp > header input {
+		width: 100%;
+		font-size: 16px;
+		padding-right: 14px;
+	}
+	.search-panel .search-tools {
+		padding: 12px 0 8px;
+	}
+	.search-panel h2 {
+		font-size: 18px;
+	}
+	.search-panel .seg button {
+		min-height: 32px;
+		padding: 4px 8px;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.search-panel .hits {
+		transition: none;
+	}
 }

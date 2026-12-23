@@ -84,7 +84,7 @@ const table = (rows: typeof rejected) =>
 	].join("\n");
 
 /** ChatGPT reads the first 512 characters on their own. */
-export const instructions = `Team Posts is a team blog. An article body is Markdown plus notices (:::note, :::tip, :::info, :::warning, :::danger, :::caution), :::details, and the components ${componentNames
+export const instructions = `zudo-team-posts is a team blog. An article body is Markdown plus notices (:::note, :::tip, :::info, :::warning, :::danger, :::caution), :::details, and the components ${componentNames
 	.filter((name) => ["Tabs", "TabItem", "CodeGroup"].includes(name))
 	.join(
 		", ",
@@ -113,7 +113,7 @@ function entry(item: Notation) {
 
 export const authoringGuide =
 	[
-		"# Writing articles for Team Posts",
+		"# Writing articles for zudo-team-posts",
 		"The title, topic and summary are separate fields. The body is Markdown and starts below the title, so its first heading is `##`. The same notation works in articles and comments.",
 		"## Markdown",
 		block(

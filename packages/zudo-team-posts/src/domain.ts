@@ -1,6 +1,12 @@
 import { identity, sameOrigin, type Bindings } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
 import { captureStatements } from "./githistory.js";
+import {
+	searchPageSize,
+	searchTerm,
+	searchWords,
+	type Topics,
+} from "./query.js";
 export { ArticleError, parseArticle };
 export type { Block } from "./content.js";
 
@@ -453,8 +459,7 @@ function service(
 		}
 		return { id, version: expected + 1 };
 	}
-	async function feed(filters: FeedQuery = {}) {
-		const { member, client } = await actor("read");
+	function selection(filters: FeedQuery, member: string) {
 		const {
 			q,
 			topic,
@@ -466,9 +471,8 @@ function service(
 			oldest,
 			mostStars,
 		} = filters;
-		if (client && (collection !== undefined || starred)) deny();
 		const where = ["v.version=p.published", "EXISTS(" + active + ")"],
-			params: unknown[] = [client ? "" : member, client ? "" : member, member];
+			params: unknown[] = [member];
 		function add(term: string, ...values: unknown[]) {
 			where.push(term);
 			params.push(...values);
@@ -490,10 +494,7 @@ function service(
 		if (kind) add(kind === "agent" ? "p.client!=''" : "p.client=''");
 		if (q) {
 			check(q.length <= 200, "Shorten search");
-			add(
-				"instr(lower(v.title||char(10)||v.summary||char(10)||v.topic||char(10)||u.name||char(10)||coalesce(p.agent,'')||char(10)||v.body),lower(?))>0",
-				q,
-			);
+			for (const word of searchWords(q)) add(searchTerm, word);
 		}
 		check(!(oldest && mostStars), "Choose one sort order");
 		if (cursor && mostStars) {
@@ -516,27 +517,70 @@ function service(
 			);
 			add(oldest ? "p.first_seq>?" : "p.first_seq<?", Number(cursor));
 		}
+		return { where: "WHERE " + where.join(" AND "), params };
+	}
+	async function list<Row extends Omit<Article, "body">>(
+		filters: FeedQuery,
+		size: number,
+		more = "",
+	) {
+		const { member, client } = await actor("read");
+		if (client && (filters.collection !== undefined || filters.starred)) deny();
+		const { where, params } = selection(filters, member);
+		const viewer = client ? "" : member;
 		const rows = (
 			await sql(
 				projection +
+					more +
 					tables +
-					"WHERE " +
-					where.join(" AND ") +
-					(mostStars
+					where +
+					(filters.mostStars
 						? " ORDER BY stars DESC,p.first_seq "
 						: " ORDER BY p.first_seq ") +
-					(oldest ? "ASC" : "DESC") +
-					" LIMIT 11",
+					(filters.oldest ? "ASC" : "DESC") +
+					" LIMIT " +
+					(size + 1),
+				viewer,
+				viewer,
 				...params,
-			).all<Omit<Article, "body">>()
+			).all<Row>()
 		).results;
+		const last = rows[size - 1];
 		return {
-			items: rows.slice(0, 10),
+			member,
+			items: rows.slice(0, size),
 			next:
-				rows.length > 10
-					? (mostStars ? rows[9].stars + "." : "") + String(rows[9].first_seq)
+				rows.length > size
+					? (filters.mostStars ? last.stars + "." : "") + String(last.first_seq)
 					: null,
 		};
+	}
+	async function feed(filters: FeedQuery = {}) {
+		const { items, next } = await list(filters, 10);
+		return { items, next };
+	}
+	/** A larger page with the bodies, and the topics of every match. */
+	async function search(filters: FeedQuery) {
+		await actor("personal");
+		const { member, items, next } = await list<Article>(
+			filters,
+			searchPageSize,
+			",v.body",
+		);
+		const { where, params } = selection(
+			{ ...filters, topic: "", cursor: "" },
+			member,
+		);
+		const topics = (
+			await sql(
+				"SELECT v.topic,count(*) n" +
+					tables +
+					where +
+					" GROUP BY v.topic ORDER BY n DESC,v.topic",
+				...params,
+			).all<Topics[number]>()
+		).results;
+		return { items, next, topics };
 	}
 	async function profile(id: string) {
 		const { member } = await actor("personal");
@@ -654,6 +698,7 @@ function service(
 		restore,
 		share,
 		feed,
+		search,
 		profile,
 		collection,
 		organize,

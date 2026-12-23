@@ -75,6 +75,7 @@ const sample = `
 	<span class="status-tag" data-pair="draft tag">x</span>
 	<span class="status-tag" data-status="published" data-pair="published tag">x</span>
 	<span class="credit"><small data-pair="agent tag">AI</small></span>
+	<div class="search-panel"><mark data-pair="search match">x</mark></div>
 	<div class="article-body">
 		<div class="admonition" data-admonition="note"><p class="admonition-title" data-pair="note title">x</p><p data-pair="note text">x</p></div>
 		${Object.entries(states)

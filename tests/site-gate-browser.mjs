@@ -120,7 +120,7 @@ try {
 			const page = await visitor.newPage();
 			const response = await page.goto(gateUrl + "?view=feed");
 			assert.equal(response.status(), 401);
-			assert.equal(await page.title(), "Team Posts");
+			assert.equal(await page.title(), "zudo-team-posts");
 			await page.screenshot({ path: `${out}/gate-initial-${tag}.png` });
 			const initial = await probe(page);
 			assert.equal(initial.overflow, false, tag);

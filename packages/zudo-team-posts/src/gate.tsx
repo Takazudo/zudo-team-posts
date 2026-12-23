@@ -158,7 +158,7 @@ export function gateView(props: { back: string; message?: GateMessage }) {
 			<header>
 				<span class="line">
 					<StudioMark />
-					Team Posts
+					zudo-team-posts
 				</span>
 			</header>
 			<main>
@@ -364,7 +364,7 @@ export async function siteGate(
 		return form(request, safeReturn(path + url.search), 401);
 	return head ? bare(401) : machine(401, "site_password_required", head);
 }
-/** Serves a static file that no Team Posts route claims, behind the gate. */
+/** Serves a static file that no zudo-team-posts route claims, behind the gate. */
 export function staticAsset(request: Request, env: SiteGateBindings) {
 	if (siteGateType(env) === "off" || !env.SITE_ASSETS)
 		return new Response(null, { status: 404 });

@@ -170,15 +170,18 @@ try {
 		"sha256-" + createHash("sha256").update(headScript).digest("base64");
 	const toggle = account.getByRole("checkbox", { name: "Vim mode" });
 	await toggle.waitFor();
-	const hash = await account
+	const hashes = await account
 		.locator("script[src]")
-		.getAttribute("integrity");
+		.evaluateAll((all) => all.map((s) => s.integrity));
+	const allowed = response
+		.headers()
+		["content-security-policy"].match(/script-src ([^;]+)/)[1]
+		.split(" ");
+	for (const hash of [themeHash, ...hashes])
+		assert.ok(allowed.includes("'" + hash + "'"), hash);
 	assert.ok(
-		response
-			.headers()
-			["content-security-policy"].endsWith(
-				"script-src '" + themeHash + "' '" + hash + "'",
-			),
+		allowed.every((source) => /^'sha256-[\w+/]+=*'$/.test(source)),
+		"only hashed scripts run on the account page",
 	);
 	assert.equal(await toggle.getAttribute("data-vim-member"), viewer);
 	assert.equal(await toggle.isChecked(), true, "legacy Vim key migrated");
@@ -200,7 +203,10 @@ try {
 	await account.waitForSelector("[data-sample] .cm-content");
 	await shot(account, "settings-page");
 	await account.getByRole("link", { name: "General" }).click();
-	await account.getByRole("link", { name: "Team settings" }).click();
+	await account
+		.getByRole("navigation", { name: "Team", exact: true })
+		.getByRole("link", { name: "Team settings" })
+		.click();
 	await account.waitForURL("**/?view=team");
 	await account.getByRole("link", { name: "New post" }).click();
 	await account.waitForSelector(".cm-content");

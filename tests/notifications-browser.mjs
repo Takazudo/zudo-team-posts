@@ -30,7 +30,10 @@ try {
 	const page = await ctx.newPage();
 	page.setDefaultTimeout(4000);
 	await page.goto(url + "account");
-	await page.getByText("Team settings").click();
+	await page
+		.getByRole("navigation", { name: "Team", exact: true })
+		.getByRole("link", { name: "Team settings" })
+		.click();
 
 	const ref = process.env.S1_REFERENCE
 		? await browser.newPage({ locale: "en-US", reducedMotion: "reduce" })

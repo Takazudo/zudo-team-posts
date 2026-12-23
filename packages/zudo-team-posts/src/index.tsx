@@ -1,7 +1,7 @@
 export function TeamPanel({ name }: { name: string }) {
 	return (
 		<main class="flex">
-			<p>Team Posts</p>
+			<p>zudo-team-posts</p>
 			<h1>Welcome, {name}</h1>
 			<details>
 				<summary>Session details</summary>

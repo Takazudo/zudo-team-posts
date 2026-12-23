@@ -33,6 +33,16 @@ const inbox = (
 		minify: true,
 	})
 ).outputFiles[0].text;
+const search = (
+	await build({
+		entryPoints: ["scripts/writing/search.ts"],
+		bundle: true,
+		write: false,
+		format: "iife",
+		target: "es2022",
+		minify: true,
+	})
+).outputFiles[0].text;
 const preference = (
 	await build({
 		entryPoints: ["scripts/writing/preference.ts"],
@@ -125,5 +135,9 @@ writeFileSync(
 		JSON.stringify(inbox).replaceAll("$" + "{", "\\u0024{") +
 		";\nexport const inboxHash:string=" +
 		JSON.stringify(digest(inbox)) +
+		";\nexport const searchCode:string=" +
+		JSON.stringify(search).replaceAll("$" + "{", "\\u0024{") +
+		";\nexport const searchHash:string=" +
+		JSON.stringify(digest(search)) +
 		";\n",
 );

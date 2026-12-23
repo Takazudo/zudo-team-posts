@@ -93,13 +93,16 @@ async function details(env: Bindings, member: string, items: Notice[]) {
 	for (const row of rows.results) map.set(row.id, row);
 	return map;
 }
-const brief = (text: string, size = 98) => {
-	const flat = text
+/** Text on one line, without headings, links and code marks. */
+export const flatten = (text: string) =>
+	text
 		.replace(/^#{1,6}\s+/gm, "")
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/`+/g, "")
 		.replace(/\s+/g, " ")
 		.trim();
+const brief = (text: string, size = 98) => {
+	const flat = flatten(text);
 	return flat.length > size ? flat.slice(0, size - 1).trimEnd() + "…" : flat;
 };
 

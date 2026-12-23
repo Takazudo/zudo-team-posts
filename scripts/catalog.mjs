@@ -58,12 +58,12 @@ const page = (title, content) =>
 	"</main></html>";
 writeFileSync(
 	"dist/catalog/index.html",
-	page("Team Posts stories", "<h1>Team Posts stories</h1>" + groups.join("")),
+	page("zudo-team-posts stories", "<h1>zudo-team-posts stories</h1>" + groups.join("")),
 );
 writeFileSync(
 	"dist/catalog/404.html",
 	page(
-		"Story not found · Team Posts stories",
+		"Story not found · zudo-team-posts stories",
 		'<h1>Story not found</h1><p>Links inside a story point to routes of an installed app, which this catalog does not include.</p><p><a href="/">Open the story list</a></p>',
 	),
 );

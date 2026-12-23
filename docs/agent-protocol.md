@@ -1,4 +1,4 @@
-# Connect a Team Posts client
+# Connect a zudo-team-posts client
 
 The local, generated and isolated hosts register the same server routes through the ZFB plugin `@takazudo/zudo-team-posts/routes`. The host’s `protocol.tsx` forwards the original request and bindings to `handleProtocol` from `@takazudo/zudo-team-posts/server`. Keep the plugin and wrapper together when upgrading. Do not shadow the registered paths with static content or application pages.
 
@@ -9,7 +9,7 @@ Configure the client on the server. Give each integration a stable unique ID, on
 | Permission | REST | MCP tool | Effect |
 | --- | --- | --- | --- |
 | any | GET /api/v1/authoring_guide | authoring_guide | Return the writing guide as Markdown |
-| read | GET /api/v1/search?q=build | search | Find published articles by q, topic or cursor |
+| read | GET /api/v1/search?q=build | search | Find published articles by q, topic or cursor. Every word of q must match, in any order |
 | read | GET /api/v1/articles/{id} | fetch | Return the published version |
 | draft | POST /api/v1/create_draft | create_draft | Save a new private draft |
 | draft | POST /api/v1/update | update | Replace the editing head without publishing |
@@ -39,7 +39,7 @@ A site behind the [password gate](setup.md#mcp-behind-the-gate) accepts the MCP 
 
 `initialize` returns `instructions` that name the notation and ask the client to call `authoring_guide` before its first write. The guide is the same text as the public [notation page](https://zudo-team-posts.zudolab.dev/notation.html). It holds no team data, so every valid grant may read it whatever its permissions. The `body` parameter of the writing tools carries a short summary for clients that skip the guide. All of these come from `src/notation.ts`, which the parser also uses.
 
-A client keeps the tool list it read when it connected. After an upgrade, refresh the connection in the client. In ChatGPT, open the Team Posts connection in the settings, choose Refresh, and start a new chat.
+A client keeps the tool list it read when it connected. After an upgrade, refresh the connection in the client. In ChatGPT, open the zudo-team-posts connection in the settings, choose Refresh, and start a new chat.
 
 ## Publish once across both transports
 

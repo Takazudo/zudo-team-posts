@@ -292,7 +292,7 @@ try {
 	assert.equal(await used.count(), 1);
 	assert.match(
 		await used.innerText(),
-		/^Maps \/ Harbour proof · Used in 2 posts\n/,
+		/^Harbour proof\s+Maps · Used in 2 posts\n/,
 	);
 	assert.equal(await kit.getByText("No private images yet.").count(), 0);
 	assert.equal(await used.getByRole("button", { name: "Delete" }).count(), 0);
@@ -322,7 +322,7 @@ try {
 	await uploader.getByRole("button", { name: "Upload image" }).click();
 	const fresh = kit.locator("main article", { hasText: "港の校正 second" });
 	await fresh.waitFor();
-	assert.match(await fresh.innerText(), /proofs \/ 港の校正 second · Not used/);
+	assert.match(await fresh.innerText(), /港の校正 second\s+proofs · Not used/);
 	assert.match(
 		await fresh.locator("code").innerText(),
 		/^!\[港の校正 second\]\(asset:[\w-]+\)$/,
@@ -440,7 +440,7 @@ try {
 		.locator("main article", { hasText: "A fold through the harbour" })
 		.waitFor();
 
-	// Layout: narrow screens swap the header search field for the search link.
+	// Layout: narrow screens swap the header search field for an icon that opens the panel.
 	const layout = async (width) => {
 		await sora.setViewportSize({ width, height: 800 });
 		await sora.goto(origin + "/?view=feed");
@@ -457,7 +457,10 @@ try {
 	assert.equal(narrow.field, "none");
 	assert.notEqual(narrow.link, "none");
 	await sora.getByRole("link", { name: "Search", exact: true }).click();
-	await sora.waitForURL(/view=search/);
+	await sora
+		.getByRole("region", { name: "Search results" })
+		.getByText("Type to search")
+		.waitFor();
 
 	// Signed-out visitors are sent to sign-in and come back afterwards.
 	const guest = await browser.newContext();
