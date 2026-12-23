@@ -5,6 +5,7 @@ import { parseArticle } from "./content.js";
 import {
 	FeedControls,
 	FeedFilters,
+	feedQuery,
 	Hero,
 	OutlineDisclosure,
 	OutlineRail,
@@ -394,38 +395,41 @@ export async function guest(request: Request, env: Bindings) {
 						stars={false}
 					/>
 					<FeedFilters action="/public" params={params} />
-					<PostList>
-						{feed.items.map((p) => (
-							<article>
-								<div class="line">
-									{credit(p)}
-									{timestamp(p.recorded)}
-								</div>
-								<h3>
-									<a href={article(p.id)}>{p.title}</a>
-								</h3>
-								<p>{p.summary}</p>
-								<div class="line metrics">
-									<a class="topic" href={link("topic", p.topic)}>
-										{p.topic}
-									</a>
-								</div>
-							</article>
-						))}
-					</PostList>
-					{!feed.items.length && (
-						<p>{people ? "No posts found." : "No posts yet."}</p>
-					)}
-					<div data-pages="" class="line">
-						<label hidden>
-							<input type="checkbox" data-auto="" checked /> Load automatically
-						</label>
-						{feed.next && (
-							<a data-more="" href={link("cursor", feed.next)}>
-								Load more
-							</a>
+					<div data-outlet="feed" data-query={feedQuery}>
+						<PostList>
+							{feed.items.map((p) => (
+								<article>
+									<div class="line">
+										{credit(p)}
+										{timestamp(p.recorded)}
+									</div>
+									<h3>
+										<a href={article(p.id)}>{p.title}</a>
+									</h3>
+									<p>{p.summary}</p>
+									<div class="line metrics">
+										<a class="topic" href={link("topic", p.topic)}>
+											{p.topic}
+										</a>
+									</div>
+								</article>
+							))}
+						</PostList>
+						{!feed.items.length && (
+							<p>{people ? "No posts found." : "No posts yet."}</p>
 						)}
-						<output data-progress="" />
+						<div data-pages="" class="line">
+							<label hidden>
+								<input type="checkbox" data-auto="" checked /> Load
+								automatically
+							</label>
+							{feed.next && (
+								<a data-more="" href={link("cursor", feed.next)}>
+									Load more
+								</a>
+							)}
+							<output data-progress="" />
+						</div>
 					</div>
 				</>,
 				{

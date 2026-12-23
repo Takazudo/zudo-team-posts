@@ -829,7 +829,11 @@ export async function historyView(
 					</span>
 				</a>
 			)}
-			<div id="histbody">
+			<div
+				id="histbody"
+				data-outlet="version"
+				data-query="at with mode compare"
+			>
 				<div class="proof-page">
 					{body}
 					{selected.notes && !rows && (
@@ -900,7 +904,12 @@ export async function historyView(
 				</nav>
 				{git && <GitPanel git={git} id={id} />}
 			</div>
-			<ol class="rail-scroll" aria-labelledby="timeline-title">
+			<ol
+				class="rail-scroll"
+				aria-labelledby="timeline-title"
+				data-outlet="timeline"
+				data-query="filter"
+			>
 				{items.map((item) => {
 					if ("marker" in item) {
 						const m = item.marker;
@@ -1028,6 +1037,9 @@ export async function historyView(
 			id="historyScreen"
 			class={(rows ? "rows " : "") + (list ? "is-list" : "")}
 			data-post={id}
+			data-outlet={
+				"history:" + id + (rows ? ":rows" : "") + (list ? ":list" : "")
+			}
 		>
 			{(message || (git?.owner && git.problem)) && (
 				<div class="history-notices">

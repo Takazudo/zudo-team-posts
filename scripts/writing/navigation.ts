@@ -1,6 +1,7 @@
 import { init } from "@takazudo/zfb-runtime/client-router";
 import { commentScript } from "../../packages/zudo-team-posts/src/commentmarkup.js";
 import { loading } from "./loading.js";
+import { arriving, staying } from "./outlets.js";
 
 const persist = "data-zfb-transition-persist";
 const readerOf = (doc: Document) =>
@@ -111,8 +112,7 @@ document.addEventListener("zfb:before-preparation", (event) => {
 		event.preventDefault();
 		return;
 	}
-	if (preparation.navigationType !== "traverse")
-		preparation.to = preferred(preparation.to);
+	preparation.to = preferred(preparation.to);
 	const load = preparation.loader;
 	preparation.loader = async () => {
 		await load();
@@ -160,6 +160,115 @@ document.addEventListener("zfb:before-swap", (event) => {
 			if (field && field !== document.activeElement) field.value = input.value;
 		});
 	}
+});
+
+// Animate only what differs. Around it, focus and scrolling stay as they were.
+const controls = "a,button,input,select,summary";
+const describe = (node: Element) =>
+	[
+		node.tagName,
+		node.getAttribute("name"),
+		node.matches("button") ? node.getAttribute("value") : "",
+		// Counts in a label can differ between two pages.
+		(node.getAttribute("aria-label") ?? node.textContent)?.replace(/\d+/g, ""),
+	].join("\u0000");
+let restore: (() => void) | undefined;
+document.addEventListener("zfb:before-swap", (event) => {
+	const { to, navigationType } = event as Event & {
+		to: URL;
+		navigationType: string;
+	};
+	// Back has already moved to its entry, so that entry gets the stored
+	// choices only now: a page that loads normally needs the address unchanged.
+	if (
+		navigationType === "traverse" &&
+		preferred(new URL(location.href)).href === to.href &&
+		to.href !== location.href
+	)
+		history.replaceState(history.state, "", to);
+});
+document.addEventListener("zfb:before-swap", (event) => {
+	const { newDocument, from, to, navigationType, sourceElement } =
+		event as Event & {
+			newDocument: Document;
+			from: URL;
+			to: URL;
+			navigationType: string;
+			sourceElement?: Element;
+		};
+	restore = undefined;
+	const old = document.querySelector<HTMLElement>(".tp > main");
+	const fresh = newDocument.querySelector<HTMLElement>(".tp > main");
+	if (!old || !fresh) return;
+	const parts = arriving(old, fresh, from, to);
+	if (parts.length > 2 || parts.some((part) => part.fresh === fresh)) {
+		fresh.dataset.arriving = "main";
+		return;
+	}
+	parts.forEach((part, index) => {
+		part.fresh.dataset.arriving = String(index + 1);
+	});
+	const kept = (node?: Element | null): node is Element =>
+		!!node &&
+		old.contains(node) &&
+		!parts.some((part) => part.old?.contains(node));
+	const same = (root: Element, key: string) =>
+		Array.from(root.querySelectorAll(controls)).filter(
+			(node) =>
+				describe(node) === key &&
+				!parts.some(
+					(part) => part.old?.contains(node) || part.fresh.contains(node),
+				),
+		);
+	const active = document.activeElement;
+	let focus: Element | undefined;
+	if (kept(active) && active.matches(controls)) {
+		const key = describe(active);
+		focus = same(fresh, key)[same(old, key).indexOf(active)];
+	}
+	// The clicked control stays under the pointer, even in an inner scroller
+	// where something above it closes.
+	let anchor: Element | undefined;
+	let place = 0;
+	if (kept(sourceElement)) {
+		const key = describe(sourceElement);
+		anchor = same(fresh, key)[same(old, key).indexOf(sourceElement)];
+		place = sourceElement.getBoundingClientRect().top;
+	}
+	const y =
+		navigationType !== "traverse" &&
+		!to.hash &&
+		kept(sourceElement) &&
+		// A link below the changed part, as in the footer, starts at its top.
+		parts.every(
+			(part) => !part.old || place < part.old.getBoundingClientRect().bottom,
+		)
+			? scrollY
+			: undefined;
+	const scrolled = staying(old, fresh, parts).map(
+		(part) => [part.fresh, part.old.scrollTop] as const,
+	);
+	restore = () => {
+		// The router has just moved to the top, as for a new page.
+		if (y !== undefined) scrollTo({ top: y, behavior: "instant" });
+		for (const [node, top] of scrolled) if (top) node.scrollTop = top;
+		if (anchor) {
+			const target = anchor;
+			const scroller = scrolled
+				.filter(
+					([node]) =>
+						node.contains(target) && node.scrollHeight > node.clientHeight,
+				)
+				.pop();
+			if (scroller)
+				scroller[0].scrollTop += target.getBoundingClientRect().top - place;
+		}
+		if (focus instanceof HTMLElement) focus.focus({ preventScroll: true });
+	};
+});
+document.addEventListener("zfb:after-swap", () => {
+	restore?.();
+	restore = undefined;
 });
 
 // Images and scripts change the height above a hash target after the swap.

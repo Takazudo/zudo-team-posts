@@ -20,6 +20,7 @@ const roles = {
 		article: paths.article,
 		list: "/?view=feed",
 	},
+	admin: { cookie: cookies.admin },
 	guest: {
 		cookie: undefined,
 		feed: "/public",
@@ -242,6 +243,29 @@ async function released() {
 	await context.close();
 }
 
+/** Back that has to load normally keeps its entry and the ones after it. */
+async function backward() {
+	const { context, page } = await open("guest", roles.guest.feed);
+	await mark(page);
+	await page.getByRole("button", { name: "Compact", exact: true }).click();
+	await swapped(page, 1);
+	await title(page, "guest", posts.harbour).click();
+	await swapped(page, 2);
+	await page.route(
+		(address) => address.pathname === "/public",
+		(route) =>
+			route.request().resourceType() === "fetch"
+				? route.fulfill({ contentType: "text/plain", body: "no" })
+				: route.continue(),
+	);
+	const entries = await page.evaluate(() => history.length);
+	await page.evaluate(() => history.go(-2));
+	await page.waitForFunction(() => !window.trace);
+	await page.locator('[data-layout="list"] .posts').waitFor();
+	assert.equal(await page.evaluate(() => history.length), entries);
+	await context.close();
+}
+
 /** Stopping a normal load, or finishing the first one, leaves the right cover. */
 async function cancelled() {
 	const { context, page } = await open("guest", roles.guest.feed);
@@ -301,17 +325,9 @@ async function cancelled() {
 	await early.context.close();
 }
 
-/** Freezes the arrival at its first frame and reads every running animation. */
-async function motion(role, width, colorScheme) {
-	const { context, page, errors } = await open(role, roles[role].feed, {
-		viewport: { width, height: width === 390 ? 844 : 900 },
-		colorScheme,
-	});
-	await mark(page);
-	const name = [role, width, colorScheme].join("-");
-	const bar = { x: 0, y: 0, width, height: 60 };
-	const still = await page.screenshot({ clip: bar });
-	await page.evaluate(() => {
+/** Holds each arrival at its first frame and reads every running animation. */
+const freeze = (page) =>
+	page.evaluate(() => {
 		const start = document.startViewTransition.bind(document);
 		document.startViewTransition = (update) => {
 			const transition = start(update);
@@ -335,6 +351,18 @@ async function motion(role, width, colorScheme) {
 			return transition;
 		};
 	});
+
+/** Freezes the arrival at its first frame and reads every running animation. */
+async function motion(role, width, colorScheme) {
+	const { context, page, errors } = await open(role, roles[role].feed, {
+		viewport: { width, height: width === 390 ? 844 : 900 },
+		colorScheme,
+	});
+	await mark(page);
+	const name = [role, width, colorScheme].join("-");
+	const bar = { x: 0, y: 0, width, height: 60 };
+	const still = await page.screenshot({ clip: bar });
+	await freeze(page);
 	await title(page, role, posts.harbour).click();
 	await swapped(page, 1);
 	const running = (await page.evaluate(() => window.arrival)).filter((item) =>
@@ -369,6 +397,240 @@ async function motion(role, width, colorScheme) {
 		() => !document.documentElement.hasAttribute("data-zfb-transition"),
 	);
 	await page.screenshot({ path: `${evidence}/${name}-end.png` });
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** Lets a frozen arrival end. */
+async function settle(page) {
+	await page.evaluate(() => {
+		for (const animation of document.getAnimations())
+			if (animation.animationName === "tp-arrive") animation.finish();
+	});
+	await page.waitForFunction(
+		() => !document.documentElement.hasAttribute("data-zfb-transition"),
+	);
+}
+
+/** Inside a page only the part that differs moves; its controls stay put. */
+async function inside(role, width, colorScheme) {
+	const { context, page, errors } = await open(role, roles[role].feed, {
+		viewport: { width, height: width === 390 ? 844 : 900 },
+		colorScheme,
+	});
+	const label = [role, width, colorScheme, "tab"].join("-");
+	let swaps = 0;
+	/** Runs a step and returns the elements that arrived with an animation. */
+	const step = async (act, shot) => {
+		await freeze(page);
+		await act();
+		await swapped(page, ++swaps);
+		const running = (await page.evaluate(() => window.arrival)).filter((item) =>
+			item.pseudo?.startsWith("::view-transition"),
+		);
+		for (const item of running)
+			assert.deepEqual([item.name, item.duration], ["tp-arrive", 300]);
+		const parts = await page.evaluate(() =>
+			Array.from(document.querySelectorAll("[data-arriving]"), (node) =>
+				node.matches("main") ? "main" : node.dataset.outlet.split(":")[0],
+			),
+		);
+		assert.equal(running.length, parts.length, label + " " + parts);
+		await shot?.();
+		await settle(page);
+		return parts;
+	};
+	const tab = (name) =>
+		page.locator(".filters").getByRole("button", { name, exact: true });
+	await mark(page);
+	await page.evaluate(() => {
+		document.querySelector(".hero").kept = true;
+	});
+	const above = await page
+		.locator('[data-outlet="feed"]')
+		.evaluate((node) => Math.floor(node.getBoundingClientRect().top));
+	const clip = { x: 0, y: 0, width, height: above };
+	// The other tabs differ between the pages, so compare one page with itself.
+	assert.deepEqual(
+		await step(
+			() => tab("People").click(),
+			async () => {
+				await page.mouse.move(0, 0);
+				const first = await page.screenshot({
+					path: `${evidence}/${label}-0.png`,
+				});
+				const during = await page.screenshot({ clip });
+				await settle(page);
+				const end = await page.screenshot({
+					path: `${evidence}/${label}-end.png`,
+				});
+				assert.ok(!first.equals(end), label + " the posts move");
+				assert.ok(
+					during.equals(await page.screenshot({ clip })),
+					label + " the title and tabs stay still",
+				);
+			},
+		),
+		["feed"],
+	);
+	assert.equal(
+		await page.evaluate(() => !!document.querySelector(".hero").kept),
+		true,
+		"The introduction is the same element",
+	);
+	assert.equal(
+		await page.evaluate(() => document.activeElement.textContent),
+		"People",
+		"Focus stays on the tab",
+	);
+
+	// Scrolled down, the tabs stay under the pointer.
+	await page.evaluate(() => scrollTo(0, 60));
+	const top = () =>
+		tab("All posts").evaluate((n) => n.getBoundingClientRect().top);
+	const place = await top();
+	if ((await page.evaluate(() => scrollY)) === 60) {
+		assert.deepEqual(await step(() => tab("All posts").click()), ["feed"]);
+		assert.equal(await top(), place, label + " scrolling stays");
+	} else assert.deepEqual(await step(() => tab("All posts").click()), ["feed"]);
+	assert.deepEqual(
+		await step(() =>
+			page.getByRole("combobox", { name: "Sort posts" }).selectOption("oldest"),
+		),
+		["feed"],
+	);
+	assert.deepEqual(
+		await step(() =>
+			page.getByRole("button", { name: "Compact", exact: true }).click(),
+		),
+		["feed"],
+	);
+	assert.deepEqual(await step(() => tab("People").click()), ["feed"]);
+	assert.deepEqual(await step(() => page.goBack()), ["feed"], "Back");
+	// The stored layout also applies to the entry before it was chosen.
+	assert.deepEqual(await step(() => page.goBack()), [], "The same posts");
+	assert.equal(await kept(page), "true,true,true", label);
+	assert.deepEqual(await step(() => title(page, role, posts.harbour).click()), [
+		"main",
+	]);
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** Every other member page with controls around changing content. */
+async function views(role) {
+	// The history screen belongs to the admin, and is short enough to scroll.
+	const { context, page, errors } = await open(role, paths.feed, {
+		viewport: { width: 1440, height: role === "admin" ? 460 : 900 },
+	});
+	let swaps = 0;
+	const visit = async (path) => {
+		await page.goto(origin + path);
+		await page.waitForLoadState("networkidle");
+		await mark(page);
+		swaps = 0;
+	};
+	const parts = async (link) => {
+		await link.click();
+		await swapped(page, ++swaps);
+		await page.waitForFunction(
+			() => !document.documentElement.hasAttribute("data-zfb-transition"),
+		);
+		return page.evaluate(() =>
+			Array.from(document.querySelectorAll("[data-arriving]"), (node) =>
+				node.matches("main") ? "main" : node.dataset.outlet.split(":")[0],
+			).join(),
+		);
+	};
+	const main = page.locator("#content");
+	const rail = page.locator(".tp > .rail");
+	const link = (name, root = main) => root.getByRole("link", { name });
+	if (role === "admin") {
+		await visit(paths.history);
+		const timeline = page.locator("#timeline");
+		assert.equal(await parts(link("All saves", timeline)), "timeline");
+		const point = timeline.locator("a.point:not([aria-current])").last();
+		await point.scrollIntoViewIfNeeded();
+		const list = timeline.locator(".rail-scroll");
+		const before = await list.evaluate((node) => node.scrollTop);
+		assert.ok(before > 0, "The list is scrolled");
+		assert.equal(await parts(point), "version", "Another version");
+		assert.equal(await list.evaluate((node) => node.scrollTop), before);
+		assert.equal(
+			await page.evaluate(() => document.activeElement.matches("a.point")),
+			true,
+			"Focus stays on the chosen version",
+		);
+		assert.equal(
+			await parts(link("Restore as draft")),
+			"",
+			"Only a dialog opens",
+		);
+		await visit(paths.history);
+		assert.equal(await parts(link("Show full timeline")), "main");
+		// Opening the next version closes the one above it.
+		const row = timeline.locator("a.point").nth(1);
+		await row.scrollIntoViewIfNeeded();
+		const top = () => row.evaluate((n) => n.getBoundingClientRect().top);
+		const place = await top();
+		assert.equal(await parts(row), "version");
+		const moved = Math.abs((await top()) - place);
+		assert.ok(moved < 2, "The row stays put, not " + moved);
+		assert.deepEqual(errors, []);
+		return context.close();
+	}
+	await visit(paths.feed);
+	assert.equal(await parts(link("Starred", rail)), "team");
+	assert.equal(await parts(link("Team feed", rail)), "team");
+	const footer = main.locator("footer");
+	await footer.scrollIntoViewIfNeeded();
+	assert.equal(await parts(link("Starred", footer)), "team");
+	assert.equal(await page.evaluate(() => scrollY), 0, "Starts at the top");
+	assert.equal(await parts(link("My posts", rail)), "main");
+	assert.equal(await parts(link(/^Drafts/)), "drafts");
+	assert.equal(await parts(link(/^Published/)), "drafts");
+	const filter = (name) =>
+		main.locator(".filters").getByRole("button", { name, exact: true });
+	const cards = main.getByRole("button", { name: "Cards", exact: true });
+	for (const [path, control, expected] of [
+		[paths.starred, filter("People"), "feed"],
+		[paths.collection, filter("People"), "collection"],
+		[paths.profile, cards, "profile"],
+		[paths.profile, link("View as teammate"), "main"],
+		[paths.notifications, link(/^Unread/), "inbox"],
+	]) {
+		await visit(path);
+		assert.equal(await parts(control), expected, path);
+	}
+
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** A slow tab still gets the cover over the whole page. */
+async function tabCover(width) {
+	const height = width === 390 ? 844 : 900;
+	const { context, page, errors } = await open("guest", roles.guest.feed, {
+		viewport: { width, height },
+	});
+	await mark(page);
+	const held = await hold(
+		page,
+		(address) => address.searchParams.get("kind") === "agent",
+	);
+	await page.getByRole("button", { name: "AI agents", exact: true }).click();
+	await held.started;
+	await page.locator(cover).waitFor();
+	assert.deepEqual(await page.locator(cover).boundingBox(), {
+		x: 0,
+		y: 0,
+		width,
+		height,
+	});
+	await page.screenshot({ path: `${evidence}/guest-${width}-tab-cover.png` });
+	held.release();
+	await swapped(page, 1);
+	assert.equal(await page.locator(cover).isVisible(), false);
 	assert.deepEqual(errors, []);
 	await context.close();
 }
@@ -668,10 +930,22 @@ try {
 				["light", "dark"].map((scheme) => motion(role, width, scheme)),
 			),
 		);
+	for (const role of ["member", "guest"])
+		await Promise.all(
+			[1440, 390].flatMap((width) =>
+				["light", "dark"].map((scheme) => inside(role, width, scheme)),
+			),
+		);
+	await Promise.all([
+		views("member"),
+		views("admin"),
+		tabCover(1440),
+		tabCover(390),
+	]);
 	await Promise.all([slow("member"), slow("guest")]);
 	await Promise.all([handover("member"), handover("guest")]);
 	await Promise.all([preferences(), drawer(), targets()]);
-	await Promise.all([released(), cancelled()]);
+	await Promise.all([released(), cancelled(), backward()]);
 	await access();
 	console.log("Page transitions, loading cover and reader boundaries passed");
 } finally {

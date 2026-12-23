@@ -2768,9 +2768,22 @@ html.writing-full {
 .tp > .rail {
 	view-transition-name: tp-rail;
 }
-/* Named only while navigating: the name makes main a stacking context. */
-html[data-zfb-transition] .tp > main {
+/* The navigation script marks what differs from the page before: all of main,
+   or only the parts inside it. Named only while navigating, because a name
+   makes a stacking context. */
+html[data-zfb-transition] [data-arriving="main"] {
 	view-transition-name: tp-main;
+}
+html[data-zfb-transition] [data-arriving="1"] {
+	view-transition-name: tp-part-1;
+}
+html[data-zfb-transition] [data-arriving="2"] {
+	view-transition-name: tp-part-2;
+}
+/* A part starts slightly higher; keep it off the controls above it. */
+::view-transition-group(tp-part-1),
+::view-transition-group(tp-part-2) {
+	clip-path: inset(0 -100vmax -100vmax);
 }
 .tp main:focus {
 	outline: none;
@@ -2791,7 +2804,9 @@ html[data-zfb-transition] .tp > main {
 	mix-blend-mode: normal;
 }
 @media (prefers-reduced-motion: no-preference) {
-	::view-transition-new(tp-main) {
+	::view-transition-new(tp-main),
+	::view-transition-new(tp-part-1),
+	::view-transition-new(tp-part-2) {
 		animation: tp-arrive 300ms ease-out;
 	}
 }
