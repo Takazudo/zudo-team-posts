@@ -27,7 +27,7 @@ export const sites = {
 		worker: "zudo-team-posts-sg",
 		origin: "https://zudo-team-posts-sg.zudolab.dev",
 		files:
-			/^(?:index\.html|404\.html|favicon\.svg|team\.css|(?:studio|session-panel)-[A-Za-z]+\.html|studio\/(?:(?:person\d|mist)\.svg|inter-latin\.woff2|host\.css|head\.js|appearance\.js|NOTICE\.txt)|studio\/[a-z0-9-]+\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.(?:css|json|txt|woff2))$/,
+			/^(?:index\.html|404\.html|favicon\.svg|team\.css|team-fonts\/(?:OFL\.txt|[A-Za-z0-9-]+\.woff2)|(?:studio|session-panel)-[A-Za-z]+\.html|studio\/(?:(?:person\d|mist)\.svg|inter-latin\.woff2|host\.css|head\.js|appearance\.js|NOTICE\.txt)|studio\/[a-z0-9-]+\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.(?:css|json|txt|woff2))$/,
 	},
 };
 // Story links lead to routes of an installed app; the 404 page says so.

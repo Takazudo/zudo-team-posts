@@ -9,6 +9,8 @@ dist/
 *.tgz
 .zfb-build/
 examples/local/public/team.css
+examples/local/public/team-fonts/
 packages/zudo-team-posts/src/writerbundle.ts
 packages/zudo-team-posts/src/themelist.ts
 packages/zudo-team-posts/themes.css
+packages/zudo-team-posts/team-fonts/

@@ -95,50 +95,105 @@ export function ThemeButton() {
 			type="button"
 			hidden
 			data-action="theme"
-			aria-label="Theme"
+			aria-label="Appearance"
 			aria-haspopup="dialog"
 		>
 			<Icon name="palette" />
 		</button>
 	);
 }
+// No form: Enter in the filter must not close the panel.
 export function ThemeDialog({ member }: { member: boolean }) {
 	return (
-		<dialog class="theme-picker" data-themes="" aria-labelledby="theme-title">
-			<form method="dialog">
+		<dialog
+			class="theme-picker"
+			data-themes=""
+			aria-labelledby="appearance-title"
+		>
+			<div class="theme-head">
 				<div class="line">
-					<h2 id="theme-title">Theme</h2>
-					<output />
-					<button type="submit" class="push">
-						Close
+					<h2 id="appearance-title">Appearance</h2>
+					<button
+						type="button"
+						class="push"
+						data-done=""
+						aria-label="Close appearance"
+					>
+						<Icon name="x" />
 					</button>
 				</div>
-				<p>
-					{member
-						? "Saved to your account and used on all your devices."
-						: "Remembered in this browser."}
-				</p>
 				<fieldset class="theme-modes">
 					<legend>Color mode</legend>
-					{Object.entries(modes).map(([value, label]) => (
+					{(
+						[
+							["light", "sun"],
+							["dark", "moon"],
+							["system", "monitor"],
+						] as const
+					).map(([value, icon]) => (
 						<label>
-							<input type="radio" name="mode" value={value} /> {label}
+							<input type="radio" name="mode" value={value} />
+							<Icon name={icon} />
+							{modes[value]}
 						</label>
 					))}
 				</fieldset>
-				<fieldset class="theme-list">
-					<legend>Colors</legend>
-					{themes.map(({ slug, name }) => (
-						<label>
-							<input type="radio" name="theme" value={slug} />
-							<span class="theme-sample" data-theme-pack={slug} aria-hidden="true">
-								Aa
-							</span>
+				<div class="theme-now">
+					<p>
+						<small>Theme pack</small>
+						<strong aria-live="polite">{themes[0].name}</strong>
+					</p>
+					<button type="button" data-step="-1" aria-label="Previous theme">
+						<Icon name="chevron-left" />
+					</button>
+					<button type="button" data-step="1" aria-label="Next theme">
+						<Icon name="chevron-right" />
+					</button>
+				</div>
+				<label class="theme-find">
+					<Icon name="search" />
+					<input
+						type="search"
+						aria-label="Find a theme"
+						placeholder="Find a theme"
+						autocomplete="off"
+					/>
+				</label>
+			</div>
+			<fieldset class="theme-list">
+				<legend>Theme pack</legend>
+				{themes.map(({ slug, name }) => (
+					<label>
+						<input type="radio" name="theme" value={slug} />
+						<span class="theme-sample" data-theme-pack={slug} aria-hidden="true">
+							Aa
+							<i />
+							<b />
+						</span>
+						<span class="theme-name">
 							{name}
-						</label>
-					))}
-				</fieldset>
-			</form>
+							<Icon name="check" />
+						</span>
+					</label>
+				))}
+				<output data-none="" />
+			</fieldset>
+			<div class="theme-foot">
+				<div class="theme-note">
+					<p>
+						{member
+							? "Saved to your account and used on all your devices."
+							: "Remembered in this browser."}
+					</p>
+					<output data-result="" />
+				</div>
+				<button type="button" data-reset="">
+					Reset
+				</button>
+				<button type="button" class="primary push" data-done="">
+					Done
+				</button>
+			</div>
 		</dialog>
 	);
 }

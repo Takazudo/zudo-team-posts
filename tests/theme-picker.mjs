@@ -51,17 +51,34 @@ try {
 		await page.waitForURL(origin + "/");
 	};
 	const paper = (page) =>
-		page.evaluate(
-			() => getComputedStyle(document.querySelector(".tp")).backgroundColor,
+		page.evaluate(() =>
+			// The frame lets a theme's own background through.
+			[".tp", "body", "html"]
+				.map(
+					(selector) =>
+						getComputedStyle(document.querySelector(selector)).backgroundColor,
+				)
+				.find((color) => color !== "rgba(0, 0, 0, 0)"),
 		);
 	const stored = (page) =>
 		page.evaluate(() => localStorage.getItem("team-posts:theme"));
-	const dialog = (page) => page.getByRole("dialog", { name: "Theme" });
+	const dialog = (page) => page.getByRole("dialog", { name: "Appearance" });
 	const pick = async (page, ...names) => {
 		if (!(await dialog(page).isVisible()))
-			await page.getByRole("button", { name: "Theme", exact: true }).click();
+			await page
+				.getByRole("button", { name: "Appearance", exact: true })
+				.click();
 		for (const name of names)
 			await dialog(page).getByRole("radio", { name, exact: true }).check();
+	};
+
+	const tint = async (page) => {
+		const sort = page.locator(".toolbar .sort select");
+		const paint = () =>
+			sort.evaluate((node) => getComputedStyle(node).backgroundColor);
+		const rest = await paint();
+		await sort.hover();
+		return (await paint()) !== rest;
 	};
 
 	const guest = await open();
@@ -200,7 +217,7 @@ try {
 	assert.equal(await paper(branded), "rgb(255, 238, 238)");
 	await branded.reload();
 	assert.equal(await paper(branded), "rgb(255, 238, 238)");
-	// Only a click outside the dialog closes it, not one on its padding.
+	// Only a click outside the panel closes it, not one on its padding.
 	await pick(branded);
 	const box = await dialog(branded).boundingBox();
 	await branded.mouse.click(box.x + 8, box.y + box.height / 2);
@@ -223,6 +240,120 @@ try {
 	assert.ok(
 		await dialog(member).getByRole("radio", { name: "Dark" }).isChecked(),
 	);
+
+	// Finding a theme, stepping through the list and going back to the start.
+	const panel = await open();
+	const fonts = [];
+	panel.on("request", (request) => {
+		if (/\/team-fonts\//.test(request.url()))
+			fonts.push(new URL(request.url()).pathname);
+	});
+	await panel.goto(origin + "/");
+	await pick(panel);
+	const now = () => dialog(panel).locator("strong").textContent();
+	const press = (name) =>
+		dialog(panel).getByRole("button", { name, exact: true }).click();
+	const cards = dialog(panel).locator("[data-theme-pack]:visible");
+	const find = dialog(panel).getByLabel("Find a theme");
+	assert.deepEqual(fonts, [], "the built-in look needs no other font");
+	assert.equal(await now(), "Graphite");
+	await press("Previous theme");
+	const last = await now();
+	await press("Next theme");
+	assert.equal(await now(), "Graphite", "the list goes round");
+	await find.fill("BLUE");
+	assert.equal(await cards.count(), 1);
+	await find.press("Enter");
+	assert.ok(await dialog(panel).isVisible(), "Enter does not close it");
+	await panel.keyboard.press("Tab");
+	await panel.keyboard.press("Space");
+	assert.equal(await now(), "Blueprint", "the only match is in reach of Tab");
+	assert.equal(await stored(panel), "blueprint:system");
+	await find.fill("zzz");
+	await dialog(panel).getByText("No matching themes").waitFor();
+	assert.equal(await cards.count(), 0);
+	assert.equal(await now(), "Blueprint", "filtering chooses nothing");
+	await press("Next theme");
+	assert.equal(await cards.count(), 33, "stepping shows the list again");
+	assert.notEqual(await now(), last);
+	await pick(panel, "Phosphor");
+	await panel.evaluate(() => document.fonts.ready);
+	assert.ok(fonts.includes("/team-fonts/VT323-latin.woff2"));
+	assert.ok(
+		!fonts.some((path) => /NotoSans|Nunito|Fraunces/.test(path)),
+		"only the fonts of the themes that were on",
+	);
+	await press("Reset");
+	assert.equal(await now(), "Graphite");
+	assert.equal(await stored(panel), "graphite:system");
+	assert.equal(await paper(panel), graphite.light);
+	await press("Done");
+	await dialog(panel).waitFor({ state: "hidden" });
+	assert.equal(
+		await panel.evaluate(() =>
+			document.activeElement.getAttribute("aria-label"),
+		),
+		"Appearance",
+	);
+	// A pack's pattern shows between the boxes, never behind their words.
+	await pick(panel, "Blueprint");
+	assert.deepEqual(
+		await panel.evaluate(() => {
+			const paint = (selector) =>
+				getComputedStyle(document.querySelector(selector)).backgroundColor;
+			return [paint(".tp"), paint(".posts article") === "rgba(0, 0, 0, 0)"];
+		}),
+		["rgba(0, 0, 0, 0)", false],
+	);
+
+	// On a small phone on its side there is still a list to choose from.
+	await panel.setViewportSize({ width: 568, height: 320 });
+	assert.ok(
+		(await dialog(panel).locator(".theme-list").boundingBox()).height > 200,
+	);
+	await press("Done");
+	await panel.setViewportSize({ width: 1280, height: 900 });
+	assert.equal(await tint(panel), true, "the sort menu answers the pointer");
+
+	// Headless Chromium hides scrollbars, so this needs one that shows them.
+	const bars = await chromium.launch({
+		executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+		ignoreDefaultArgs: ["--hide-scrollbars"],
+	});
+	try {
+		const page = await bars.newPage({ viewport: { width: 1280, height: 400 } });
+		await page.goto(origin + "/");
+		const wide = () =>
+			page.evaluate(
+				() => document.querySelector(".tp").getBoundingClientRect().width,
+			);
+		const closed = await wide();
+		assert.ok(closed < 1280, "the scrollbar takes room");
+		await pick(page);
+		assert.equal(await wide(), closed, "the page does not shift");
+	} finally {
+		await bars.close();
+	}
+
+	// Dialogs have square corners, and so has the phone's navigation.
+	let dialogs = 0;
+	for (const path of [
+		"/",
+		"/account",
+		"/account?section=invitations",
+		"/?view=write",
+		"/?view=starred",
+	]) {
+		await other.goto(origin + path);
+		const corners = await other
+			.locator("dialog")
+			.evaluateAll((nodes) =>
+				nodes.map((node) => getComputedStyle(node).borderRadius),
+			);
+		dialogs += corners.length;
+		assert.deepEqual([...new Set(corners)], ["0px"], path);
+	}
+	assert.ok(dialogs > 10);
 
 	for (const width of [360, 390, 768, 1280]) {
 		await member.setViewportSize({ width, height: 800 });

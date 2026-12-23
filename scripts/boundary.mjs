@@ -30,17 +30,39 @@ const files = readdirSync(assets, { recursive: true, withFileTypes: true })
 	.filter((f) => f.isFile())
 	.map((f) => join(f.parentPath, f.name).slice(assets.length))
 	.sort();
+const fonts = readdirSync("packages/zudo-team-posts/team-fonts")
+	.map((name) => "team-fonts/" + name)
+	.sort();
 assert.deepEqual(files, [
 	"__zfb/routes.json",
 	"favicon.svg",
 	"img/social-card.png",
+	...fonts,
 	"team.css",
 ]);
+for (const file of fonts)
+	assert.ok(
+		readFileSync(assets + file).equals(
+			readFileSync("packages/zudo-team-posts/" + file),
+		),
+		file,
+	);
 for (const file of ["__zfb/routes.json", "team.css"])
 	assert.doesNotMatch(
 		read(assets + file),
-		/Yuki Mori|preview_sessions|tp_members|BETTER_AUTH_SECRET|Synthetic secret|data:|@import|url\(/i,
+		/Yuki Mori|preview_sessions|tp_members|BETTER_AUTH_SECRET|Synthetic secret|data:|@import|url\((?!"?\/team-fonts\/)/i,
 	);
+// The stylesheet names every font that ships, and no other file.
+assert.deepEqual(
+	[
+		...new Set(
+			[...read(assets + "team.css").matchAll(/url\("?\/([^")]+)/g)].map(
+				(match) => match[1],
+			),
+		),
+	].sort(),
+	fonts.filter((file) => file.endsWith(".woff2")),
+);
 assert.match(read(assets + "favicon.svg"), /prefers-color-scheme: dark/);
 assert.doesNotMatch(
 	read(assets + "favicon.svg"),
@@ -71,7 +93,7 @@ try {
 	for (const { path } of pack.files)
 		assert.match(
 			path,
-			/^(dist\/[a-z]+(\.d\.ts|\.js)|(panel|themes)\.css|package\.json|migrations\/\d+(\.down)?\.sql|README\.md|CHANGELOG\.md|LICENSE|NOTICE\.txt)$/,
+			/^(dist\/[a-z]+(\.d\.ts|\.js)|(panel|themes)\.css|team-fonts\/(OFL\.txt|[A-Za-z0-9-]+\.woff2)|package\.json|migrations\/\d+(\.down)?\.sql|README\.md|CHANGELOG\.md|LICENSE|NOTICE\.txt)$/,
 		);
 	writeFileSync(join(cwd, "package.json"), '{"private":true,"type":"module"}');
 	run("npm", [

@@ -9,6 +9,7 @@ export const schemes = ["light", "dark"];
  * people) or guest. path: key in fixture.paths. widths: viewport widths
  * captured in both schemes. state: optional interaction applied after load.
  * query, layout: what the search state types and chooses.
+ * theme: a pack this browser remembers; without it, the built-in Graphite.
  * status: expected HTTP status (default 200). server: "gate" for the
  * password-gated worker.
  */
@@ -68,6 +69,50 @@ export const screens = [
 		path: "feed",
 		widths: sideWidths,
 		state: "theme",
+	},
+	// Packs draw behind the page and bring their own fonts.
+	{
+		id: "blueprint-feed",
+		role: "admin",
+		path: "feed",
+		widths: [390, 1440],
+		theme: "blueprint",
+	},
+	{
+		id: "blueprint-article",
+		role: "admin",
+		path: "notation",
+		widths: [390, 1440],
+		theme: "blueprint",
+	},
+	{
+		id: "blueprint-settings",
+		role: "admin",
+		path: "settings",
+		widths: [390, 1440],
+		theme: "blueprint",
+	},
+	{
+		id: "blueprint-picker",
+		role: "admin",
+		path: "feed",
+		widths: [390, 1440],
+		state: "theme",
+		theme: "blueprint",
+	},
+	{
+		id: "hearth-feed",
+		role: "admin",
+		path: "feed",
+		widths: [390, 1440],
+		theme: "hearth",
+	},
+	{
+		id: "phosphor-article",
+		role: "admin",
+		path: "article",
+		widths: [390, 1440],
+		theme: "phosphor",
 	},
 	{ id: "article", role: "admin", path: "article", widths: allWidths },
 	{

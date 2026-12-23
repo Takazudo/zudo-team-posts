@@ -138,7 +138,21 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 
 ### Themes
 
-The built-in look is zudo-doc's Graphite. The Graphite entry adds no colors of its own, so a host that sets `--zd-*` tokens keeps its look under it. The Theme button in the header lists zudo-doc's themes and a light, dark or system color mode. A visitor's choice stays in that browser's localStorage. A member's choice is saved on the account and follows them to every device. Without scripting, members change it under Personal settings. Nothing about it appears in an address. The page styled by the site password gate always uses the built-in look.
+The built-in look is zudo-doc's Graphite. The Graphite entry adds no colors of its own, so a host that sets `--zd-*` tokens keeps its look under it. The Appearance button in the header opens a panel at the side with zudo-doc's themes and a light, dark or system color mode. A visitor's choice stays in that browser's localStorage. A member's choice is saved on the account and follows them to every device. Without scripting, members change it under Personal settings. Nothing about it appears in an address. The page styled by the site password gate always uses the built-in look.
+
+A theme brings its colors, its heading and text fonts and, for 21 of the 33, a background pattern or gradient. The pattern shows between the boxes; posts, forms, tables and dialogs stay on a plain surface. It is left out in print and with forced colors. Graphite has none of this.
+
+The compiled `/team.css` names the theme fonts as `/team-fonts/*.woff2`, so a host serves that folder beside it. New installations copy it whenever they compile the stylesheet. An existing host adds this after its `zfb css` step and ignores `public/team-fonts/` in Git:
+
+```js
+cpSync(
+  "node_modules/@takazudo/zudo-team-posts/team-fonts",
+  "public/team-fonts",
+  { recursive: true },
+);
+```
+
+A browser downloads only the fonts of the theme that is on, and none for Graphite. They cover Latin letters; Japanese text uses the reader's own fonts. Without the folder everything still works in fallback fonts. All of them are under the SIL Open Font License; keep `OFL.txt` in the folder.
 
 ### Invitation feedback and host composition
 

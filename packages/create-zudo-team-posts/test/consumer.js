@@ -129,7 +129,7 @@ try {
 	const pair = candidate
 		? JSON.parse(readFileSync(join(candidate, "manifest.json"))).packages
 		: packPair(root);
-	assert.equal(pair[0].files.length, 121);
+	assert.equal(pair[0].files.length, 160);
 	for (const path of [
 		"dist/google.js",
 		"dist/google.d.ts",
@@ -152,6 +152,8 @@ try {
 		"migrations/0012.sql",
 		"migrations/0012.down.sql",
 		"themes.css",
+		"team-fonts/OFL.txt",
+		"team-fonts/JetBrainsMono-latin.woff2",
 		"dist/githistory.js",
 		"dist/githistory.d.ts",
 		"dist/delivery.js",
@@ -308,7 +310,12 @@ try {
 		readFileSync(join(app, "public/team.css"), "utf8"),
 		/--brand-test: synthetic/,
 	);
-	for (const path of ["favicon.svg", "img/social-card.png"])
+	for (const path of [
+		"favicon.svg",
+		"img/social-card.png",
+		"team-fonts/JetBrainsMono-latin.woff2",
+		"team-fonts/OFL.txt",
+	])
 		assert.ok(existsSync(join(app, "public", path)), path);
 	assert.equal(statSync(join(app, ".dev.vars")).mode & 0o777, 0o600);
 	writeFileSync(

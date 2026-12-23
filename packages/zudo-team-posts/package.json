@@ -10,6 +10,7 @@
 		"dist",
 		"migrations",
 		"panel.css",
+		"team-fonts",
 		"themes.css",
 		"NOTICE.txt"
 	],
@@ -19,6 +20,7 @@
 		"./routes": "./dist/routes.js",
 		"./migrations/*": "./migrations/*",
 		"./panel.css": "./panel.css",
+		"./team-fonts/*": "./team-fonts/*",
 		"./delivery": "./dist/delivery.js"
 	},
 	"peerDependencies": {
