@@ -122,5 +122,15 @@ export function highlight(code: string, language: string): Token[] | null {
 		}
 		return true;
 	};
-	return walk(lowlight.highlight(name, code).children, "", 0) ? out : null;
+	// The ini grammar rescans the text ahead for every name, so it gets one line at a time.
+	const parts =
+		name === "ini"
+			? code.split(/(?<=\n)/).map((line) => (line.length > 200 ? "" : line))
+			: [code];
+	if (code && parts.includes("")) return null;
+	return parts.every((part) =>
+		walk(lowlight.highlight(name, part).children, "", 0),
+	)
+		? out
+		: null;
 }

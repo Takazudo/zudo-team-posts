@@ -35,6 +35,9 @@ export const limits = {
 	text: 500,
 	/** Lists, quotes and components inside each other. */
 	depth: 12,
+	/** Headings in one article, and characters in one heading id. */
+	headings: 2000,
+	id: 200,
 	/** Elements in one article. */
 	nodes: 50000,
 	/** Characters highlighted in one code block, and in one article. */

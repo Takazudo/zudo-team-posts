@@ -101,6 +101,11 @@ type Env = {
 	/** Source line of each normalized line. */
 	origin: number[];
 	parents: string[];
+	references: Record<string, unknown>;
+	/** Labels of the definitions that a link or image points to. */
+	used: Set<string>;
+	/** Lines on which an open ~~~ is known to have no end. */
+	unclosed?: { from: number; to: number; indent: number; length: number };
 };
 const envOf = (state: StateBlock) => state.env as unknown as Env;
 
@@ -443,6 +448,9 @@ md.disable(["code", "lheading", "html_block", "html_inline"]);
 // A rejected target must reach the converter, which names its line. A
 // definition with one stays visible as text instead.
 let definitions = true;
+// Addresses are decoded for display only after they are cut in convert().
+const readable = md.normalizeLinkText;
+md.normalizeLinkText = (url) => url;
 md.validateLink = (href) => !definitions || allowedTarget(href);
 md.core.ruler.after("block", "definitions_done", () => {
 	definitions = false;
@@ -451,15 +459,39 @@ md.core.ruler.after("block", "definitions_done", () => {
 const alt = { alt: ["paragraph", "reference", "blockquote", "list"] };
 md.block.ruler.before("table", "component", element, alt);
 md.block.ruler.before("table", "directive", directive, alt);
-const only = new MarkdownIt();
-only.block.ruler.enableOnly("fence");
-const [fence] = only.block.ruler.getRules("") as Parameters<
-	typeof md.block.ruler.at
->[1][];
+function original(name: string) {
+	const only = new MarkdownIt();
+	only.block.ruler.enableOnly(name);
+	return only.block.ruler.getRules("")[0] as Parameters<
+		typeof md.block.ruler.at
+	>[1];
+}
+const fence = original("fence");
+const reference = original("reference");
+// A definition that nothing uses was a visible line in stored articles.
+md.block.ruler.at("reference", (state, start, end, silent) => {
+	if (!reference(state, start, end, silent)) return false;
+	if (silent) return true;
+	const token = state.push("definition", "", 0);
+	token.map = [start, state.line];
+	token.content = state.getLines(start, state.line, state.blkIndent, false);
+	return true;
+});
 md.block.ruler.at(
 	"fence",
 	(state, start, end, silent) => {
 		const count = state.tokens.length;
+		const env = envOf(state);
+		const { unclosed } = env;
+		const length = lineOf(state, start).match(/^~{3,}/)?.[0].length ?? 0;
+		if (
+			unclosed &&
+			length >= unclosed.length &&
+			start > unclosed.from &&
+			start < unclosed.to &&
+			state.blkIndent === unclosed.indent
+		)
+			return false;
 		if (!fence(state, start, end, silent)) return false;
 		if (silent) return true;
 		const { markup } = state.tokens[count];
@@ -472,16 +504,87 @@ md.block.ruler.at(
 			return true;
 		if (markup[0] === "`")
 			reject(
-				envOf(state),
+				env,
 				start,
 				`The code block is not closed. Add ${markup} on its own line after the code`,
 			);
 		// A lone ~~~ is a decorative line in stored articles.
 		state.tokens.length = count;
+		env.unclosed = {
+			from: start,
+			to: state.line,
+			indent: state.blkIndent,
+			length,
+		};
+		state.line = start;
 		return false;
 	},
 	alt,
 );
+
+const indentOf = (line: string) => line.length - line.trimStart().length;
+
+/**
+ * Finds the end of each fence and moves blocks whose content is written further
+ * left than their first line, which Markdown would end early inside a list.
+ */
+function closings(lines: string[]) {
+	const close = new Map<number, number>();
+	const missing = { "`": Infinity, "~": Infinity };
+	const align = (from: number, to: number) => {
+		const indent = indentOf(lines[from]);
+		// Padding multiplies the text, so only plausible list indents are moved.
+		if (!indent || indent > 40) return;
+		let least = indent;
+		for (let i = from + 1; i <= to && least >= indent; i++)
+			if (lines[i].trim()) least = Math.min(least, indentOf(lines[i]));
+		if (least >= indent) return;
+		const pad = lines[from].slice(0, indent);
+		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
+		lines[to] = pad + lines[to].trim();
+	};
+	const ends = new Map<string, number[]>();
+	let aligned = -1;
+	for (const [i, line] of lines.entries()) {
+		const name = line.match(/^\s*<\/([A-Z][A-Za-z]*)>\s*$/)?.[1];
+		if (!name) continue;
+		if (!ends.has(name)) ends.set(name, []);
+		ends.get(name)?.push(i);
+	}
+	for (let i = 0; i < lines.length; i++) {
+		const text = lines[i].trim();
+		const open = text.match(fenceStart);
+		if (open) {
+			const mark = open[1] ?? open[2];
+			const char = mark[0] as "`" | "~";
+			if (mark.length >= missing[char]) continue;
+			let end = i + 1;
+			while (
+				end < lines.length &&
+				!(
+					lines[end].trim().startsWith(mark) &&
+					!lines[end].trim().replaceAll(char, "")
+				)
+			)
+				end++;
+			if (end === lines.length) {
+				missing[char] = mark.length;
+				continue;
+			}
+			align(i, end);
+			close.set(i, end);
+			i = end;
+			continue;
+		}
+		const name = text.match(/^<([A-Z][A-Za-z]*)(?:\s[^>]*)?>$/)?.[1];
+		if (!name || !components.has(name) || i <= aligned) continue;
+		const end = ends.get(name)?.find((line) => line > i);
+		if (!end) continue;
+		align(i, end);
+		aligned = end;
+	}
+	return close;
+}
 
 /**
  * Stored articles ignored indentation, ended a table at the first line without
@@ -496,6 +599,7 @@ function normalize(source: string) {
 		fenced = "",
 		strip = 0;
 	const input = source.replace(/\r\n?/g, "\n").split("\n");
+	const close = closings(input);
 	const push = (text: string, line: number) => {
 		lines.push(text);
 		origin.push(line);
@@ -519,12 +623,12 @@ function normalize(source: string) {
 			push("", index);
 			continue;
 		}
-		const indent = line.length - line.trimStart().length;
+		const indent = indentOf(line);
 		if (/^(?:[-*+]|\d{1,9}[.)])(?:\s|$)/.test(text)) {
 			if (!inList || !indent) inList = true;
 		} else if (!indent) inList = false;
 		const open = text.match(fenceStart);
-		if (open) {
+		if (open && (open[1] || close.has(index))) {
 			fenced = open[1] ?? open[2];
 			strip = indent;
 		}
@@ -534,9 +638,24 @@ function normalize(source: string) {
 		}
 		if (
 			text.startsWith("|") &&
+			!inTable &&
 			/^\|(?:\s*:?-+:?\s*\|)+$/.test(input[index + 1]?.trim() ?? "")
-		)
+		) {
 			inTable = true;
+			// The separator did not have to match the number of columns.
+			const cells = (row: string) =>
+				row
+					.trim()
+					.replace(/^\||\|$/g, "")
+					.split(/(?<!\\)\|/);
+			const next = input[index + 1];
+			const marks = cells(next);
+			const columns = cells(text);
+			if (marks.length !== columns.length)
+				input[index + 1] =
+					next.slice(0, indentOf(next)) +
+					`|${columns.map((_, i) => marks[i] ?? "---").join("|")}|`;
+		}
 		push(
 			inList ? line : text.replace(/^(#{1,6})[^\S \t]+(?=\S)/u, "$1 "),
 			index,
@@ -564,6 +683,7 @@ function convert(tokens: Token[], env: Env) {
 		repeats = new Map<string, number>();
 	let at = 0,
 		nodes = 0,
+		headings = 0,
 		group = 0,
 		line = 0;
 	const count = () => {
@@ -573,6 +693,30 @@ function convert(tokens: Token[], env: Env) {
 				"The article has too many elements. Split it into several posts",
 			);
 	};
+
+	// Headings outside boxes take their ids first, as when boxes held plain text.
+	const later: (() => void)[] = [];
+	function name(heading: Heading, source: string, parents: string[]) {
+		parents.length = heading.depth - 1;
+		const slug =
+			source
+				.normalize("NFC")
+				.toLowerCase()
+				.replace(/[^\p{Letter}\p{Number}_-]+/gu, "-")
+				.replace(/^-|-$/g, "") || "section";
+		// Each ancestor already includes its resolved path and duplicate suffix.
+		const parent = parents.filter(Boolean).at(-1);
+		const base = [...(parent ? parent + "-" + slug : slug)]
+			.slice(0, limits.id)
+			.join("");
+		let id = base,
+			n = repeats.get(base) ?? 1;
+		while (ids.has(id)) id = base + "-" + n++;
+		repeats.set(base, n);
+		ids.add(id);
+		parents.push(id);
+		heading.id = id;
+	}
 
 	function inline(source: Token[] | null): Inline[] {
 		const root: Inline[] = [];
@@ -585,8 +729,11 @@ function convert(tokens: Token[], env: Env) {
 			else siblings.push({ kind: "text", text: value });
 		};
 		const nest = (kind: "strong" | "emphasis" | "strike") => {
+			const siblings = stack[stack.length - 1];
+			// Deeper marks add nothing a reader can see, and the tree stays shallow.
+			if (stack.length > limits.depth) return stack.push(siblings);
 			const children: Inline[] = [];
-			stack[stack.length - 1].push({ kind, children });
+			siblings.push({ kind, children });
 			stack.push(children);
 		};
 		const literal: boolean[] = [];
@@ -635,6 +782,7 @@ function convert(tokens: Token[], env: Env) {
 						address.content = tail[0];
 						href = md.normalizeLink(tail[0]);
 					}
+					if (address && auto) address.content = readable(address.content);
 					if (!(auto ? external(href) : allowedTarget(href))) {
 						// `<word:text>` is not a link here, so it stays as written.
 						if (auto) {
@@ -887,39 +1035,63 @@ function convert(tokens: Token[], env: Env) {
 						break;
 					}
 					// Stored links use slugs of the source text, marks included.
-					const source = words.some((w) =>
-						["link", "asset", "image"].includes(w.kind),
+					const source = children?.some(
+						(t) =>
+							t.type === "image" ||
+							(t.type === "link_open" && t.markup !== "linkify"),
 					)
 						? text
 						: content;
-					parents.length = level - 1;
-					const slug =
-						source
-							.normalize("NFC")
-							.toLowerCase()
-							.replace(/[^\p{Letter}\p{Number}_-]+/gu, "-")
-							.replace(/^-|-$/g, "") || "section";
-					// Each ancestor already includes its resolved path and duplicate suffix.
-					const parent = parents.filter(Boolean).at(-1);
-					const base = parent ? parent + "-" + slug : slug;
-					let id = base,
-						n = repeats.get(base) ?? 1;
-					while (ids.has(id)) id = base + "-" + n++;
-					repeats.set(base, n);
-					ids.add(id);
-					parents.push(id);
-					out.push({
+					if (++headings > limits.headings)
+						reject(env, line, `Use at most ${limits.headings} headings`);
+					const heading: Heading = {
 						kind: "heading",
 						depth: level,
-						id,
+						id: "",
 						text,
 						children: words,
-					});
+					};
+					if (shared) name(heading, source, parents);
+					else later.push(() => name(heading, source, parents));
+					out.push(heading);
 					break;
 				}
 				case "fence":
 					out.push(fenced(token));
 					break;
+				case "definition": {
+					const label = token.content.match(/^\s*\[((?:\\.|[^\]\\])*)\]:\s*/);
+					if (!label || env.used.has(md.utils.normalizeReference(label[1])))
+						break;
+					const lead = label[0].trimStart();
+					const rest = token.content.slice(label[0].length).trimEnd();
+					const address = rest.match(/^\S+/)?.[0] ?? "";
+					const linked = external(address);
+					out.push({
+						kind: "paragraph",
+						text: lead + rest,
+						tight: false,
+						children: linked
+							? [
+									{ kind: "text", text: lead },
+									{
+										kind: "link",
+										target: md.normalizeLink(address),
+										children: [{ kind: "text", text: readable(address) }],
+									},
+									...(rest.length > address.length
+										? [
+												{
+													kind: "text" as const,
+													text: rest.slice(address.length),
+												},
+											]
+										: []),
+								]
+							: [{ kind: "text", text: lead + rest }],
+					});
+					break;
+				}
 				case "hr":
 					out.push({ kind: "rule" });
 					break;
@@ -971,6 +1143,7 @@ function convert(tokens: Token[], env: Env) {
 
 	at = -1;
 	const tree = blocks("", 0, []);
+	for (const run of later) run();
 	return { blocks: tree, assets: [...assets] };
 }
 
@@ -980,7 +1153,18 @@ export function parseArticle(source: string) {
 		`Body must be at most ${limits.body} characters`,
 	);
 	const { text, origin } = normalize(source);
-	const env: Env = { origin, parents: [] };
+	const used = new Set<string>();
+	const env: Env = {
+		origin,
+		parents: [],
+		used,
+		references: new Proxy(Object.create(null) as Record<string, unknown>, {
+			get(target, label) {
+				if (!definitions) used.add(String(label));
+				return target[String(label)];
+			},
+		}),
+	};
 	definitions = true;
 	const { blocks, assets } = convert(
 		md.parse(text, env as unknown as Record<string, unknown>),
@@ -1000,8 +1184,7 @@ export function readArticle(source: string): {
 } {
 	try {
 		return parseArticle(source);
-	} catch (error) {
-		if (!(error instanceof ArticleError)) throw error;
+	} catch {
 		return { blocks: null, outline: [] };
 	}
 }

@@ -251,6 +251,51 @@ test("bodies written for the earlier line parser still read the same", () => {
 	);
 });
 
+test("stored lists, boxes, sources, tables and anchors keep working", () => {
+	has(
+		"- a\n  ```js\nconst x = 1\n  y\n  ```\n- b",
+		'= <span class="syntax-number">1</span>\n  y</code>',
+		"<li><span>b</span></li>",
+	);
+	has(
+		"1. Install:\n\n    ```bash\nnpm i\n    ```\nafter",
+		"<code>npm i</code>",
+		"<p>after</p>",
+	);
+	has("- a\n  <Note>\nhi\n  </Note>\n- b", "<p>hi</p></div></li><li>");
+	has("[1]: https://example.com/a", '<p>[1]: <a href="https://example.com/a"');
+	assert.doesNotMatch(html("[1]\n\n[1]: https://example.com/a"), /\[1\]/);
+	has("| a | b |\n| --- | --- | --- |\n| 1 | 2 |", "<td>1</td><td>2</td>");
+	has("~~~ x ~~~\n  ## H", "<p>~~~ x ~~~</p>", ">H</h2>");
+	const ids = (body) => parseArticle(body).outline.map((h) => h.id);
+	assert.deepEqual(ids("<Note>\n## Setup\n</Note>\n## Setup"), ["setup"]);
+	assert.deepEqual(ids("## A __x__ https://example.com/%E3%81%82"), [
+		"a-__x__-https-example-com-e3-81-82",
+	]);
+	has(
+		"https://example.com/JR%E6%9D%B1.htmlを見る",
+		'href="https://example.com/JR%E6%9D%B1.html"',
+		">https://example.com/JR東.html</a>を見る",
+	);
+});
+
+test("deep nesting and long headings stay small", () => {
+	for (const body of [
+		"*a ".repeat(18000) + "a" + "b*".repeat(18000),
+		"![".repeat(8000) + "a" + "](asset:x)".repeat(8000),
+		"# " + "x".repeat(50000) + "\n" + "## a\n".repeat(1900),
+		" <Note>\n".repeat(6000) + " </Note>\n".repeat(5000),
+		" ".repeat(20000) + "```\n" + "a\n".repeat(30000) + "```",
+	]) {
+		const start = performance.now();
+		assert.ok(html(body).length < 1_000_000);
+		assert.ok(performance.now() - start < 2000);
+	}
+	const comment = "*".repeat(1499) + "a" + "*".repeat(1499);
+	renderToString(Elements({ of: commentView(comment) }));
+	assert.match(problem("## a\n".repeat(limits.headings + 1)), /headings/);
+});
+
 test("code keeps its text, and highlighting only adds roles", () => {
 	const samples = {
 		ts: "const a: Page = fold(1); // x",
@@ -333,6 +378,8 @@ test("hostile input of the full length ends quickly", () => {
 		lists: "- ",
 		headings: "# a\n",
 		fences: "```\n",
+		openFences: "~~~x\n",
+		quotedFences: "> ~~~x\n",
 		table: "|a",
 		rows: "|a|b|\n|-|-|\n",
 		definitions: "[a]: https://a.example\n",

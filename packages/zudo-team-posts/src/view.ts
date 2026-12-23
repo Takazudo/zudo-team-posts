@@ -112,9 +112,9 @@ export function view(
 		}
 	};
 	const code = (b: Code) => {
-		const tokens =
-			b.text.length <= budget ? highlight(b.text, b.language) : null;
-		if (tokens) budget -= b.text.length;
+		const fits = b.language && b.text.length <= budget;
+		if (fits) budget -= b.text.length;
+		const tokens = fits ? highlight(b.text, b.language) : null;
 		const caption = b.title || b.language;
 		return el(
 			"figure",
