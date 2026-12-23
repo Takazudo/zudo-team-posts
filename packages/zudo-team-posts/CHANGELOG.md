@@ -1,3 +1,14 @@
+# 0.11.0
+
+Typing in the header search now shows results at once, in a large panel under the header.
+
+- The panel has author, topic and sort controls, the feed's cards, blog and compact layouts, and a short quote when only the body matches. It works for members and guests, with the keyboard and on phones. Back returns to the same results. Enter still opens a page of results that can be shared. Without scripting, the field works as before.
+- A search finds posts that contain every word, in any order. Before, the exact phrase had to match. This also applies to the `search` tool and the REST endpoint of AI clients.
+- Your account, connected apps and refusal pages now have the same header and navigation as every other page. The Assets pages and several buttons were tidied.
+- The name is shown as "zudo-team-posts" instead of "Team Posts" in pages, titles, messages and texts for AI clients. Package names, addresses, stored preferences, HTTP headers and exported Git history are unchanged.
+
+No migration is needed. Update the runtime and build the app again, so its compiled stylesheet includes the new rules.
+
 # 0.10.0
 
 An AI connection now works for 30 days after a member approves it. Before, it stopped after 15 minutes and the app had to be connected again.
