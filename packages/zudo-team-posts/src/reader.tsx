@@ -221,6 +221,7 @@ export async function articlePage(
 	const link = (key: string, value: string) => {
 		const q = new URLSearchParams(params);
 		q.delete("cursor");
+		q.delete("layout");
 		q.set(key, value);
 		return "/?" + q;
 	};
@@ -366,18 +367,14 @@ export async function articlePage(
 						headers: res.headers,
 					})
 				: res;
-		const shell = (
-			inside: Parameters<typeof page>[0],
-			layout = "blog",
-			hasOutline = false,
-		) =>
+		const shell = (inside: Parameters<typeof page>[0], hasOutline = false) =>
 			settle(
 				html(
 					<div
 						class="tp"
 						data-reader={me.id}
 						data-screen={settings ? "settings" : screen}
-						data-layout={layout}
+						data-layout="blog"
 						data-outline={String(hasOutline)}
 					>
 						<a class="skip" href="#content">
@@ -928,7 +925,6 @@ export async function articlePage(
 						</details>
 					)}
 				</>,
-				"blog",
 				outline.length > 0,
 			);
 		}
@@ -951,7 +947,6 @@ export async function articlePage(
 							}>()
 					).results;
 		const kind = params.get("kind"),
-			layout = params.get("layout"),
 			q = params.get("q") ?? "";
 		const filters = {
 			owner: profile?.id,
@@ -1139,7 +1134,6 @@ export async function articlePage(
 					</div>
 				</div>
 			</>,
-			layout === "cards" || layout === "list" ? layout : "blog",
 		);
 	} catch (error) {
 		if (!(error instanceof ArticleError)) throw error;

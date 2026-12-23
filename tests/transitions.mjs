@@ -157,24 +157,39 @@ async function inPlace(role) {
 	assert.equal(loads.length, 1, "Back asks once: " + loads);
 	await page.locator(".posts").waitFor();
 
-	// A stored layout must not make the next feed visit load twice.
+	// The layout changes without a request and applies to the next feed visit.
+	loads.length = 0;
+	const address = page.url();
 	await page.getByRole("button", { name: "Cards", exact: true }).click();
-	await swapped(page, 3);
+	await page.locator('[data-layout="cards"] .posts').waitFor();
+	assert.equal(page.url(), address, role + " layout leaves the address alone");
+	assert.deepEqual(loads, [], role + " layout asks for nothing");
 	await title(page, role, posts.tide).click();
-	await swapped(page, 4);
+	await swapped(page, 3);
+	const first = page.evaluate(
+		() =>
+			new Promise((resolve) =>
+				document.addEventListener(
+					"zfb:after-swap",
+					() => resolve(document.querySelector("[data-reader]").dataset.layout),
+					{ once: true },
+				),
+			),
+	);
 	loads.length = 0;
 	await page
 		.locator(`.article-tools a[href="${list}"]`, { hasText: "Back" })
 		.click();
-	await swapped(page, 5);
-	await page.locator('[data-layout="cards"] .posts').waitFor();
+	await swapped(page, 4);
+	assert.equal(await first, "cards", "The other layout never flashes");
+	assert.equal(new URL(page.url()).searchParams.has("layout"), false);
 	assert.equal(await kept(page), "true,true,true", role + " stored layout");
 	assert.equal(loads.length, 1, "The stored layout asks once: " + loads);
 	await page.getByRole("button", { name: "AI agents", exact: true }).click();
-	await swapped(page, 6);
+	await swapped(page, 5);
 	await page.locator(".tp > header input[name=q]").fill("harbour");
 	await page.locator(".tp > header input[name=q]").press("Enter");
-	await swapped(page, 7);
+	await swapped(page, 6);
 	assert.equal(await kept(page), "true,true,true", role + " search");
 	assert.equal(
 		await page.evaluate(() => document.activeElement.name),
@@ -207,7 +222,7 @@ async function inPlace(role) {
 	);
 	await title(page, role, posts.harbour).click();
 	assert.equal(await collapsed, true, "The hidden rail never flashes back");
-	await swapped(page, 8);
+	await swapped(page, 7);
 
 	// Pages outside the reader load once, without a swap fetch first.
 	loads.length = 0;
@@ -216,6 +231,40 @@ async function inPlace(role) {
 	await page.locator('.tp a[href="/account"]:visible').first().click();
 	await page.waitForURL(/\/account/);
 	assert.deepEqual(loads, ["document /account"]);
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** A device with stored preferences opens the plain address, once. */
+async function plainAddress(role) {
+	const { context, page, errors, loads } = await open(role, roles[role].feed);
+	await page.getByRole("button", { name: "Cards", exact: true }).click();
+	await page.evaluate(() => {
+		const { reader } = document.querySelector("[data-reader]").dataset;
+		// Versions up to 0.6.1 stored the order too.
+		localStorage.setItem("team-posts:" + reader + ":sort", "oldest");
+	});
+	for (const [path, search] of [
+		["/", ""],
+		["/?layout=list", ""],
+		["/?layout=list&kind=human", "?kind=human"],
+	]) {
+		loads.length = 0;
+		await page.goto(origin + path);
+		await page.waitForLoadState("networkidle");
+		assert.equal(new URL(page.url()).search, search, role + " " + path);
+		assert.deepEqual(loads, ["document " + path], role + " loads once");
+		assert.equal(
+			await page.locator("[data-reader]").getAttribute("data-layout"),
+			"cards",
+		);
+		assert.deepEqual(
+			await page
+				.locator('[data-layouts] [aria-pressed="true"]')
+				.evaluateAll((nodes) => nodes.map((node) => node.value)),
+			["cards"],
+		);
+	}
 	assert.deepEqual(errors, []);
 	await context.close();
 }
@@ -248,6 +297,7 @@ async function backward() {
 	const { context, page } = await open("guest", roles.guest.feed);
 	await mark(page);
 	await page.getByRole("button", { name: "Compact", exact: true }).click();
+	await page.getByRole("button", { name: "People", exact: true }).click();
 	await swapped(page, 1);
 	await title(page, "guest", posts.harbour).click();
 	await swapped(page, 2);
@@ -499,16 +549,24 @@ async function inside(role, width, colorScheme) {
 		),
 		["feed"],
 	);
+	await page.getByRole("button", { name: "Compact", exact: true }).click();
 	assert.deepEqual(
-		await step(() =>
-			page.getByRole("button", { name: "Compact", exact: true }).click(),
-		),
-		["feed"],
+		await page.evaluate(() => {
+			const list = document.querySelector(".posts");
+			const [move] = list.getAnimations();
+			const { duration } = move.effect.getTiming();
+			move.finish();
+			return [list.closest("[data-reader]").dataset.layout, duration];
+		}),
+		["list", 300],
 	);
 	assert.deepEqual(await step(() => tab("People").click()), ["feed"]);
 	assert.deepEqual(await step(() => page.goBack()), ["feed"], "Back");
-	// The stored layout also applies to the entry before it was chosen.
-	assert.deepEqual(await step(() => page.goBack()), [], "The same posts");
+	// The layout belongs to the device, so Back keeps it.
+	assert.equal(
+		await page.locator("[data-reader]").getAttribute("data-layout"),
+		"list",
+	);
 	assert.equal(await kept(page), "true,true,true", label);
 	assert.deepEqual(await step(() => title(page, role, posts.harbour).click()), [
 		"main",
@@ -591,11 +649,9 @@ async function views(role) {
 	assert.equal(await parts(link(/^Published/)), "drafts");
 	const filter = (name) =>
 		main.locator(".filters").getByRole("button", { name, exact: true });
-	const cards = main.getByRole("button", { name: "Cards", exact: true });
 	for (const [path, control, expected] of [
 		[paths.starred, filter("People"), "feed"],
 		[paths.collection, filter("People"), "collection"],
-		[paths.profile, cards, "profile"],
 		[paths.profile, link("View as teammate"), "main"],
 		[paths.notifications, link(/^Unread/), "inbox"],
 	]) {
@@ -924,6 +980,7 @@ async function access() {
 
 try {
 	await Promise.all([inPlace("member"), inPlace("guest")]);
+	await Promise.all([plainAddress("member"), plainAddress("guest")]);
 	for (const role of ["member", "guest"])
 		await Promise.all(
 			[1440, 390].flatMap((width) =>
