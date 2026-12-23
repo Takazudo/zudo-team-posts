@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
 import { fakeDelivery } from "../examples/local/bindings.ts";
 import { handle } from "../packages/zudo-team-posts/dist/server.js";
+import { headScript } from "../packages/zudo-team-posts/dist/theme.js";
 import "./protocol.test.mjs";
 import "./lifecycle.test.mjs";
 import "./history.test.mjs";
@@ -291,7 +292,7 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 		profile.replace(
 			/<script defer integrity="sha256-[a-zA-Z0-9+/]+=*" src="\/\?view=write&amp;action=preference"><\/script>/,
 			"",
-		),
+		).replace(`<script>${headScript}</script>`, ""),
 		/Manage members|invite-dialog|@example.test|<script/,
 	);
 	assert.match(profile, /commandfor="profile-dialog" command="show-modal"/);

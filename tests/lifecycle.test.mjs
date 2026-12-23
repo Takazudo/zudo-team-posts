@@ -27,6 +27,10 @@ async function setup(t, until = "0011") {
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db, false, until);
+	// Signing in reads the member's theme, so an older schema borrows that
+	// column for the seeding; the upgrade test drops it again before migrating.
+	if (until < "0011")
+		await db.prepare(readFileSync(migrationDir + "0011.sql", "utf8")).run();
 	const env = await mf.getBindings(),
 		url = await mf.ready;
 	const admin = await seed(mf, "Kit Vale");
@@ -560,6 +564,7 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 		)
 		.bind(ids.owner, id)
 		.run();
+	await db.prepare(readFileSync(migrationDir + "0011.down.sql", "utf8")).run();
 	await migrate(db);
 	const kit = as(cookies.admin);
 	const state = await kit.draft(id);

@@ -189,5 +189,6 @@ try {
 	console.log("Theme picker: visitors, members, two devices and failures pass");
 } finally {
 	await browser.close();
+	mf.quickSignIn?.close();
 	await mf.dispose();
 }

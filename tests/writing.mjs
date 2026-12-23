@@ -2,12 +2,14 @@ import { placeholderContrast } from "./placeholder.mjs";
 import { docEnd, docStart, selectAll, undo } from "./browser-keys.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { migrate, seed, post, worker } from "../scripts/local.mjs";
 import {
 	memberArticles,
 	agentArticles,
 } from "../packages/zudo-team-posts/dist/server.js";
+import { headScript } from "../packages/zudo-team-posts/dist/theme.js";
 const mf = await worker();
 const browser = await chromium.launch({
 	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
@@ -164,13 +166,19 @@ try {
 		viewer,
 	);
 	const response = await account.goto(url.href + "account");
+	const themeHash =
+		"sha256-" + createHash("sha256").update(headScript).digest("base64");
 	const toggle = account.getByRole("checkbox", { name: "Vim mode" });
 	await toggle.waitFor();
-	const hash = await account.locator("script").getAttribute("integrity");
+	const hash = await account
+		.locator("script[src]")
+		.getAttribute("integrity");
 	assert.ok(
 		response
 			.headers()
-			["content-security-policy"].endsWith("script-src '" + hash + "'"),
+			["content-security-policy"].endsWith(
+				"script-src '" + themeHash + "' '" + hash + "'",
+			),
 	);
 	assert.equal(await toggle.getAttribute("data-vim-member"), viewer);
 	assert.equal(await toggle.isChecked(), true, "legacy Vim key migrated");
