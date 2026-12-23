@@ -1,3 +1,14 @@
+# 0.10.0
+
+An AI connection now works for 30 days after a member approves it. Before, it stopped after 15 minutes and the app had to be connected again.
+
+- Access tokens still last 15 minutes. `/oauth/token` also returns a refresh token and accepts `grant_type=refresh_token`, so clients such as ChatGPT can renew access by themselves. Discovery advertises this and the `offline_access` scope.
+- A refresh token works once. Using an old one again later ends the connection.
+- The 30 days start at approval and are not extended by use. The consent page and Connections show this. Revoking a connection or a member stops access at once.
+- Connections approved before the upgrade can't renew. Connect the app once more.
+
+Migration 0012 is required. It adds columns to `tp_connections`. Back up the database and apply it before the new runtime. Until 0012 is applied, `GET /ready` returns 503.
+
 # 0.9.0
 
 The built-in look is now zudo-doc's Graphite, and the app has a theme picker.
