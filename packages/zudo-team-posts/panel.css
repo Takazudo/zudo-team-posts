@@ -73,6 +73,14 @@ body:has(.tp) {
 		--zd-danger,
 		light-dark(oklch(0.505 0.17 25), oklch(0.655 0.17 25))
 	);
+	--inserted: var(
+		--zd-syntax-inserted,
+		light-dark(oklch(0.46 0.14 145), oklch(0.75 0.145 145))
+	);
+	--deleted: var(
+		--zd-syntax-deleted,
+		light-dark(oklch(0.49 0.17 25), oklch(0.82 0.1 25))
+	);
 	/* Text on an accent or danger fill: the page color is the readable pair. */
 	--on-fill: var(--base);
 	--scrim: rgb(20 17 14 / 0.5);
@@ -202,6 +210,7 @@ body:has(.tp) {
 	flex: 1;
 }
 .tp header input {
+	border-color: var(--rule);
 	background: var(--soft);
 	width: min(100%, 466px);
 	padding: 10px 16px;
@@ -1023,9 +1032,8 @@ body:has(.tp) {
 	justify-content: center;
 }
 .tp .toolbar .seg [aria-pressed="true"] {
-	color: var(--text);
-	background: var(--base);
-	box-shadow: 0 1px 4px var(--rule);
+	color: var(--key);
+	background: var(--tint);
 }
 .tp .article-tools a,
 .tp .profile-actions button {
@@ -1611,7 +1619,7 @@ html:has(.tp.account dialog[open]) {
 	height: 18px;
 }
 .tp[data-reader] :is(.reaction, [data-saved]):hover {
-	background: var(--soft);
+	background: var(--tint);
 	color: var(--key);
 }
 .tp[data-reader] .reaction[aria-pressed="true"] svg {
@@ -2252,7 +2260,7 @@ html:has(.tp.account dialog[open]) {
 	border: 1px solid var(--rule);
 }
 .writer :is(input, textarea):read-only::placeholder {
-	color: color-mix(in srgb, var(--sub) 80%, var(--base));
+	color: var(--sub);
 }
 .writer #state,
 .writer .hint,
@@ -2340,7 +2348,7 @@ html.writing-full {
 	width: 34px;
 }
 .writer .tools button:hover {
-	background: var(--soft);
+	background: var(--tint);
 }
 .writer .tools .modes {
 	background: var(--soft);
@@ -2994,7 +3002,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	margin-left: 0;
 }
 .tp header .sync-status:hover {
-	background: var(--soft);
+	background: var(--tint);
 }
 .writer .sync-panel,
 .writer .status-menu {
@@ -3060,7 +3068,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	width: 100%;
 }
 .writer .status-menu [data-status-option][aria-checked="true"] {
-	background: var(--soft);
+	background: var(--tint);
 }
 .writer .status-menu [data-status-option] > svg {
 	color: var(--key);
@@ -3089,7 +3097,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding: 9px 10px;
 }
 .writer .publication-links a:hover {
-	background: var(--soft);
+	background: var(--tint);
 }
 .writer .actions .publication {
 	display: flex;
@@ -4095,7 +4103,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	color: inherit;
 }
 #historyScreen a.point:hover {
-	background: var(--soft);
+	background: color-mix(in srgb, var(--tint) 57%, var(--base));
 	color: inherit;
 }
 #historyScreen .chosen > .point,
@@ -4382,20 +4390,20 @@ html[data-zfb-transition] [data-arriving="2"] {
 	text-align: center;
 }
 #historyScreen :is(.plus, .add) {
-	color: var(--green);
+	color: var(--inserted);
 }
 #historyScreen :is(.minus, .del) {
-	color: var(--red);
+	color: var(--deleted);
 }
 #historyScreen .add {
-	background: color-mix(in srgb, var(--green) 10%, var(--base));
+	background: color-mix(in srgb, var(--inserted) 10%, var(--base));
 }
 #historyScreen .del {
-	background: color-mix(in srgb, var(--red) 10%, var(--base));
+	background: color-mix(in srgb, var(--deleted) 10%, var(--base));
 }
 #historyScreen mark {
 	color: inherit;
-	background: color-mix(in srgb, currentColor 14%, transparent);
+	background: color-mix(in srgb, currentColor 8%, transparent);
 }
 #historyScreen .history-dialog {
 	position: fixed;
