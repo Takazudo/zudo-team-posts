@@ -1,8 +1,10 @@
+import { pictureCode } from "./writerbundle.js";
 // Fixed text only. The response policy is derived from exactly these UTF-8 bytes.
-// A plain TypeScript build also serves consumers that pack without running scripts.
+// The picture code is built from scripts/writing/picture.ts, which the editor shares.
 export const script: string = String.raw`// The Worker hashes these exact bytes. No account data or user strings are embedded.
 // Page navigation can run this again, so listeners end with the document they belong to.
 (() => {
+	${pictureCode}
 	const controller = new AbortController();
 	const { signal } = controller;
 	document.addEventListener("zfb:after-swap", () => controller.abort(), {
@@ -169,55 +171,42 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		const button = form.querySelector("button");
 		const notice = form.querySelector("output");
 		if (!window.createImageBitmap || !window.DataTransfer) continue;
-		field.accept = "image/png,image/jpeg,image/webp";
+		field.accept = picture.formats;
 		button.textContent = form.elements.companion ? "Set image" : "Upload image";
-		notice.textContent =
-			"PNG, JPEG or WebP · up to 5 MiB and 2 megapixels. JPEG and WebP convert locally to PNG.";
+		notice.textContent = picture.hint;
+		let ready;
 		form.addEventListener("submit", async (event) => {
 			const file = field.files[0];
-			if (!file || file.type === "image/png") return;
+			if (!file || file === ready) return;
 			event.preventDefault();
 			if (button.disabled) return;
 			button.disabled = field.disabled = true;
-			let bitmap;
+			notice.textContent = "Preparing image…";
 			try {
-				if (file.size > 5 * 1024 * 1024) throw Error();
-				const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-				if (
-					!(
-						(file.type === "image/jpeg" &&
-							bytes[0] === 255 &&
-							bytes[1] === 216 &&
-							bytes[2] === 255) ||
-						(file.type === "image/webp" &&
-							String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" &&
-							String.fromCharCode(...bytes.slice(8)) === "WEBP")
-					)
-				)
-					throw Error();
-				bitmap = await createImageBitmap(file);
-				if (bitmap.width * bitmap.height > 2000000) throw Error();
-				const canvas = document.createElement("canvas");
-				canvas.width = bitmap.width;
-				canvas.height = bitmap.height;
-				canvas.getContext("2d").drawImage(bitmap, 0, 0);
-				const png = await new Promise((resolve) =>
-					canvas.toBlob(resolve, "image/png"),
-				);
-				if (!png || png.size > 5 * 1024 * 1024) throw Error();
-				const transfer = new DataTransfer();
-				transfer.items.add(new File([png], "image.png", { type: "image/png" }));
-				field.files = transfer.files;
-				if (field.files[0]?.type !== "image/png") throw Error();
-			} catch {
+				const result = await picture.prepare(file);
+				if (result.file !== file) {
+					const transfer = new DataTransfer();
+					transfer.items.add(result.file);
+					field.files = transfer.files;
+				}
+				ready = field.files[0];
+				notice.textContent = result.resized
+					? "Image resized to " +
+						result.resized.width +
+						" × " +
+						result.resized.height +
+						". Uploading…"
+					: "Uploading…";
+			} catch (error) {
 				notice.textContent =
-					"Cannot convert this image. Choose a smaller image or an RGB PNG and try again.";
+					error instanceof picture.PictureError
+						? error.message
+						: picture.unreadable;
 				return;
 			} finally {
-				bitmap?.close();
 				button.disabled = field.disabled = false;
 			}
-			form.requestSubmit(button);
+			if (!signal.aborted) form.requestSubmit(button);
 		});
 	}
 
