@@ -1,3 +1,7 @@
+# 0.12.0
+
+Generate a private app pinned to runtime 0.12.0, whose themes bring their backgrounds and fonts. `local.mjs` copies the fonts to `public/team-fonts/` when it compiles the stylesheet, and Git ignores that folder. An existing app needs both changes, as described under Themes in the setup guide, and a new build.
+
 # 0.11.0
 
 Generate a private app pinned to runtime 0.11.0, with the search panel and the name shown as "zudo-team-posts". An existing app needs no migration or template change: update the runtime and build again.
