@@ -9,7 +9,7 @@ import { TeamShell } from "../packages/zudo-team-posts/dist/index.js";
 const payload = createRouteContextPayload({
 	siteTitle: "Team Posts",
 	catalog,
-	themePack: "classic",
+	themePack: "graphite",
 	settings: { themePackSwitcher: true },
 });
 const chrome = createChrome(createRouteContext(payload, { stableDocs: [] }));
@@ -19,13 +19,20 @@ if (
 	payload.themePackRegistry.length !== 34
 )
 	throw Error("Review upstream appearance contract");
-export const packs = payload.themePackRegistry.map(({ slug, meta }) => ({
-	slug,
-	name: meta.name,
-	font: meta.fonts.sans,
-	background: meta.preview.light.bg,
-	accent: meta.preview.light.accent,
-}));
+// Classic stays in zudo-doc for its history only; its contrast is too strong here.
+// Graphite is the look of team.css itself, so it leads the list and loads no pack.
+const packs = payload.themePackRegistry
+	.filter(({ slug }) => slug !== "classic")
+	.sort((a, b) => Number(b.slug === "graphite") - Number(a.slug === "graphite"))
+	.map(({ slug, meta: { name, fonts, preview } }) => ({
+		slug,
+		name,
+		font: fonts.sans,
+		background: `light-dark(${preview.light.bg}, ${preview.dark.bg})`,
+		accent: `light-dark(${preview.light.accent}, ${preview.dark.accent})`,
+	}));
+if (packs.length !== 33 || packs[0].slug !== "graphite")
+	throw Error("Review the theme list");
 export function studioAssets(out) {
 	// Brand source files stay out: no story uses them.
 	cpSync("scripts/studio", out, {
@@ -33,7 +40,7 @@ export function studioAssets(out) {
 		filter: (file) => !file.includes("zudo-team-posts-"),
 	});
 	for (const { slug } of packs)
-		if (slug !== "classic") {
+		if (slug !== "graphite") {
 			const dir = new URL(
 				".",
 				import.meta.resolve(
@@ -52,11 +59,11 @@ export function studioAssets(out) {
  const [slug,mode]=(localStorage.getItem("tp.appearance.v1")||"").split(":")
  const html=document.documentElement
  html.style.colorScheme=["dark","light"].includes(mode)?mode:matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"
- if(slug!=="classic"&&${JSON.stringify(packs.map((p) => p.slug))}.includes(slug)){
+ if(slug!=="graphite"&&${JSON.stringify(packs.map((p) => p.slug))}.includes(slug)){
  const sheet=document.createElement("link")
  sheet.rel="stylesheet";sheet.href="/studio/"+slug+"/pack.css";sheet.dataset.activePack=""
  sheet.setAttribute("blocking","render");html.dataset.themePack=slug
- sheet.onerror=()=>{html.dataset.themePack="classic";sheet.remove()}
+ sheet.onerror=()=>{html.dataset.themePack="graphite";sheet.remove()}
  document.head.append(sheet)
  }
  }catch{}`,

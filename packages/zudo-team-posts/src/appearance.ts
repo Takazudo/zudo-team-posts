@@ -53,7 +53,7 @@ export function mountTeam(root: HTMLElement, scope: string) {
 	for (const img of all<HTMLImageElement>(".portrait img"))
 		if (img.complete && !img.naturalWidth) failed(img);
 	const choices = all("[data-pack]");
-	let slug = "classic",
+	let slug = "graphite",
 		generation = 0;
 	let current = document.querySelector<HTMLLinkElement>(
 		"link[data-active-pack]",
@@ -66,11 +66,11 @@ export function mountTeam(root: HTMLElement, scope: string) {
 		const ticket = ++generation;
 		const pack = choices.some((x) => x.dataset.pack === requested)
 			? requested
-			: "classic";
+			: "graphite";
 		const status = required("[data-theme] output");
 		status.textContent = "";
 		let next: HTMLLinkElement | null = null;
-		if (pack !== "classic") {
+		if (pack !== "graphite") {
 			next = document.createElement("link");
 			next.rel = "stylesheet";
 			next.href = "/studio/" + pack + "/pack.css";

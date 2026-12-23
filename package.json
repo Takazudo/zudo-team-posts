@@ -51,6 +51,7 @@
 		"typecheck": "tsc -p examples/local && tsc -p scripts/writing",
 		"docs": "node scripts/docs.mjs",
 		"catalog": "node scripts/catalog.mjs",
+		"themes": "node tests/themes.mjs && node tests/studio.mjs",
 		"sites": "node scripts/sites.mjs",
 		"sites:browser": "node tests/sites-browser.mjs",
 		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs tests/sites.test.mjs",
@@ -61,6 +62,6 @@
 		"visual:update": "node tests/visual/run.mjs --update",
 		"visual:container": "bash tests/visual/container.sh",
 		"gallery": "node scripts/gallery/build.mjs",
-		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run sites && pnpm run sites:browser && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
+		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run themes && pnpm run sites && pnpm run sites:browser && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
 	}
 }
