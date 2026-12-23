@@ -59,9 +59,14 @@ const mark = (page) =>
 	page.evaluate(() => {
 		window.trace = { swaps: 0, cover: [] };
 		let begun = 0;
-		document.addEventListener("zfb:before-preparation", () => {
-			begun = performance.now();
-		});
+		// Capturing on window runs before the page's own timer starts.
+		addEventListener(
+			"zfb:before-preparation",
+			() => {
+				begun = performance.now();
+			},
+			true,
+		);
 		document.querySelector(".tp > header").kept = true;
 		document.querySelector(".tp > .rail").kept = true;
 		document.addEventListener("zfb:page-load", () => window.trace.swaps++);
@@ -471,9 +476,12 @@ async function handover(role) {
 	assert.equal(shown, "cover shown", role + " keeps it until the page is left");
 	release.resolve();
 	await page.locator(".article-tools").waitFor();
+	// The page script adds the cover, so an absent one proves nothing yet.
+	await page.locator(cover).waitFor({ state: "attached" });
 	assert.equal(await page.locator(cover).isVisible(), false);
 	await page.goBack();
 	await page.locator(".posts").waitFor();
+	await page.locator(cover).waitFor({ state: "attached" });
 	assert.equal(await page.locator(cover).isVisible(), false, "Back is clear");
 	// The browser may also restore the page as it was left.
 	await page.evaluate(() => {
