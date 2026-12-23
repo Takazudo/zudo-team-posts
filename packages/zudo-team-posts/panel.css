@@ -5562,9 +5562,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 		display: none;
 	}
 }
-/* With the sync status in the header, the smallest phones keep only the mark. */
-@media (max-width: 420px) {
-	.tp header:has(.sync-status:not([hidden])) a:first-of-type {
+/* A member's header is full on a phone, which keeps only the mark. */
+@media (max-width: 440px) {
+	.tp header:has(.bell) a:first-of-type {
 		font-size: 0;
 	}
 }
@@ -5696,7 +5696,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	grid-template-columns: repeat(3, 1fr);
 }
 .tp .theme-picker .theme-list {
-	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(152px, 50% - 8px), 1fr));
 }
 .tp .theme-picker legend {
 	margin-bottom: 8px;
@@ -5763,12 +5763,6 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-size: 14px;
 	line-height: 1.4;
 	color: var(--sub);
-}
-/* The drawer has the same link, and a phone's header is full. */
-@media (max-width: 480px) {
-	.tp header .bell + a {
-		display: none;
-	}
 }
 .tp.account #theme .fields {
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));

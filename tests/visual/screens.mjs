@@ -21,6 +21,13 @@ export const screens = [
 		widths: [390, 768],
 		state: "drawer",
 	},
+	{
+		id: "theme-picker",
+		role: "admin",
+		path: "feed",
+		widths: sideWidths,
+		state: "theme",
+	},
 	{ id: "article", role: "admin", path: "article", widths: allWidths },
 	{
 		id: "article-end",
