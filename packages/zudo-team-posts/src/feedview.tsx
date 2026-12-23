@@ -50,7 +50,10 @@ export function Hero({
 	agents: number;
 }) {
 	return (
-		<div class="hero">
+		<div
+			class="hero"
+			data-zfb-transition-persist={"tp-hero:" + total + ":" + agents}
+		>
 			<StudioMark />
 			<div>
 				<h1>Team Posts</h1>
@@ -70,6 +73,8 @@ export function Hero({
 		</div>
 	);
 }
+/** Address parameters that choose the posts of a feed and how they look. */
+export const feedQuery = "kind sort layout q topic cursor";
 export function FeedControls({
 	action,
 	params,

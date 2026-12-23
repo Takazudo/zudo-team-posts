@@ -177,7 +177,7 @@ function InboxPanel({
 					That notification is no longer available.
 				</p>
 			)}
-			<div class="msgs">
+			<div class="msgs" data-outlet="inbox" data-query="filter cursor">
 				{items.map((n) => {
 					const detail = extra.get(n.id);
 					const link = target(n, detail);

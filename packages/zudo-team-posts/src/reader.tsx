@@ -11,6 +11,7 @@ import {
 import {
 	FeedControls,
 	FeedFilters,
+	feedQuery,
 	Hero,
 	OutlineDisclosure,
 	OutlineRail,
@@ -609,86 +610,92 @@ export async function articlePage(
 						{tab("drafts", "Drafts")}
 						{tab("published", "Published")}
 					</nav>
-					<div class="managed-posts">
-						{list.items.map((d) => {
-							const name = d.title || "Untitled draft";
-							return (
-								<div class="managed-post">
-									<div class="managed-title">
-										<h2>
-											<a href={href("write", d.id)}>{name}</a>
-										</h2>
-										<div class="managed-meta">
-											<span>
-												{d.owner === me.id ? "Your post" : "Shared with you"}
+					<div data-outlet="drafts" data-query="filter cursor">
+						<div class="managed-posts">
+							{list.items.map((d) => {
+								const name = d.title || "Untitled draft";
+								return (
+									<div class="managed-post">
+										<div class="managed-title">
+											<h2>
+												<a href={href("write", d.id)}>{name}</a>
+											</h2>
+											<div class="managed-meta">
+												<span>
+													{d.owner === me.id ? "Your post" : "Shared with you"}
+												</span>
+												{timestamp(d.updated)}
+												{d.topic && (
+													<span class="managed-topic">{d.topic}</span>
+												)}
+											</div>
+										</div>
+										<div class="status-group">
+											<span
+												class="status-tag"
+												data-status={
+													d.published === null ? "draft" : "published"
+												}
+											>
+												{d.published === null ? "Draft" : "Published"}
 											</span>
-											{timestamp(d.updated)}
-											{d.topic && <span class="managed-topic">{d.topic}</span>}
+											{d.changed ? (
+												<a
+													class="delta-info"
+													href={historyHref(d.id, true)}
+													title="Compare with the published post"
+												>
+													<Icon name="pencil" />
+													Unpublished changes
+												</a>
+											) : null}
+										</div>
+										<div class="row-actions">
+											{d.published !== null && (
+												<a
+													href={href("post", d.id)}
+													aria-label={"View " + name}
+													title="View published post"
+												>
+													<Icon name="eye" />
+												</a>
+											)}
+											{d.head > 0 && (
+												<a
+													href={historyHref(d.id)}
+													aria-label={"History of " + name}
+													title="History"
+												>
+													<Icon name="rotate-ccw" />
+												</a>
+											)}
+											<a
+												class="edit-link"
+												href={href("write", d.id)}
+												aria-label={"Edit " + name}
+											>
+												Edit
+											</a>
 										</div>
 									</div>
-									<div class="status-group">
-										<span
-											class="status-tag"
-											data-status={d.published === null ? "draft" : "published"}
-										>
-											{d.published === null ? "Draft" : "Published"}
-										</span>
-										{d.changed ? (
-											<a
-												class="delta-info"
-												href={historyHref(d.id, true)}
-												title="Compare with the published post"
-											>
-												<Icon name="pencil" />
-												Unpublished changes
-											</a>
-										) : null}
-									</div>
-									<div class="row-actions">
-										{d.published !== null && (
-											<a
-												href={href("post", d.id)}
-												aria-label={"View " + name}
-												title="View published post"
-											>
-												<Icon name="eye" />
-											</a>
-										)}
-										{d.head > 0 && (
-											<a
-												href={historyHref(d.id)}
-												aria-label={"History of " + name}
-												title="History"
-											>
-												<Icon name="rotate-ccw" />
-											</a>
-										)}
-										<a
-											class="edit-link"
-											href={href("write", d.id)}
-											aria-label={"Edit " + name}
-										>
-											Edit
-										</a>
-									</div>
+								);
+							})}
+							{!list.items.length && (
+								<div class="empty-list">
+									<p>
+										{filter === "published"
+											? "No published posts yet."
+											: "No drafts yet."}
+									</p>
+									<a href="/?view=write">
+										<Icon name="plus" />
+										Start a draft
+									</a>
 								</div>
-							);
-						})}
-						{!list.items.length && (
-							<div class="empty-list">
-								<p>
-									{filter === "published"
-										? "No published posts yet."
-										: "No drafts yet."}
-								</p>
-								<a href="/?view=write">
-									<Icon name="plus" />
-									Start a draft
-								</a>
-							</div>
-						)}
+							)}
+						</div>
+						{list.next && <a href={link("cursor", list.next)}>Load more</a>}
 					</div>
-					{list.next && <a href={link("cursor", list.next)}>Load more</a>}
 				</section>,
 			);
 		}
@@ -1055,61 +1062,81 @@ export async function articlePage(
 						agents={team?.[0]?.agents ?? 0}
 					/>
 				)}
-				<FeedControls
-					action="/"
-					params={params}
-					title={
-						profile || collection
-							? "Posts"
-							: view === "starred"
-								? "Starred"
-								: "Team feed"
-					}
-				/>
-				{!profile && <FeedFilters action="/" params={params} />}
-				<PostList>
-					{feed.items.map((p) => (
-						<article>
-							<div class="line">
-								{credit(p)}
-								{timestamp(p.recorded)}
-							</div>
-							<h3>
-								<a href={href("post", p.id)}>{p.title}</a>
-							</h3>
-							<p>{p.summary}</p>
-							<div class="line metrics">
-								<a class="topic" href={link("topic", p.topic)}>
-									{p.topic}
+				<div
+					data-outlet={profile || collection ? undefined : "team"}
+					data-query="view"
+				>
+					<FeedControls
+						action="/"
+						params={params}
+						title={
+							profile || collection
+								? "Posts"
+								: view === "starred"
+									? "Starred"
+									: "Team feed"
+						}
+					/>
+					{!profile && <FeedFilters action="/" params={params} />}
+					<div
+						data-outlet={
+							profile
+								? "profile:" + profile.id + (preview ? ":team" : "")
+								: collection
+									? "collection:" + collection.id
+									: "feed"
+						}
+						data-query={feedQuery}
+					>
+						<PostList>
+							{feed.items.map((p) => (
+								<article>
+									<div class="line">
+										{credit(p)}
+										{timestamp(p.recorded)}
+									</div>
+									<h3>
+										<a href={href("post", p.id)}>{p.title}</a>
+									</h3>
+									<p>{p.summary}</p>
+									<div class="line metrics">
+										<a class="topic" href={link("topic", p.topic)}>
+											{p.topic}
+										</a>
+										<div class="push line">
+											<a
+												class="reaction"
+												href={href("post", p.id) + "#comments"}
+												aria-label={
+													"Comments · " +
+													(talk.get(p.id) ?? 0) +
+													" · " +
+													p.title
+												}
+											>
+												<Icon name="message-square" /> {talk.get(p.id) ?? 0}
+											</a>
+											{star(p)}
+											{bookmark(p)}
+										</div>
+									</div>
+								</article>
+							))}
+						</PostList>
+						{!feed.items.length && <p>No posts found.</p>}
+						<div data-pages="" class="line">
+							<label hidden>
+								<input type="checkbox" data-auto="" checked /> Load
+								automatically
+							</label>
+							{feed.next && (
+								<a data-more="" href={link("cursor", feed.next)}>
+									Load more
 								</a>
-								<div class="push line">
-									<a
-										class="reaction"
-										href={href("post", p.id) + "#comments"}
-										aria-label={
-											"Comments · " + (talk.get(p.id) ?? 0) + " · " + p.title
-										}
-									>
-										<Icon name="message-square" /> {talk.get(p.id) ?? 0}
-									</a>
-									{star(p)}
-									{bookmark(p)}
-								</div>
-							</div>
-						</article>
-					))}
-				</PostList>
-				{!feed.items.length && <p>No posts found.</p>}
-				<div data-pages="" class="line">
-					<label hidden>
-						<input type="checkbox" data-auto="" checked /> Load automatically
-					</label>
-					{feed.next && (
-						<a data-more="" href={link("cursor", feed.next)}>
-							Load more
-						</a>
-					)}
-					<output data-progress="" />
+							)}
+							<output data-progress="" />
+						</div>
+					</div>
 				</div>
 			</>,
 			layout === "cards" || layout === "list" ? layout : "blog",
