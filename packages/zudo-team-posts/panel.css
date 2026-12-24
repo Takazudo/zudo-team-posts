@@ -7187,6 +7187,26 @@ html.searching {
 	overflow-wrap: anywhere;
 	user-select: all;
 }
+.tp[data-reader] .article-tools .ask h2 {
+	margin: 0;
+	color: var(--text);
+}
+.tp .article-tools button.edit {
+	min-height: 39px;
+	padding: 6px 12px;
+	border: 1px solid var(--rule);
+	font-size: 14px;
+	font-weight: 500;
+}
+.tp .article-tools button.edit svg {
+	width: 16px;
+}
+.tp .row-actions:has(.danger-button) {
+	flex-wrap: wrap;
+}
+.tp .row-actions .danger-button {
+	white-space: nowrap;
+}
 .tp .closed h1 {
 	margin: 0 0 10px;
 }
