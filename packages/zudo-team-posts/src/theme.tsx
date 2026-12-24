@@ -2,6 +2,7 @@ import { currentStyleLink, styleLink } from "./assets.js";
 import type { SiteGateBindings } from "./gate.js";
 import { Icon } from "./icons.js";
 import { themes } from "./themelist.js";
+import { zoneCode } from "./time.js";
 
 /*
  * A member's theme is on the account and written into <html> by the server.
@@ -25,6 +26,7 @@ function parse(value: string | null) {
 
 // Fixed text: the response policy is derived from exactly these UTF-8 bytes.
 export const headScript: string = String.raw`(() => {
+	${zoneCode}
 	const root = document.documentElement;
 	if (root.hasAttribute("data-account-theme")) return;
 	try {

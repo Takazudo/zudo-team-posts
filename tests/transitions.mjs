@@ -124,6 +124,10 @@ async function inPlace(role) {
 	await title(page, role, posts.harbour).click();
 	await swapped(page, 1);
 	assert.equal(await kept(page), "true,true,true", role + " feed to article");
+	assert.equal(
+		await page.title(),
+		"A fold through the harbour · zudo-team-posts",
+	);
 	assert.equal(loads.length, 1, role + " one request: " + loads);
 	assert.match(loads[0], /^fetch /);
 	assert.equal(
@@ -155,6 +159,7 @@ async function inPlace(role) {
 	await swapped(page, 2);
 	assert.equal(await kept(page), "true,true,true", role + " Back");
 	assert.equal(loads.length, 1, "Back asks once: " + loads);
+	assert.equal(await page.title(), "zudo-team-posts");
 	await page.locator(".posts").waitFor();
 
 	// The layout changes without a request and applies to the next feed visit.

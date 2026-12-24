@@ -9,40 +9,13 @@ import { ArticleError } from "./content.js";
 import { Icon } from "./icons.js";
 import { memberLifecycle, type Comment } from "./lifecycle.js";
 import { Portrait } from "./studio.js";
+import type { Times } from "./time.js";
 import { commentHash, paths } from "./writerbundle.js";
 
-export function when(recorded: number) {
-	const date = new Date(recorded * 1000);
-	const minutes = Math.max(
-		0,
-		Math.floor((Date.now() - date.getTime()) / 60000),
-	);
-	const label =
-		minutes < 1
-			? "Just now"
-			: minutes < 60
-				? minutes + "m ago"
-				: minutes < 1440
-					? Math.floor(minutes / 60) + "h ago"
-					: date.toLocaleDateString("en-US", {
-							month: "short",
-							day: "numeric",
-							timeZone: "UTC",
-							year:
-								date.getUTCFullYear() === new Date().getUTCFullYear()
-									? undefined
-									: "numeric",
-						});
-	return (
-		<time datetime={date.toISOString()} title={date.toUTCString()}>
-			{label}
-		</time>
-	);
-}
 const avatar = (id: string, image: string | null) =>
 	image ? "/account?image=" + encodeURIComponent(id) : undefined;
 
-export function CommentItem({ c }: { c: Comment }) {
+export function CommentItem({ c, times }: { c: Comment; times: Times }) {
 	return (
 		<div class="message" id={"comment-" + c.id} tabindex={-1}>
 			<Portrait
@@ -59,7 +32,7 @@ export function CommentItem({ c }: { c: Comment }) {
 						<bdi>{c.name}</bdi>
 					</b>
 					{!!c.isOwner && <span class="by-author">Author</span>}
-					{when(c.recorded)}
+					{times.ago(c.recorded)}
 				</div>
 				<div class="comment-body">
 					<Elements of={commentView(c.body)} />
@@ -74,12 +47,14 @@ export function CommentSection({
 	post,
 	comments,
 	me,
+	times,
 	draft = "",
 	problem,
 }: {
 	post: string;
 	comments: Comment[];
 	me: Identity;
+	times: Times;
 	draft?: string;
 	problem?: string;
 }) {
@@ -95,7 +70,7 @@ export function CommentSection({
 			</div>
 			<div id="thread" data-thread="">
 				{comments.map((c) => (
-					<CommentItem c={c} />
+					<CommentItem c={c} times={times} />
 				))}
 				{!comments.length && <p class="no-comments">No comments yet.</p>}
 			</div>

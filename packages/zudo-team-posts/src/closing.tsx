@@ -13,6 +13,7 @@ import { failed } from "./report.js";
 import { pagePolicy } from "./shell.js";
 import { StudioMark } from "./studio.js";
 import { accountTheme, browserTheme } from "./theme.js";
+import { readerTimes } from "./time.js";
 
 const day = 86400;
 /**
@@ -23,11 +24,11 @@ const deadline = `(unixepoch()/${day}+8)*${day}`;
 /** The last day on which an administrator can reopen a team closed at `closed`. */
 const lastDay = (closed = Math.floor(Date.now() / 1000)) =>
 	(Math.floor(closed / day) + 7) * day;
-const calendar = (seconds: number) =>
+const calendar = (seconds: number, timeZone = "UTC") =>
 	new Date(seconds * 1000).toLocaleDateString("en-US", {
 		month: "long",
 		day: "numeric",
-		timeZone: "UTC",
+		timeZone,
 	});
 
 interface Closure {
@@ -273,11 +274,12 @@ async function shutOut(
 				numbers && {
 					numbers,
 					who: person?.name ?? "An administrator",
-					closed: row.closed,
+					closed: calendar(row.closed, readerTimes(request).zone),
 					until: row.erases - day,
 				}
 			}
 		/>,
+		{ title: "This team is closed" },
 	).replace("</head>", typographyLink + "</head>");
 	const response = new Response(request.method === "HEAD" ? null : body, {
 		headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
@@ -439,7 +441,7 @@ export function CloseTeam({
 function TeamClosed({
 	admin,
 }: {
-	admin?: { numbers: Holdings; who: string; closed: number; until: number };
+	admin?: { numbers: Holdings; who: string; closed: string; until: number };
 }) {
 	return (
 		<div class="tp account" data-screen="signin">
@@ -454,7 +456,7 @@ function TeamClosed({
 				{admin ? (
 					<>
 						<p>
-							{admin.who} deleted it on {calendar(admin.closed)}. Members and
+							{admin.who} deleted it on {admin.closed}. Members and
 							visitors can’t open anything.
 						</p>
 						<div class="date">

@@ -1,5 +1,6 @@
-// What surrounds every page: the focus outline in the menu and the footer.
-// Also the Starred page, whose heading takes the place of the team's.
+// What surrounds every page: the focus outline in the menu, the footer and the
+// zone of all times. Also the Starred page, whose heading takes the place of
+// the team's.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -147,6 +148,29 @@ const tests = {
 			assert.doesNotMatch(await page.content(), /site-footer|Takazudo/);
 		} finally {
 			await db.prepare("UPDATE tp_public_site SET enabled=1").run();
+		}
+	},
+
+	async "times follow the zone of the browser"() {
+		for (const [who, path] of [
+			["guest", "/"],
+			["admin", paths.feed],
+		]) {
+			const page = await open(who, path, { timezoneId: "Asia/Tokyo" });
+			const zones = () =>
+				page
+					.locator("main time")
+					.evaluateAll((nodes) =>
+						nodes.map((node) => node.title.split(" ").at(-1)),
+					);
+			// The first page knows only the place of the request.
+			assert.deepEqual([...new Set(await zones())], ["UTC"], who);
+			await page.getByLabel("Sort posts").selectOption("oldest");
+			await page.waitForURL(/sort=oldest/);
+			await page.waitForFunction(() =>
+				document.querySelector("main time")?.title.endsWith(" GMT+9"),
+			);
+			assert.deepEqual([...new Set(await zones())], ["GMT+9"], who);
 		}
 	},
 

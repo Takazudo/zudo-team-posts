@@ -24,6 +24,7 @@ import { publicReading } from "./publication.js";
 import { reservedName } from "./studio.js";
 import { type RevokedRow, revokedPath } from "./members.js";
 import { memberFrame, pagePolicy, settingsViews } from "./shell.js";
+import { readerTimes } from "./time.js";
 import { isKept, script, styleAsset, typographyLink } from "./assets.js";
 import { navigationCode, paths, preferenceHash, searchCode } from "./writerbundle.js";
 
@@ -66,6 +67,7 @@ import {
 	type AccountError,
 	type AccountProps,
 	accountSettings,
+	accountTitle,
 	codeScript,
 	colors,
 	errors,
@@ -326,6 +328,7 @@ async function renderAccount(
 		sent: (!me || step === "reset") && !error && url.searchParams.has("sent"),
 		invitations: list,
 		mails,
+		times: readerTimes(request),
 		invitationCancelled: me?.role === "admin" && notice === "cancelled",
 		invitationAccepted: me?.role === "admin" && notice === "accepted",
 		feedback: error
@@ -347,10 +350,17 @@ async function renderAccount(
 				}
 			: null,
 	};
+	const title = accountTitle(props);
 	let response =
 		me && frame
-			? frame.render(accountSettings(props, me), { status })
-			: html(page((custom ?? teamViews.account)(props)), status);
+			? frame.render(accountSettings(props, me), { title, status })
+			: html(
+					page((custom ?? teamViews.account)(props), {
+						title,
+						origin: env.BETTER_AUTH_URL,
+					}),
+					status,
+				);
 	response = new Response(
 		(await response.text()).replace(
 			"</body>",
@@ -431,7 +441,11 @@ async function settings(
 		if (!left || url.search || (await identity(request, env)))
 			return renderAccount(views, request, env);
 		const open = await publicReading(env);
-		return html(page(AccountDeleted({ posts: left, open: !!open })));
+		return html(
+			page(AccountDeleted({ posts: left, open: !!open }), {
+				title: "Your account is deleted",
+			}),
+		);
 	}
 	if (request.method !== "POST") return reply(405);
 	if (
@@ -798,7 +812,7 @@ async function answer(
 			} else {
 				// Visitors get the public feed here once an admin turns it on.
 				const open = await guest(
-					new Request(new URL("/public" + url.search, url)),
+					new Request(new URL("/public" + url.search, url), request),
 					env,
 				);
 				if (open.status !== 404) {

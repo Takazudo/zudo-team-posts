@@ -203,7 +203,9 @@ function form(
 	extra: Record<string, string> = {},
 ) {
 	return new Response(
-		request.method === "HEAD" ? null : page(gateView({ back, message })),
+		request.method === "HEAD"
+			? null
+			: page(gateView({ back, message }), { title: "Site password" }),
 		{
 			status,
 			headers: {

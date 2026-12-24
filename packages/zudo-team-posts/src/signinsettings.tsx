@@ -148,6 +148,6 @@ export async function signInSettings(
 				</form>
 			</section>
 		</div>,
-		problem ? { status: 409 } : undefined,
+		{ title: "Sign-in settings", status: problem ? 409 : undefined },
 	);
 }

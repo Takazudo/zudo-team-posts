@@ -15,6 +15,7 @@ import {
 	connectionCodeError,
 	connectionSignIn,
 	errors,
+	pageTitle,
 } from "./account.js";
 import { passwordSignIn, signInMethods } from "./signin.js";
 import { gateMessages, mcpSignInAllowed, type SiteAccess } from "./gate.js";
@@ -29,6 +30,7 @@ import {
 } from "./registry.js";
 import { requestLanguage } from "./mail.js";
 import { memberFrame, plainFrame, problemPage } from "./shell.js";
+import { readerTimes } from "./time.js";
 const resources = ["/api/mcp", "/api/v1"];
 const offlineAccess = "offline_access";
 const tokenLife = 900000;
@@ -106,7 +108,7 @@ const escapeHtml = (value: string) =>
 		.replaceAll('"', "&quot;");
 function page(title: string, body: string, status = 200) {
 	return new Response(
-		`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>${brandHead}<link rel="stylesheet" href="/team.css"><body><div class="tp account"><header><span class="line">${renderToString(StudioMark())} zudo-team-posts</span></header><main class="flex"><h1>${title}</h1>${body}</main></div></body></html>`,
+		`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle(title)}</title>${brandHead()}<link rel="stylesheet" href="/team.css"><body><div class="tp account"><header><span class="line">${renderToString(StudioMark())} zudo-team-posts</span></header><main class="flex"><h1>${title}</h1>${body}</main></div></body></html>`,
 		{
 			status,
 			headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
@@ -201,7 +203,9 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 				{ href: "/connections", label: "Back to connections" },
 			),
 		);
-	if (current && !post) return framed(connectionDetails(render, current));
+	const times = readerTimes(request);
+	if (current && !post)
+		return framed(connectionDetails(render, times, current));
 	if (current) {
 		const result = await db
 			.prepare("DELETE FROM tp_connections WHERE id=? AND member=?")
@@ -213,6 +217,7 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 		connectionList(
 			render,
 			member,
+			times,
 			rows.filter((c) => c !== current),
 			{
 				focus: post ? null : params.get("focus"),

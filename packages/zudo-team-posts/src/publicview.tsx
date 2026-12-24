@@ -1,5 +1,5 @@
 import { typographyLink } from "./assets.js";
-import { page } from "./account.js";
+import { type Head, page } from "./account.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { ThemeButton, ThemeDialog } from "./theme.js";
 import { Elements } from "./blocks.js";
@@ -11,7 +11,6 @@ import {
 	Hero,
 	OutlineDisclosure,
 	OutlineRail,
-	timestamp,
 	transitions,
 } from "./feedview.js";
 import { SiteFooter } from "./footer.js";
@@ -33,6 +32,7 @@ import {
 import { SearchField, SearchPanel, searchResults } from "./search.js";
 import { BackLink, type PendingFrame, problemPage } from "./shell.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
+import { readerTimes } from "./time.js";
 import { articleView } from "./view.js";
 import { navigationHash, searchHash } from "./writerbundle.js";
 
@@ -73,10 +73,11 @@ export async function publicSettings(
 	}>();
 	if (!site) return error(503);
 	const count = site.posts + (site.posts === 1 ? " post" : " posts");
+	const title = "Public reading";
 	return shell(
 		<div class="notifications public-settings">
 			<BackLink href="/?view=team" label="Team settings" />
-			<h1>Public reading</h1>
+			<h1>{title}</h1>
 			<section class="box">
 				<h2>{site.enabled ? "Public" : "Members only"}</h2>
 				<p>
@@ -120,6 +121,7 @@ export async function publicSettings(
 				</form>
 			</section>
 		</div>,
+		{ title },
 	);
 }
 const headers = {
@@ -230,7 +232,8 @@ function guestShell(
 		screen,
 		outline = false,
 		q = "",
-	}: { screen: string; outline?: boolean; q?: string },
+		...head
+	}: Head & { screen: string; outline?: boolean; q?: string },
 ) {
 	return page(
 		<div
@@ -313,6 +316,7 @@ function guestShell(
 			</main>
 			<SiteFooter />
 		</div>,
+		head,
 	)
 		.replace(
 			"</head>",
@@ -352,7 +356,8 @@ export async function guest(request: Request, env: Bindings) {
 		});
 	try {
 		const { pathname: path, searchParams: params } = new URL(request.url),
-			db = env.DB;
+			{ DB: db, BETTER_AUTH_URL: origin } = env,
+			times = readerTimes(request);
 		if (path === "/public") {
 			if (!(await publicReading(env))) return fail();
 			const panel = params.has("panel");
@@ -370,12 +375,14 @@ export async function guest(request: Request, env: Bindings) {
 					topic: params.get("topic") ?? "",
 					href: article,
 					credit,
+					times,
 				});
 				return new Response(head ? null : found.body, {
 					headers: { ...headers, ...Object.fromEntries(found.headers) },
 				});
 			}
 			const searching = !!q.trim();
+			const title = searching ? `Results for “${q.trim()}”` : "";
 			const team = await db
 				.prepare(
 					"SELECT count(DISTINCT p.owner) people,count(DISTINCT p.companion) agents FROM " +
@@ -405,7 +412,7 @@ export async function guest(request: Request, env: Bindings) {
 					<FeedControls
 						action="/public"
 						params={params}
-						title={searching ? `Results for “${q.trim()}”` : "Team feed"}
+						title={title || "Team feed"}
 						clear={searching ? clearSearch("/public", params) : undefined}
 						stars={false}
 					/>
@@ -416,7 +423,7 @@ export async function guest(request: Request, env: Bindings) {
 								<article>
 									<div class="line">
 										{credit(p)}
-										{timestamp(p.recorded)}
+										{times.timestamp(p.recorded)}
 									</div>
 									<h3>
 										<a href={article(p.id)}>{p.title}</a>
@@ -450,6 +457,8 @@ export async function guest(request: Request, env: Bindings) {
 				{
 					screen: "feed",
 					q,
+					title,
+					origin,
 				},
 			);
 		}
@@ -480,7 +489,7 @@ export async function guest(request: Request, env: Bindings) {
 						</p>
 						<h1>{post.title}</h1>
 						<div class="line article-byline">
-							{credit(post)} {timestamp(post.recorded)}
+							{credit(post)} {times.timestamp(post.recorded)}
 						</div>
 						<OutlineDisclosure outline={outline} />
 						<p class="intro">{post.summary}</p>
@@ -490,7 +499,13 @@ export async function guest(request: Request, env: Bindings) {
 					</div>
 					<OutlineRail outline={outline} />
 				</>,
-				{ screen: "article", outline: outline.length > 0 },
+				{
+					screen: "article",
+					outline: outline.length > 0,
+					title: post.title,
+					origin,
+					article: { path, summary: post.summary },
+				},
 			);
 		}
 		const image = path.match(

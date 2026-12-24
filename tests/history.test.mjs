@@ -190,3 +190,38 @@ test("history restore enforces POST, origin, revision and editing rights", async
 		/id="save-title"/,
 	);
 });
+
+test("a version says who can read it now, and only known notices show", async (t) => {
+	const f = await historyFixture();
+	t.after(() => f.mf.dispose());
+	const read = async (query) => {
+		const response = await fetch(f.url.href + "?view=history&id=" + f.id + query, {
+			headers: { cookie: f.cookies.admin, accept: "text/html" },
+		});
+		assert.equal(response.status, 200, query);
+		return response.text();
+	};
+	const audience = async (at) => {
+		const html = await read("&at=" + at);
+		const [, line] = html.match(/<p class="line audience">(.*?)<\/p>/s);
+		return line
+			.replace(/<svg.*?<\/svg>/gs, "")
+			.replace(/<span class="topic">.*?<\/span>/, "")
+			.trim();
+	};
+	const nobodyElse = "Only you and co-editors";
+	assert.equal(await audience("v4"), "Team only");
+	assert.equal(await audience("v3"), nobodyElse);
+	assert.equal(await audience("draft"), nobodyElse);
+	await f.db.prepare("UPDATE tp_public_site SET enabled=1").run();
+	assert.equal(
+		await audience("v4"),
+		`<a href="/public/articles/${f.id}">Public</a>`,
+	);
+	assert.equal(await audience("v3"), nobodyElse);
+	assert.equal(await audience("draft"), nobodyElse);
+
+	assert.match(await read("&notice=saved"), /Checkpoint saved\./);
+	for (const notice of ["toString", "constructor", "__proto__", "none"])
+		assert.doesNotMatch(await read("&notice=" + notice), /history-notice/);
+});
