@@ -28,6 +28,8 @@ export default defineConfig({
 				: { ASSETS: bindings.assets() }),
 			DB: bindings.d1({ id: target.database }),
 			MEDIA: bindings.r2({ name: target.bucket }),
+			ARTIFACTS: bindings.artifacts({ namespace: target.artifacts }),
+			ARTIFACTS_NAMESPACE: bindings.text(target.artifacts),
 			...(target.disabled
 				? {}
 				: { MAIL: bindings.worker({ worker: target.mail }) }),

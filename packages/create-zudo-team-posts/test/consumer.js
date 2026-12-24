@@ -485,7 +485,8 @@ try {
  const get=(path,accept="text/html")=>fetch(new URL(path,url),{headers:{Accept:accept},redirect:"manual"});
  assert.equal((await get("/","application/json")).status,401);
  assert.equal((await get("/")).status,303);
- assert.equal((await get("/ready")).status,204);
+ // Its configuration has no Artifacts namespace yet.
+ assert.equal((await get("/ready")).status,503);
  assert.equal((await get("/team.css","text/css")).status,200);
  const gate=await get("/__site-gate");
  assert.equal(gate.status,404);
@@ -515,7 +516,7 @@ try {
  import assert from "node:assert/strict";
  const config=JSON.parse(readFileSync(".cloudflare/output/v1/workers/default/worker.config.json"));
  assert.equal(config.assets.runWorkerFirst,true);
- assert.deepEqual(Object.keys(config.env).sort(),["DB","MEDIA","SITE_ASSETS","SITE_GATE","SITE_GATE_LIMIT","SITE_PASSWORD"]);
+ assert.deepEqual(Object.keys(config.env).sort(),["ARTIFACTS","ARTIFACTS_NAMESPACE","DB","MEDIA","SITE_ASSETS","SITE_GATE","SITE_GATE_LIMIT","SITE_PASSWORD"]);
  assert.deepEqual(config.env.SITE_PASSWORD,{type:"secret"});
  const vars=readFileSync(".dev.vars","utf8");
  async function check(password){
@@ -561,35 +562,10 @@ try {
 	const mcpGate = new URL("../../../tests/mcp-gate.test.mjs", import.meta.url);
 	console.log(await run("node", ["--test", fileURLToPath(mcpGate)], app));
 	writeFileSync(join(app, ".dev.vars"), vars, { mode: 0o600 });
-	// Opt in to Git history with the documented route sources, gate off again.
+	// Saved versions are copied to Git, gate off again.
 	writeFileSync(
 		join(app, "cloudflare.config.ts"),
 		current["cloudflare.config.ts"],
-	);
-	await run(
-		"npm",
-		[
-			"install",
-			"--no-audit",
-			"--no-fund",
-			"--ignore-scripts",
-			"@takazudo/zudo-artifacts-store@0.1.1",
-		],
-		app,
-	);
-	await run(
-		"node",
-		[
-			"--input-type=module",
-			"-e",
-			`
- import {writeFileSync} from "node:fs";
- import {gitRouteSource,routeSource} from "@takazudo/zudo-team-posts/routes";
- writeFileSync("pages/index.tsx",routeSource("home",{gitHistory:true}));
- writeFileSync("pages/git.tsx",gitRouteSource);
- `,
-		],
-		app,
 	);
 	for (const task of ["routes:check", "typecheck", "build"])
 		await run("npm", ["run", task], app);
@@ -607,9 +583,27 @@ try {
  assert.equal((await get("/ready")).status,204);
  const access=await fetch(new URL("/git?action=access&id=x",url),{method:"POST",headers:{Origin:url.origin,Accept:"application/json"},redirect:"manual"});
  assert.equal(access.status,401);
+ const form=(action,values,cookie="")=>fetch(new URL("/account",url),{method:"POST",headers:{Origin:url.origin,Cookie:cookie},body:new URLSearchParams({action,...values}),redirect:"manual"});
+ await form("request",{email:"admin@example.test"});
+ const cookie=(await form("verify",{code:mf.messages.at(-1).code})).headers.get("set-cookie").split(";")[0];
+ await form("profile",{name:"Kit Vale"},cookie);
+ const db=await mf.getD1Database("DB");
+ const owner=await db.prepare("SELECT id FROM user").first("id");
+ await db.batch([
+  db.prepare("INSERT INTO tp_posts(id,owner,client) VALUES('p',?,'')").bind(owner),
+  db.prepare("INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live) VALUES('p',1,?,'T','S','P','B','[]',0)").bind(owner),
+ ]);
+ const team=async()=>(await fetch(new URL("/?view=team",url),{headers:{Accept:"text/html",Cookie:cookie}})).text();
+ const until=Date.now()+20000;
+ while(!/Every saved version is copied and checked \\(1\\)/.test(await team())){
+  if(Date.now()>until)assert.fail("Not copied in time: "+(await team()).match(/[^>]*saved version[^<]*/));
+  await new Promise(done=>setTimeout(done,200));
+ }
  }finally{await mf.dispose()}
  `,
 	);
+	// The checks above left members and posts of their own.
+	rmSync(join(app, ".local"), { recursive: true, force: true });
 	await run("node", ["git.mjs"], app);
 	assert.equal(writes, 0);
 	console.log("External consumer passed, zero registry writes");

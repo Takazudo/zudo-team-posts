@@ -4,6 +4,7 @@ export const fixture = {
 	origin: "https://isolated.example.test",
 	database: "00000000-0000-4000-8000-000000000001",
 	bucket: "tp-isolated-media",
+	artifacts: "tp-isolated-artifacts",
 	bootstrap: true,
 	sender: "sender@example.test",
 	recipient: "admin@example.test",
@@ -13,6 +14,7 @@ export const fixture = {
 		origin: "https://production.example.test",
 		database: "00000000-0000-4000-8000-000000000002",
 		bucket: "production-media",
+		artifacts: "production-artifacts",
 	},
 };
 const domain = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -42,6 +44,7 @@ export const firstInstall = {
 	origin: fixture.origin,
 	database: fixture.database,
 	bucket: fixture.bucket,
+	artifacts: fixture.artifacts,
 	bootstrap: false,
 	mailMode: "disabled",
 	production: { status: "absent" },
@@ -99,12 +102,13 @@ export function validate(input, synthetic = false) {
 		origin,
 		database,
 		bucket,
+		artifacts,
 		bootstrap,
 		sender,
 		recipient,
 		production,
 	} = t;
-	const names = [app, mail, bucket];
+	const names = [app, mail, bucket, artifacts];
 	const envelope = disabled ? [] : [sender, recipient];
 	if (
 		(googleSignIn && disabled) ||
@@ -119,7 +123,7 @@ export function validate(input, synthetic = false) {
 				typeof n !== "string" ||
 				!/^tp-isolated-[a-z0-9-]{1,48}[a-z0-9]$/.test(n),
 		) ||
-		new Set(names).size !== 3 ||
+		new Set(names).size !== names.length ||
 		typeof database !== "string" ||
 		!uuid.test(database) ||
 		!canonical(origin) ||

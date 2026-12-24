@@ -1,3 +1,7 @@
+# Unreleased
+
+**An Artifacts namespace is now needed.** The generated app has the bindings `ARTIFACTS` and `ARTIFACTS_NAMESPACE` and the page `pages/git.tsx`, and copies every saved version to Git. The local preview keeps its repositories in `.local/state`. An existing app needs these changes to `cloudflare.config.ts`, `local.mjs`, `pages/index.tsx` and `pages/git.tsx`, and migration 0017.
+
 # 0.17.0
 
 Generate a private app pinned to runtime 0.17.0, where members can delete their account and administrators the team, and migrations 0015 and 0016. The template is otherwise unchanged. An existing app needs a new build, and the two entries if its `local.mjs` still has its own list of migrations.

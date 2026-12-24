@@ -101,6 +101,8 @@ for (const patch of [
 	{ origin: "https://isolated.example.test/path" },
 	{ app: fixture.mail },
 	{ bucket: "production" },
+	{ artifacts: "production" },
+	{ artifacts: fixture.bucket },
 	{ database: undefined },
 	{ bootstrap: null },
 	{ recipient: "" },
@@ -128,6 +130,8 @@ assert.deepEqual(app.domains, ["isolated.example.test"]);
 assert.deepEqual(app.env, {
 	DB: { type: "d1", id: fixture.database },
 	MEDIA: { type: "r2", name: fixture.bucket },
+	ARTIFACTS: { type: "artifacts", namespace: fixture.artifacts },
+	ARTIFACTS_NAMESPACE: { type: "text", value: fixture.artifacts },
 	...(disabled ? {} : { MAIL: { type: "worker", worker: mail.name } }),
 	...(gated
 		? {
@@ -317,6 +321,7 @@ const mf = new Miniflare(
 		})),
 		d1Databases: ["DB"],
 		r2Buckets: ["MEDIA"],
+		artifacts: { ARTIFACTS: { namespace: fixture.artifacts } },
 		assets: {
 			directory,
 			binding: gated ? "SITE_ASSETS" : "ASSETS",
@@ -337,6 +342,7 @@ const mf = new Miniflare(
 			: {}),
 		bindings: {
 			BETTER_AUTH_URL: fixture.origin,
+			ARTIFACTS_NAMESPACE: fixture.artifacts,
 			...(gated ? { SITE_GATE: "password", SITE_PASSWORD: gatePassword } : {}),
 			...(google
 				? {

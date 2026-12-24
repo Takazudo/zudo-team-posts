@@ -15,7 +15,7 @@ bash "$HOME/.codex/scripts/heavy-guard.sh" -- node ops/isolated/build.mjs --fixt
 ```
 
 On machines without the shared guard, run both Node commands directly.
-The script generates the installed runtime's three SSR route wrappers, compiles
+The script generates the installed runtime's SSR route wrappers, compiles
 the application and packages both Workers in mode `isolated`. It runs only
 `cf deploy --prebuilt --mode isolated --dry-run` against synthetic build output.
 The CLI runs with a restricted environment and needs no credentials. No project
@@ -72,7 +72,8 @@ generated directory on success. Keep target.json and build manifests private.
 They contain resource identifiers. Supply secrets separately to the Worker.
 Never pass real artifacts to the fixture checks or publish build output.
 
-Supply distinct app, mail and bucket names beginning with `tp-isolated-`,
+Supply distinct names for the app, the mail Worker, the bucket and the
+Artifacts namespace (`artifacts`), each beginning with `tp-isolated-`,
 an exact HTTPS origin without port, path or trailing slash, and the dedicated
 D1 UUID. Reserve the mail name even when the adapter is disconnected.
 
@@ -81,7 +82,7 @@ D1 UUID. Reserve the mail name even when the adapter is disconnected.
 For a verified first installation set `"production":{"status":"absent"}` exactly.
 This is a positive declaration following account inventory review. Missing
 access or uncertainty cannot establish absence. If production exists, supply
-the complete production object with app, mail, bucket, database and origin as
+the complete production object with app, mail, bucket, artifacts, database and origin as
 shown in target.mjs. Never mix the two forms. Omitted fields, nulls, partial
 inventories, extra keys and exact overlaps fail validation. The offline check
 cannot identify aliases or verify the operator's declaration. Reconcile the
@@ -98,7 +99,7 @@ loopback example or a fixture artifact.
 
 | Check | Expected result |
 | --- | --- |
-| App | One approved domain, workersDev and previewUrls false, ASSETS, DB, MEDIA, BETTER_AUTH_URL and BETTER_AUTH_SECRET only |
+| App | One approved domain, workersDev and previewUrls false, ASSETS, DB, MEDIA, ARTIFACTS, ARTIFACTS_NAMESPACE, BETTER_AUTH_URL and BETTER_AUTH_SECRET only |
 | Mail | No domain, triggers or public previews, only MAIL_MODE=disabled, no OUTBOUND. No mail Worker installation needed. Its handler returns empty 503 before reading the request. |
 | GET / with JSON accept | 401 unauthorized |
 | GET / with HTML accept | 303 to /account?back=%2F |
