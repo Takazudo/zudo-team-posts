@@ -33,4 +33,4 @@ Baselines change only in a reviewed PR. Download the `visual-gallery-*` artifact
 
 ## Why not the existing harnesses
 
-`tests/public-visual.mjs` and the rehearsal pairs prove parity between two builds for a few routes and keep no baselines. The zudo-sg catalog renders component stories, not routed screens with data. This suite reuses `scripts/local.mjs` and the Studio pals fixture and leaves those checks unchanged.
+The rehearsal pairs prove parity between two builds for a few routes and keep no baselines. The zudo-sg catalog renders component stories, not routed screens with data. This suite reuses `scripts/local.mjs` and the Studio pals fixture and leaves those checks unchanged.
