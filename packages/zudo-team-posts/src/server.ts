@@ -214,7 +214,7 @@ async function renderAccount(
 		request.method === "GET" && url.searchParams.get("section") === "revoked";
 	const [list, members, revoked, mails, google, frame] = await Promise.all([
 		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
-		admin && !listing && !former && status < 409
+		admin && !listing && status < 409
 			? env.DB.prepare(
 					"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
 				)
