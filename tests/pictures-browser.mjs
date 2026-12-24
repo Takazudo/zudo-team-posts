@@ -1,9 +1,14 @@
 // Pictures in the editor, on the Assets page and for companions: which files
-// are taken, what is sent to the server and what the member is told.
+// are taken, what is sent to the server and what the member is told. And
+// pictures on pages that are read again: what is loaded, and what is not shown.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { worker } from "../scripts/local.mjs";
+import {
+	memberLifecycle,
+	memberMedia,
+} from "../packages/zudo-team-posts/dist/server.js";
+import { post, worker } from "../scripts/local.mjs";
 import {
 	agentClients,
 	people,
@@ -28,7 +33,7 @@ const as = (name, buffer, mimeType = mime[name.split(".").at(-1)]) => ({
 	buffer,
 });
 try {
-	await studioPals(mf);
+	const { cookies } = await studioPals(mf);
 	const helper = await quickSignIn(mf);
 	const origin = new URL(await mf.ready).origin;
 	async function open(who, path, options = {}) {
@@ -376,14 +381,14 @@ try {
 		assert.equal(request.size === file.buffer.length, label === "Same", label);
 		const image = kit.getByAltText(label, { exact: true });
 		await image.waitFor();
-		assert.deepEqual(
-			await image.evaluate(async (img) => {
-				await img.decode();
-				return [img.naturalWidth, img.naturalHeight];
-			}),
-			size,
-			label,
-		);
+		const [shown, stored] = await image.evaluate(async (img) => {
+			const full = new Image();
+			full.src = img.src.replace("&size=small", "");
+			await Promise.all([img.decode(), full.decode()]);
+			return [img, full].map((i) => [i.naturalWidth, i.naturalHeight]);
+		});
+		assert.deepEqual(stored, size, label);
+		assert.equal(Math.max(...shown), 192, label);
 	}
 	await form().getByLabel("Image label").fill("Refused");
 	for (const [file, message] of [
@@ -429,9 +434,145 @@ try {
 		.first()
 		.waitFor();
 
+	// Pages that are read again.
+	/** The pictures the page has asked for, and the bytes that came for each. */
+	const loaded = async (page) => {
+		await page.waitForLoadState("networkidle");
+		return page.evaluate(() =>
+			performance
+				.getEntriesByType("resource")
+				.filter(({ name }) => name.includes("view=media"))
+				.map(({ name, transferSize }) => ({
+					small: name.includes("size=small"),
+					bytes: transferSize,
+				})),
+		);
+	};
+	// Browsers count 300 bytes for an answer without a body.
+	const nothing = ({ bytes }) => bytes === 300;
+	await kit.goto(origin + "/?view=assets");
+	const library = await loaded(kit);
+	await kit.goto(origin + "/?view=write");
+	await kit.click("#assets");
+	await kit.getByRole("button", { name: "Photo" }).waitFor();
+	for (const list of [library, await loaded(kit)]) {
+		assert.equal(list.length, 6);
+		assert.ok(list.every(({ small }) => small));
+		assert.ok(list.every(nothing), JSON.stringify(list));
+	}
+
+	// A long article by one member, read by another.
+	const env = await mf.getBindings();
+	const author = new Request(origin, {
+		method: "POST",
+		headers: { origin, cookie: cookies.member },
+	});
+	const lifecycle = memberLifecycle(env, author);
+	const pictures = [];
+	const parts = [];
+	for (const part of [1, 2, 3, 4]) {
+		const file = new File([png({ width: 600, height: 900 })], "tall.png", {
+			type: "image/png",
+		});
+		pictures.push(await memberMedia(env, author).upload(file, "Tall"));
+		parts.push(
+			`## Part ${part}`,
+			`![Picture ${part}](asset:${pictures.at(-1)})`,
+			"Some more words. ".repeat(600),
+		);
+	}
+	const key = () => crypto.randomUUID();
+	const { id } = await lifecycle.sync(undefined, {
+		revision: 0,
+		fields: { title: "Tall", summary: "", topic: "", body: parts.join("\n\n") },
+		key: key(),
+	});
+	const { head, revision } = await lifecycle.draft(id);
+	await lifecycle.publish(id, { head, revision, key: key() });
+	const article = "/?view=post&id=" + id;
+	const reader = await open("editor", article);
+	const seen = reader.locator(".article-body img");
+	const all = () =>
+		seen.evaluateAll((images) => images.every((img) => img.naturalWidth));
+	const read = async () => {
+		for (const image of await seen.all()) {
+			await image.scrollIntoViewIfNeeded();
+			await image.evaluate((img) => img.decode());
+		}
+	};
+	const first = await loaded(reader);
+	assert.ok(first.length > 0 && first.length < 4, "loaded " + first.length);
+	assert.equal(await all(), false);
+	await read();
+	const complete = await loaded(reader);
+	assert.equal(complete.length, 4);
+	assert.ok(!complete.some(nothing), JSON.stringify(complete));
+	await reader.goto(origin + article);
+	await read();
+	const second = await loaded(reader);
+	assert.equal(second.length, 4);
+	assert.ok(second.every(nothing), JSON.stringify(second));
+
+	// Going back returns to the same line, however long the pictures take.
+	const last = reader.getByRole("heading", { name: "Part 4" });
+	const place = () => last.evaluate((node) => node.getBoundingClientRect().y);
+	await last.scrollIntoViewIfNeeded();
+	await reader.evaluate(() => scrollBy(0, 200));
+	const before = await place();
+	await reader.route("**/*view=media*", async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		await route.continue();
+	});
+	for (const leave of [
+		() => reader.getByRole("link", { name: "Team feed" }).first().click(),
+		() => reader.goto(origin + "/account"),
+	]) {
+		await leave();
+		await last.waitFor({ state: "detached" });
+		await reader.goBack();
+		await last.waitFor();
+		await reader.waitForFunction(
+			() => document.querySelectorAll(".article-body img")[3].naturalWidth,
+		);
+		assert.ok(Math.abs((await place()) - before) < 3, String(await place()));
+	}
+	await reader.unroute("**/*view=media*");
+
+	// Going back to a picture that the reader may not see any more shows nothing.
+	const picture = origin + "/?view=media&id=" + pictures[0];
+	const owner = await open("member", "/account");
+	const shown = (page) => page.evaluate(() => document.images.length);
+	for (const [page, end, steps] of [
+		[
+			reader,
+			async () => {
+				const { published } = await lifecycle.draft(id);
+				await lifecycle.withdraw(id, { published });
+			},
+			1,
+		],
+		[
+			owner,
+			async () => {
+				await owner.getByRole("button", { name: "Sign out" }).click();
+				await owner.getByRole("heading", { name: "Sign in" }).waitFor();
+			},
+			2,
+		],
+	]) {
+		await page.goto(picture);
+		await page.goto(origin + "/account");
+		await page.goBack();
+		assert.equal(await shown(page), 1);
+		await page.goForward();
+		await end();
+		for (let i = 0; i < steps; i++) await page.goBack();
+		assert.equal(await shown(page), 0);
+	}
+
 	assert.deepEqual(errors, []);
 	console.log(
-		"Passed pictures in the editor, on the Assets page and for companions.",
+		"Passed pictures in the editor, on the Assets page, for companions and on pages read again.",
 	);
 } finally {
 	await browser.close();

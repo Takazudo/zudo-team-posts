@@ -464,6 +464,21 @@ test("guest pages and images stay revocable behind the gate", async (t) => {
 	assert.equal(picture.status, 200);
 	assert.equal(picture.headers.get("content-type"), "image/png");
 	closed(picture);
+	/** Asks as a page does, with or without the tag of the browser's copy. */
+	const show = (cookie, tag) =>
+		request(origin, src, {
+			cookie,
+			headers: {
+				Accept: "image/*",
+				"Sec-Fetch-Dest": "image",
+				...(tag && { "If-None-Match": tag }),
+			},
+		});
+	const tag = (await show(gate)).headers.get("etag");
+	assert.equal((await show(gate, tag)).status, 304);
+	const locked = await show("", tag);
+	assert.equal(locked.status, 401);
+	closed(locked);
 	for (const path of ["/public", article, src]) {
 		const res = await read(path, "");
 		assert.equal(res.status, 401, path);
@@ -472,6 +487,7 @@ test("guest pages and images stay revocable behind the gate", async (t) => {
 	await change("disable", 1);
 	for (const path of ["/public", article, src])
 		assert.equal((await read(path)).status, 404, path);
+	assert.equal((await show(gate, tag)).status, 404);
 });
 
 test("a misconfigured gate fails closed", async (t) => {

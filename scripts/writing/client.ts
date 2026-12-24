@@ -1312,8 +1312,8 @@ function writer(root: HTMLElement, viewer: string) {
 				});
 				const img = element("img");
 				img.loading = "lazy";
-				img.src =
-					"/?view=media&size=small&id=" + encodeURIComponent(asset.id);
+				// The images page uses the same address, so both share a copy.
+				img.src = `/?view=media&id=${encodeURIComponent(asset.id)}&size=small`;
 				img.alt = "";
 				img.width = 40;
 				b.prepend(img);
