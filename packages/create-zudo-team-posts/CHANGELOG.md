@@ -1,4 +1,6 @@
-# Unreleased
+# 0.15.0
+
+Generate a private app pinned to runtime 0.15.0.
 
 `--help` explains each option with an example. Every refusal says which value was wrong, why, and what to do instead. The initializer stops before it writes anything when Node is too old, and says how to install pnpm when it is missing.
 

@@ -1,4 +1,6 @@
-# Unreleased
+# 0.15.0
+
+No migration is needed. Update the runtime and build the app again.
 
 Administrators confirm before they revoke access or give or take admin rights: the dialog says who it is about, what changes and what stays. A new "Revoked" list under Manage members restores access. The person returns as a member and signs in again; earlier sessions and connected apps stay ended. A custom `account` view gets the list as `revoked` on `/account?section=revoked` and restores with the action `restore`.
 
