@@ -119,12 +119,34 @@ async function capture(browser, mf) {
 	});
 	const page = await context.newPage();
 	page.setDefaultTimeout(6000);
+	// The email preview names its host, and the two installations differ in the port.
+	await page.route(/\/account\?mail=/, async (route) => {
+		const response = await route.fetch();
+		const body = await response.text();
+		await route.fulfill({
+			response,
+			body: body.replaceAll(new URL(url).host, "team.example.test"),
+		});
+	});
 	const frames = [];
 	async function snap(nativeSelect) {
 		await page.evaluate(() => document.fonts.ready);
 		await page.evaluate(() =>
 			Promise.all([...document.images].map((i) => i.decode())),
 		);
+		// A lazy email preview loads and paints only once its dialog is open.
+		for (const preview of await page.locator("iframe:visible").all()) {
+			const heading = preview.contentFrame().locator("h1");
+			const painted = () =>
+				heading.evaluate(
+					() =>
+						performance.getEntriesByName("first-contentful-paint").length > 0,
+				);
+			for (let i = 0; !(await painted()); i++) {
+				assert.ok(i < 100, "The email preview did not paint");
+				await page.waitForTimeout(50);
+			}
+		}
 		assert.ok(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth <= innerWidth,
