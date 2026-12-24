@@ -150,7 +150,7 @@ try {
 			.first();
 	const idOf = (p) => new URL(p.url()).searchParams.get("id");
 
-	// Personal settings: the General Vim toggle and the Editor tab share one store.
+	// Your account: the General Vim toggle and the Editor tab share one store.
 	await page.goto(url.href);
 	await page.getByRole("banner").getByRole("link", { name: "New post" }).click();
 	assert.equal(page.url(), endpoint);

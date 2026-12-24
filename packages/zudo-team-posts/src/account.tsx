@@ -120,9 +120,9 @@ export const errors = {
 		"Keep at least one administrator. Make another member an administrator before changing this role or revoking access.",
 	changed:
 		"Membership has changed. Review the current list before trying again.",
-	heir: "They could not sign in again as the only administrator. Ask them to connect Google in Personal settings first.",
+	heir: "They could not sign in again as the only administrator. Ask them to connect Google on their account page first.",
 	heirs:
-		"Nothing changed, because no other administrator could sign in again. Ask one of them to connect Google in Personal settings first.",
+		"Nothing changed, because no other administrator could sign in again. Ask one of them to connect Google on their account page first.",
 	profile:
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image. “Former member” is reserved.",
 	leave:
@@ -443,7 +443,7 @@ function Messages({
 					Google sign-in was not completed. Choose the Google account with your
 					team email address.
 					{(methods?.password || methods?.code) &&
-						" If that does not work, sign in another way and connect Google in Personal settings."}
+						" If that does not work, sign in another way and connect Google under “Your account”."}
 				</p>
 			)}
 			{feedback && (
@@ -476,7 +476,7 @@ function SiteAccess() {
 		</form>
 	);
 }
-/** The General section of Personal settings, for the member frame. */
+/** The General section of Your account, for the member frame. */
 export function accountSettings(
 	{
 		members,
@@ -514,14 +514,14 @@ export function accountSettings(
 				<output class="done-note">{roleChanged}</output>
 			)}
 			<div class="prefs-heading">
-				<h1>Personal settings</h1>
+				<h1>Your account</h1>
 				<form method="post" action="/account">
 					<button type="submit" class="outlined" name="action" value="logout">
 						Sign out
 					</button>
 				</form>
 			</div>
-			<nav class="pref-tabs" aria-label="Personal settings sections">
+			<nav class="pref-tabs" aria-label="Sections of your account">
 				<a href="/account" aria-current="page">
 					<Icon name="settings" />
 					General
@@ -569,7 +569,7 @@ export function accountSettings(
 				</label>
 			</section>
 			<script defer integrity={preferenceHash} src={paths.preference} />
-			<section class="box" aria-label="Connections">
+			<section class="box" aria-label="Connected apps">
 				<div class="setting-row">
 					<div>
 						<strong>Connected apps</strong>
@@ -654,7 +654,7 @@ export function accountTitle(props: AccountProps) {
 		? "Invitations"
 		: revoked
 			? "Revoked members"
-			: "Personal settings";
+			: "Your account";
 }
 // Signed in, this plain frame only stands in when the member frame is unavailable.
 function account(props: AccountProps) {

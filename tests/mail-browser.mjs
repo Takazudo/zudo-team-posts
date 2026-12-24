@@ -278,7 +278,7 @@ try {
 		// Signed in, the address is cleaned and nothing else happens.
 		await landing.goto(link);
 		await landing.waitForFunction(() => !location.hash);
-		assert.equal(await landing.locator("h1").innerText(), "Personal settings");
+		assert.equal(await landing.locator("h1").innerText(), "Your account");
 		assert.deepEqual(problems, []);
 		await visitor.close();
 		await context.close();
