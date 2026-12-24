@@ -320,6 +320,16 @@ export const plainFrame: Frame = (content, { status = 200 } = {}) =>
 		{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
 	);
 
+/** The link above a heading to the page it belongs to. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+	return (
+		<a class="back-link" href={href}>
+			<Icon name="chevron-left" />
+			{label}
+		</a>
+	);
+}
+
 /** A refusal inside the frame, or on a plain page when there is no frame. */
 export function problemPage<Page extends Response | Promise<Response>>(
 	frame: ((content: Content, options?: FrameOptions) => Page) | undefined,

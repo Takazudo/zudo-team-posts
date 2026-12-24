@@ -132,6 +132,7 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | invite | Admin only. One valid email up to 254 characters and optional `language`, `en` (default) or `ja`. New accounts enter as members. |
 | resend, cancel | Admin only. Confirm the opaque invitation id and expected status. Resend takes the same optional `language`. A stale generation or an expired cancellation returns 409. |
 | admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
+| restore | Admin only. Supply the id of someone whose access was revoked. They return as a member and sign in again. |
 | logout | No other fields. Returns to sign-in. |
 
 ### Themes

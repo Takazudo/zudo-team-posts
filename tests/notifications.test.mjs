@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
 import {
+	handle,
 	simulateNext,
 	FakeNotifications,
 	reconcileSimulation,
@@ -246,6 +247,32 @@ test("admin policy, first revision, lease fencing and simulated outcomes", async
 		),
 		"unavailable",
 	);
+	// Another host has neither the page nor the row that leads to it.
+	const elsewhere = async (path, method = "GET") => {
+		const other = "https://team.example.test";
+		const response = await handle(
+			new Request(other + path, {
+				method,
+				headers: {
+					cookie: "__Secure-" + admin,
+					origin: other,
+					accept: "text/html",
+				},
+			}),
+			{ ...env, BETTER_AUTH_URL: other },
+			"home",
+		);
+		return [response.status, await response.text()];
+	};
+	const [status, list] = await elsewhere("/?view=team");
+	assert.equal(status, 200);
+	assert.match(list, /Public reading/);
+	assert.doesNotMatch(list, /Slack/);
+	for (const method of ["GET", "POST"]) {
+		const [missing, page] = await elsewhere("/?view=slack", method);
+		assert.equal(missing, 404, method);
+		assert.doesNotMatch(page, /Slack/);
+	}
 	const timedOut = new FakeNotifications([]);
 	timedOut.send = () => {
 		throw new Error("simulated timeout");

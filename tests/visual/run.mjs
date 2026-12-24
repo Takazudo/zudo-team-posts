@@ -201,6 +201,17 @@ async function applyState(page, { state, query, layout }) {
 			.waitFor();
 		await page.waitForLoadState("networkidle");
 	}
+	if (state === "revoke") {
+		await page
+			.getByRole("button", { name: "Revoke access for Mina Sato" })
+			.click();
+		await page.getByRole("dialog", { name: "Revoke access?" }).waitFor();
+	}
+	if (state === "revoked")
+		// The access is revoked while the fixture is built, at the real time.
+		await page.locator("#members time").evaluate((time) => {
+			time.textContent = "Mar 14";
+		});
 	if (state === "theme") {
 		await page.getByRole("button", { name: "Appearance", exact: true }).click();
 		await page.getByRole("dialog", { name: "Appearance" }).waitFor();

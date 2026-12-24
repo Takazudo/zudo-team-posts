@@ -1,7 +1,7 @@
 import type { Bindings, Identity } from "./auth.js";
 import { Icon } from "./icons.js";
 import { channels, notificationPreview, type Policy } from "./notifications.js";
-import { type PendingFrame, problemPage } from "./shell.js";
+import { BackLink, type PendingFrame, problemPage } from "./shell.js";
 import { StudioMark } from "./studio.js";
 
 function SlackMark() {
@@ -61,9 +61,14 @@ export async function notificationSettings(
 			.first<Policy>()) ?? initial;
 	let draft = current;
 	const local = new URL(env.BETTER_AUTH_URL).hostname === "127.0.0.1";
+	// Nothing is delivered yet, so only the local test host has this page.
+	if (!team && !local)
+		return problemPage(shell, 404, "Not found", "This page doesn’t exist.", {
+			href: "/?view=team",
+			label: "Team settings",
+		});
 	if (request.method === "POST") {
 		if (team) return reject(405);
-		if (!local) return reject(403);
 		if (
 			request.headers.get("content-type")?.split(";")[0] !==
 			"application/x-www-form-urlencoded"
@@ -191,26 +196,28 @@ export async function notificationSettings(
 							<Icon name="users" /> Members
 						</a>
 					</div>
-					<div class="line">
-						<div>
-							<strong>
-								<SlackMark /> Slack notifications
-							</strong>
-							<em>Share a summary when a new post goes live.</em>
+					{local && (
+						<div class="line">
+							<div>
+								<strong>
+									<SlackMark /> Slack notifications
+								</strong>
+								<em>Share a summary when a new post goes live.</em>
+							</div>
+							<a
+								class="push"
+								aria-label={
+									current.enabled
+										? "Simulation enabled, Slack notifications"
+										: "Configure Slack notifications"
+								}
+								href="/?view=slack"
+							>
+								{current.enabled ? "Simulation enabled" : "Configure"}{" "}
+								<Icon name="chevron-right" />
+							</a>
 						</div>
-						<a
-							class="push"
-							aria-label={
-								current.enabled
-									? "Simulation enabled, Slack notifications"
-									: "Configure Slack notifications"
-							}
-							href="/?view=slack"
-						>
-							{current.enabled ? "Simulation enabled" : "Configure"}{" "}
-							<Icon name="chevron-right" />
-						</a>
-					</div>
+					)}
 					<div class="line">
 						<div>
 							<strong>Public reading</strong>
@@ -242,10 +249,9 @@ export async function notificationSettings(
 		);
 	return shell(
 		<div class="notifications">
-			<a href="/?view=team">‹ Team settings</a>
+			<BackLink href="/?view=team" label="Team settings" />
 			<h1>Slack notifications</h1>
 			<p>Send a short summary when a post is first published.</p>
-			{local ? (
 				<form action="/?view=slack" method="post">
 					<div class="controls">
 						<input
@@ -311,8 +317,8 @@ export async function notificationSettings(
 						<section class="notice">
 							<strong>Local simulation only. No messages go to Slack.</strong>
 							<p id="warning">
-								Everyone in a live channel could read the excerpt without a Team
-								Posts account. Changing settings cancels pending summaries.
+								Everyone in a live channel could read the excerpt without a
+								zudo-team-posts account. Changing settings cancels pending summaries.
 							</p>
 							<label>
 								<input
@@ -392,9 +398,6 @@ export async function notificationSettings(
 						</section>
 					</div>
 				</form>
-			) : (
-				<p>Simulation controls are available only on the local test host.</p>
-			)}
 		</div>,
 	);
 }

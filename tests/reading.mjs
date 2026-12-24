@@ -270,6 +270,7 @@ async function exerciseEnhancements(context, articles, url) {
 		const end = page.getByRole("link", { name: "Paging 12", exact: true });
 		await end.waitFor();
 		assert.equal(await page.locator(".posts article").count(), 12);
+		assert.equal(await auto.isVisible(), false, "nothing more to load");
 		await end.focus();
 		const y = await page.evaluate(() => scrollY);
 		assert.ok(y > 0);
@@ -283,8 +284,10 @@ async function exerciseEnhancements(context, articles, url) {
 		await page.goBack();
 		await end.waitFor();
 		await page.waitForFunction((y) => Math.abs(scrollY - y) < 5, y);
+		const oldest = url.href + "?view=feed&topic=Paging&sort=oldest";
+		await page.goto(oldest);
 		await auto.uncheck();
-		await page.goto(url.href + "?view=feed&topic=Paging&sort=oldest");
+		await page.goto(oldest);
 		assert.equal(await auto.isChecked(), false);
 		await more.focus();
 		assert.equal(await page.locator(".posts article").count(), 10);

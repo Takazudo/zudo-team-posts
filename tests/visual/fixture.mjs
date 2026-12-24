@@ -112,6 +112,7 @@ export async function visualFixture() {
 			connections: "/connections",
 			connection: "/connections?manage=fixture-mcp",
 			invitations: "/account?section=invitations",
+			revoked: "/account?section=revoked",
 			profile: `/?view=profile&id=${ids.member}`,
 			collection: `/?view=collection&id=${collection}`,
 			starred: "/?view=starred",

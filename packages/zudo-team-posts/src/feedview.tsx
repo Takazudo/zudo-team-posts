@@ -21,20 +21,20 @@ export const transitions =
 	'" integrity="' +
 	navigationHash +
 	'" defer data-zfb-transition-persist="tp-navigation"></script>';
-export function timestamp(recorded: number) {
+/** A time in short form, such as "5m ago", "in 5m" or "Mar 14". */
+export function day(recorded: number, before = "") {
 	const date = new Date(recorded * 1000);
-	const minutes = Math.max(
-		0,
-		Math.floor((Date.now() - date.getTime()) / 60000),
-	);
+	const minutes = Math.trunc((Date.now() - date.getTime()) / 60000);
+	const size = Math.abs(minutes);
+	const near = size < 60 ? size + "m" : Math.floor(size / 60) + "h";
 	const label =
-		minutes < 1
+		minutes === 0
 			? "Just now"
-			: minutes < 60
-				? minutes + "m ago"
-				: minutes < 1440
-					? Math.floor(minutes / 60) + "h ago"
-					: date.toLocaleDateString("en-US", {
+			: size < 1440
+				? minutes < 0
+					? "in " + near
+					: near + " ago"
+				: date.toLocaleDateString("en-US", {
 							month: "short",
 							day: "numeric",
 							timeZone: "UTC",
@@ -45,10 +45,11 @@ export function timestamp(recorded: number) {
 						});
 	return (
 		<time datetime={date.toISOString()} title={date.toUTCString()}>
-			·  {label}
+			{before + label}
 		</time>
 	);
 }
+export const timestamp = (recorded: number) => day(recorded, "·\u00a0 ");
 export function Hero({
 	people,
 	total,

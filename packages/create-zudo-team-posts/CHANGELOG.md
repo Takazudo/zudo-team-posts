@@ -1,5 +1,7 @@
 # Unreleased
 
+`--help` explains each option with an example. Every refusal says which value was wrong, why, and what to do instead. The initializer stops before it writes anything when Node is too old, and says how to install pnpm when it is missing.
+
 `local.mjs` applies the migration list of the runtime package. To get this in an existing app, copy the `migrations` import and the `migrate` function of the new `local.mjs`; later upgrades then need no edit there.
 
 # 0.14.0

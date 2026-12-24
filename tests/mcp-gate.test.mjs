@@ -617,7 +617,9 @@ test("a connection renews itself for 30 days and a stolen refresh token ends it"
 	const listing = async () =>
 		(await f.request("/connections", { cookie: f.joined })).text();
 	const until = new Date((await row(other)).ends).toISOString().slice(0, 10);
-	assert.ok((await listing()).includes("Expires: " + until));
+	assert.ok(
+		(await listing()).includes(`Expires: <time datetime="${until}`),
+	);
 	assert.ok((await listing()).includes(idOf(other)));
 	const kept = await open();
 	assert.ok(await row(other), "a new approval keeps renewable connections");

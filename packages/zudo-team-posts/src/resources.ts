@@ -54,7 +54,10 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		} catch {
 			/* Device preferences are optional. */
 		}
-		automatic.parentElement.hidden = false;
+		const offer = () => {
+			automatic.parentElement.hidden = !more || more.hidden;
+		};
+		offer();
 		let observer;
 		let loading = false;
 		let failed = false;
@@ -143,6 +146,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				remember();
 				if (link) more.href = link.href;
 				else more.hidden = true;
+				offer();
 				status.textContent =
 					count + " more posts loaded." + (link ? "" : " End of feed.");
 				return true;

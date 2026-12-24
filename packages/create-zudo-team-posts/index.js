@@ -15,6 +15,31 @@ import { fileURLToPath } from "node:url";
 const template = fileURLToPath(new URL("./template/v1/", import.meta.url));
 const reserved =
 	/^(con|prn|aux|nul|com[0-9]|lpt[0-9]|node_modules|favicon\.ico)(\.|$)/i;
+const example = "Use a new path below the current directory, such as my-team.";
+/** Why a destination can't be used, or null. */
+function problem(destination, parts) {
+	if (destination.startsWith("/") || /^[a-z]:/i.test(destination))
+		return "it is an absolute path";
+	if (destination.includes("\\")) return "it contains a backslash";
+	if (parts.includes("..") || parts.includes("."))
+		return 'it contains "." or ".."';
+	if (parts.includes("")) return "it has an empty part";
+	const name = parts.at(-1);
+	if (name.length > 214) return "its last part is longer than 214 characters";
+	for (const part of parts) {
+		if (reserved.test(part))
+			return JSON.stringify(part) + " is a reserved name";
+		if (!/^[-a-zA-Z0-9_][a-zA-Z0-9_. -]*$/.test(part) || /[. ]$/.test(part))
+			return JSON.stringify(part) + " has characters that are not safe here";
+	}
+	if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name))
+		return "its last part becomes the package name, so it must start with a letter or digit and have only letters, digits, dots, underscores and hyphens";
+	return null;
+}
+const exists = (path) =>
+	Error(
+		`Refusing existing path: ${path}. Nothing was changed. Choose another directory name.`,
+	);
 function plan(dir, name, files = new Map()) {
 	for (const item of readdirSync(dir, { withFileTypes: true })) {
 		const source = join(dir, item.name);
@@ -50,21 +75,19 @@ export function scaffold(
 	destination,
 	{ manager = "npm", install = true, git = true, signal } = {},
 ) {
-	if (!["npm", "pnpm"].includes(manager)) throw Error("Choose npm or pnpm");
+	if (!["npm", "pnpm"].includes(manager))
+		throw Error(
+			`Can’t use ${JSON.stringify(manager)} as the package manager. Choose npm or pnpm.`,
+		);
 	if (typeof destination !== "string")
-		throw Error("Expected a relative destination");
+		throw Error("Name the project directory. " + example);
 	const parts = destination.split("/");
 	const name = parts.at(-1).toLowerCase();
-	if (
-		!/^[a-z0-9][a-z0-9._-]{0,213}$/.test(name) ||
-		parts.some(
-			(part) =>
-				!/^[-a-zA-Z0-9_][a-zA-Z0-9_. -]*$/.test(part) ||
-				/[. ]$/.test(part) ||
-				reserved.test(part),
-		)
-	)
-		throw Error("Unsafe destination");
+	const reason = problem(destination, parts);
+	if (reason)
+		throw Error(
+			`Can’t create the project in ${JSON.stringify(destination)}: ${reason}. ${example}`,
+		);
 	const files = plan(template, name);
 	const target = resolve(destination);
 	const existing = new Map();
@@ -74,8 +97,7 @@ export function scaffold(
 		const path = join(parent, parts[missing]);
 		const info = lstatSync(path, { throwIfNoEntry: false });
 		if (!info) break;
-		if (path === target || !info.isDirectory())
-			throw Error("Refusing existing path: " + path);
+		if (path === target || !info.isDirectory()) throw exists(path);
 		existing.set(path, info);
 		parent = path;
 	}
@@ -94,8 +116,7 @@ export function scaffold(
 	}
 	function vacant() {
 		check();
-		if (lstatSync(first, { throwIfNoEntry: false }))
-			throw Error("Refusing existing path: " + first);
+		if (lstatSync(first, { throwIfNoEntry: false })) throw exists(first);
 	}
 	// Stage the entire missing suffix on the destination filesystem. No new
 	// ancestor becomes visible under its requested name until the final rename.
