@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { googleSimulation } from "../scripts/fixtures/google.mjs";
+import { clientNetwork } from "../packages/zudo-team-posts/dist/signin.js";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
 
 const mina = "mina@example.test";
@@ -204,6 +205,9 @@ test("signed in, the code for a password goes only to the member's own address",
 	await s.wait();
 	await s.send("reset-request", { email: "admin@example.test" }, member);
 	assert.equal(s.mf.messages.at(-1).email, mina);
+	const again = await s.send("reset-request", {}, member);
+	assert.equal(again.status, 409);
+	assert.match(await again.text(), /No new code was confirmed as sent/);
 	const page = await s.page("/account?step=reset&sent=1", member);
 	assert.match(page, /We sent a code to your team email address/);
 	assert.match(page, /autocomplete="new-password"/);
@@ -230,6 +234,19 @@ test("guessing stops after ten tries from one place, for that address only", asy
 	assert.ok(results.every(({ key }) => /^[a-f0-9]{64}$/.test(key)));
 	await s.db.prepare("UPDATE tp_sign_in_attempts SET tried=tried-900").run();
 	assert.equal((await attempt(mina, secret)).status, 303);
+});
+
+test("addresses of one IPv6 network count as one client", () => {
+	for (const [address, network] of [
+		["203.0.113.7", "203.0.113.7"],
+		["unknown", "unknown"],
+		["2001:DB8:0:12:a:b:c:d", "2001:db8:0:12"],
+		["2001:db8:0:12::1", "2001:db8:0:12"],
+		["2001:db8::12:0:0:0:1", "2001:db8:0:12"],
+		["2001:0db8::1", "2001:db8:0:0"],
+		["::1", "0:0:0:0"],
+	])
+		assert.equal(clientNetwork(address), network, address);
 });
 
 test("with email codes off, only invitations still use one", async (t) => {
@@ -316,10 +333,13 @@ test("Google signs a member in without connecting first when it vouches for the 
 test("an administrator cannot lock themselves out with Google alone", async (t) => {
 	const google = googleSimulation();
 	const s = await site(t, google);
+	await s.db.prepare("UPDATE user SET email='kit@gmail.com'").run();
 	const refused = await s.choose(["google"]);
 	assert.equal(refused.status, 409);
 	assert.match(await refused.text(), /You could not sign in again yourself/);
-	const { location, cookies } = await google.consent(s.mf, "admin", s.admin);
+	const { location, cookies } = await google.consent(s.mf, "admin", s.admin, {
+		email: "kit@gmail.com",
+	});
 	await fetch(location, {
 		headers: {
 			cookie: [s.admin, ...cookies.map((c) => c.split(";")[0])].join("; "),

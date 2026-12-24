@@ -5,6 +5,7 @@ import {
 	openSession,
 	validEmail,
 } from "./auth.js";
+import { passwordLimits } from "./signinview.js";
 
 /** The ways to sign in that an administrator can turn on for the whole site. */
 export interface SignInMethods {
@@ -63,13 +64,13 @@ export async function saveMethods(
 	const google = ready ? wanted.google : (await chosenMethods(env)).google;
 	if (!(wanted.password || wanted.code)) {
 		if (!ready || !wanted.google) return "none";
-		const own = await env.DB.prepare(
-			`SELECT email,EXISTS(SELECT 1 FROM account WHERE providerId='google' AND userId=user.id) connected
- FROM user WHERE id=?`,
+		// Only a connection proves that the credentials and the address both work.
+		const connected = await env.DB.prepare(
+			"SELECT 1 FROM account WHERE providerId='google' AND userId=?",
 		)
 			.bind(me.id)
-			.first<{ email: string; connected: number }>();
-		if (!own || !(own.connected || googleOwns(own.email))) return "locked";
+			.first();
+		if (!connected) return "locked";
 	}
 	const on = [
 		google && "google",
@@ -88,7 +89,6 @@ export async function saveMethods(
 	return null;
 }
 
-export const passwordLimits = { min: 12, max: 128 };
 export function validPassword(value: string) {
 	const length = Array.from(value).length;
 	return length >= passwordLimits.min && length <= passwordLimits.max;
@@ -144,6 +144,25 @@ async function attemptKey(env: Bindings, value: string) {
 		n.toString(16).padStart(2, "0"),
 	).join("");
 }
+/** One client may own a whole IPv6 /64, so its addresses count as one. */
+export function clientNetwork(address: string) {
+	if (!address.includes(":")) return address;
+	const [head = "", tail] = address.toLowerCase().split("::");
+	const start = head ? head.split(":") : [];
+	const end = tail ? tail.split(":") : [];
+	const groups =
+		tail === undefined
+			? start
+			: [
+					...start,
+					...Array(Math.max(0, 8 - start.length - end.length)).fill("0"),
+					...end,
+				];
+	return groups
+		.slice(0, 4)
+		.map((group) => group.replace(/^0+(?=.)/, ""))
+		.join(":");
+}
 /**
  * Counts an attempt before the password is checked. The limit for one account
  * from everywhere is high, so that a stranger cannot easily lock a member out.
@@ -186,7 +205,9 @@ export async function passwordSignIn(
 	const email = address.toLowerCase();
 	if (!validEmail(email) || !password || password.length > 1024)
 		return "password";
-	const client = request.headers.get("CF-Connecting-IP") ?? "unknown";
+	const client = clientNetwork(
+		request.headers.get("CF-Connecting-IP") ?? "unknown",
+	);
 	const forget = await admitAttempt(env, client, email);
 	if (!forget) return "limited";
 	const row = await env.DB.prepare(

@@ -1,5 +1,7 @@
 import { codeLife, lifetime } from "./mail.js";
-import { passwordLimits, type SignInMethods } from "./signin.js";
+import type { SignInMethods } from "./signin.js";
+
+export const passwordLimits = { min: 12, max: 128 };
 
 function GoogleMark() {
 	return (

@@ -101,6 +101,7 @@ export async function signInSettings(
 		<div class="notifications public-settings">
 			<BackLink href="/?view=team" label="Team settings" />
 			<h1>Sign-in</h1>
+			<p>The sign-in page offers only what is on here.</p>
 			{saved && <output>Saved. The sign-in page now offers these.</output>}
 			{problem && (
 				<p id="feedback" role="alert" tabindex={-1} autofocus>
@@ -109,7 +110,6 @@ export async function signInSettings(
 			)}
 			<section class="box">
 				<form method="post" action={address}>
-					<p>The sign-in page offers only what is on here.</p>
 					{names.map((name) => {
 						const { label, about } = rows[name];
 						return (

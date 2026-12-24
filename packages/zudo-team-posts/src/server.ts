@@ -288,7 +288,7 @@ async function renderAccount(
 					code: error,
 					message: errors[error],
 					target:
-						error === "code"
+						error === "code" || error === "passwordMail"
 							? "#code"
 							: error === "newPassword"
 								? "#new-password"
@@ -449,7 +449,7 @@ async function settings(
 							.first<{ email: string }>()
 					)?.email
 				: get("email").toLowerCase();
-			await issueCode(
+			const outcome = await issueCode(
 				env,
 				email ?? "",
 				requestLanguage(request),
@@ -459,6 +459,17 @@ async function settings(
 				false,
 				true,
 			);
+			// Guests always get the same answer. A member may know what happened.
+			if (me && outcome !== "accepted")
+				return renderAccount(
+					views,
+					request,
+					env,
+					"passwordMail",
+					outcome === "suppressed" ? 409 : 503,
+					back,
+					"reset",
+				);
 			return redirect(
 				"/account" + resetQuery + "&back=" + encodeURIComponent(back),
 			);
