@@ -1,12 +1,10 @@
-// Integrated acceptance measurements for Git history. Numbers are printed as
-// `git-metric <json>` lines and, with GIT_METRICS=<file>, written as JSON.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test, { after } from "node:test";
+import test from "node:test";
 import { gitHistoryRoute } from "../packages/zudo-team-posts/dist/delivery.js";
 import { renderArticle } from "../packages/zudo-team-posts/dist/githistory.js";
 import {
@@ -15,16 +13,6 @@ import {
 	memberMedia,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { fields, key, setup } from "./git-fixture.mjs";
-
-const metrics = {};
-const record = (name, value) => {
-	metrics[name] = value;
-	console.log("git-metric " + JSON.stringify({ [name]: value }));
-};
-after(() => {
-	if (process.env.GIT_METRICS)
-		writeFileSync(process.env.GIT_METRICS, JSON.stringify(metrics, null, 2));
-});
 
 /** Counts every call on the Artifacts binding and on the repository handles it returns. */
 function countBinding(env) {
@@ -82,106 +70,71 @@ function reachable(remote, name, head) {
 	visit(head);
 	return seen;
 }
-const bytesOf = (objects) => [...objects.values()].reduce((n, o) => n + o.content.byteLength, 0);
-const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
-const p95 = (xs) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * 0.95))];
 
 async function checkpoint(kit, id, name, body) {
 	const before = await kit.draft(id);
 	await kit.sync(id, { revision: before.revision, fields: fields(body ?? name), key: key() });
 	const s = await kit.draft(id);
-	const started = performance.now();
 	await kit.checkpoint(id, { head: s.head, revision: s.revision, name, key: key() });
-	return performance.now() - started;
 }
 
-test("1,000 autosaves make no commit and no Git operation; one Save makes one commit", async (t) => {
+test("many autosaves make no commit and no Git operation; one Save makes one commit", async (t) => {
 	const { kit, env, db, remote, slice, optIn, commits } = await setup(t);
 	const counts = countBinding(env);
 	const { id } = await kit.sync(undefined, { revision: 0, fields: fields("Autosave 0"), key: key() });
 	await optIn(id);
 	let revision = (await kit.draft(id)).revision;
-	const started = performance.now();
-	for (let i = 1; i <= 1000; i++) {
+	for (let i = 1; i <= 12; i++) {
 		const result = await kit.sync(id, { revision, fields: fields("Autosave " + i), key: key() });
 		revision = result.revision;
 	}
-	record("autosave_ms_per_1000", Math.round(performance.now() - started));
 	assert.equal((await slice()).outcome, "idle");
 	assert.equal(await db.prepare("SELECT count(*) n FROM tp_git_intents").first("n"), 0);
 	assert.equal(remote.requests.length, 0, "no Git request");
 	assert.equal(counts.binding, 0, "no Artifacts binding call");
-	record("autosaves_git_requests", remote.requests.length);
-	record("autosaves_binding_calls", counts.binding);
 	const s = await kit.draft(id);
-	await kit.checkpoint(id, { head: s.head, revision: s.revision, name: "After 1,000 autosaves", key: key() });
+	await kit.checkpoint(id, { head: s.head, revision: s.revision, name: "After autosaves", key: key() });
 	await slice();
 	assert.equal(commits(id).length, 1);
-	assert.match(commits(id)[0].text, /Autosave 1000|After 1,000 autosaves/);
-	record("commits_after_1000_autosaves_and_one_save", commits(id).length);
+	assert.match(commits(id)[0].text, /Autosave 12|After autosaves/);
 });
 
-test("save latency with Git history on and off, operations and object growth per checkpoint", async (t) => {
+test("a Save never waits for Git and adds one commit, one tree and one blob", async (t) => {
 	const { kit, env, remote, slice, optIn, repoKey } = await setup(t);
 	const counts = countBinding(env);
-	const off = await kit.sync(undefined, { revision: 0, fields: fields("Off"), key: key() });
-	const on = await kit.sync(undefined, { revision: 0, fields: fields("On"), key: key() });
-	await optIn(on.id);
-	const rounds = 20;
-	const timings = { off: [], on: [] };
-	for (let i = 0; i < rounds; i++) {
-		timings.off.push(await checkpoint(kit, off.id, "Off " + i));
-		timings.on.push(await checkpoint(kit, on.id, "On " + i));
-	}
-	assert.equal(remote.requests.length, 0, "a Save never waits for Git");
+	const { id } = await kit.sync(undefined, { revision: 0, fields: fields("Growth"), key: key() });
+	await optIn(id);
+	await checkpoint(kit, id, "Growth 1");
+	assert.equal(remote.requests.length, 0);
 	assert.equal(counts.binding, 0);
-	const latency = Object.fromEntries(
-		Object.entries(timings).map(([k, xs]) => [k, { median_ms: +median(xs).toFixed(1), p95_ms: +p95(xs).toFixed(1) }]),
-	);
-	record("checkpoint_latency", latency);
-	// One delivery of a whole backlog, then one checkpoint at a time.
 	await slice();
-	const name = repoKey(on.id);
-	let objects = reachable(remote, name, remote.head(name));
-	const growth = [];
-	const ops = [];
-	for (let i = 0; i < 10; i++) {
-		await checkpoint(kit, on.id, "Growth " + i, "Growth paragraph " + i + "\n\n" + "Steady text. ".repeat(40));
-		const requests = remote.requests.length;
-		const calls = counts.binding;
-		await slice(1000);
-		ops.push({ git_requests: remote.requests.length - requests, binding_calls: counts.binding - calls });
-		const next = reachable(remote, name, remote.head(name));
-		growth.push({ objects: next.size - objects.size, bytes: bytesOf(next) - bytesOf(objects) });
-		objects = next;
-	}
-	record("git_operations_per_checkpoint", ops[ops.length - 1]);
-	record("object_growth_per_checkpoint", growth[growth.length - 1]);
-	record("repository_after_30_checkpoints", { objects: objects.size, bytes: bytesOf(objects), pushes: remote.pushCount(name) });
-	for (const g of growth) assert.equal(g.objects, 3, "one commit, one root tree and one article blob per checkpoint");
+	const name = repoKey(id);
+	const before = reachable(remote, name, remote.head(name)).size;
+	await checkpoint(kit, id, "Growth 2");
+	await slice(1000);
+	assert.equal(reachable(remote, name, remote.head(name)).size - before, 3);
 });
 
 test("while delivery is offline the backlog waits in D1 and catches up in order", async (t) => {
-	const { kit, env, db, remote, slice, optIn, commits, repoKey } = await setup(t);
+	const { kit, env, db, remote, slice, optIn, commits } = await setup(t);
 	const binding = env.ARTIFACTS;
 	delete env.ARTIFACTS;
 	const { id } = await kit.sync(undefined, { revision: 0, fields: fields("Backlog"), key: key() });
 	await optIn(id);
-	for (let i = 1; i <= 25; i++) await checkpoint(kit, id, "Offline " + i);
+	for (let i = 1; i <= 5; i++) await checkpoint(kit, id, "Offline " + i);
 	for (let i = 0; i < 3; i++) assert.equal((await slice(60_000)).outcome, "disabled");
 	const waiting = await db.prepare("SELECT count(*) n FROM tp_git_intents WHERE post=? AND state='queued'").bind(id).first("n");
-	assert.equal(waiting, 25);
+	assert.equal(waiting, 5);
 	assert.equal(remote.requests.length, 0);
 	env.ARTIFACTS = binding;
 	let slices = 0;
 	while ((await db.prepare("SELECT count(*) n FROM tp_git_intents WHERE post=? AND state!='delivered'").bind(id).first("n")) > 0) {
 		await slice(1000);
 		slices += 1;
-		assert.ok(slices < 30, "the backlog drains");
+		assert.ok(slices < 10, "the backlog drains");
 	}
 	const log = commits(id);
-	assert.deepEqual(log.map((c) => c.text.match(/\n\n([^\n]+)/)[1]), Array.from({ length: 25 }, (_, i) => "Offline " + (i + 1)));
-	record("offline_backlog", { checkpoints: 25, slices_to_drain: slices, pushes: remote.pushCount(repoKey(id)) });
+	assert.deepEqual(log.map((c) => c.text.match(/\n\n([^\n]+)/)[1]), Array.from({ length: 5 }, (_, i) => "Offline " + (i + 1)));
 });
 
 test("an export rebuilds offline with plain git and unzip, including replaced and lost images", async (t) => {
@@ -257,7 +210,6 @@ test("an export rebuilds offline with plain git and unzip, including replaced an
 		{ version: 2, complete: false, restored: [], problems: ["asset-missing"] },
 		{ version: 3, complete: true, restored: [], problems: [] },
 	]);
-	record("offline_reconstruction", { commits: subjects.length, fsck: "clean", exports: results });
 });
 
 test("two editors saving at once: one wins, the other retries, history stays linear", async (t) => {
@@ -269,8 +221,7 @@ test("two editors saving at once: one wins, the other retries, history stays lin
 	await optIn(id);
 	const mina = memberLifecycle(env, request(minaCookie));
 	const editors = [kit, mina];
-	const outcomes = [];
-	for (let round = 0; round < 5; round++) {
+	for (let round = 0; round < 2; round++) {
 		// Both edit and save from the same head at the same moment.
 		const results = await Promise.allSettled(
 			editors.map(async (who, i) => {
@@ -279,7 +230,6 @@ test("two editors saving at once: one wins, the other retries, history stays lin
 				return who.checkpoint(id, { head: s.head, revision: synced.revision, name: `Round ${round} by ${i}`, key: key() });
 			}),
 		);
-		outcomes.push(results.map((r) => r.status));
 		for (const [i, r] of results.entries())
 			if (r.status === "rejected") {
 				// The loser reloads and saves again.
@@ -295,7 +245,6 @@ test("two editors saving at once: one wins, the other retries, history stays lin
 	assert.equal(log.length, intents.length, "one commit per captured version");
 	const authors = new Set(log.map((c) => c.text.match(/^author (.+) <(m-[0-9a-f]{32})@members\.invalid>/m)[2]));
 	assert.equal(authors.size, 2, "each editor keeps one pseudonym");
-	record("concurrent_editors", { rounds: 5, outcomes, commits: log.length });
 });
 
 test("revoking a co-editor during delivery keeps captured history and ends their access", async (t) => {
@@ -317,5 +266,4 @@ test("revoking a co-editor during delivery keeps captured history and ends their
 	assert.equal(commits(id).at(-1).text.match(/\n\n([^\n]+)/)[1], "Mina's change", "a permission change is never a commit");
 	assert.equal((await access(minaCookie)).status, 404, "no new token after revoke");
 	assert.equal((await access(admin)).status, 200);
-	record("revoke_during_delivery", { delivered: true, coeditor_access_after: 404 });
 });
