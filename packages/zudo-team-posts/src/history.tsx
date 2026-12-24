@@ -12,6 +12,8 @@ import {
 import { articleView } from "./view.js";
 import { Portrait } from "./studio.js";
 import type { page } from "./account.js";
+import type { PendingFrame } from "./shell.js";
+import { readerTimes } from "./time.js";
 
 type Ref = string;
 interface Point {
@@ -105,42 +107,6 @@ const notices = {
 	invalid:
 		"Name the checkpoint (1–100 characters), keep notes under 1,200 characters and fix any Markdown errors first.",
 } as const;
-const day = (at: number) =>
-	new Date(at * 1000).toLocaleDateString("en-US", {
-		month: "short",
-		day: "numeric",
-		year: "numeric",
-		timeZone: "UTC",
-	});
-function dayLabel(at: number, now: number) {
-	const label = day(at);
-	if (label === day(now)) return "Today";
-	if (label === day(now - 86400)) return "Yesterday";
-	const date = new Date(at * 1000);
-	return date.getUTCFullYear() === new Date(now * 1000).getUTCFullYear()
-		? date.toLocaleDateString("en-US", {
-				month: "short",
-				day: "numeric",
-				timeZone: "UTC",
-			})
-		: label;
-}
-const clock = (at: number) =>
-	new Date(at * 1000).toLocaleTimeString("en-GB", {
-		hour: "2-digit",
-		minute: "2-digit",
-		timeZone: "UTC",
-	});
-const stamp = (at: number | null) =>
-	at === null ? "Not yet synced" : day(at) + ", " + clock(at) + " UTC";
-function Time({ at }: { at: number }) {
-	const date = new Date(at * 1000);
-	return (
-		<time datetime={date.toISOString()} title={date.toUTCString()}>
-			{clock(at)}
-		</time>
-	);
-}
 const brief = (text: string, size: number) =>
 	[...text].length > size ? [...text].slice(0, size - 1).join("") + "…" : text;
 
@@ -393,28 +359,29 @@ export async function historyRequest(
 
 function Snapshot({
 	fields,
-	point,
+	audience,
+	written,
 	person,
 }: {
 	fields: Fields;
-	point: Point;
+	/** Who can read this version now. */
+	audience: Parameters<typeof page>[0];
+	written: string | null;
 	person: { id: string; name: string; image?: string } | null;
 }) {
 	return (
 		<div class="snapshot">
 			<div class="reading">
 				<p class="line audience">
-					{fields.topic && <span class="topic">{fields.topic}</span>}
-					<Icon name="lock" /> Team only
+					{fields.topic && <span class="topic">{fields.topic}</span>}{" "}
+					{audience}
 				</p>
 				<h1>{fields.title || "Untitled draft"}</h1>
 				{person && (
 					<div class="line article-byline">
 						<Portrait person={person} />
 						<bdi>{person.name}</bdi>
-						{point.at !== null && (
-							<span class="muted">· {stamp(point.at).replace(" UTC", "")}</span>
-						)}
+						{written && <span class="muted">· {written}</span>}
 					</div>
 				)}
 				{fields.summary && <p class="intro">{fields.summary}</p>}
@@ -431,12 +398,20 @@ export async function historyView(
 	request: Request,
 	env: Bindings,
 	me: Identity,
+	shell: PendingFrame,
+	publicTeam: Promise<boolean>,
 ) {
 	const params = new URL(request.url).searchParams;
 	const id = params.get("id") ?? "";
 	const lifecycle = memberLifecycle(env, request, me);
-	const { state, points, markers } = await collect(lifecycle, id);
+	const [{ state, points, markers }, open] = await Promise.all([
+		collect(lifecycle, id),
+		publicTeam,
+	]);
 	const now = Math.floor(Date.now() / 1000);
+	const times = readerTimes(request);
+	const stamp = (at: number | null) =>
+		at === null ? "Not yet synced" : times.stamp(at);
 	const published = state.published;
 	const toPublished =
 		params.get("compare") === "published" && published !== null;
@@ -637,7 +612,20 @@ export async function historyView(
 		body = (
 			<Snapshot
 				fields={selectedFields}
-				point={selected}
+				audience={
+					selected.version === null || selected.version !== published ? (
+						<>
+							<Icon name="lock" /> Only you and co-editors
+						</>
+					) : open ? (
+						<a href={"/public/articles/" + encodeURIComponent(id)}>Public</a>
+					) : (
+						<>
+							<Icon name="lock" /> Team only
+						</>
+					)
+				}
+				written={selected.at === null ? null : times.stamp(selected.at)}
 				person={person(selected)}
 			/>
 		);
@@ -814,7 +802,7 @@ export async function historyView(
 										<span class="event-meta">
 											<bdi>{m.name}</bdi>
 											<i />
-											<Time at={m.at} />
+											{times.clock(m.at)}
 										</span>
 									</span>
 								</span>
@@ -822,7 +810,7 @@ export async function historyView(
 						);
 					}
 					const p = item.point;
-					const date = dayLabel(p.at ?? now, now);
+					const date = times.day(p.at ?? now);
 					const heading = date !== previous;
 					previous = date;
 					const chosen = p === selected;
@@ -877,7 +865,7 @@ export async function historyView(
 											{p.at !== null && (
 												<>
 													<i />
-													<Time at={p.at} />
+													{times.clock(p.at)}
 												</>
 											)}
 											{pointMarker(p)}
@@ -909,11 +897,13 @@ export async function historyView(
 			</ol>
 		</>
 	);
-	const notice = params.get("notice") as keyof typeof notices | null;
-	const message = notice && notice in notices ? notices[notice] : null;
+	const notice = params.get("notice") ?? "";
+	const message = Object.hasOwn(notices, notice)
+		? notices[notice as keyof typeof notices]
+		: null;
 	const fieldsLabel = label(selected);
 	const selectedGlyph = glyph(selected);
-	return (
+	return shell(
 		<div
 			id="historyScreen"
 			class={(rows ? "rows " : "") + (list ? "is-list" : "")}
@@ -1046,6 +1036,7 @@ export async function historyView(
 					</form>
 				</dialog>
 			)}
-		</div>
+		</div>,
+		{ title: "History of " + (state.fields.title || "Untitled draft") },
 	);
 }

@@ -2,6 +2,7 @@ import type { Bindings } from "./auth.js";
 import { Icon } from "./icons.js";
 import { invitationLife, lifetime, type MailLanguage } from "./mail.js";
 import { type InvitationMails, MailChoice, MailView } from "./mailview.js";
+import type { Times } from "./time.js";
 
 const labels = {
 	pending: "Pending",
@@ -55,16 +56,6 @@ export async function invitations(db: Bindings["DB"], url: URL, admin: string) {
 	};
 }
 export type InvitationPage = Awaited<ReturnType<typeof invitations>>;
-function time(seconds: number) {
-	const date = new Date(seconds * 1000);
-	const iso = date.toISOString();
-	const today = iso.slice(0, 10) === new Date().toISOString().slice(0, 10);
-	return (
-		<time datetime={iso} title={date.toUTCString()}>
-			{iso.slice(today ? 11 : 0, 16).replace("T", " ")}
-		</time>
-	);
-}
 function handoff(row: Invitation) {
 	return row.handoff === "accepted"
 		? "Provider accepted"
@@ -78,7 +69,7 @@ const outcome = {
 	failed: "The mail service rejected this email, so it was not sent.",
 	unknown: "The mail service did not confirm this email. It may have arrived.",
 };
-function sent(row: Invitation, siteGate?: boolean) {
+function sent(row: Invitation, times: Times, siteGate?: boolean) {
 	const { language, subject, text } = row;
 	if (!language || !subject || !text) return null;
 	const id = "email-" + row.id;
@@ -109,7 +100,8 @@ function sent(row: Invitation, siteGate?: boolean) {
 				</div>
 				<div class="fields">
 					<p>
-						To <strong>{row.email}</strong> · {time(row.issued)} UTC
+						To <strong>{row.email}</strong> · {times.sent(row.issued)}
+						{times.utc}
 					</p>
 					<p>{outcome[row.handoff]}</p>
 					<MailView
@@ -210,7 +202,8 @@ export function InvitationList({
 	more,
 	page,
 	mails,
-}: InvitationPage & { mails?: InvitationMails }) {
+	times,
+}: InvitationPage & { mails?: InvitationMails; times: Times }) {
 	const link = (n: number) =>
 		invitationPath + "&status=" + status + "&page=" + n + "#members";
 	const count = rows[0]?.pending;
@@ -246,11 +239,11 @@ export function InvitationList({
 							<div>
 								<b>{row.email}</b>
 								<p>
-									{row.issuerName ?? "Administrator"} · {time(row.issued)}
+									{row.issuerName ?? "Administrator"} · {times.sent(row.issued)}
 								</p>
 								<p>{handoff(row)}</p>
 								{!!row.retry && row.status !== "accepted" && (
-									<p>Can resend at {time(row.issued + 60)}</p>
+									<p>Can resend at {times.sent(row.issued + 60)}</p>
 								)}
 							</div>
 							<div class="inv-state">
@@ -266,12 +259,12 @@ export function InvitationList({
 								) : (
 									<p>
 										{row.status === "pending" ? "Expires " : "At "}
-										{time(row.changed)}
+										{times.sent(row.changed)}
 									</p>
 								)}
 							</div>
 							<div class="inv-actions">
-								{sent(row, mails?.siteGate)}
+								{sent(row, times, mails?.siteGate)}
 								{!row.retry &&
 									row.status !== "accepted" &&
 									control(row, "resend", mails)}
@@ -302,10 +295,10 @@ export function InvitationList({
 				</div>
 			)}
 			<p class="inv-note">
-				Times are UTC. A code works for {lifetime(invitationLife)}. Accepted
-				means the person joined. Mail provider acceptance does not confirm
-				receipt. Only the latest invitation per address from the past 30 days is
-				shown.
+				{times.utc && "Times are UTC. "}A code works for{" "}
+				{lifetime(invitationLife)}. Accepted means the person joined. Mail
+				provider acceptance does not confirm receipt. Only the latest invitation
+				per address from the past 30 days is shown.
 			</p>
 		</div>
 	);

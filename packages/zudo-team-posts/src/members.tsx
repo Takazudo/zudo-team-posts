@@ -5,7 +5,7 @@ import {
 	type RosterRow,
 	stuck,
 } from "./administration.js";
-import { day } from "./feedview.js";
+import type { Times } from "./time.js";
 
 export const revokedPath = "/account?section=revoked";
 export type RevokedRow = Omit<MemberRow, "role"> & { revoked: number | null };
@@ -158,7 +158,13 @@ export function MemberList({
 		</div>
 	);
 }
-export function RevokedList({ rows }: { rows: readonly RevokedRow[] }) {
+export function RevokedList({
+	rows,
+	times,
+}: {
+	rows: readonly RevokedRow[];
+	times: Times;
+}) {
 	return rows.length ? (
 		<div class="box">
 			{rows.map((row) => (
@@ -167,7 +173,7 @@ export function RevokedList({ rows }: { rows: readonly RevokedRow[] }) {
 						<strong>{row.name}</strong>
 						<em>
 							{row.email}
-							{row.revoked !== null && <> · Revoked {day(row.revoked)}</>}
+							{row.revoked !== null && <> · Revoked {times.ago(row.revoked)}</>}
 						</em>
 					</div>
 					<Confirm member={row} change="restore" />

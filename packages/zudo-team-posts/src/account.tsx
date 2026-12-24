@@ -8,7 +8,12 @@ import { paths, preferenceHash } from "./writerbundle.js";
 import { StudioMark, Portrait } from "./studio.js";
 import { Icon } from "./icons.js";
 import type { Identity } from "./auth.js";
-import { invitationLife, lifetime, type MailLanguage } from "./mail.js";
+import {
+	escapeHtml,
+	invitationLife,
+	lifetime,
+	type MailLanguage,
+} from "./mail.js";
 import { HandOver, type RosterRow } from "./administration.js";
 import {
 	MemberList,
@@ -18,13 +23,16 @@ import {
 } from "./members.js";
 import { type InvitationMails, MailChoice } from "./mailview.js";
 import { ThemeSettings } from "./theme.js";
+import type { Times } from "./time.js";
 import {
 	CodeForm,
 	EmailCodeForm,
 	PasswordForm,
+	passwordHeading,
 	passwordLimits,
 	ResetPassword,
 	SignIn,
+	signInHeading,
 	SignInRows,
 } from "./signinview.js";
 import type { SignInMethods } from "./signin.js";
@@ -33,21 +41,48 @@ export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 	email: string;
 };
 export const colors = { pine: "#155c54", blue: "#3564a6", plum: "#883f80" };
-export const brandHead =
+const site = "zudo-team-posts";
+/** What a browser calls a page in its tabs and history. */
+export const pageTitle = (name = "") =>
+	escapeHtml(name ? `${name} · ${site}` : site);
+/** `origin` is the configured address: link previews ignore a relative one. */
+export const brandHead = (origin = "") =>
 	'<link rel="icon" href="/favicon.svg" type="image/svg+xml">' +
-	'<meta property="og:site_name" content="zudo-team-posts">' +
-	'<meta property="og:image" content="/img/social-card.png">' +
+	`<meta property="og:site_name" content="${site}">` +
+	`<meta property="og:image" content="${escapeHtml(origin)}/img/social-card.png">` +
 	'<meta property="og:image:width" content="1200">' +
 	'<meta property="og:image:height" content="630">' +
 	'<meta name="twitter:card" content="summary_large_image">' +
-	'<meta name="twitter:image" content="/img/social-card.png">';
-export function page(content: Parameters<typeof renderToString>[0]) {
+	`<meta name="twitter:image" content="${escapeHtml(origin)}/img/social-card.png">`;
+export interface Head {
+	/** The screen or post. Without it the page has only the site's name. */
+	title?: string;
+	/** Set on pages that a link preview can open without signing in. */
+	origin?: string;
+	/** For an article that anyone can read: what its links show. */
+	article?: { path: string; summary: string };
+}
+function articleHead({ title = "", origin = "", article }: Head) {
+	if (!article) return "";
+	const address = escapeHtml(origin + article.path),
+		summary = escapeHtml(article.summary);
+	return (
+		`<link rel="canonical" href="${address}"><meta property="og:url" content="${address}">` +
+		`<meta property="og:type" content="article"><meta property="og:title" content="${escapeHtml(title)}">` +
+		(summary &&
+			`<meta name="description" content="${summary}"><meta property="og:description" content="${summary}">`)
+	);
+}
+export function page(
+	content: Parameters<typeof renderToString>[0],
+	head: Head = {},
+) {
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	const markup = renderToString(content).replace(
 		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown|leave|close)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32}|delete-[A-Za-z0-9_-]{1,80})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>zudo-team-posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle(head.title)}</title>${articleHead(head)}${brandHead(head.origin)}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
 }
 export function home(name: string, accountHref = "/account") {
 	return (
@@ -152,6 +187,8 @@ export interface AccountProps {
 	invitations?: InvitationPage;
 	/** For administrators: the invitation email in each language, as it would be sent now. */
 	mails?: InvitationMails;
+	/** Writes times in the zone of the reader. */
+	times: Times;
 	/** The ways to sign in that are on. Offer only these. */
 	methods?: SignInMethods;
 	/** "code" asks for an emailed code, "reset" sets a password, also when signed in. */
@@ -391,6 +428,7 @@ export function connectionSignIn(props: {
 				</div>
 			</main>
 		</div>,
+		{ title: "Sign in" },
 	);
 }
 function Messages({
@@ -451,6 +489,7 @@ export function accountSettings(
 		invitationCancelled,
 		invitations,
 		mails,
+		times,
 		methods,
 		hasPassword,
 		setup,
@@ -584,9 +623,9 @@ export function accountSettings(
 						</output>
 					)}
 					{invitations ? (
-						<InvitationList {...invitations} mails={mails} />
+						<InvitationList {...invitations} mails={mails} times={times} />
 					) : revoked ? (
-						<RevokedList rows={revoked} />
+						<RevokedList rows={revoked} times={times} />
 					) : members.length === 0 ? (
 						<p>Open Members to refresh the roster.</p>
 					) : (
@@ -599,6 +638,23 @@ export function accountSettings(
 			{leaving && <DeleteAccount facts={leaving} people={people} me={me.id} />}
 		</div>
 	);
+}
+const signInStep = ({ sent, feedback, step }: AccountProps) =>
+	sent || feedback?.code === "code"
+		? "enter"
+		: step === "code"
+			? "request"
+			: undefined;
+/** What the browser calls the account page. */
+export function accountTitle(props: AccountProps) {
+	const { viewer, step, sent, invitations, revoked } = props;
+	if (step === "reset") return passwordHeading;
+	if (!viewer) return signInHeading(signInStep(props), sent);
+	return invitations
+		? "Invitations"
+		: revoked
+			? "Revoked members"
+			: "Personal settings";
 }
 // Signed in, this plain frame only stands in when the member frame is unavailable.
 function account(props: AccountProps) {
@@ -645,13 +701,7 @@ function account(props: AccountProps) {
 								methods={methods}
 								back={back}
 								sent={sent}
-								step={
-									sent || feedback?.code === "code"
-										? "enter"
-										: step === "code"
-											? "request"
-											: undefined
-								}
+								step={signInStep(props)}
 							/>
 						)}
 						{siteGate && <SiteAccess />}

@@ -11,6 +11,9 @@ const browser = await chromium.launch({
 });
 const errors = [];
 const base = f.url.href + "?view=history&id=" + f.id;
+// Where it is about noon now, so that "2 hours ago" is always today.
+const ahead = 12 - new Date().getUTCHours();
+const noon = "Etc/GMT" + (ahead > 0 ? "-" : "+") + Math.abs(ahead);
 try {
 	async function open(
 		cookie,
@@ -22,6 +25,7 @@ try {
 			javaScriptEnabled: js,
 			colorScheme: scheme,
 			reducedMotion: "reduce",
+			timezoneId: noon,
 		});
 		await context.addCookies([
 			{
@@ -30,6 +34,7 @@ try {
 				url: f.url.href,
 				httpOnly: true,
 			},
+			{ name: "tp-zone", value: noon, url: f.url.href },
 		]);
 		const page = await context.newPage();
 		page.setDefaultTimeout(5000);
@@ -68,6 +73,10 @@ try {
 			.locator(".rail-scroll .date-label")
 			.allTextContents();
 		assert.deepEqual(dates.slice(0, 2), ["Today", "Yesterday"]);
+		assert.match(
+			await page.locator(".snapshot .audience").innerText(),
+			/^Design\s+Only you and co-editors$/,
+		);
 		assert.equal(
 			await page.locator(".event.head .current").textContent(),
 			"Current",

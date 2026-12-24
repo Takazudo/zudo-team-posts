@@ -284,12 +284,12 @@ test("admin policy, first revision, lease fencing and simulated outcomes", async
 	const retry = await db
 		.prepare("SELECT retry_at FROM tp_outbox WHERE status='pending'")
 		.first("retry_at");
+	const [, day, month, year, clock] = new Date(retry * 1000)
+		.toUTCString()
+		.split(" ");
 	assert.ok(
 		(await (await call(admin)).text()).includes(
-			new Date(retry * 1000)
-				.toISOString()
-				.replace("T", " ")
-				.replace(".000Z", " UTC"),
+			`${month} ${+day}, ${year}, ${clock.slice(0, 5)} UTC`,
 		),
 	);
 	await save({ destination: "fixture-updates" });

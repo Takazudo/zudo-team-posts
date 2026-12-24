@@ -12,7 +12,6 @@ import {
 	OutlineRail,
 	StarredEmpty,
 	StarredHeading,
-	timestamp,
 } from "./feedview.js";
 import { Icon } from "./icons.js";
 import { fixed } from "./assets.js";
@@ -36,10 +35,12 @@ import { signInSettings } from "./signinsettings.js";
 import { commentRequest, inboxRequest } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
+import { readerTimes } from "./time.js";
 import { memberLifecycle, type PostFilter } from "./lifecycle.js";
 import { searchResults } from "./search.js";
 import { articleView } from "./view.js";
 import {
+	editedPost,
 	EditorSettings,
 	historyHref,
 	writingRequest,
@@ -168,7 +169,7 @@ async function notFound(
 	);
 	const frame = await refusalFrame();
 	return frame
-		? frame(inside, { status: 404 })
+		? frame(inside, { title: "Not available", status: 404 })
 		: problemPage(
 				undefined,
 				404,
@@ -188,7 +189,8 @@ export async function articlePage(
 		id = params.get("id") ?? "";
 	const api = memberArticles(env, request, me),
 		media = memberMedia(env, request, undefined, me),
-		lifecycle = memberLifecycle(env, request, me);
+		lifecycle = memberLifecycle(env, request, me),
+		times = readerTimes(request);
 	const link = (key: string, value: string) => {
 		const q = new URLSearchParams(params);
 		q.delete("cursor");
@@ -345,16 +347,19 @@ export async function articlePage(
 		const shell: PendingFrame = async (inside, options) =>
 			(await frame).render(inside, { status: rejected?.status, ...options });
 		if (inbox) return await inboxRequest(request, env, me, shell);
-		if (view === "write")
-			return shell(
-				await writingView(
-					api,
-					lifecycle,
-					id,
-					me,
-					frame.then(({ open }) => open),
-				),
+		if (view === "write") {
+			const post = await editedPost(
+				api,
+				lifecycle,
+				id,
+				me,
+				frame.then(({ open }) => open),
 			);
+			const { title } = post.initial.fields;
+			return shell(writingView(post), {
+				title: id ? "Edit " + (title || "Untitled draft") : "New post",
+			});
+		}
 		if (view === "settings")
 			return shell(
 				<EditorSettings
@@ -364,8 +369,16 @@ export async function articlePage(
 							: ""
 					}
 				/>,
+				{ title: "Editor settings" },
 			);
-		if (view === "history") return shell(await historyView(request, env, me));
+		if (view === "history")
+			return await historyView(
+				request,
+				env,
+				me,
+				shell,
+				frame.then(({ open }) => open),
+			);
 		if (view === "public") return await publicSettings(request, env, me, shell);
 		if (view === "sign-in")
 			return await signInSettings(request, env, me, shell);
@@ -421,7 +434,7 @@ export async function articlePage(
 												<span>
 													{d.owner === me.id ? "Your post" : "Shared with you"}
 												</span>
-												{timestamp(d.updated)}
+												{times.timestamp(d.updated)}
 												{d.topic && (
 													<span class="managed-topic">{d.topic}</span>
 												)}
@@ -501,6 +514,7 @@ export async function articlePage(
 						{list.next && <a href={link("cursor", list.next)}>Load more</a>}
 					</div>
 				</section>,
+				{ title: "My posts" },
 			);
 		}
 		if (view === "search")
@@ -518,6 +532,7 @@ export async function articlePage(
 						<button type="submit">Search</button>
 					</form>
 				</>,
+				{ title: "Search" },
 			);
 		if (view === "assets") {
 			const library = await media.list();
@@ -596,6 +611,7 @@ export async function articlePage(
 						))}
 					</div>
 				</>,
+				{ title: "Private images" },
 			);
 		}
 		if (view === "post") {
@@ -680,7 +696,7 @@ export async function articlePage(
 						</p>
 						<h1>{p.title}</h1>
 						<div class="line article-byline">
-							{credit(p)} {timestamp(p.recorded)}
+							{credit(p)} {times.timestamp(p.recorded)}
 							{discussion && (
 								<a class="commentlink push" href="#comments">
 									<Icon name="message-square" />
@@ -703,6 +719,7 @@ export async function articlePage(
 								post={id}
 								comments={thread}
 								me={me}
+								times={times}
 								draft={rejected?.draft}
 								problem={rejected?.problem}
 							/>
@@ -761,7 +778,10 @@ export async function articlePage(
 						</details>
 					)}
 				</>,
-				{ outline: outline.length > 0 },
+				{
+					title: p.title + (version ? ` (revision ${p.version})` : ""),
+					outline: outline.length > 0,
+				},
 			);
 		}
 		const kind = params.get("kind"),
@@ -787,6 +807,7 @@ export async function articlePage(
 				topic: filters.topic,
 				href: (post) => href("post", post),
 				credit: (p) => credit(p, "none"),
+				times,
 				counts: (p) => (
 					<span class="push line">
 						<span class="count">
@@ -839,7 +860,9 @@ export async function articlePage(
 					<StarredHeading params={params} />
 					<StarredEmpty />
 				</>,
+				{ title: "Starred" },
 			);
+		const title = searching ? `Results for “${q.trim()}”` : "";
 		const talk = await commentCounts(
 			env,
 			me.id,
@@ -944,11 +967,7 @@ export async function articlePage(
 							action="/"
 							params={params}
 							title={
-								searching
-									? `Results for “${q.trim()}”`
-									: profile || collection
-										? "Posts"
-										: "Team feed"
+								title || (profile || collection ? "Posts" : "Team feed")
 							}
 							clear={searching ? clearSearch("/", params) : undefined}
 						/>
@@ -969,7 +988,7 @@ export async function articlePage(
 								<article>
 									<div class="line">
 										{credit(p)}
-										{timestamp(p.recorded)}
+										{times.timestamp(p.recorded)}
 									</div>
 									<h3>
 										<a href={href("post", p.id)}>{p.title}</a>
@@ -1023,6 +1042,9 @@ export async function articlePage(
 					</div>
 				</div>
 			</>,
+			{
+				title: starred ? "Starred" : ((profile ?? collection)?.name ?? title),
+			},
 		);
 	} catch (error) {
 		if (!(error instanceof ArticleError)) throw error;

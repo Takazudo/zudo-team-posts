@@ -12,7 +12,9 @@ import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { post, worker } from "../scripts/local.mjs";
 
 const name = "Quillon Marsh",
-	email = "mina@example.test";
+	email = "mina@example.test",
+	// Too long to turn up in a random id, which would fail the test by chance.
+	googleAccount = "104512930587164920375";
 const picture = readFileSync(
 	new URL("../scripts/studio/zudo-team-posts-slack.png", import.meta.url),
 );
@@ -107,8 +109,9 @@ async function setup(t) {
 	await post(mf, { action: "request", email });
 	const code = mf.messages.at(-1).code;
 	await run(
-		"INSERT INTO account(id,userId,accountId,providerId,password,createdAt,updatedAt) VALUES('a1',?1,?1,'credential','salt:key',1,1),('a2',?1,'1234','google',NULL,1,1)",
+		"INSERT INTO account(id,userId,accountId,providerId,password,createdAt,updatedAt) VALUES('a1',?1,?1,'credential','salt:key',1,1),('a2',?1,?2,'google',NULL,1,1)",
 		me,
+		googleAccount,
 	);
 	await run(
 		"INSERT INTO verification VALUES('v1',?,?,1,1,1),('v2','state',?,1,1,1)",
@@ -300,7 +303,7 @@ for (const choice of ["keep", "delete"])
 		assert.match(farewell, new RegExp("tp-left=" + choice));
 
 		assert.deepEqual(
-			await s.rowsWith(name, "quillon", email, "1234", "salt:key"),
+			await s.rowsWith(name, "quillon", email, googleAccount, "salt:key"),
 			{},
 		);
 		const after = await s.rowsWith(me);
@@ -363,9 +366,9 @@ for (const choice of ["keep", "delete"])
 			"no repository in use is deleted",
 		);
 		const copies =
-			"SELECT repository_key,generation,copied,tp_repositories.head FROM tp_repositories JOIN tp_posts ON id=post WHERE owner=? ORDER BY repository_key LIMIT 2";
+			"SELECT repository_key,generation,copied,tp_repositories.head FROM tp_repositories JOIN tp_posts ON id=post WHERE owner=? AND post IN (?,?) ORDER BY repository_key";
 		assert.deepEqual(
-			(await db.prepare(copies).bind(me).all()).results,
+			(await db.prepare(copies).bind(me, posts.solo, posts.shared).all()).results,
 			kept
 				? [
 						{ repository_key: zeros, generation: 3, copied: 0, head: null },
@@ -556,7 +559,7 @@ test("a second click and an interrupted deletion both end well", async (t) => {
 		const response = await fetch(new URL("/account", s.url), { headers: { cookie } });
 		return response.text();
 	};
-	assert.match(await page(), /Your account is deleted[\s\S]*Your posts are deleted too[\s\S]*href="\/public"/);
+	assert.match(await page(), /<title>Your account is deleted · [\s\S]*Your posts are deleted too[\s\S]*href="\/public"/);
 	await s.run("UPDATE tp_public_site SET enabled=0");
 	assert.doesNotMatch(await page(), /href="\/public"/);
 });
