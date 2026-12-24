@@ -5,7 +5,6 @@ import {
 	viewer,
 } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
-import { captureStatements } from "./githistory.js";
 import {
 	searchPageSize,
 	searchTerm,
@@ -274,17 +273,6 @@ function service(
 						agent,
 					),
 				];
-		if (id)
-			batch.push(
-				...(await captureStatements(env, {
-					post,
-					version,
-					actor: member,
-					fields: { title, summary, topic, body },
-					assets: JSON.parse(assets) as string[],
-					kind: client ? "agent" : "version",
-				})),
-			);
 		batch.push(
 			sql(
 				"INSERT INTO tp_requests VALUES(?,?,?,?,?,?)",
@@ -315,7 +303,7 @@ function service(
 			if (other) return other;
 			const message = String(error);
 			if (
-				/stale revision|missing delivery intent|UNIQUE constraint failed: tp_versions/.test(
+				/stale revision|UNIQUE constraint failed: tp_versions/.test(
 					message,
 				)
 			)
@@ -384,7 +372,7 @@ function service(
 	async function editors(id: string) {
 		const { member } = await actor("personal");
 		const row = await sql(
-			`SELECT p.owner,p.head version,
+			`SELECT p.owner,p.head,p.sharing,
  (SELECT json_group_array(json_object('id',u.id,'name',u.name)) FROM tp_editors e
  JOIN tp_members m ON m.id=e.member JOIN user u ON u.id=e.member
  WHERE e.post=p.id AND m.role!='revoked') people
@@ -393,11 +381,13 @@ function service(
 			member,
 			member,
 			member,
-		).first<{ owner: string; version: number; people: string }>();
+		).first<{ owner: string; head: number; sharing: number; people: string }>();
 		if (!row) deny();
 		return {
 			owner: row.owner,
-			version: row.version,
+			head: row.head,
+			/** Counts the changes of co-editors. `share` expects it. */
+			sharing: row.sharing,
 			coEditors: JSON.parse(row.people) as { id: string; name: string }[],
 		};
 	}
@@ -442,13 +432,13 @@ function service(
 		const { member } = await actor("personal");
 		check(
 			Number.isSafeInteger(expected) &&
-				expected > 0 &&
+				expected >= 0 &&
 				typeof allow === "boolean",
-			"Expected a positive version and a permission flag",
+			"Expected the number of changes so far and a permission flag",
 		);
 		try {
 			await sql(
-				"INSERT INTO tp_sharing VALUES(?,?,?,?,?)",
+				"INSERT INTO tp_editor_changes(post,expected,owner,target,allowed) VALUES(?,?,?,?,?)",
 				id,
 				expected,
 				member,
@@ -457,7 +447,7 @@ function service(
 			).run();
 		} catch (error) {
 			if (
-				/stale revision|UNIQUE constraint failed: tp_sharing/.test(
+				/stale revision|UNIQUE constraint failed: tp_editor_changes/.test(
 					String(error),
 				)
 			) {
@@ -472,7 +462,7 @@ function service(
 			if (/unavailable|FOREIGN KEY/.test(String(error))) deny();
 			throw error;
 		}
-		return { id, version: expected + 1 };
+		return { id, sharing: expected + 1 };
 	}
 	function selection(filters: FeedQuery, member: string) {
 		const {

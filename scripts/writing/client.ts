@@ -31,6 +31,8 @@ type State = {
 	id: string;
 	owner: string;
 	coEditors: Person[];
+	/** Counts the changes of co-editors. */
+	sharing: number;
 	head: number;
 	base: number;
 	revision: number;
@@ -1109,7 +1111,7 @@ function writer(root: HTMLElement, viewer: string) {
 						await request("share", {
 							target: person.id,
 							allow: !shared,
-							expected: state.head,
+							expected: state.sharing,
 						});
 						await refresh(false);
 						notify("Editors updated.");

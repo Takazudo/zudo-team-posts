@@ -1,8 +1,5 @@
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
-import {
-	memberArticles,
-	memberLifecycle,
-} from "../packages/zudo-team-posts/dist/server.js";
+import { memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
 
 const key = () => crypto.randomUUID();
 export const bodies = {
@@ -85,7 +82,11 @@ export async function historyFixture(extra = {}) {
 		key: key(),
 	});
 	await save(kit, "Add the first map proof");
-	await memberArticles(env, request(admin)).share(id, ids.coeditor, true, 1);
+	// As before migration 0017, when a new co-editor made a version. History leaves it out.
+	await db
+		.prepare("INSERT INTO tp_sharing VALUES(?,1,?,?,1)")
+		.bind(id, ids.owner, ids.coeditor)
+		.run();
 	await edit(mina, bodies.second, "Testing a folded harbour map.");
 	await save(
 		mina,

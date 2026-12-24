@@ -50,6 +50,14 @@ test("an administrator hands the role to a member in one step", async (t) => {
 	);
 	await refused(await transfer(ids.editor));
 	await post(mf, { action: "restore", id: ids.editor }, cookies.admin);
+	// Losing access ended the session, so whoever wins below has to be signed in again.
+	await db.prepare("DELETE FROM tp_codes").run();
+	await post(mf, { action: "request", email: "sora@example.test" });
+	cookies.editor = (
+		await post(mf, { action: "verify", code: mf.messages.at(-1).code })
+	).headers
+		.get("set-cookie")
+		.split(";")[0];
 
 	// Two at once: exactly one of them counts.
 	const both = await Promise.all([transfer(ids.member), transfer(ids.editor)]);

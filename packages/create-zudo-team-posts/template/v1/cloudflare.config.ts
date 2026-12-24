@@ -6,6 +6,8 @@ const siteGate: { type: "off" | "password"; limitNamespace: string } = {
 	type: "off",
 	limitNamespace: "1001",
 };
+// The Cloudflare Artifacts namespace that keeps the Git repository of every post.
+const artifacts = "team-posts";
 const gated = siteGate.type === "password";
 export default defineConfig({
 	worker: {
@@ -16,6 +18,8 @@ export default defineConfig({
 		env: {
 			DB: bindings.d1(),
 			MEDIA: bindings.r2(),
+			ARTIFACTS: bindings.artifacts({ namespace: artifacts }),
+			ARTIFACTS_NAMESPACE: bindings.text(artifacts),
 			// The gate must run before static files, so they move off ASSETS.
 			...(gated
 				? {

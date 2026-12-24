@@ -157,7 +157,7 @@ test("Studio pals fixture covers every role and lifecycle state and seeds once",
 		),
 	);
 	const { posts } = fixture;
-	assert.equal(state[posts.harbour].published, 3);
+	assert.equal(state[posts.harbour].published, 2);
 	assert.equal(state[posts.tide].published, 1);
 	assert.equal(state[posts.samples].published, null);
 	assert.equal(state[posts.timetable].published, null);
@@ -190,7 +190,10 @@ test("Studio pals fixture covers every role and lifecycle state and seeds once",
 		await all(
 			"SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%'",
 		)
-	).map((r) => r.name);
+	)
+		.map((r) => r.name)
+		// The copies in Git go on in the background, whatever the fixture does.
+		.filter((name) => !["tp_repositories", "tp_commits", "tp_asset_hashes"].includes(name));
 	const snapshot = async () =>
 		Object.fromEntries(
 			await Promise.all(
@@ -269,9 +272,9 @@ test("revision, publication and public-release triggers", async () => {
 			.bind(harbour, version, actor)
 			.run();
 	await assert.rejects(insert(9, fixture.ids.admin), /stale revision/);
-	await assert.rejects(insert(4, fixture.ids.revoked), /unavailable/);
+	await assert.rejects(insert(3, fixture.ids.revoked), /unavailable/);
 	await assert.rejects(
-		insert(3, fixture.ids.admin),
+		insert(2, fixture.ids.admin),
 		/UNIQUE constraint failed: tp_versions/,
 	);
 	const firsts = (

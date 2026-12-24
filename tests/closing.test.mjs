@@ -404,8 +404,7 @@ test("after the last day everything is erased and a new team can start", async (
 	const salt = after.tp_git_settings[0].salt;
 	assert.notEqual(salt, start.tp_git_settings[0].salt);
 	start.tp_git_settings[0].salt = salt;
-	const [{ name }] = after.tp_trash;
-	assert.equal(name, "tp-" + "2".repeat(32) + "/0");
+	assert.ok(after.tp_trash.some(({ name }) => name === "tp-" + "2".repeat(32) + "/0"));
 	start.tp_trash = after.tp_trash;
 	assert.deepEqual(after, start, "the same as a new installation");
 

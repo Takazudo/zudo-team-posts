@@ -13,7 +13,7 @@ pnpm dev
 
 Open the printed loopback address. Sign in as `admin@example.test` and enter the one-time code from the local terminal. The first verified account becomes the administrator. Visit `/account` to edit the profile, invite another synthetic `@example.test` member, change roles or sign out. Use a second browser profile to accept an invitation. Mail stays in memory. Only synthetic addresses at this domain print codes. Keep terminal output private. Restarting the local server rotates its temporary signing secret.
 
-Open `/ready` on the canonical origin. A bodyless 204 requires the migrated schema, private storage, a signing secret, the mail binding and a valid bootstrap address before enrollment or an active administrator afterward. Missing configuration gives a bodyless 503. Readiness never sends mail. It cannot verify remote delivery. Stop the server before changing the local database. Run `pnpm db:rollback:local` to erase all local members, sessions, codes and audit history, then `pnpm db:migrate:local` to recreate the schema. The server and these commands use the same ignored `.local/state` directory. Tests use temporary storage.
+Open `/ready` on the canonical origin. A bodyless 204 requires the migrated schema, private storage, the Artifacts bindings, a signing secret, the mail binding and a valid bootstrap address before enrollment or an active administrator afterward. Missing configuration gives a bodyless 503. Readiness never sends mail. It cannot verify remote delivery. Stop the server before changing the local database. Run `pnpm db:rollback:local` to erase all local members, sessions, codes and audit history, then `pnpm db:migrate:local` to recreate the schema. The server and these commands use the same ignored `.local/state` directory. Tests use temporary storage.
 
 ## Start with the Studio pals fixture
 
@@ -62,6 +62,8 @@ The browser entry exports TeamPanel. Use `/server` for request handling, `/route
 | --- | --- | --- |
 | DB | D1Database | Schema ledger, Better Auth, membership and audit |
 | MEDIA | R2Bucket | Private objects, no public origin |
+| ARTIFACTS | Artifacts | The Git repositories of the posts, see [Saved versions in Git](#saved-versions-in-git) |
+| ARTIFACTS_NAMESPACE | Text | The namespace of that binding |
 | ASSETS | Fetcher | Adapter-owned static assets only |
 
 ## Identity integration
@@ -240,27 +242,33 @@ A member without a site pass signs in with an email code on the authorization pa
 
 For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic value of at least 12 characters to `.dev.vars`, then rebuild and preview. `node --test tests/mcp-gate.test.mjs` covers the MCP flow. The workspace test `node --test tests/site-gate.test.mjs` covers disabled mode, correct and incorrect passwords, the missing secret, expiry, rotation, logout, redirects, assets, images and caching.
 
-## Optional Git history
+## Saved versions in Git
 
-An installation can copy the versions people save to private Git repositories in Cloudflare Artifacts, one repository per post. Editing never waits for it, and D1 stays the source of truth. [Editing history](history.md#git-history-in-cloudflare-artifacts) says what is copied, what never is and who has access.
+Every installation needs a namespace in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). The app copies each saved version there by itself, into one private Git repository per post. In this release the database is still the source of truth, so editing never waits for a copy. [Editing history](history.md#git-history-in-cloudflare-artifacts) says what is copied, what never is and who has access.
 
-1. Add `@takazudo/zudo-artifacts-store` to the host's dependencies. It is an optional peer of the runtime. Hosts without it never load it.
-2. Add two Worker bindings: `ARTIFACTS`, the Artifacts Workers binding, and `ARTIFACTS_NAMESPACE`, a text binding with its namespace. Without both, nothing is offered and nothing is delivered.
-3. Start delivery after responses. Replace `pages/index.tsx` with `routeSource("home", { gitHistory: true })` from `@takazudo/zudo-team-posts/routes`. It wraps the home response:
+1. Choose a namespace, and a separate one for every environment. Artifacts creates it with the first repository. Create it yourself beforehand if the data has to stay in one jurisdiction.
+2. Give the Worker two bindings: `ARTIFACTS`, the Artifacts binding, and `ARTIFACTS_NAMESPACE`, a text binding with the name of the same namespace. `/ready` answers 503 without them.
+3. Give the credential that deploys the Worker the right **Account → Artifacts → Write**.
+4. Use the exact text of `routeSource("home")` for `pages/index.tsx` and of `gitRouteSource` for `pages/git.tsx`, both from `@takazudo/zudo-team-posts/routes`. New projects have them, and `npm run routes:check` compares them.
 
-   ```tsx
-   const {env,ctx}=getCloudflareContext<GitHistoryBindings>()
-   return afterGitWrites(request,await handle(request,env,"home"),env,ctx)
-   ```
+Copying runs after the response when somebody writes, opens a post's History or opens Team settings. The versions from before the upgrade are copied in the same way, over several such visits. A host with its own Worker entry can also call `scheduledGitDelivery(env)` from a `scheduled` handler, so that copying goes on while nobody is there.
 
-   This runs one bounded delivery slice through `ctx.waitUntil` after a successful write, or when someone opens a post's history. A host with its own Worker entry can also call `scheduledGitDelivery(env)` from a `scheduled` handler.
-4. Optionally add `pages/git.tsx` with the exact text of `gitRouteSource` from the same module. It serves read tokens (`POST /git?action=access&id=<post>`) and per-version ZIP exports (`GET /git?action=export&id=<post>&version=<n>`) of versions that are already in Git. Before the first delivery, an access request answers `{"state":"empty"}` and creates nothing. Only the post's owner and its co-editors can use it, signed in as people. It is limited to 5 tokens per member and repository every 10 minutes. The route applies the site gate itself.
+**Team settings → Saved versions** shows administrators how many versions are copied and checked. Each copy is read back and compared with the database. A problem is shown there with the id of the post, and is tried again after a while or with **Try again**.
 
-`npm run routes:check` accepts either home route and, when present, requires `pages/git.tsx` to match `gitRouteSource`.
+`pages/git.tsx` serves a read token for `git clone` (`POST /git?action=access&id=<post>`) and single versions as a ZIP (`GET /git?action=export&id=<post>&version=<n>`). Only the owner of the post and its co-editors can use it, signed in as people. A member gets 5 tokens per repository every 10 minutes. The site gate applies.
 
-Then a post's owner turns Git history on, pauses or resumes it from the post's History page. The page shows each version's status, and it shows the owner a banner when delivery stops. Pausing keeps the repository.
+When a member deletes their account, the repositories of posts that go, and of kept posts without a co-editor, are deleted too, the next time copying runs. Copies that people downloaded or cloned stay with them.
 
-When a member deletes their account, the repositories of posts that go, and of kept posts without a co-editor, are deleted too, after somebody next saves or opens a history. Keep the Artifacts binding until then. Copies that people downloaded or cloned stay with them.
+### Upgrade from optional Git history
+
+Copying used to be optional and per post. From migration 0017 it covers every post and all of its versions.
+
+- A post that had a repository gets a new one, because the old one can lack versions. The old repository stays as it is, and nothing reads it any more.
+- `@takazudo/zudo-artifacts-store` is a dependency of the runtime now. Remove it from the host's own dependencies.
+- The switches on the History page are gone.
+- Changing who may edit a post no longer adds a version.
+
+Going back to the earlier version is possible: apply the down migration 0017 and deploy the earlier app. No version is lost, and the repositories stay in Artifacts. Posts that had optional copies go on with their old repositories. Versions saved in the meantime are missing there.
 
 ## Optional guest reader
 

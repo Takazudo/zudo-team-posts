@@ -21,14 +21,17 @@ export async function worker(
 	clients = [],
 	googleFixture,
 	gate,
-	// Test-only plain bindings, e.g. ARTIFACTS_NAMESPACE for the Git history panel.
+	// Test-only plain bindings.
 	extra = {},
 	root = output,
 ) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (
 		Object.keys(config.env).some(
-			(key) => !["DB", "MEDIA", "ASSETS"].includes(key),
+			(key) =>
+				!["DB", "MEDIA", "ASSETS", "ARTIFACTS", "ARTIFACTS_NAMESPACE"].includes(
+					key,
+				),
 		)
 	)
 		throw Error("Unexpected local fixture binding");
@@ -40,6 +43,8 @@ export async function worker(
 		DB: "d1",
 		MEDIA: "r2",
 		ASSETS: "assets",
+		ARTIFACTS: "artifacts",
+		ARTIFACTS_NAMESPACE: "text",
 	})) {
 		if (config.env[key]?.type !== type)
 			throw Error("Packaged binding mismatch: " + key);
@@ -50,12 +55,19 @@ export async function worker(
 			host: "127.0.0.1",
 			port,
 			// Local runs never reach the network: only a test's simulated provider may answer.
-			outboundService:
-				googleFixture?.fetch ??
-				(async (request) => {
-					blocked.push(new URL(request.url).host);
-					throw Error("Local fixture blocks outbound requests");
-				}),
+			outboundService: async (request) => {
+				const { hostname, pathname, host } = new URL(request.url);
+				// The Git remotes of the local Artifacts binding.
+				if (hostname === "127.0.0.1" && pathname.startsWith("/git/"))
+					return fetch(request.url, {
+						method: request.method,
+						headers: request.headers,
+						body: request.body && (await request.arrayBuffer()),
+					});
+				if (googleFixture?.fetch) return googleFixture.fetch(request);
+				blocked.push(host);
+				throw Error("Local fixture blocks outbound requests");
+			},
 			bindings: {
 				...(googleFixture?.id ? { GOOGLE_CLIENT_ID: googleFixture.id } : {}),
 				...(googleFixture?.secret
@@ -65,6 +77,7 @@ export async function worker(
 				BETTER_AUTH_SECRET: secret,
 				BOOTSTRAP_EMAIL: "admin@example.test",
 				AGENT_CLIENTS: JSON.stringify(clients),
+				ARTIFACTS_NAMESPACE: config.env.ARTIFACTS_NAMESPACE.value,
 				...extra,
 				// The packaged bundle is identical; only the gated bindings differ.
 				...(gate
@@ -120,6 +133,9 @@ export async function worker(
 			})),
 			d1Databases: ["DB"],
 			r2Buckets: ["MEDIA"],
+			artifacts: {
+				ARTIFACTS: { namespace: config.env.ARTIFACTS.namespace },
+			},
 			assets: {
 				directory: root + "/assets",
 				routerConfig: gate
@@ -137,7 +153,8 @@ export async function worker(
 			await mf.ready;
 			return mf;
 		} catch (error) {
-			await mf.dispose();
+			// Fails with the same error when the start failed.
+			await mf.dispose().catch(() => {});
 			if (error?.code !== "ERR_ADDRESS_IN_USE" || attempt === 7) throw error;
 		}
 	}

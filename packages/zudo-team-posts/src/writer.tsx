@@ -14,17 +14,20 @@ async function editingState(lifecycle: Lifecycle, api: Articles, id: string) {
 		lifecycle.draft(id),
 		api.editors(id),
 	]);
-	return { ...state, coEditors: acl.coEditors };
+	return { ...state, coEditors: acl.coEditors, sharing: acl.sharing };
 }
 async function snapshot(api: Articles, id: string) {
 	const acl = await api.editors(id);
 	const { title, summary, topic, body, first_seq } = await api.read(
 		id,
-		acl.version,
+		acl.head,
 	);
+	const { owner, head: version, coEditors } = acl;
 	return {
 		id,
-		...acl,
+		owner,
+		version,
+		coEditors,
 		live: first_seq !== null,
 		fields: { title, summary, topic, body: body.replace(/\r\n?/g, "\n") },
 	};

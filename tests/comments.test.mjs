@@ -301,7 +301,7 @@ test("notification history lists, marks and follows only authorized items", asyn
 		body: "## Friday\n[Map](https://example.org/harbour)",
 		key: key(),
 	});
-	await articles(cookies.kit).share(id, ids.mina, true, 1);
+	await articles(cookies.kit).share(id, ids.mina, true, 0);
 	let state = await mina.draft(id);
 	await mina.sync(id, {
 		revision: state.revision,
@@ -450,7 +450,7 @@ test("notification history lists, marks and follows only authorized items", asyn
 		id,
 		ids.mina,
 		false,
-		(await kit.draft(id)).head,
+		(await articles(cookies.kit).editors(id)).sharing,
 	);
 	assert.deepEqual(await kinds(), []);
 	await db

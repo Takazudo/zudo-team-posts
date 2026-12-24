@@ -1,5 +1,6 @@
 import { Administration, HandOver, roster } from "./administration.js";
 import type { Bindings, Identity } from "./auth.js";
+import { CopiesBox, copies, copyAgain } from "./copies.js";
 import { CloseTeam, DeleteTeam, holdings, siteName } from "./closing.js";
 import { Icon } from "./icons.js";
 import { channels, notificationPreview, type Policy } from "./notifications.js";
@@ -70,12 +71,19 @@ export async function notificationSettings(
 			label: "Team settings",
 		});
 	if (request.method === "POST") {
-		if (team) return reject(405);
 		if (
 			request.headers.get("content-type")?.split(";")[0] !==
 			"application/x-www-form-urlencoded"
 		)
 			return reject(415);
+		if (team) {
+			if ((await request.text()) !== "action=copy") return reject(400);
+			await copyAgain(env);
+			return new Response(null, {
+				status: 303,
+				headers: { Location: "/?view=team#copies" },
+			});
+		}
 		if (Number(request.headers.get("content-length")) > 1024)
 			return reject(413);
 		const raw = await request.text();
@@ -184,9 +192,10 @@ export async function notificationSettings(
 		draft.excerpt,
 	).split("\n");
 	if (team) {
-		const [people, numbers] = await Promise.all([
+		const [people, numbers, status] = await Promise.all([
 			roster(env),
 			holdings(env),
+			copies(env),
 		]);
 		return shell(
 			<>
@@ -261,6 +270,10 @@ export async function notificationSettings(
 							</a>
 						</div>
 					</section>
+					<CopiesBox
+						status={status}
+						ready={!!env.ARTIFACTS && !!env.ARTIFACTS_NAMESPACE}
+					/>
 					<Administration people={people} me={me.id} />
 					<DeleteTeam />
 				</div>

@@ -1,12 +1,10 @@
-// `gitHistory` gives the home route documented in docs/setup.md#optional-git-history:
-// it starts a delivery slice after each response. Hosts opt in by copying it.
+/** The exact text of a page that a host keeps in `pages/`. */
 export function routeSource(
 	route: "home" | "ready" | "account",
-	options: { gitHistory?: boolean } = {},
+	/** `gitHistory` is from when copying to Git was optional, and changes nothing. */
+	_options: { gitHistory?: boolean } = {},
 ) {
-	if (options.gitHistory) {
-		if (route !== "home")
-			throw Error("Only the home route delivers Git history");
+	if (route === "home")
 		return `import {getCloudflareContext} from "@takazudo/zfb-adapter-cloudflare"
 import type {PageContext} from "@takazudo/zfb/content"
 import {handle} from "@takazudo/zudo-team-posts/server"
@@ -18,7 +16,6 @@ export default async function Page(_: unknown,{request}:PageContext){
  return afterGitWrites(request,await handle(request,env,"home"),env,ctx)
 }
 `;
-	}
 	return `import {getCloudflareContext} from "@takazudo/zfb-adapter-cloudflare"
 import type {PageContext} from "@takazudo/zfb/content"
 import {handle,type Bindings} from "@takazudo/zudo-team-posts/server"
@@ -30,7 +27,7 @@ export default function Page(_: unknown,{request}:PageContext){
 `;
 }
 
-/** The optional `pages/git.tsx`: read tokens and per-version export. */
+/** `pages/git.tsx`: read access for `git clone`, and one version as a ZIP. */
 export const gitRouteSource = `import {getCloudflareContext} from "@takazudo/zfb-adapter-cloudflare"
 import type {PageContext} from "@takazudo/zfb/content"
 import {gitHistoryRoute,type GitHistoryBindings} from "@takazudo/zudo-team-posts/delivery"

@@ -215,7 +215,7 @@ export async function articlePage(
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
 		if (view === "history" && request.method === "POST")
-			return await historyRequest(request, env, me);
+			return await historyRequest(request, env);
 		const settings = settingsViews.has(view ?? "");
 		const inbox = view === "notifications";
 		if (
