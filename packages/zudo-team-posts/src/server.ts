@@ -1,9 +1,16 @@
 import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
-import { googleEnabled, googleStart, googleStatus } from "./google.js";
+import { googleStart, googleStatus } from "./google.js";
+import {
+	hasPassword,
+	passwordSignIn,
+	resetPassword,
+	signInMethods,
+	validPassword,
+} from "./signin.js";
 import { invitationPath, invitations } from "./invitations.js";
 import { type RevokedRow, revokedPath } from "./members.js";
-import { memberFrame, pagePolicy } from "./shell.js";
+import { memberFrame, pagePolicy, settingsViews } from "./shell.js";
 import { isKept, script, styleAsset, typographyLink } from "./assets.js";
 import { navigationCode, paths, preferenceHash, searchCode } from "./writerbundle.js";
 
@@ -67,7 +74,12 @@ import {
 	validEmail,
 	viewer,
 } from "./auth.js";
-import { invitationLanguage, maskedCode, requestLanguage } from "./mail.js";
+import {
+	invitationLanguage,
+	maskedCode,
+	requestLanguage,
+	resetQuery,
+} from "./mail.js";
 import { invitationMails, mailDocument } from "./mailview.js";
 import {
 	accountTheme,
@@ -194,9 +206,20 @@ async function renderAccount(
 	error?: AccountError,
 	status = 200,
 	returnPath?: string,
+	step?: AccountProps["step"],
 ) {
 	const url = new URL(request.url);
-	const me = error === "code" ? null : await identity(request, env);
+	const [methods, me] = await Promise.all([
+		signInMethods(env),
+		error === "code" ? null : identity(request, env),
+	]);
+	const asked = step ?? url.searchParams.get("step");
+	step =
+		asked === "reset" && methods.password
+			? asked
+			: asked === "code" && methods.code
+				? asked
+				: undefined;
 	const custom =
 		views.account && views.account !== teamViews.account
 			? views.account
@@ -212,7 +235,7 @@ async function renderAccount(
 		url.searchParams.get("section") === "invitations";
 	const former =
 		request.method === "GET" && url.searchParams.get("section") === "revoked";
-	const [list, members, revoked, mails, google, frame] = await Promise.all([
+	const [list, members, revoked, mails, google, password, frame] = await Promise.all([
 		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
 		admin && !listing && status < 409
 			? env.DB.prepare(
@@ -230,8 +253,9 @@ async function renderAccount(
 					.then(({ results }) => results)
 			: undefined,
 		admin ? invitationMails(request, env, admin) : undefined,
-		googleEnabled(env) ? googleStatus(env, me) : undefined,
-		me && !custom
+		methods.google ? googleStatus(env, me) : undefined,
+		me && methods.password ? hasPassword(env, me.id) : undefined,
+		me && !custom && step !== "reset"
 			? memberFrame(request, env, me, "account").catch((error) => {
 					report(request, error);
 					return undefined;
@@ -240,6 +264,10 @@ async function renderAccount(
 	]);
 	const props: AccountProps = {
 		viewer: me,
+		methods,
+		step,
+		hasPassword: password,
+		setup: !!me && url.searchParams.has("setup"),
 		...(google
 			? {
 					google,
@@ -250,7 +278,7 @@ async function renderAccount(
 		revoked,
 		back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
 		siteGate: siteGateEnabled(env),
-		sent: !me && !error && url.searchParams.has("sent"),
+		sent: (!me || step === "reset") && !error && url.searchParams.has("sent"),
 		invitations: list,
 		mails,
 		invitationCancelled: me?.role === "admin" && notice === "cancelled",
@@ -260,8 +288,12 @@ async function renderAccount(
 					code: error,
 					message: errors[error],
 					target:
-						error === "code"
+						error === "code" || error === "passwordMail"
 							? "#code"
+							: error === "newPassword"
+								? "#new-password"
+								: error === "password" || error === "limited"
+									? "#email"
 							: error === "profile"
 								? "#profile"
 								: "#members",
@@ -292,7 +324,7 @@ async function renderAccount(
 			response.headers.get("Content-Security-Policy") + "; frame-src 'self'",
 		);
 	// Chromium applies form-action to the external redirect after the POST.
-	if (googleEnabled(env))
+	if (methods.google)
 		response.headers.set(
 			"Content-Security-Policy",
 			(
@@ -361,16 +393,93 @@ async function settings(
 		back = safeReturn(get("back"));
 	if (action === "google" || action === "connect-google")
 		return googleStart(request, env, action === "connect-google", back);
+	const methods = await signInMethods(env);
 	if (action === "request") {
 		// Public responses must be identical for every issuance outcome.
-		await issueCode(env, get("email").toLowerCase(), requestLanguage(request));
+		if (methods.code)
+			await issueCode(
+				env,
+				get("email").toLowerCase(),
+				requestLanguage(request),
+			);
 		return redirect("/account?sent=1&back=" + encodeURIComponent(back));
 	}
 	if (action === "verify") {
-		const session = await redeem(env, get("code"));
-		return session?.ok
-			? redirect(back, session)
-			: renderAccount(views, request, env, "code", 400, back);
+		// Invitations always work, whatever members sign in with afterwards.
+		const session = await redeem(
+			env,
+			get("code"),
+			methods.code ? "any" : "enroll",
+		);
+		if (!session?.response.ok)
+			return renderAccount(views, request, env, "code", 400, back);
+		return redirect(
+			session.enrolled && !methods.code ? "/account?setup=1#sign-in" : back,
+			session.response,
+		);
+	}
+	if (["password", "reset-request", "reset"].includes(action)) {
+		if (!methods.password) return reply(404);
+		const password = form.get("password") ?? "";
+		if (action === "password") {
+			const result = await passwordSignIn(
+				request,
+				env,
+				get("email"),
+				password,
+			);
+			return typeof result === "string"
+				? renderAccount(
+						views,
+						request,
+						env,
+						result,
+						result === "limited" ? 429 : 401,
+						back,
+					)
+				: redirect(back, result);
+		}
+		if (action === "reset-request") {
+			const me = await identity(request, env);
+			// Signed in, the code only ever goes to the member's own address.
+			const email = me
+				? (
+						await env.DB.prepare("SELECT email FROM user WHERE id=?")
+							.bind(me.id)
+							.first<{ email: string }>()
+					)?.email
+				: get("email").toLowerCase();
+			const outcome = await issueCode(
+				env,
+				email ?? "",
+				requestLanguage(request),
+				undefined,
+				undefined,
+				undefined,
+				false,
+				true,
+			);
+			// Guests always get the same answer. A member may know what happened.
+			if (me && outcome !== "accepted")
+				return renderAccount(
+					views,
+					request,
+					env,
+					"passwordMail",
+					outcome === "suppressed" ? 409 : 503,
+					back,
+					"reset",
+				);
+			return redirect(
+				"/account" + resetQuery + "&back=" + encodeURIComponent(back),
+			);
+		}
+		const refuse = (error: AccountError) =>
+			renderAccount(views, request, env, error, 400, back, "reset");
+		// Checked first, so that a short password does not use the code up.
+		if (!validPassword(password)) return refuse("newPassword");
+		const session = await resetPassword(env, get("code"), password);
+		return session?.ok ? redirect(back, session) : refuse("code");
 	}
 	if (action === "logout")
 		return redirect(
@@ -572,9 +681,7 @@ async function answer(
 		if (view !== null) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
 			const required =
-				view === "public" || view === "team" || view === "slack"
-					? "admin"
-					: "member";
+				settingsViews.has(view) ? "admin" : "member";
 			return await asMember(
 				request,
 				env,

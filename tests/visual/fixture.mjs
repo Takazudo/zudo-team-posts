@@ -3,6 +3,7 @@ import {
 	agentClients,
 	studioPals,
 } from "../../scripts/fixtures/studio-pals.mjs";
+import { googleSimulation } from "../../scripts/fixtures/google.mjs";
 import { migrate, worker } from "../../scripts/local.mjs";
 import {
 	memberLifecycle,
@@ -43,7 +44,12 @@ const hour = 3600;
  * data-driven: screens.mjs only reads `fixture.paths`.
  */
 export async function visualFixture() {
-	const mf = await worker(false, undefined, agentClients);
+	const mf = await worker(
+		false,
+		undefined,
+		agentClients,
+		googleSimulation(),
+	);
 	// Post and media ids are minted in this process and show up as text (the
 	// editor's asset reference, the assets page), so make them sequential.
 	const randomUUID = crypto.randomUUID;
@@ -62,6 +68,7 @@ export async function visualFixture() {
 	const db = await mf.getD1Database("DB");
 	const url = new URL(await mf.ready);
 	await normalizeClock(db);
+	await db.prepare("UPDATE tp_sign_in SET google=1,password=1,code=1").run();
 	// Invitations keep real times, so fix their order and let all be resent.
 	await db
 		.prepare(
@@ -102,6 +109,9 @@ export async function visualFixture() {
 			drafts: "/?view=drafts",
 			notifications: "/?view=notifications",
 			account: "/account",
+			signInCode: "/account?sent=1",
+			signInReset: "/account?step=reset&sent=1",
+			signInSettings: "/?view=sign-in",
 			team: "/?view=team",
 			settings: "/?view=settings",
 			slack: "/?view=slack",

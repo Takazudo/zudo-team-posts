@@ -227,6 +227,15 @@ export async function notificationSettings(
 							Manage public reading <Icon name="chevron-right" />
 						</a>
 					</div>
+					<div class="line">
+						<div>
+							<strong>Sign-in</strong>
+							<em>Choose how members sign in: Google, password or email code.</em>
+						</div>
+						<a class="push" href="/?view=sign-in">
+							Manage sign-in <Icon name="chevron-right" />
+						</a>
+					</div>
 				</section>
 				<h2>Connected agents</h2>
 				<section class="box">

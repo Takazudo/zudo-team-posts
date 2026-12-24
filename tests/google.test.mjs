@@ -23,6 +23,7 @@ test("missing Google credentials preserve email-only sign-in", async (t) => {
 	]) {
 		const mf = await worker(false, undefined, [], fixture);
 		t.after(() => mf.dispose());
+		await migrate(await mf.getD1Database("DB"));
 		const url = await mf.ready;
 		assert.doesNotMatch(
 			await (await fetch(new URL("/account", url))).text(),

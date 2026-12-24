@@ -214,8 +214,8 @@ try {
 			assert.equal(signIn.main.width, expected.main.width, tag);
 			await shot("sign-in");
 			await app.getByLabel("Email").fill("admin@example.test");
-			await app.getByRole("button", { name: "Send code" }).click();
-			await app.getByText("If eligible, check your email").waitFor();
+			await app.getByRole("button", { name: "Email me a code" }).click();
+			await app.getByText("If this address can sign in").waitFor();
 			await shot("code-sent");
 			const { code } = gated.messages.at(-1);
 			await app.getByLabel("Sign-in code").fill("0".repeat(32));

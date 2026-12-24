@@ -135,6 +135,8 @@ try {
 	for (const path of [
 		"dist/google.js",
 		"dist/google.d.ts",
+		"dist/signin.js",
+		"dist/signin.d.ts",
 		"dist/invitations.js",
 		"dist/invitations.d.ts",
 		"dist/migrations.js",
@@ -223,10 +225,7 @@ try {
 			/Copyright \(c\) 2026 Takeshi Takatsudo/,
 		);
 		const guide = readFileSync(join(root, dest, "README.md"), "utf8");
-		assert.match(
-			guide,
-			/It reverses every migration/,
-		);
+		assert.match(guide, /It reverses every migration/);
 		assert.match(guide, /Never run the full rollback on hosted data/);
 		for (const path of ["node_modules", ".git"])
 			assert.ok(!existsSync(join(root, dest, path)));
@@ -266,7 +265,9 @@ try {
  import {routeSource} from '@takazudo/zudo-team-posts/routes';
  import assert from 'node:assert/strict';
  const origin="https://team.example.test";
- const env={BETTER_AUTH_URL:origin};
+ // A database with the default sign-in choice.
+ const statement={bind:()=>statement,first:async()=>({google:1,password:0,code:1}),all:async()=>({results:[]})};
+ const env={BETTER_AUTH_URL:origin,DB:{prepare:()=>statement,batch:async(list)=>list.map(()=>({results:[]}))}};
  for (const enabled of [false,true]) {
    const config=enabled?{...env,GOOGLE_CLIENT_ID:"fixture",GOOGLE_CLIENT_SECRET:"fixture"}:env;
    const account=await handle(new Request(origin+"/account"),config,"account");
@@ -437,7 +438,7 @@ try {
  const mf=await worker();
  try{
  const db=await mf.getD1Database("DB");
- if((await db.prepare("SELECT count(*) AS n FROM tp_migrations").first("n"))!==12)throw Error("restore");
+ if((await db.prepare("SELECT count(*) AS n FROM tp_migrations").first("n"))!==${migrations.length})throw Error("restore");
  if((await db.prepare("SELECT value FROM backup_probe").first("value"))!=="synthetic")throw Error("missing restored data");
  await db.prepare("DROP TABLE backup_probe").run();
  }finally{await mf.dispose()}

@@ -10,7 +10,13 @@ import {
 	redeem,
 	sameOrigin,
 } from "./auth.js";
-import { brandHead, connectionCodeError, connectionSignIn } from "./account.js";
+import {
+	brandHead,
+	connectionCodeError,
+	connectionSignIn,
+	errors,
+} from "./account.js";
+import { passwordSignIn, signInMethods } from "./signin.js";
 import { gateMessages, mcpSignInAllowed, type SiteAccess } from "./gate.js";
 import type { Grant } from "./domain.js";
 
@@ -228,17 +234,21 @@ function redirect(location: string, source?: Response) {
 const codeRequestFloor = 2000;
 // Your account is behind the site password, so a member who arrives through the
 // MCP flow signs in on the authorization page itself. Existing members only.
+// Google and password resets need pages behind the site password.
 async function signIn(request: Request, env: Bindings, client: Client) {
 	const url = new URL(request.url);
 	const sent = url.searchParams.has("sent");
 	url.searchParams.delete("sent");
 	const back = url.pathname + url.search;
-	const view = (status = 200, message?: string) =>
+	const methods = await signInMethods(env);
+	const view = (status = 200, message?: string, entering = sent) =>
 		new Response(
 			connectionSignIn({
+				methods,
 				client: client.id,
 				action: back,
 				sent: sent && !message,
+				entering,
 				message,
 			}),
 			{
@@ -254,7 +264,18 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	}
 	const fields = await form(request);
 	const action = fields?.get("action");
-	if (action === "request") {
+	if (action === "password" && methods.password) {
+		const result = await passwordSignIn(
+			request,
+			env,
+			fields?.get("email")?.trim() ?? "",
+			fields?.get("password") ?? "",
+		);
+		return typeof result === "string"
+			? view(result === "limited" ? 429 : 401, errors[result])
+			: redirect(back, result);
+	}
+	if (action === "request" && methods.code) {
 		// Only an eligible address reaches the mail service. Anyone can post here,
 		// so hold every answer long enough that its timing does not name members.
 		await Promise.all([
@@ -271,9 +292,15 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 		]);
 		return redirect(back + "&sent=1");
 	}
-	if (action !== "verify") return error(401, "unauthorized");
-	const session = await redeem(env, fields?.get("code")?.trim() ?? "", true);
-	return session?.ok ? redirect(back, session) : view(400, connectionCodeError);
+	if (action !== "verify" || !methods.code) return error(401, "unauthorized");
+	const session = await redeem(
+		env,
+		fields?.get("code")?.trim() ?? "",
+		"member",
+	);
+	return session?.response.ok
+		? redirect(back, session.response)
+		: view(400, connectionCodeError, true);
 }
 const activeMember =
 	"EXISTS(SELECT 1 FROM tp_members WHERE id=tp_connections.member AND role!='revoked')";

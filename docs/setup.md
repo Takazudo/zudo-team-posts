@@ -101,13 +101,27 @@ The button links to `/account#code=<code>`. A browser does not send the part aft
 
 The invite and resend dialogs show the email before it is sent, and each invitation keeps a copy of the one that was sent, both with dots in place of the code. The code itself is never stored or shown. `GET /account?mail=en`, `?mail=ja` and `?mail=<invitation id>` answer administrators with that HTML, sandboxed by its own policy.
 
+### Sign-in methods
+
+An administrator opens **Team settings → Sign-in** and turns Google, passwords and email codes on or off for the whole site. The sign-in page offers only what is on. New and upgraded installations start with Google (once it has credentials) and email codes on, and passwords off. Nobody is signed out by a change.
+
+- Keep the email-code service whatever you choose. The first administrator, invitations and new passwords always need it.
+- **Passwords** have 12 to 128 characters. Members set or change their own with a code from their email, on the sign-in page or in Personal settings. That signs them out everywhere else. Nobody else can see or set a password. After 10 wrong tries from one network, that network waits 15 minutes for that account.
+- At least one method that works stays on, and an administrator can choose Google alone only after connecting their own account. If Google is the only method and its credentials are removed, email codes work again until they are back.
+- With email codes off, someone who accepts an invitation lands in Personal settings to connect Google or set a password.
+
 ### Optional Google sign-in
 
-Keep the email-code service. It is the only way to enroll the first administrator or accept an invitation. After enrolling, sign in with a code, open **Personal settings → Connect Google**, and select the Google account with the same verified address. On later visits choose **Sign in with Google**. A public reader does not become a member by signing in with Google.
+Google signs in existing members only. The first administrator and invited people enroll with an emailed code first. After that:
+
+- A Gmail or Google Workspace account with the member's team address signs in right away, with **Sign in with Google**.
+- For any other address, Google does not vouch for who owns it today. The member signs in another way first and chooses **Personal settings → Connect Google**.
+
+A public reader does not become a member by signing in with Google.
 
 1. In Google Auth Platform create an OAuth client of type **Web application**. Register exactly `https://team.example.org/api/auth/callback/google`, replacing the origin with the exact `BETTER_AUTH_URL`. Do not add a trailing slash, wildcards, preview aliases or a JavaScript origin. Authorize the intended test users if the consent screen is in testing.
-2. Set both **GOOGLE_CLIENT_ID** and **GOOGLE_CLIENT_SECRET** as secrets on the app Worker only. Never place either value in a browser bundle, a tracked file or logs. The callback is injected by the protocol plugin, so rebuild the site after upgrading the runtime. With either setting missing, the Google controls and endpoint are disabled; email codes still work.
-3. Verify in isolation: enroll by code, connect, sign out, then sign in with Google. Confirm a different account, a revoked member and a canceled prompt cannot start sessions. Removing the bindings disables new Google sign-ins without invalidating existing sessions or removing connections.
+2. Set both **GOOGLE_CLIENT_ID** and **GOOGLE_CLIENT_SECRET** as secrets on the app Worker only. Never place either value in a browser bundle, a tracked file or logs. The callback is injected by the protocol plugin, so rebuild the site after upgrading the runtime. With either setting missing, the Google controls and endpoint are disabled.
+3. Verify in isolation: enroll by code, sign out, then sign in with Google. Confirm a different account, a revoked member and a canceled prompt cannot start sessions. Removing the bindings disables new Google sign-ins without invalidating existing sessions or removing connections.
 
 Only `openid` and `email` are requested. Sign-in checks both the previously connected Google subject and the verified team email, case-insensitively without removing dots or plus tags. No provider tokens are stored. Never log callback query strings. Google does not create team users, change roles or issue API grants.
 
@@ -118,7 +132,7 @@ The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `Ac
 - Without a `home` view, `/` is the team feed. A custom `home({ viewer, accountHref })` replaces it and runs only for an active member. Link to `accountHref` for account settings.
 - `account({ viewer, members, invitations, mails, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for the roster. Use `/account?section=invitations#members` for invitation status. For administrators `mails` holds the starting language and, for each language, the subject and text of the invitation as it would be sent now; show its HTML with `<iframe sandbox="" src="/account?mail=ja">`.
 - Without an `account` view, a member's `/account` has the same header and navigation as the other pages, and so does `/connections`. A custom `account` view is the whole page: the package adds no frame around it and allows it no scripts besides the theme script and the one that fills in an emailed code. Sign-in, codes and the app consent page have no navigation.
-- Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests.
+- Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests. Offer only the `methods` that are on, but always the code form, because invitations need it. `step` is `reset` when the page should set a new password, also for a signed-in member, whose `hasPassword` says whether there is one. After a wrong password the target is `#email`, after an unsuitable new one `#new-password`.
 
 Submit same-origin, URL-encoded forms with an `action` field. Successful writes redirect with HTTP 303. Validation errors return 400, membership conflicts 409 and delivery failures 503. The public request action always returns the same redirect.
 
@@ -126,6 +140,9 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | --- | --- |
 | request | email and optional back |
 | google | Optional safe back path; signed-out users when `google` is available |
+| password | email, password and optional back, while passwords are on. A wrong address or password returns 401, too many tries 429. |
+| reset-request | email and optional back, while passwords are on. Emails a code for a new password. Signed in, the code goes to the member's own address. |
+| reset | code, the new password and optional back, while passwords are on. Signs the member in and ends their other sessions. |
 | connect-google | Signed-in member only, when `google` is available and not connected |
 | verify | code and optional back. All invalid, expired or consumed codes receive the same feedback. |
 | profile | name trimmed to 1–80 characters, intro up to 400, avatar empty or pine, blue or plum. Applies only to the viewer. |
@@ -198,7 +215,7 @@ An MCP client cannot type a shared password, so its connection is protected by O
 | `GET` and `POST /oauth/authorize` when `resource` is this site's `/api/mcp` | A registered client, exact callback, PKCE, then the member's own sign-in and consent. |
 | `POST /oauth/token` | A one-time code with its PKCE verifier, or a refresh token. Requests for the REST resource still need the pass. |
 
-A member without a site pass signs in with an email code on the authorization page itself. It accepts existing members only: invitations, first enrollment and Google sign-in stay on Your account, behind the password. Code requests and attempts there are limited by `SITE_GATE_LIMIT`, 10 per minute per client address, counted apart from password attempts. A code request always takes at least two seconds, so its timing does not reveal which addresses are members. The member session it creates does not open any other page without the site password. `/connections` also stays behind the password, so a member needs the password to revoke a connection. Otherwise the app can renew its access for 30 days after approval. To stop it from outside, remove the client from `AGENT_CLIENTS` or revoke the member. Register each client in `AGENT_CLIENTS` as described in [Connect a zudo-team-posts client](agent-protocol.md). With the default empty list no client can connect.
+A member without a site pass signs in with an email code on the authorization page itself. With passwords on, it takes those too. It accepts existing members only: invitations, first enrollment, new passwords and Google sign-in stay on Your account, behind the password. Code requests and attempts there are limited by `SITE_GATE_LIMIT`, 10 per minute per client address, counted apart from password attempts. A code request always takes at least two seconds, so its timing does not reveal which addresses are members. The member session it creates does not open any other page without the site password. `/connections` also stays behind the password, so a member needs the password to revoke a connection. Otherwise the app can renew its access for 30 days after approval. To stop it from outside, remove the client from `AGENT_CLIENTS` or revoke the member. Register each client in `AGENT_CLIENTS` as described in [Connect a zudo-team-posts client](agent-protocol.md). With the default empty list no client can connect.
 
 For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic value of at least 12 characters to `.dev.vars`, then rebuild and preview. `node --test tests/mcp-gate.test.mjs` covers the MCP flow. The workspace test `node --test tests/site-gate.test.mjs` covers disabled mode, correct and incorrect passwords, the missing secret, expiry, rotation, logout, redirects, assets, images and caching.
 
@@ -239,3 +256,5 @@ From Manage members, open Invitations to filter the latest invitation per addres
 Migration 0007 (combined up/down SHA-256 `80822ae95406bd41e6c884db49a832b4161f844a18a3921240635ece0f03bf96`) projects existing invitation codes into one row per recipient. Historic handoff is unknown. Overlapping old codes keep their own deadlines until one is redeemed or the group is replaced or cancelled. Status rows disappear after 30 days from issuance and are pruned on the next invitation. The separate authentication ledger and membership audit are unchanged. Stop writers before reversing 0007. Its down migration discards status and handoff metadata, preserves live codes and cannot restore deleted codes. Reapplying starts historical handoff at unknown again. Do not restore an older database snapshot over current cancellation state.
 
 Migration 0013 (combined up/down SHA-256 `987135dda28e2bdd44ed875d4e78f9fe8d7952d75b9aff3001d1740838449353`) adds the language, subject, text and HTML of the sent email to `tp_invitations`, and records the sending time directly so that invitations can work for longer than other codes. Existing invitations keep their end time and have no email to view. Its down migration discards the stored emails and keeps the invitations.
+
+Migration 0014 (combined up/down SHA-256 `76f0f4822672f84ddabb60ce86b4da1c85391870f39fa83660b3d5a947432626`) adds the sign-in methods and the recent password attempts. Its down migration forgets the choice of methods. Passwords stay stored, and work again when it is reapplied.

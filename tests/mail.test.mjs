@@ -90,7 +90,9 @@ test("every mail is complete, self-contained and in one language", () => {
 		["15 minutes", "1 day", "7日間"],
 	);
 	const subjects = new Set();
-	for (const kind of ["invite", "login", "bootstrap"])
+	for (const kind of ["invite", "login", "reset", "bootstrap"]) {
+		const path = kind === "reset" ? "/account?step=reset&sent=1" : "/account";
+		const shown = path.replace("&", "&amp;");
 		for (const language of ["en", "ja"]) {
 			const mail = make({ kind, language, inviter: undefined });
 			subjects.add(mail.subject);
@@ -99,7 +101,11 @@ test("every mail is complete, self-contained and in one language", () => {
 				new RegExp(`^<!doctype html><html lang="${language}">`),
 			);
 			for (const part of [mail.text, mail.html]) {
-				assert.ok(part.includes(`${origin}/account#code=${code}`));
+				assert.ok(
+					part
+						.replaceAll("&amp;", "&")
+						.includes(`${origin}${path}#code=${code}`),
+				);
 				assert.match(
 					part,
 					kind === "invite" ? /7 days|7日間/ : /15 minutes|15分/,
@@ -112,7 +118,7 @@ test("every mail is complete, self-contained and in one language", () => {
 			);
 			assert.deepEqual(
 				[...new Set(mail.html.match(/https?:\/\/[^"<#]+/g))],
-				[`${origin}/account`],
+				[origin + shown],
 			);
 			assert.doesNotMatch(mail.html + mail.text, /undefined|null/);
 			if (language === "en")
@@ -126,13 +132,14 @@ test("every mail is complete, self-contained and in one language", () => {
 					.replace(code, "")
 					.match(/[a-z][a-z.-]{2,}/gi);
 				assert.deepEqual([...new Set(words)].sort(), [
-					"Continue",
+					...(kind === "reset" ? [] : ["Continue"]),
 					"team.example.org",
 					"zudo-team-posts",
 				]);
 			}
 		}
-	assert.equal(subjects.size, 6);
+	}
+	assert.equal(subjects.size, 8);
 });
 
 test("a sign-in mail leads to the place that can use its code", () => {
