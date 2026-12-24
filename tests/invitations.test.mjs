@@ -268,7 +268,10 @@ test("demotion fences the issuer, other admins can replace unusable codes", asyn
 	assert.equal((await send("resend", { id })).status, 403);
 	assert.equal((await send("cancel", { id })).status, 403);
 	assert.equal((await send("verify", { code }, "")).status, 400);
+	const refused = /the sender is no longer an administrator/;
+	assert.match(await get(other), refused);
 	assert.equal((await send("resend", { id }, other)).status, 303);
+	assert.doesNotMatch(await get(other), refused);
 	assert.equal((await latest()).issuer, second);
 	assert.equal((await send("verify", { code }, "")).status, 400);
 	assert.equal(

@@ -15,3 +15,5 @@ BEGIN
  INSERT INTO tp_invitations(email,id,issuer,issued,expires)
  VALUES(NEW.email,lower(hex(randomblob(16))),NEW.issuer,unixepoch(),NEW.expires);
 END
+-- next
+UPDATE tp_invitations SET issued=unixepoch() WHERE issued>unixepoch()

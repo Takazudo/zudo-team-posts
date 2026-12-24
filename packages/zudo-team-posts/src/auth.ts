@@ -99,7 +99,7 @@ export async function ready(request: Request, env: Bindings) {
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0010' AND checksum='30a7d0ca1ceb774350ba3236b379969f0289d5f6a9cb0e262f8dee1b9fee5c53') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0011' AND checksum='6b8b0d1215b3cf4e10d7ec1ad0d9181ede7920e1efec8dd0fafc8df2839aaed9') AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0012' AND checksum='5f45cf732297525729c150821541849413e2aec4d77c6a4d17ede7be01d63f70') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0013' AND checksum='e9e4265aa1e753f400874d49ee8dc91112fdff3b55a051bf76011579118282f9') AND
+ EXISTS(SELECT 1 FROM tp_migrations WHERE id='0013' AND checksum='987135dda28e2bdd44ed875d4e78f9fe8d7952d75b9aff3001d1740838449353') AND
  EXISTS(SELECT 1 FROM tp_git_settings WHERE singleton=1) AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_git_capture','tp_version_fixed','tp_version_kept','tp_intent_fixed','tp_intent_kept','tp_asset_hash_fixed','tp_asset_hash_drop'))=7 AND
  EXISTS(SELECT 1 FROM tp_migrations WHERE id='0005' AND checksum='9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62') AND
@@ -181,6 +181,7 @@ export function codeMail(
 	language: MailLanguage,
 	code: string,
 	inviter?: string,
+	waiting?: boolean,
 ) {
 	return renderMail({
 		kind,
@@ -189,6 +190,7 @@ export function codeMail(
 		code,
 		inviter,
 		siteGate: siteGateEnabled(env),
+		waiting,
 	});
 }
 export type IssuanceOutcome = "accepted" | "suppressed" | "failed" | "unknown";
@@ -199,6 +201,7 @@ export async function issueCode(
 	issuer?: Pick<Identity, "id" | "name">,
 	generation?: string,
 	expected = "pending",
+	waiting = false,
 ): Promise<IssuanceOutcome> {
 	if (!validEmail(email)) return "suppressed";
 	try {
@@ -264,7 +267,7 @@ export async function issueCode(
 					email,
 					code,
 					origin: env.BETTER_AUTH_URL,
-					...codeMail(env, row.kind, language, code, issuer?.name),
+					...codeMail(env, row.kind, language, code, issuer?.name, waiting),
 				}),
 			}),
 		);

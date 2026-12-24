@@ -20,6 +20,8 @@ interface Invitation {
 	handoff: "unknown" | "failed" | "accepted";
 	retry: number;
 	pending: number;
+	/** False once the sender is no longer an administrator; the code is then refused. */
+	usable: number;
 	/** The email as it was sent, with dots for the code. Older rows have none. */
 	language: MailLanguage | null;
 	subject: string | null;
@@ -34,6 +36,7 @@ export async function invitations(db: Bindings["DB"], url: URL, admin: string) {
 	const { results } = await db
 		.prepare(`WITH recent AS (
  SELECT i.id,i.email,u.name AS issuerName,i.issued,i.handoff,i.issued+60>unixepoch() AS retry,
+ EXISTS(SELECT 1 FROM tp_members WHERE id=i.issuer AND role='admin') AS usable,
  i.language,i.mail_subject AS subject,i.mail_text AS text,
  coalesce(i.accepted,i.cancelled,i.expires) AS changed,
  CASE WHEN i.accepted IS NOT NULL THEN 'accepted' WHEN i.cancelled IS NOT NULL THEN 'cancelled'
@@ -71,7 +74,7 @@ function handoff(row: Invitation) {
 }
 const outcome = {
 	accepted:
-		"The mail service accepted this email. That does not confirm that it arrived.",
+		"The mail provider accepted this email. That does not confirm that it arrived.",
 	failed: "The mail service rejected this email, so it was not sent.",
 	unknown: "The mail service did not confirm this email. It may have arrived.",
 };
@@ -255,10 +258,17 @@ export function InvitationList({
 									<Icon name={row.status} />
 									{labels[row.status]}
 								</span>
-								<p>
-									{row.status === "pending" ? "Expires " : "At "}
-									{time(row.changed)}
-								</p>
+								{row.status === "pending" && !row.usable ? (
+									<p>
+										Does not work: the sender is no longer an administrator.
+										Resend it.
+									</p>
+								) : (
+									<p>
+										{row.status === "pending" ? "Expires " : "At "}
+										{time(row.changed)}
+									</p>
+								)}
 							</div>
 							<div class="inv-actions">
 								{sent(row, mails?.siteGate)}

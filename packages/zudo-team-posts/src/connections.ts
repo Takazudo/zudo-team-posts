@@ -258,6 +258,10 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 				env,
 				fields?.get("email")?.trim().toLowerCase() ?? "",
 				requestLanguage(request),
+				undefined,
+				undefined,
+				undefined,
+				true,
 			),
 			new Promise((done) => setTimeout(done, codeRequestFloor)),
 		]);

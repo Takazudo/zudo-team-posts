@@ -135,6 +135,28 @@ test("every mail is complete, self-contained and in one language", () => {
 	assert.equal(subjects.size, 6);
 });
 
+test("a sign-in mail leads to the place that can use its code", () => {
+	for (const language of ["en", "ja"]) {
+		const sign = (more) => make({ kind: "login", language, ...more });
+		const gate = /shared password|共有パスワード/;
+		assert.doesNotMatch(sign({ siteGate: false }).text, gate);
+		const gated = sign({ siteGate: true });
+		// The page of an MCP client waits for the code, so no link may use it up.
+		const waiting = sign({ siteGate: true, waiting: true });
+		for (const part of ["text", "html"]) {
+			assert.match(gated[part], gate);
+			assert.ok(waiting[part].includes(code));
+			assert.doesNotMatch(waiting[part], /https?:|#code=|<a /);
+			assert.match(
+				waiting[part],
+				language === "en"
+					? /on the page where you asked for it/
+					: /コードをリクエストしたページ/,
+			);
+		}
+	}
+});
+
 test("a name cannot add markup, lines or direction changes", () => {
 	const name = `<b>"Rin" & 'Co'</b>\r\nBcc: x@example.org\u2028\u202e森`;
 	const mail = make({ inviter: name });
@@ -557,5 +579,21 @@ test("migration 0013 keeps invitations in both directions", async (t) => {
 	await down();
 	await migrate(db);
 	assert.doesNotMatch(await list(), /View email/);
+	// 0007 dates a code from its end, so a further rollback puts a 7-day one in the future.
+	await down();
+	await db
+		.prepare(
+			"UPDATE tp_invitations SET issued=expires-900 WHERE email LIKE 'new@%'",
+		)
+		.run();
+	await migrate(db);
+	assert.equal(
+		await db
+			.prepare(
+				"SELECT count(*) AS n FROM tp_invitations WHERE issued>unixepoch()",
+			)
+			.first("n"),
+		0,
+	);
 	assert.equal((await post(mf, { action: "verify", code })).status, 303);
 });

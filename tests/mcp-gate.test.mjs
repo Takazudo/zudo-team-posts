@@ -223,7 +223,14 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 		(await f.form(flow.path, { decision: "allow", read: "yes" })).status,
 		401,
 	);
-	const code = f.mf.messages.at(-1).code;
+	const mail = f.mf.messages.at(-1);
+	const { code } = mail;
+	assert.ok(mail.text.includes(code));
+	assert.doesNotMatch(
+		mail.text + mail.html,
+		/#code=/,
+		"the code is for this page",
+	);
 	const verified = await f.form(flow.path + "&sent=1", {
 		action: "verify",
 		code,

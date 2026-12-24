@@ -25,6 +25,11 @@ export interface MailInput {
 	inviter?: string;
 	/** True when the site asks for its shared password first. */
 	siteGate?: boolean;
+	/**
+	 * True when the page that asked is waiting for the code, as in the sign-in
+	 * of an MCP client. A link elsewhere would use the code up in the wrong place.
+	 */
+	waiting?: boolean;
 }
 export interface Mail {
 	subject: string;
@@ -94,6 +99,9 @@ const copy = {
 		},
 		how: "The button opens the site with your code filled in. Press Continue there to finish.",
 		gate: "The site asks for a shared password first. Get it from the person who invited you. If the code is not filled in after that, enter the one below.",
+		otherDevice:
+			"On another device the site may ask for its shared password first. After that, enter the code below.",
+		waiting: "Enter this code on the page where you asked for it:",
 		life: (time: string) =>
 			`The code works once, within ${time} after this email was sent.`,
 	},
@@ -135,6 +143,9 @@ const copy = {
 		},
 		how: "ボタンを押すと、コードが入力された状態でサイトが開きます。そこで「Continue」を押すと完了です。",
 		gate: "サイトを開くと、最初に共有パスワードの入力を求められます。パスワードは招待した人に確認してください。そのあとコードが入力されていない場合は、下のコードを入力してください。",
+		otherDevice:
+			"別の端末で開くと、最初に共有パスワードの入力を求められることがあります。そのあと、下のコードを入力してください。",
+		waiting: "コードをリクエストしたページに、次のコードを入力してください。",
 		life: (time: string) =>
 			`コードは1回だけ使えます。有効期限はメールの送信から${time}です。`,
 	},
@@ -177,7 +188,13 @@ export function renderMail(input: MailInput): Mail {
 	const invite = input.kind === "invite";
 	const lead = t.lead(who, host);
 	const ignore = t.ignore(who);
-	const steps = invite && input.siteGate ? [all.how, all.gate] : [all.how];
+	const { waiting } = input;
+	const steps = waiting
+		? []
+		: input.siteGate
+			? [all.how, invite ? all.gate : all.otherDevice]
+			: [all.how];
+	const manual = waiting ? all.waiting : t.manual;
 	const life = all.life(lifetime(invite ? invitationLife : codeLife, language));
 
 	const font =
@@ -197,12 +214,14 @@ export function renderMail(input: MailInput): Mail {
 			"padding:32px 32px 16px;font-size:16px;line-height:27px;color:#3a4146;",
 			`<h1 style="margin:0 0 16px;font-size:23px;line-height:33px;font-weight:bold;color:#2e363c;">${prose(t.title)}</h1>` +
 				p(lead) +
-				`${table} style="margin:24px 0;"><tr><td bgcolor="#9a4919" style="background-color:#9a4919;border-radius:4px;"><a href="${escapeHtml(link)}" target="_blank" rel="noopener" style="display:inline-block;padding:13px 26px;${font}font-size:16px;line-height:22px;font-weight:bold;color:#ffffff;text-decoration:none;">${escapeHtml(t.button)}</a></td></tr></table>` +
+				(waiting
+					? ""
+					: `${table} style="margin:24px 0;"><tr><td bgcolor="#9a4919" style="background-color:#9a4919;border-radius:4px;"><a href="${escapeHtml(link)}" target="_blank" rel="noopener" style="display:inline-block;padding:13px 26px;${font}font-size:16px;line-height:22px;font-weight:bold;color:#ffffff;text-decoration:none;">${escapeHtml(t.button)}</a></td></tr></table>`) +
 				steps.map(p).join(""),
 		),
 		row(
 			"padding:20px 32px 8px;background-color:#f2f3f2;border-top:1px solid #dde1e0;font-size:14px;line-height:23px;color:#3a4146;",
-			`<p style="margin:0 0 8px;">${prose(t.manual)}<br><a href="${escapeHtml(page)}" target="_blank" rel="noopener" style="color:#9a4919;">${escapeHtml(page)}</a></p>` +
+			`<p style="margin:0 0 8px;">${prose(manual)}${waiting ? "" : `<br><a href="${escapeHtml(page)}" target="_blank" rel="noopener" style="color:#9a4919;">${escapeHtml(page)}</a>`}</p>` +
 				`<p style="margin:0 0 12px;padding:10px 12px;background-color:#ffffff;border:1px solid #cdd3d3;font-family:Menlo,Consolas,monospace;font-size:14px;line-height:22px;color:#2e363c;word-break:break-all;">${escapeHtml(code)}</p>` +
 				p(life),
 		),
@@ -216,9 +235,9 @@ export function renderMail(input: MailInput): Mail {
 		text: [
 			t.title,
 			lead,
-			`${t.button}:\n${link}`,
+			...(waiting ? [] : [`${t.button}:\n${link}`]),
 			...steps,
-			`${t.manual}\n${page}\n\n${code}`,
+			waiting ? `${manual}\n\n${code}` : `${manual}\n${page}\n\n${code}`,
 			life,
 			ignore,
 			`zudo-team-posts · ${host}`,
