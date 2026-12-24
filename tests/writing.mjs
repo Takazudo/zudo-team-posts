@@ -328,7 +328,7 @@ try {
 		"local",
 		"syncing",
 		"synced",
-	].filter((s, i, all) => i < all.length));
+	].filter((_, i, all) => i < all.length));
 
 	// Checkpoints by button, keyboard shortcut and Vim :w. Autosaves stay grouped.
 	await page.click("#save");
@@ -438,7 +438,6 @@ try {
 	await delay(second, 1);
 	await second.fill("#title", "Private only");
 	await synced(second);
-	const privateID = idOf(second);
 	await second.goto(url.href + "?view=drafts");
 	const count = (name) =>
 		second

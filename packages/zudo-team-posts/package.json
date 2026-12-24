@@ -37,7 +37,7 @@
 		"diff": "9.0.0",
 		"highlight.js": "11.11.1",
 		"lowlight": "3.3.0",
-		"markdown-it": "15.1.1",
+		"markdown-it": "15.2.1",
 		"markdown-it-cjk-friendly": "3.0.0"
 	},
 	"description": "zudo-team-posts SSR runtime, member authorization and schema migrations for Cloudflare Workers.",
