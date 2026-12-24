@@ -1,4 +1,4 @@
-# Unreleased
+# 0.18.0
 
 **An Artifacts namespace is now needed.** Every saved version is copied to a private Git repository in Cloudflare Artifacts, one per post. Before you deploy, choose a namespace for each environment, add the bindings `ARTIFACTS` and `ARTIFACTS_NAMESPACE`, and give the deploying credential the right to write to Artifacts. Without them `/ready` answers 503. See "Saved versions in Git" in docs/setup.md.
 
