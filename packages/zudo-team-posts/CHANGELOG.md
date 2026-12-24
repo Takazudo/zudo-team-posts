@@ -6,6 +6,7 @@
 - Members can delete their own account at the end of Personal settings. Name, address, sign-in, drafts, stars, collections and connected apps go at once. Published posts stay with "Former member" as the author, or go too. The only administrator has to hand over the role first.
 - A custom `account` view gets `leaving` and deletes the account with the action `leave`. Migration 0015 is required.
 - Administrators can delete the whole team in Team settings. The site closes at once. For 7 days an administrator can sign in and reopen it as it was; after that the next visit erases everything, and whoever runs the server can set up a new team. Migration 0016 is required.
+- `siteGate` also closes custom host pages while the team is deleted, so wrap them in it even without a site password.
 - A custom `account` view closes the team with the action `close` and gets `reopened` after it was opened again.
 - The Starred page has its own heading with the number of posts you starred, instead of the team's logo and name. Before the first star it says how to add one.
 - Pages end with a footer: links to the pages you can open, the documentation and the license. It stays at the bottom of the window on short pages. The editor, editor settings, post history and sign-in page have none.

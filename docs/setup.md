@@ -223,7 +223,7 @@ The pass is an `HttpOnly`, `SameSite=Lax`, host-only cookie named `__Host-tp-sit
 
 Apart from the [MCP flow](#mcp-behind-the-gate), only four paths answer without a pass: the form at `/__site-gate` (GET shows it, POST checks the password), its stylesheet `/team.css`, the adaptive `/favicon.svg`, and `/ready`, which reports readiness only. `POST /__site-gate/logout` clears the pass; signed-in or not, Your account shows **Lock site** while the gate is on. Login and logout accept only same-origin form posts, and the return address is limited to a path on the same site. Browsers asking for HTML receive the form with status 401; REST, image and other non-HTML requests receive `401 {"error":"site_password_required"}` and never interactive HTML. Requests for any other host name, such as `workers.dev`, receive 403.
 
-Google sign-in keeps working because the Lax pass accompanies the top-level callback navigation. Custom host pages that do not go through `handle` or `handleProtocol` must wrap their response with `siteGate(request, env, next)` from `@takazudo/zudo-team-posts/server`; prefer keeping all routes on the runtime wrappers.
+Google sign-in keeps working because the Lax pass accompanies the top-level callback navigation. Custom host pages that do not go through `handle` or `handleProtocol` must wrap their response with `siteGate(request, env, next)` from `@takazudo/zudo-team-posts/server`, also without a site password: it closes them when the team is deleted. Prefer keeping all routes on the runtime wrappers.
 
 ### MCP behind the gate
 

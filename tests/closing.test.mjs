@@ -5,7 +5,11 @@ import test from "node:test";
 import { erasedTables } from "../packages/zudo-team-posts/dist/closing.js";
 import { gitHistoryRoute } from "../packages/zudo-team-posts/dist/delivery.js";
 import { protocolPaths } from "../packages/zudo-team-posts/dist/routes.js";
-import { handle } from "../packages/zudo-team-posts/dist/server.js";
+import {
+	handle,
+	handleProtocol,
+	siteGate,
+} from "../packages/zudo-team-posts/dist/server.js";
 import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { migrate, post, worker } from "../scripts/local.mjs";
 
@@ -147,8 +151,8 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 	assert.match(await members.text(), /3 members, 6 posts and drafts, 1 image and 1 connected app\./);
 	const pending = s.mf.messages.find(({ email }) => email === "aki@example.test");
 
-	assert.equal((await s.close()).status, 303);
-	assert.equal((await s.close()).status, 303, "a second click");
+	const clicks = await Promise.all([s.close(), s.close()]);
+	assert.deepEqual(clicks.map(({ status }) => status), [303, 303], "a second click");
 	assert.equal(await s.value("SELECT count(*) n FROM tp_audit WHERE event='closed'"), 1);
 
 	assert.deepEqual(await answers(), privately, "visitors find a private team");
@@ -185,6 +189,64 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 	});
 	assert.equal(media.status, 403);
 	assert.equal((await ask("/?view=stylesheet", { cookie: member })).status, 200);
+	assert.equal((await ask("/team-fonts/none.woff2", { cookie: member })).status, 404);
+	const own = await siteGate(
+		new Request(new URL("/custom", s.url), { headers: { Cookie: admin } }),
+		s.env,
+		async () => new Response("a page of the host"),
+	);
+	assert.equal(own.status, 403);
+
+	// Requests that found the team open just before it was closed.
+	const late = {
+		...s.env,
+		DB: new Proxy(s.env.DB, {
+			get: (db, key) =>
+				key === "prepare"
+					? (sql) =>
+							sql.startsWith("SELECT actor,closed")
+								? { first: async () => null }
+								: db.prepare(sql)
+					: db[key].bind(db),
+		}),
+	};
+	const lately = (path, run, cookie, values, third) =>
+		run(
+			new Request(new URL(path, s.url), {
+				method: "POST",
+				headers: { Origin: s.url.origin, Cookie: cookie },
+				body: new URLSearchParams(values),
+			}),
+			late,
+			third,
+		);
+	const generation = await s.value("SELECT generation n FROM tp_public_site");
+	const enabled = await lately("/?view=public", handle, admin, {
+		action: "enable",
+		ack: "yes",
+		generation,
+	}, "home");
+	assert.equal(enabled.status, 409);
+	const [client] = agentClients;
+	const consent = await lately(
+		"/oauth/authorize?" +
+			new URLSearchParams({
+				response_type: "code",
+				client_id: client.id,
+				redirect_uri: client.redirect,
+				resource: s.url.origin + "/api/mcp",
+				scope: "read",
+				state: "state",
+				code_challenge: "a".repeat(43),
+				code_challenge_method: "S256",
+			}),
+		handleProtocol,
+		member,
+		{ decision: "allow", read: "yes" },
+		agentClients,
+	);
+	assert.equal(consent.status, 200);
+	assert.equal(await s.value("SELECT count(*) n FROM tp_connections"), 0);
 	const git = await gitHistoryRoute(
 		new Request(new URL("/git?action=export&version=1&id=" + s.posts.harbour, s.url), {
 			headers: { Cookie: admin },
@@ -238,6 +300,8 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 	await s.later(left - 5);
 	const opened = await post(s.mf, { action: "reopen" }, admin);
 	assert.equal(opened.headers.get("location"), "/account?reopened=1");
+	const again = await post(s.mf, { action: "reopen" }, admin);
+	assert.equal(again.headers.get("location"), "/account?reopened=1");
 	assert.match(
 		await (await ask("/account?reopened=1", { cookie: admin })).text(),
 		/The team is open again\./,

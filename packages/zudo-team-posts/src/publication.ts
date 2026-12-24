@@ -47,7 +47,7 @@ export async function decide(request: Request, env: Bindings, me: Identity) {
 		await env.DB.prepare(`INSERT INTO tp_public_log(generation,actor,action)
  SELECT generation+1,?1,?2 FROM tp_public_site
  WHERE generation=?3 AND EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role='admin')
- AND enabled=(?2='disable')`)
+ AND enabled=(?2='disable') AND NOT EXISTS(SELECT 1 FROM tp_closure)`)
 			.bind(me.id, action, Number(generation))
 			.run();
 	return result.meta.changes ? 303 : 409;

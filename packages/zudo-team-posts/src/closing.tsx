@@ -68,34 +68,36 @@ const inventory = ({ members, posts, images, apps }: Holdings) =>
 /** The name of the site that an administrator types to delete the team. */
 export const siteName = (env: Bindings) => new URL(env.BETTER_AUTH_URL).hostname;
 
-/** Closes the team for everybody. False when `me` is no longer an administrator. */
+/**
+ * Closes the team for everybody. False when `me` is no longer an administrator.
+ * When two do it at once, the first one counts and both find the team closed.
+ */
 export async function closeTeam(env: Bindings, me: Identity) {
 	const { DB: db } = env;
-	const [closed] = await db.batch([
+	const results = await db.batch([
 		db
 			.prepare(`INSERT OR IGNORE INTO tp_closure(singleton,actor,erases,public,apps)
  SELECT 1,?1,${deadline},(SELECT enabled FROM tp_public_site),
  (SELECT count(*) FROM tp_connections WHERE token_digest IS NOT NULL AND coalesce(ends,expires)>unixepoch()*1000)
  WHERE EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role='admin')`)
 			.bind(me.id),
+		db
+			.prepare(
+				"INSERT INTO tp_audit(actor,subject,event) SELECT ?1,'team','closed' WHERE changes()=1",
+			)
+			.bind(me.id),
 		db.prepare(
 			"UPDATE tp_public_site SET enabled=0 WHERE EXISTS(SELECT 1 FROM tp_closure)",
 		),
-		db
-			.prepare(
-				"DELETE FROM session WHERE userId!=? AND EXISTS(SELECT 1 FROM tp_closure)",
-			)
-			.bind(me.id),
+		db.prepare(
+			"DELETE FROM session WHERE userId!=(SELECT actor FROM tp_closure)",
+		),
 		db.prepare(
 			"DELETE FROM tp_connections WHERE EXISTS(SELECT 1 FROM tp_closure)",
 		),
-		db
-			.prepare(
-				"INSERT INTO tp_audit(actor,subject,event) SELECT ?1,'team','closed' WHERE EXISTS(SELECT 1 FROM tp_closure)",
-			)
-			.bind(me.id),
+		db.prepare("SELECT 1 FROM tp_closure"),
 	]);
-	return !!closed?.meta.changes;
+	return !!results.at(-1)?.results.length;
 }
 /** Opens the team as it was, unless the time is up. */
 async function reopenTeam(env: Bindings, me: Identity) {
@@ -219,9 +221,11 @@ const headers = {
 const bare = (status: number, extra: Record<string, string> = {}) =>
 	new Response(null, { status, headers: { ...headers, ...extra } });
 const own = new Set(["typography", "font", "stylesheet", "navigation"]);
+const files = /^\/(?:team-fonts\/|team\.css$|favicon\.svg$)/;
 /** Files of the app itself, the same for every team. */
 const appFile = (url: URL) =>
-	url.pathname === "/" && own.has(url.searchParams.get("view") ?? "");
+	files.test(url.pathname) ||
+	(url.pathname === "/" && own.has(url.searchParams.get("view") ?? ""));
 
 /** The answer for somebody who is signed in while the team is closed. */
 async function shutOut(
