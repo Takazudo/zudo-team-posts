@@ -54,6 +54,14 @@ async function check(name, text) {
 				await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
 				"no sideways scrolling",
 			);
+			const gaps = await page.evaluate(() =>
+				[...document.querySelectorAll("main h2:has(~ .box)")].map((heading) => {
+					let box = heading;
+					while (!box.matches(".box")) box = box.nextElementSibling;
+					return box.getBoundingClientRect().top - heading.getBoundingClientRect().bottom;
+				}),
+			);
+			assert.ok(gaps.length > 1 && Math.max(...gaps) - Math.min(...gaps) < 1, `even gaps: ${gaps}`);
 			await page.addScriptTag({ content: axeSource });
 			const { violations } = await page.evaluate(() =>
 				globalThis.axe.run("#copies", {
