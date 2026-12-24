@@ -520,7 +520,7 @@ export async function authorization(
 	const consent = (message = "") => {
 		return page(
 			"Connect an app",
-			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for up to 30 days? The app renews its access on its own during that time. You can revoke it at any time under Connections${access === "mcp" ? ", behind the site password" : ""}.</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
+			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for up to 30 days? The app renews its access on its own during that time. You can revoke it at any time under Connected apps${access === "mcp" ? ", behind the site password" : ""}.</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
 			message ? 400 : 200,
 		);
 	};

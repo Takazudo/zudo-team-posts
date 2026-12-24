@@ -55,7 +55,7 @@ Keep protocol.tsx and the runtime routes plugin in zfb.config.ts together. They 
 AGENT_CLIENTS=[{"id":"notes","redirect":"https://client.example.test/callback","scopes":["read"]}]
 ```
 
-Register each integration separately. See the [protocol guide](https://github.com/Takazudo/zudo-team-posts/blob/main/docs/agent-protocol.md). Members review and revoke access under Personal settings → Manage connected apps.
+Register each integration separately. See the [protocol guide](https://github.com/Takazudo/zudo-team-posts/blob/main/docs/agent-protocol.md). Members review and revoke access under Your account → Manage connected apps.
 
 ## Put it online
 

@@ -92,7 +92,7 @@ try {
 		assert.equal(feed.overflow, false, `feed overflow at ${width}`);
 		if (wide) assert.equal(feed.width, wide, `feed width at ${width}`);
 	}
-	await kit.getByLabel("Search posts").fill("a");
+	await kit.getByRole("textbox", { name: "Search posts" }).fill("a");
 	await kit.locator("[data-total]", { hasText: /post/ }).waitFor();
 	const hits = await columns(".search-panel .hits");
 	assert.deepEqual([hits.count, hits.width], [5, 1800]);
@@ -388,7 +388,7 @@ try {
 	await kit.goto(origin + "/?view=assets");
 	assert.equal(
 		await kit.locator("main h1").first().innerText(),
-		"Private images",
+		"Images and AI companions",
 	);
 	// One post uses it across three versions: counted once (#75).
 	const used = kit.locator("main article", { hasText: "Harbour proof" });
@@ -397,7 +397,7 @@ try {
 		await used.innerText(),
 		/^Harbour proof\s+Maps · Used in 2 posts\n/,
 	);
-	assert.equal(await kit.getByText("No private images yet.").count(), 0);
+	assert.equal(await kit.getByText("No images yet.").count(), 0);
 	assert.equal(await used.getByRole("button", { name: "Delete" }).count(), 0);
 	// Native validation keeps an unlabeled upload on the page.
 	const uploader = kit.locator("main form[data-upload]").first();
@@ -497,7 +497,7 @@ try {
 	await sora.goto(origin + "/?view=assets");
 	assert.equal(await sora.locator("main article").count(), 0);
 	await sora
-		.locator(".empty-list", { hasText: "No private images yet." })
+		.locator(".empty-list", { hasText: "No images yet." })
 		.waitFor();
 	await sora
 		.locator(".empty-list", { hasText: "No AI companions yet." })
@@ -505,8 +505,11 @@ try {
 
 	// Search: Japanese, agent name, empty result, drafts hidden, long query refused.
 	await sora.goto(origin + "/?view=search");
-	assert.equal(await sora.locator("main h1").first().innerText(), "Search");
-	const box = sora.getByRole("searchbox", { name: "Find articles" });
+	assert.equal(
+		await sora.locator("main h1").first().innerText(),
+		"Search posts",
+	);
+	const box = sora.getByRole("searchbox", { name: "Search posts" });
 	await box.focus();
 	await sora.keyboard.type("刷り");
 	await sora.keyboard.press("Enter");
@@ -517,7 +520,8 @@ try {
 	const results = await text(sora);
 	assert.match(results, /海と川を刷り分ける/);
 	assert.doesNotMatch(results, /A fold through the harbour|Weekly print queue/);
-	assert.equal(await sora.getByLabel("Search posts").inputValue(), "刷り");
+	const field = sora.getByRole("textbox", { name: "Search posts" });
+	assert.equal(await field.inputValue(), "刷り");
 	const query = async (q) => {
 		const res = await sora.goto(
 			`${origin}/?view=feed&q=${encodeURIComponent(q)}`,
@@ -536,8 +540,8 @@ try {
 	assert.match(long.body, /Shorten search/);
 	// Header search by keyboard from any view.
 	await sora.goto(origin + "/?view=starred");
-	await sora.getByLabel("Search posts").fill("harbour");
-	await sora.getByLabel("Search posts").press("Enter");
+	await field.fill("harbour");
+	await field.press("Enter");
 	await sora.waitForURL(/q=harbour/);
 	await sora
 		.locator("main article", { hasText: "A fold through the harbour" })
@@ -559,7 +563,7 @@ try {
 	assert.equal(wide.link, "none");
 	assert.equal(narrow.field, "none");
 	assert.notEqual(narrow.link, "none");
-	await sora.getByRole("link", { name: "Search", exact: true }).click();
+	await sora.getByRole("link", { name: "Search posts" }).click();
 	await sora
 		.getByRole("region", { name: "Search results" })
 		.getByText("Type to search")
@@ -581,7 +585,7 @@ try {
 		assert.match(await anon.locator("body").innerText(), /Sign in/);
 		assert.doesNotMatch(
 			await anon.locator("body").innerText(),
-			/Mina Sato|Print shop|Private images|Find articles/,
+			/Mina Sato|Print shop|AI companions|Search posts/,
 			view,
 		);
 	}

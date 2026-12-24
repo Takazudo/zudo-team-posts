@@ -64,8 +64,8 @@ export async function exerciseReading(mf, context, cookie) {
 	assert.equal(await page.locator("main [data-private=true]").count(), 0);
 	await page.getByRole("link", { name: "Exit preview" }).click();
 	assert.equal(await page.locator("main [data-private=true]").count(), 1);
-	await page.getByRole("link", { name: "Assets" }).click();
-	await page.getByText("No private images yet.").waitFor();
+	await page.getByRole("link", { name: "Images", exact: true }).click();
+	await page.getByText("No images yet.").waitFor();
 	await page.locator("input[name=label]").fill("Team icon");
 	await page
 		.locator("input[type=file]")
@@ -304,7 +304,7 @@ async function exerciseEnhancements(context, articles, url) {
 		assert.equal(await page.locator(".posts article").count(), 2);
 		await page.locator("[data-saved]").first().click();
 		await page.locator("details[open] #save").waitFor();
-		await page.getByRole("link", { name: "Assets" }).click();
+		await page.getByRole("link", { name: "Images", exact: true }).click();
 		for (const type of ["jpeg", "webp"]) {
 			const mimeType = "image/" + type;
 			const data = await page.evaluate((mime) => {

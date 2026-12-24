@@ -229,7 +229,7 @@ function navigation(s: Studio) {
 			{link("star", "Starred", "/starred")}
 			{link("file-pen-line", "Drafts", "/drafts")}
 			{link("users", "Members", "/members")}
-			{link("images", "Assets", "/assets")}
+			{link("images", "Images", "/assets")}
 			<hr />
 			<small>Collections</small>
 			{collections(s).map((c) =>
@@ -248,7 +248,7 @@ function navigation(s: Studio) {
 				)}
 				{link(
 					"sliders-horizontal",
-					"Personal settings",
+					"Your account",
 					"/personal",
 					s.screen === "personal",
 				)}
@@ -622,7 +622,7 @@ function personal(s: Studio) {
 	);
 	return (
 		<>
-			<h1>Personal settings</h1>
+			<h1>Your account</h1>
 			<p>Your profile, AI companions and preferences.</p>
 			<fieldset disabled={s.status === "disabled"}>
 				<div class="line box">
@@ -747,7 +747,7 @@ export function TeamShell(s: Studio) {
 					<Icon name="plus" />
 					<span>New post</span>
 				</a>
-				<a href="/personal" aria-label="Personal settings">
+				<a href="/personal" aria-label="Your account">
 					<Portrait person={s.viewer} />
 					<Icon name="chevron-down" />
 				</a>

@@ -537,29 +537,35 @@ export async function articlePage(
 		if (view === "search")
 			return shell(
 				<>
-					<h1>Search</h1>
+					<h1>Search posts</h1>
 					<form action="/" class="line search-form">
 						<input type="hidden" name="view" value="feed" />
 						<input
 							type="search"
 							name="q"
-							placeholder="Find articles"
-							aria-label="Find articles"
+							placeholder="Search posts…"
+							aria-label="Search posts"
+							value={params.get("q") ?? ""}
 						/>
 						<button type="submit">Search</button>
 					</form>
 				</>,
-				{ title: "Search" },
+				{ title: "Search posts" },
 			);
 		if (view === "assets") {
 			const library = await media.list();
 			return shell(
 				<>
-					<h1>Private images</h1>
+					<h1>Images and AI companions</h1>
+					<h2>Images</h2>
+					<p>
+						Only you see this list. Everyone who can read a post sees its
+						images.
+					</p>
 					{upload()}
 					{!library.assets.length && (
 						<div class="empty-list">
-							<p>No private images yet.</p>
+							<p>No images yet.</p>
 						</div>
 					)}
 					<div class="library">
@@ -595,7 +601,7 @@ export async function articlePage(
 							</article>
 						))}
 					</div>
-					<h2>AI companions</h2>
+					<h2 id="companions">AI companions</h2>
 					{!library.companions.length && (
 						<div class="empty-list">
 							<p>No AI companions yet.</p>
@@ -628,7 +634,7 @@ export async function articlePage(
 						))}
 					</div>
 				</>,
-				{ title: "Private images" },
+				{ title: "Images and AI companions" },
 			);
 		}
 		if (view === "post") {

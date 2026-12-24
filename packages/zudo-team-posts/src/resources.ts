@@ -630,6 +630,15 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			},
 			{ signal },
 		);
+		// A link to a part of the open page loads nothing that would close it.
+		drawer.addEventListener(
+			"click",
+			(e) => {
+				const [page, part] = e.target.closest("a")?.href.split("#") ?? [];
+				if (part && page === location.href.split("#")[0]) drawer.close();
+			},
+			{ signal },
+		);
 		desktop.addEventListener(
 			"change",
 			(e) => {

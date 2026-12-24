@@ -98,7 +98,7 @@ const tests = {
 			"/?view=drafts",
 			"/?view=write",
 			...admin,
-			"/?view=assets",
+			"/?view=assets#companions",
 			"/?view=profile&id=" + id,
 			"/account",
 			"/connections",
@@ -114,7 +114,16 @@ const tests = {
 			],
 			["admin", paths.account, member(ids.admin, "/?view=team", "/account#members")],
 			["member", paths.article, member(ids.member)],
-			["guest", "/", ["/public", "/public", "/account", ...help]],
+			[
+				"guest",
+				"/",
+				[
+					"/public",
+					"/public",
+					"/account?back=" + encodeURIComponent(paths.feed),
+					...help,
+				],
+			],
 		]) {
 			const page = await open(who, path);
 			const links = await footer(page)
@@ -132,6 +141,93 @@ const tests = {
 		).match(/Copyright \(c\) (\d{4})/);
 		const page = await open("guest", "/");
 		await footer(page).getByText(`zudo-team-posts © ${year} Takazudo`).waitFor();
+	},
+
+	async "the menu leads to the companions, below the images"() {
+		// Enough images to push the companions out of the window.
+		const db = await mf.getD1Database("DB");
+		await db
+			.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<12)
+ INSERT INTO tp_assets(id,owner,label,folder,mime,bytes,purpose) SELECT 'many-'||i,?,'Many '||i,'','image/png',1,'article' FROM n`)
+			.bind(fixture.ids.member)
+			.run();
+		for (const width of [1280, 390]) {
+			const page = await open("member", paths.feed, {
+				viewport: { width, height: 800 },
+			});
+			const inView = (expected) =>
+				page.waitForFunction((expected) => {
+					const part = document.querySelector("#companions");
+					if (!part) return false;
+					const { top, bottom } = part.getBoundingClientRect();
+					const bar = document.querySelector(".tp > header");
+					return (
+						expected ===
+						(top >= bar.getBoundingClientRect().bottom &&
+							bottom <= innerHeight)
+					);
+				}, expected);
+			const follow = async () => {
+				if (width === 390)
+					await page.getByRole("button", { name: "Open navigation" }).click();
+				await page
+					.getByRole("navigation", { name: "Team" })
+					.getByRole("link", { name: "AI companions" })
+					.click();
+			};
+			await follow();
+			await inView(true);
+			// The images start at the top, also from the same page.
+			await page
+				.getByRole("banner")
+				.getByRole("link", { name: "Images", exact: true })
+				.click();
+			await page.waitForFunction(() => scrollY === 0);
+			await inView(false);
+			await follow();
+			await inView(true);
+			await footer(page).getByRole("link", { name: "AI companions" }).click();
+			await inView(true);
+		}
+		await db.prepare("DELETE FROM tp_assets WHERE id LIKE 'many-%'").run();
+	},
+
+	async "a guest's way to sign in follows the page"() {
+		const page = await open("guest", "/public");
+		await page.evaluate(() => {
+			window.sameDocument = document.querySelector(".tp > header");
+		});
+		const ways = async (expected) => {
+			for (const place of ["banner", "contentinfo"])
+				assert.equal(
+					await page
+						.getByRole(place)
+						.getByRole("link", { name: "Sign in" })
+						.getAttribute("href"),
+					"/account?back=" + encodeURIComponent(expected),
+					place,
+				);
+			// The header stays as it is, so a typed search is not lost.
+			assert.equal(
+				await page.evaluate(
+					() => window.sameDocument === document.querySelector(".tp > header"),
+				),
+				true,
+			);
+		};
+		await ways("/?view=feed");
+		const title = "A fold through the harbour";
+		await page.getByRole("link", { name: title }).click();
+		await page.getByRole("heading", { level: 1, name: title }).waitFor();
+		await ways("/?view=post&id=" + fixture.posts.harbour);
+		await page.goBack();
+		await page
+			.locator(".posts")
+			.getByRole("link", { name: "Design" })
+			.first()
+			.click();
+		await page.getByRole("heading", { name: "Topic “Design”" }).waitFor();
+		await ways("/?view=feed&topic=Design");
 	},
 
 	async "screens that fill the window and sign-in have no footer"() {

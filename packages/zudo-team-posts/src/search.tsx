@@ -209,7 +209,7 @@ export function SearchField({
 				<a
 					class="mobile-search"
 					href="/?view=search"
-					aria-label="Search"
+					aria-label="Search posts"
 					data-search-open=""
 				>
 					<Icon name="search" />
@@ -219,7 +219,7 @@ export function SearchField({
 					hidden
 					type="button"
 					class="mobile-search"
-					aria-label="Search"
+					aria-label="Search posts"
 					data-search-open=""
 				>
 					<Icon name="search" />

@@ -60,7 +60,7 @@ export const characters = (text: string) =>
 	text.length.toLocaleString("en-US") +
 	(text.length === 1 ? " character" : " characters");
 
-/** Personal settings > Editor: controls, live isolated sample and reversible reset. */
+/** Your account > Editor: controls, live isolated sample and reversible reset. */
 export function editorSettings(
 	root: HTMLElement,
 	member: string,
