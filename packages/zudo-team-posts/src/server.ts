@@ -2,6 +2,7 @@ import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { invitationPath, invitations } from "./invitations.js";
+import { type RevokedRow, revokedPath } from "./members.js";
 import { memberFrame, pagePolicy } from "./shell.js";
 import { isKept, script, styleAsset, typographyLink } from "./assets.js";
 import { navigationCode, paths, preferenceHash, searchCode } from "./writerbundle.js";
@@ -209,15 +210,25 @@ async function renderAccount(
 	const listing =
 		request.method === "GET" &&
 		url.searchParams.get("section") === "invitations";
-	const [list, members, mails, google, frame] = await Promise.all([
+	const former =
+		request.method === "GET" && url.searchParams.get("section") === "revoked";
+	const [list, members, revoked, mails, google, frame] = await Promise.all([
 		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
-		admin && !listing && status < 409
+		admin && !listing && !former && status < 409
 			? env.DB.prepare(
 					"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
 				)
 					.all<MemberRow>()
 					.then(({ results }) => results)
 			: [],
+		admin && former
+			? env.DB.prepare(
+					`SELECT id,name,email,(SELECT max(recorded) FROM tp_audit WHERE subject=tp_members.id AND event='revoked') AS revoked
+ FROM tp_members JOIN user USING(id) WHERE role='revoked' ORDER BY revoked DESC,name,id`,
+				)
+					.all<RevokedRow>()
+					.then(({ results }) => results)
+			: undefined,
 		admin ? invitationMails(request, env, admin) : undefined,
 		googleEnabled(env) ? googleStatus(env, me) : undefined,
 		me && !custom
@@ -236,6 +247,7 @@ async function renderAccount(
 				}
 			: {}),
 		members,
+		revoked,
 		back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
 		siteGate: siteGateEnabled(env),
 		sent: !me && !error && url.searchParams.has("sent"),
@@ -462,12 +474,17 @@ async function settings(
 				const accepted = redirect(invitationPath + "#members");
 				accepted.headers.append("Set-Cookie", invitationNotice(url, 30));
 				return accepted;
-			} else if (["member", "admin", "revoked"].includes(action)) {
+			} else if (["member", "admin", "revoked", "restore"].includes(action)) {
 				try {
 					const change = await db
-						.prepare(`UPDATE tp_members SET role=?,changed_by=? WHERE id=? AND role!='revoked'
- AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role='admin')`)
-						.bind(action, me.id, get("id"), me.id)
+						.prepare(`UPDATE tp_members SET role=?1,changed_by=?2 WHERE id=?3 AND (role='revoked')=?4
+ AND EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role='admin')`)
+						.bind(
+							action === "restore" ? "member" : action,
+							me.id,
+							get("id"),
+							action === "restore" ? 1 : 0,
+						)
 						.run();
 					if (!change.meta.changes)
 						return renderAccount(views, request, env, "changed", 409);
@@ -476,6 +493,9 @@ async function settings(
 						return renderAccount(views, request, env, "lastAdmin", 409);
 					throw error;
 				}
+				return redirect(
+					(action === "revoked" ? revokedPath : "/account") + "#members",
+				);
 			} else return reply(400);
 			return redirect("/account");
 		},

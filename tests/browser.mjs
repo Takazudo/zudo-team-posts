@@ -140,7 +140,13 @@ try {
 	await signIn.keyboard.press("Tab");
 	await signIn.keyboard.press("Enter");
 	await signIn.waitForSelector("#code:focus");
-	await actual.getByText("Make member").click();
+	await actual.getByRole("button", { name: /^Make member/ }).click();
+	const demote = actual.getByRole("dialog", { name: "Remove admin rights?" });
+	await demote.getByText("This is your own account.").waitFor();
+	await demote.getByRole("button", { name: "Keep admin rights" }).click();
+	await demote.waitFor({ state: "hidden" });
+	await actual.getByRole("button", { name: /^Make member/ }).click();
+	await demote.getByRole("button", { name: "Remove admin rights" }).click();
 	await feedback(actual, "last-admin", /Make another member an administrator/);
 	for (const [kind, label, field] of [
 		["profile", "Edit profile", "Display name"],
@@ -295,13 +301,28 @@ try {
 	await actual.waitForURL(/status=cancelled/);
 	assert.equal(await actual.locator(".inv-item").count(), 1);
 	await actual.getByRole("link", { name: "Members", exact: true }).click();
-	await actual
-		.locator("form")
-		.filter({ hasText: "reader@example.test" })
-		.getByText("Revoke access")
-		.click();
+	const row = actual
+		.locator("#members .box > .line")
+		.filter({ hasText: "reader@example.test" });
+	await row.getByRole("button", { name: /^Revoke access/ }).click();
+	const revoke = actual.getByRole("dialog", { name: "Revoke access?" });
+	await revoke.getByText("reader@example.test").waitFor();
+	await revoke.getByText(/posts, drafts and comments stay/).waitFor();
+	await actual.keyboard.press("Escape");
+	await revoke.waitFor({ state: "hidden" });
+	await row.getByRole("button", { name: /^Revoke access/ }).click();
+	await revoke.getByRole("button", { name: "Revoke access" }).click();
+	await actual.waitForURL(/section=revoked/);
+	await row.getByRole("button", { name: /^Restore access/ }).waitFor();
 	assert.equal((await signIn.goto(new URL(image, url).href)).status(), 200);
 	assert.equal(await signIn.locator("h1").innerText(), "Sign in");
+	await row.getByRole("button", { name: /^Restore access/ }).click();
+	await actual
+		.getByRole("dialog", { name: "Restore access?" })
+		.getByRole("button", { name: "Restore access" })
+		.click();
+	await actual.getByRole("button", { name: /^Make admin/ }).waitFor();
+	await row.getByText(/· member$/).waitFor();
 	console.log("Account forms and two-context revocation passed");
 	await story.goto(base + "/session-panel-Long.html");
 	await story.setViewportSize({ width: 360, height: 800 });

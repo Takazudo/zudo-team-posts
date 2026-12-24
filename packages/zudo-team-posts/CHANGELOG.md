@@ -1,5 +1,7 @@
 # Unreleased
 
+Administrators confirm before they revoke access or give or take admin rights: the dialog says who it is about, what changes and what stays. A new "Revoked" list under Manage members restores access. The person returns as a member and signs in again; earlier sessions and connected apps stay ended. A custom `account` view gets the list as `revoked` on `/account?section=revoked` and restores with the action `restore`.
+
 A wrong address or a failed request shows a page that says what happened instead of an empty one. When the server fails, the page has a reference, and the Worker log has one line with the same reference, the route and the kind of error, without addresses, emails, codes or article text. API and MCP clients get the same answers as before.
 
 Browsers keep the app's scripts, stylesheets and font instead of loading them with every page. Their addresses change with their content, so a new version still shows at once. `/team.css` stays where it is, and hosts need no change.

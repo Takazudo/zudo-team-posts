@@ -1623,6 +1623,13 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 :is(.tp.account, .tp .account) .dialog-actions button:first-child {
 	border-color: var(--rule);
 }
+/* The reader's button rule is more specific than the padding above. */
+.tp[data-reader] .account .dialog-actions button {
+	padding: 8px 14px;
+}
+.tp[data-reader] .identity time {
+	font-size: inherit;
+}
 @media (max-width: 740px) {
 	:is(.tp.account, .tp .account) dialog {
 		padding: 16px 17px 19px;

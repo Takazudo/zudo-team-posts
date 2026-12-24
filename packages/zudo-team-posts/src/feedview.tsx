@@ -21,7 +21,8 @@ export const transitions =
 	'" integrity="' +
 	navigationHash +
 	'" defer data-zfb-transition-persist="tp-navigation"></script>';
-export function timestamp(recorded: number) {
+/** A time in short form, such as "5m ago" or "Mar 14". */
+export function day(recorded: number) {
 	const date = new Date(recorded * 1000);
 	const minutes = Math.max(
 		0,
@@ -45,8 +46,15 @@ export function timestamp(recorded: number) {
 						});
 	return (
 		<time datetime={date.toISOString()} title={date.toUTCString()}>
-			·  {label}
+			{label}
 		</time>
+	);
+}
+export function timestamp(recorded: number) {
+	return (
+		<>
+			·  {day(recorded)}
+		</>
 	);
 }
 export function Hero({
