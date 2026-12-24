@@ -1,4 +1,4 @@
-# Unreleased
+# 0.18.0
 
 **An Artifacts namespace is now needed.** Every saved version is copied to a private Git repository in Cloudflare Artifacts, one per post. Before you deploy, choose a namespace for each environment, add the bindings `ARTIFACTS` and `ARTIFACTS_NAMESPACE`, and give the deploying credential the right to write to Artifacts. Without them `/ready` answers 503. See "Saved versions in Git" in docs/setup.md.
 
@@ -7,7 +7,9 @@
 - The switch for Git history on the History page is gone. A post that already had a repository gets a new, complete one; the old one stays as it is.
 - Changing who may edit a post no longer adds a version, and works before the first Save.
 
-Migration 0017 is required. Replace `pages/index.tsx` with `routeSource("home")` and add `pages/git.tsx` with `gitRouteSource`; `npm run routes:check` compares both. `@takazudo/zudo-artifacts-store` is a dependency of the runtime now, so remove it from the host's own. `share()` of `memberArticles` takes the `sharing` number of `editors()` instead of the version, and returns `{ id, sharing }`.
+Migration 0017 is required. Apply it, then deploy the app. Replace `pages/index.tsx` with `routeSource("home")` and add `pages/git.tsx` with `gitRouteSource`; `npm run routes:check` compares both. `@takazudo/zudo-artifacts-store` is a dependency of the runtime now, so remove it from the host's own. `share()` of `memberArticles` takes the `sharing` number of `editors()` instead of the version, and returns `{ id, sharing }`. `editors()` returns `head` in place of `version`.
+
+Timeline entries have no `git` field, and the type `GitStatus` is gone from `/server`. `/delivery` no longer exports `gitDeliveryStore`, `gitDestinations` and `gitSnapshots`, and `deliverGitHistory` returns `{ posts, problems }`.
 
 # 0.17.0
 
