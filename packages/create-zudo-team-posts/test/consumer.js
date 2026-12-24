@@ -472,7 +472,7 @@ try {
  const mf=await worker();
  try{
  const db=await mf.getD1Database("DB");
- if((await db.prepare("SELECT count(*) AS n FROM tp_migrations").first("n"))!==11)throw Error("restore");
+ if((await db.prepare("SELECT count(*) AS n FROM tp_migrations").first("n"))!==12)throw Error("restore");
  if((await db.prepare("SELECT value FROM backup_probe").first("value"))!=="synthetic")throw Error("missing restored data");
  await db.prepare("DROP TABLE backup_probe").run();
  }finally{await mf.dispose()}
