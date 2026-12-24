@@ -4331,48 +4331,6 @@ html[data-zfb-transition] [data-arriving="2"] {
 	grid-column: 1 / -1;
 	grid-row: 1;
 }
-#historyScreen .git-problem {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px 14px;
-}
-#historyScreen .git-problem p {
-	margin: 0;
-	flex: 1 1 24em;
-}
-#historyScreen .git-panel {
-	margin-top: 14px;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px 12px;
-	font-size: 13px;
-	color: var(--sub);
-}
-#historyScreen .git-panel p {
-	margin: 0;
-	flex: 1 1 16em;
-}
-#historyScreen .git-action {
-	font: inherit;
-	font-size: 13px;
-	font-weight: 600;
-	color: var(--key);
-	background: none;
-	border: 1px solid var(--rule);
-	border-radius: 6px;
-	padding: 5px 10px;
-	cursor: pointer;
-	min-height: 32px;
-}
-#historyScreen .git-action:hover {
-	background: var(--tint);
-}
-#historyScreen .git-action:focus-visible {
-	outline: 2px solid var(--key);
-	outline-offset: 2px;
-}
 #historyPane,
 #timeline {
 	grid-row: 2;
@@ -4734,13 +4692,6 @@ html[data-zfb-transition] [data-arriving="2"] {
 #historyScreen .live {
 	color: var(--green);
 	background: color-mix(in srgb, var(--green) 8%, var(--base));
-}
-#historyScreen .event-git {
-	color: var(--sub);
-	font-size: 13px;
-}
-#historyScreen .event-git[data-git="attention"] {
-	color: var(--red);
 }
 #historyScreen .event-note {
 	color: var(--sub);

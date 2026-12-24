@@ -1,0 +1,87 @@
+import type { Bindings } from "./auth.js";
+import { startAgain } from "./githistory.js";
+
+/** How far the copies of all versions in Git are. */
+export interface Copies {
+	versions: number;
+	copied: number;
+	verified: number;
+	/** The first posts with a problem, by address only: an administrator may not read somebody's draft. */
+	problems: { post: string; problem: string }[];
+}
+export async function copies({ DB: db }: Bindings): Promise<Copies> {
+	const [counts, problems] = await db.batch<Record<string, unknown>>([
+		db.prepare(`SELECT (SELECT count(*) FROM tp_versions) versions,
+ (SELECT coalesce(sum(copied),0) FROM tp_repositories) copied,
+ (SELECT count(*) FROM tp_commits WHERE verified=1) verified`),
+		db.prepare(
+			"SELECT post,problem FROM tp_repositories WHERE problem IS NOT NULL ORDER BY post LIMIT 10",
+		),
+	]);
+	return {
+		...(counts.results[0] as Omit<Copies, "problems">),
+		problems: problems.results as unknown as Copies["problems"],
+	};
+}
+/**
+ * Tries posts with a problem again now. A post whose copies can't be read back
+ * as they were gets a new repository; the old one stays as it is.
+ */
+export async function copyAgain({ DB: db }: Bindings) {
+	const broken = `SELECT post FROM tp_repositories WHERE target IS NULL AND coalesce(leased,0)<=?1
+ AND (problem='mismatch' OR (problem IS NOT NULL AND checked<copied))`;
+	const now = Date.now();
+	await db.batch([
+		db.prepare(`DELETE FROM tp_commits WHERE post IN (${broken})`).bind(now),
+		db
+			.prepare(`UPDATE tp_repositories SET ${startAgain} WHERE post IN (${broken})`)
+			.bind(now),
+		db.prepare("UPDATE tp_repositories SET retry=NULL WHERE retry IS NOT NULL"),
+	]);
+}
+
+const reason: Record<string, string> = {
+	mismatch: "The copy differs from the saved text.",
+	"repository-capacity": "The repository is full.",
+	"account-capacity": "The Cloudflare account has no room or operations left.",
+	transient: "Cloudflare Artifacts didn’t answer.",
+	"credential-expired": "Cloudflare Artifacts didn’t answer in time.",
+};
+const number = (n: number) => n.toLocaleString("en-US");
+/** The "Saved versions" section of Team settings. */
+export function CopiesBox({ status, ready }: { status: Copies; ready: boolean }) {
+	const { versions, copied, verified, problems } = status;
+	const done = verified >= versions;
+	return (
+		<>
+			<h2>Saved versions</h2>
+			<form id="copy" method="post" action="/?view=team" hidden />
+			<section class="box" id="copies">
+				<div class="line">
+					<div>
+						<strong>Copies in Git</strong>
+						<em>
+							{!ready
+								? "Cloudflare Artifacts isn’t set up for this site, so saved versions aren’t copied. They are safe in the database."
+								: done
+									? versions
+										? `Every saved version is copied and checked (${number(versions)}).`
+										: "Nothing is saved yet."
+									: `${number(copied)} of ${number(versions)} saved versions are copied, ${number(verified)} are checked. Copying goes on while people use the site.`}
+						</em>
+						{problems.map(({ post, problem }) => (
+							<em key={post}>
+								Post {post}: {reason[problem] ?? "The copy was refused."}
+							</em>
+						))}
+					</div>
+					{ready && !done && (
+						<button class="outlined" type="submit" form="copy" name="action" value="copy">
+							{problems.length ? "Try again" : "Copy now"}
+						</button>
+					)}
+				</div>
+			</section>
+		</>
+	);
+}

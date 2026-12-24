@@ -87,6 +87,8 @@ test("packaged Worker serves session-sensitive HTML with local D1 and private R2
 	const missing = [
 		{ MAIL: undefined },
 		{ MAIL: {} },
+		{ ARTIFACTS: undefined },
+		{ ARTIFACTS_NAMESPACE: undefined },
 		{ BETTER_AUTH_SECRET: undefined },
 		{ BETTER_AUTH_SECRET: "short" },
 		{ BETTER_AUTH_URL: undefined },

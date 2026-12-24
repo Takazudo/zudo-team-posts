@@ -237,12 +237,13 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 		/Secret draft/,
 	);
 	const shared = await api.save(article, fresh(false));
-	assert.equal((await api.share(shared.id, collaborator, true, 1)).version, 2);
-	await assert.rejects(api.share(shared.id, collaborator, false, 1), {
+	assert.equal((await api.share(shared.id, collaborator, true, 0)).sharing, 1);
+	assert.equal((await api.history(shared.id)).length, 1, "no version for a new co-editor");
+	await assert.rejects(api.share(shared.id, collaborator, false, 0), {
 		code: "stale",
 	});
 	await assert.rejects(
-		api.save(article, { ...fresh(), id: shared.id, expected: 1 }),
+		api.save(article, { ...fresh(), id: shared.id, expected: 2 }),
 		{ code: "stale" },
 	);
 	assert.equal((await co.read(shared.id, 1)).title, article.title);
@@ -252,7 +253,8 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	);
 	const permissions = await co.editors(shared.id);
 	assert.equal(permissions.owner, owner);
-	assert.equal(permissions.version, 2);
+	assert.equal(permissions.head, 1);
+	assert.equal(permissions.sharing, 1);
 	assert.deepEqual(
 		permissions.coEditors.map((c) => c.id),
 		[collaborator],
@@ -261,18 +263,18 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	await assert.rejects(peer.read(shared.id, 1), { code: "unavailable" });
 	const race = await Promise.allSettled(
 		[co, api].map((writer) =>
-			writer.save(article, { ...fresh(), id: shared.id, expected: 2 }),
+			writer.save(article, { ...fresh(), id: shared.id, expected: 1 }),
 		),
 	);
 	assert.equal(race.filter((x) => x.status === "fulfilled").length, 1);
 	assert.equal(race.find((x) => x.status === "rejected").reason.code, "stale");
 	await api.save(
 		{ ...article, title: "New draft" },
-		{ ...fresh(false), id: shared.id, expected: 3 },
+		{ ...fresh(false), id: shared.id, expected: 2 },
 	);
 	assert.equal((await peer.read(shared.id)).title, article.title);
-	await api.restore(shared.id, 1, 4, crypto.randomUUID());
-	assert.equal((await api.history(shared.id)).length, 5);
+	await api.restore(shared.id, 1, 3, crypto.randomUUID());
+	assert.equal((await api.history(shared.id)).length, 4);
 	assert.equal(await count("tp_outbox"), 4);
 	const collection = await api.organize({
 		action: "create",
@@ -340,7 +342,7 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	await assert.rejects(peer.feed({ mostStars: true, cursor: "1" }), {
 		code: "invalid",
 	});
-	await api.share(shared.id, collaborator, false, 5);
+	await api.share(shared.id, collaborator, false, 1);
 	assert.deepEqual((await co.drafts()).items, []);
 	await assert.rejects(co.editors(shared.id), { code: "unavailable" });
 	await post(mf, { action: "revoked", id: member }, admin);

@@ -481,7 +481,7 @@ test("comments and notifications stay member-only", async (t) => {
 	assert.equal((await kit.notices()).unread, 1);
 	assert.equal((await ren.notices()).unread, 0);
 	// Co-editor checkpoint notifies the owner.
-	await articles(cookies.admin).share(id, ids.coeditor, true, 1);
+	await articles(cookies.admin).share(id, ids.coeditor, true, 0);
 	let state = await mina.draft(id);
 	await mina.sync(id, {
 		revision: state.revision,
@@ -570,6 +570,7 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 	await kit.withdraw(id, { published: 1 });
 	await kit.publish(id, { head: 2, revision: 0, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
+	await db.batch(steps(db, "0017.down.sql"));
 	// Roll 0011, 0010, 0009 and 0008 back: tables disappear and the original trigger returns.
 	await db.batch([
 		...readFileSync(migrationDir + "0011.down.sql", "utf8")

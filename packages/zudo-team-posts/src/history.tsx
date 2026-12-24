@@ -2,18 +2,9 @@ import { diffLines, diffWordsWithSpace } from "diff";
 import { Elements } from "./blocks.js";
 import type { Bindings, Identity } from "./auth.js";
 import { ArticleError } from "./content.js";
-import {
-	type GitHistoryProblem,
-	type GitHistoryState,
-	gitHistoryAvailable,
-	gitHistoryState,
-	retryGitHistory,
-	setGitHistory,
-} from "./githistory.js";
 import { Icon } from "./icons.js";
 import {
 	type Fields,
-	type GitStatus,
 	memberLifecycle,
 	sameFields,
 	type TimelineEntry,
@@ -33,13 +24,7 @@ interface Point {
 	notes: string;
 	source: { version: number } | { save: number } | null;
 	version: number | null;
-	git?: GitStatus | null;
 }
-const gitLabels: Record<GitStatus, string> = {
-	kept: "In Git history",
-	pending: "Waiting for Git history",
-	attention: "Git history needs attention",
-};
 interface Marker {
 	kind: "publish" | "withdraw";
 	at: number;
@@ -119,37 +104,7 @@ const notices = {
 		"That version could not be restored. Reload the history and try again.",
 	invalid:
 		"Name the checkpoint (1–100 characters), keep notes under 1,200 characters and fix any Markdown errors first.",
-	gitOn: "Git history is on. Versions you save from now on are copied to a private Git repository.",
-	gitPaused:
-		"Git history is paused. The repository and the versions already copied are kept.",
-	gitRetry: "Git history will try those versions again.",
-	gitUnavailable: "Git history isn’t set up for this team.",
-	gitNoRetry: "Git history can’t try again until the problem shown above is resolved.",
 } as const;
-/** Owner banner copy; an admin owner is never told to ask an admin. */
-function gitProblem(problem: GitHistoryProblem, admin: boolean) {
-	switch (problem) {
-		case "conflict":
-			return (
-				"Git history stopped: the repository was changed outside zudo-team-posts. Nothing was overwritten, and every version is kept here. " +
-				(admin
-					? "Check the repository outside zudo-team-posts. Git history won’t continue for this post until it is resolved."
-					: "Ask an admin to check the repository.")
-			);
-		case "repository-capacity":
-			return "Git history stopped: this post’s repository is full. Every version is kept here. You can pause Git history for this post.";
-		case "account-capacity":
-			return (
-				"Git history stopped: the team’s Git storage is full. Every version is kept here. " +
-				(admin ? "Add storage, then try again." : "Ask an admin to add storage, then try again.")
-			);
-		case "failed":
-			return "Git history couldn’t copy some versions. They are kept here. You can try again.";
-	}
-}
-const retryable = (problem: GitHistoryProblem) =>
-	problem === "failed" || problem === "account-capacity";
-
 const day = (at: number) =>
 	new Date(at * 1000).toLocaleDateString("en-US", {
 		month: "short",
@@ -294,7 +249,6 @@ async function collect(
 		notes: v.notes,
 		source: { version: v.version as number },
 		version: v.version,
-		git: v.git ?? null,
 	});
 	const fromSave = (s: TimelineEntry): Point => ({
 		ref: "s" + s.save,
@@ -373,7 +327,6 @@ function restoredLabel(point: Point, points: Point[]) {
 export async function historyRequest(
 	request: Request,
 	env: Bindings,
-	me: Identity,
 ) {
 	const url = new URL(request.url);
 	const id = url.searchParams.get("id") ?? "";
@@ -425,15 +378,6 @@ export async function historyRequest(
 					key: get("key"),
 				});
 				return back("saved");
-			case "git-on":
-				if (!gitHistoryAvailable(env)) return back("gitUnavailable");
-				await setGitHistory(env, me.id, id, true);
-				return back("gitOn");
-			case "git-pause":
-				await setGitHistory(env, me.id, id, false);
-				return back("gitPaused");
-			case "git-retry":
-				return back((await retryGitHistory(env, me.id, id)) === null ? "gitNoRetry" : "gitRetry");
 			default:
 				return new Response(null, { status: 400 });
 		}
@@ -445,55 +389,6 @@ export async function historyRequest(
 		if (error.code === "invalid") return back("unrestorable");
 		return back("stale");
 	}
-}
-
-function GitForm({ id, action, label }: { id: string; action: string; label: string }) {
-	return (
-		<form method="post" action={"/?view=history&id=" + encodeURIComponent(id)}>
-			<input type="hidden" name="action" value={action} />
-			<button type="submit" class="git-action">
-				{label}
-			</button>
-		</form>
-	);
-}
-
-/** Opt-in and status of the post's Git history; hidden where it can't apply. */
-function GitPanel({ git, id }: { git: GitHistoryState; id: string }) {
-	if (git.state === "off" && !(git.owner && git.available)) return null;
-	const text =
-		git.state === "off"
-			? "Copy the versions you save to a private Git repository. Only you and your co-editors can read it."
-			: git.state === "paused"
-				? "Git history is paused. Versions saved now are not copied."
-				: !git.available
-					? git.pending > 0
-						? `Git history is on, but copying isn’t available on this site right now. ${git.pending} ${git.pending === 1 ? "version is" : "versions are"} kept here and copied once it is back.`
-						: "Git history is on, but copying isn’t available on this site right now. Every version is kept here and copied once it is back."
-				: git.problem
-					? git.owner
-						? "Git history is on, but copying has stopped. Every version is kept here."
-						: "Git history has stopped copying this post. Every version is kept here, and the post’s owner can see what to do."
-					: git.pending > 0
-					? `Git history is on. ${git.pending} ${git.pending === 1 ? "version is" : "versions are"} waiting to be copied.`
-					: "Git history is on. Saved versions are copied to a private Git repository.";
-	return (
-		<section class="git-panel" aria-label="Git history">
-			<p>{text}</p>
-			{git.owner &&
-				(git.state === "active" ? (
-					<GitForm id={id} action="git-pause" label="Pause Git history" />
-				) : (
-					git.available && (
-						<GitForm
-							id={id}
-							action="git-on"
-							label={git.state === "off" ? "Turn on Git history" : "Resume Git history"}
-						/>
-					)
-				))}
-		</section>
-	);
 }
 
 function Snapshot({
@@ -540,10 +435,7 @@ export async function historyView(
 	const params = new URL(request.url).searchParams;
 	const id = params.get("id") ?? "";
 	const lifecycle = memberLifecycle(env, request, me);
-	const [{ state, points, markers }, git] = await Promise.all([
-		collect(lifecycle, id),
-		gitHistoryState(env, me.id, id),
-	]);
+	const { state, points, markers } = await collect(lifecycle, id);
 	const now = Math.floor(Date.now() / 1000);
 	const published = state.published;
 	const toPublished =
@@ -897,7 +789,6 @@ export async function historyView(
 						All saves
 					</a>
 				</nav>
-				{git && <GitPanel git={git} id={id} />}
 			</div>
 			<ol
 				class="rail-scroll"
@@ -991,11 +882,6 @@ export async function historyView(
 											)}
 											{pointMarker(p)}
 										</span>
-										{p.git && (
-											<span class="event-git" data-git={p.git}>
-												{gitLabels[p.git]}
-											</span>
-										)}
 										{p.notes && rows && (
 											<span class="event-note">{p.notes}</span>
 										)}
@@ -1036,27 +922,17 @@ export async function historyView(
 				"history:" + id + (rows ? ":rows" : "") + (list ? ":list" : "")
 			}
 		>
-			{(message || (git?.owner && git.problem)) && (
+			{message && (
 				<div class="history-notices">
-					{message && (
-						<p
-							class={
-								"history-notice" +
-								(notice === "stale" || notice === "invalid" || notice === "gitNoRetry" ? " warn" : "")
-							}
-							role={notice === "stale" || notice === "invalid" ? "alert" : "status"}
-						>
-							{message}
-						</p>
-					)}
-					{git?.owner && git.problem && (
-						<div class="history-notice warn git-problem" role="alert">
-							<p>{gitProblem(git.problem, me.role === "admin")}</p>
-							{retryable(git.problem) && (
-								<GitForm id={id} action="git-retry" label="Try again" />
-							)}
-						</div>
-					)}
+					<p
+						class={
+							"history-notice" +
+							(notice === "stale" || notice === "invalid" ? " warn" : "")
+						}
+						role={notice === "stale" || notice === "invalid" ? "alert" : "status"}
+					>
+						{message}
+					</p>
 				</div>
 			)}
 			{!rows && (

@@ -221,7 +221,7 @@ export async function studioPals(mf) {
 		body: articles.harbour.body + `\n\n![Harbour proof](asset:${image})`,
 	});
 	await checkpoint("admin", posts.harbour, "First proof");
-	await library("admin").share(posts.harbour, ids.editor, true, 1);
+	await library("admin").share(posts.harbour, ids.editor, true, 0);
 	await write(
 		"editor",
 		{

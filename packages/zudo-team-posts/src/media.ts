@@ -5,7 +5,7 @@ import {
 	viewer,
 } from "./auth.js";
 import { ArticleError, check, identifier } from "./content.js";
-import { sha256Hex } from "./githistory.js";
+import { sha256Hex } from "@takazudo/zudo-artifacts-store";
 import { cleanImage, type ImageDecoder } from "./images.js";
 interface Bucket {
 	put(key: string, data: ArrayBuffer): Promise<unknown>;

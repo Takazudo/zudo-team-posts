@@ -6,7 +6,13 @@ export default defineConfig({
 		entrypoint,
 		compatibilityDate: "2026-06-01",
 		compatibilityFlags: ["nodejs_compat"],
-		env: { ASSETS: bindings.assets(), DB: bindings.d1(), MEDIA: bindings.r2() },
+		env: {
+			ASSETS: bindings.assets(),
+			DB: bindings.d1(),
+			MEDIA: bindings.r2(),
+			ARTIFACTS: bindings.artifacts({ namespace: "team-posts" }),
+			ARTIFACTS_NAMESPACE: bindings.text("team-posts"),
+		},
 		assets: { notFoundHandling: "404-page", runWorkerFirst: false },
 	},
 });

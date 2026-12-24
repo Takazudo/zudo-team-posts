@@ -1,439 +1,54 @@
-// Git history delivery for opted-in posts. This entry imports the optional
-// peer @takazudo/zudo-artifacts-store; the rest of the runtime never loads it.
+// Copies every version of every post to its Git repository. The database is
+// still the source of truth: a copy that went wrong is made again in a new repository.
 import {
 	type ArtifactsBinding,
-	type ArtifactsErrorClass,
-	type AssetEntry,
+	ArtifactsStoreError,
+	type CommitRequest,
+	type CommitTrailer,
+	canonicalJson,
 	createBindingObjectReader,
 	createSmartHttpTransport,
 	createZipExport,
-	type DeliveryIntent,
-	type DeliveryLease,
-	type DeliveryReceipt,
-	type DeliverySliceReport,
-	type DeliveryStore,
-	type DestinationResolver,
 	ensureRepository,
 	generationRepositoryName,
-	isRetryableClass,
 	issueToken,
+	prepareCommits,
+	pushPrepared,
+	readCommittedFile,
+	type RemoteObjectReader,
+	type RepositoryIdentity,
 	repositoryPresence,
 	requestRepositoryDeletion,
-	nextDeliveryState,
-	type ReconciliationVerdict,
-	runDeliverySlice,
-	type SnapshotLoader,
-	type SnapshotManifestV1,
-	type UnknownDelivery,
+	sha256Hex,
 } from "@takazudo/zudo-artifacts-store";
 import type { Bindings, Identity } from "./auth.js";
-import { ARTICLE_PATH, renderArticle, requeueGitDelivery } from "./githistory.js";
 import { enter } from "./closing.js";
+import { type Fields, sameFields } from "./fields.js";
+import {
+	ARTICLE_PATH,
+	type AssetHash,
+	commitText,
+	commitTrailers,
+	memberAddress,
+	parseArticleFile,
+	renderArticle,
+	repositoryKeyFor,
+	startAgain,
+	snapshotManifest,
+	trailer,
+} from "./githistory.js";
 import { report } from "./report.js";
 import { withMember } from "./server.js";
 
+/** What the home route and `pages/git.tsx` need. */
 export interface GitHistoryBindings extends Bindings {
-	/** The Artifacts Workers binding. Without it delivery reports `disabled`. */
+	/** The Artifacts Workers binding. */
 	ARTIFACTS?: ArtifactsBinding;
 	/** The Artifacts namespace the binding writes to. */
 	ARTIFACTS_NAMESPACE?: string;
 }
 type Db = Bindings["DB"];
 type Statement = ReturnType<Db["prepare"]>;
-type Row = Record<string, unknown>;
-interface IntentRow extends Row {
-	operation_id: string;
-	repository_key: string;
-	generation: number;
-	sequence: number;
-	state: string;
-	retry_at: number | null;
-}
-interface RepoRow extends Row {
-	repository_key: string;
-	generation: number;
-	state: string;
-	head: string | null;
-	lease_token: string | null;
-	lease_expires: number | null;
-}
-
-const ORDER = "ORDER BY generation, sequence";
-
-function intentFromRow(row: Row): DeliveryIntent {
-	return {
-		operationId: row.operation_id as string,
-		repositoryKey: row.repository_key as string,
-		destinationGeneration: row.generation as number,
-		sequence: row.sequence as number,
-		ownershipScope: row.ownership_scope as string,
-		aggregateId: row.aggregate_id as string,
-		sourceRevision: row.source_revision as string,
-		snapshotRef: row.snapshot_ref as string,
-		snapshotDigest: row.snapshot_digest as string,
-		author: JSON.parse(row.author as string),
-		committer: JSON.parse(row.committer as string),
-		message: row.message as string,
-		trailers: JSON.parse(row.trailers as string),
-	} as DeliveryIntent;
-}
-
-/**
- * The DeliveryStore port on the 0009 tables. One lease per repository lives on
- * tp_git_repos; leased intents carry the same token. Every write is guarded on
- * that token, and `finish` moves the head only from the expected head.
- */
-export function gitDeliveryStore(db: Db): DeliveryStore {
-	const q = (sql: string, ...args: unknown[]): Statement =>
-		db.prepare(sql).bind(...args);
-	const all = async <T extends Row>(sql: string, ...args: unknown[]) =>
-		(await q(sql, ...args).all<T>()).results;
-	const repo = (key: string) =>
-		q("SELECT * FROM tp_git_repos WHERE repository_key=?", key).first<RepoRow>();
-	const outstanding = (key: string) =>
-		all<IntentRow>(
-			`SELECT * FROM tp_git_intents WHERE repository_key=? AND state!='delivered' ${ORDER}`,
-			key,
-		);
-	const leasedOps = (token: string) =>
-		all<IntentRow>(`SELECT * FROM tp_git_intents WHERE lease_token=? ${ORDER}`, token);
-	const holds = async (lease: DeliveryLease) => {
-		const r = await repo(lease.repositoryKey);
-		return r && r.lease_token === lease.token ? r : null;
-	};
-	const endLease = (key: string, token: string) =>
-		q(
-			"UPDATE tp_git_repos SET lease_token=NULL,lease_expires=NULL WHERE repository_key=? AND lease_token=?",
-			key,
-			token,
-		);
-	async function expire(key: string, now: number) {
-		const r = await repo(key);
-		if (!r?.lease_token || (r.lease_expires ?? 0) > now) return;
-		await db.batch([
-			q(
-				"UPDATE tp_git_intents SET state='queued',lease_token=NULL WHERE lease_token=? AND state='leased'",
-				r.lease_token,
-			),
-			q(
-				"UPDATE tp_git_intents SET state='unknown',lease_token=NULL WHERE lease_token=? AND state='dispatched'",
-				r.lease_token,
-			),
-			endLease(key, r.lease_token),
-		]);
-	}
-	async function expireAll(now: number) {
-		for (const r of await all<RepoRow>(
-			"SELECT repository_key FROM tp_git_repos WHERE lease_token IS NOT NULL AND lease_expires<=?",
-			now,
-		))
-			await expire(r.repository_key, now);
-	}
-
-	return {
-		async claim(key, now, leaseMs, maxIntents) {
-			await expire(key, now);
-			const r = await repo(key);
-			if (r?.state !== "active" || r.lease_token) return null;
-			const prefix: IntentRow[] = [];
-			for (const job of await outstanding(key)) {
-				if (job.state === "retry-wait" && job.retry_at !== null && job.retry_at <= now) {
-					await q(
-						"UPDATE tp_git_intents SET state='queued' WHERE operation_id=? AND state='retry-wait'",
-						job.operation_id,
-					).run();
-					job.state = "queued";
-				}
-				if (job.state !== "queued" || prefix.length >= maxIntents) break;
-				prefix.push(job);
-			}
-			if (prefix.length === 0) return null;
-			const token = crypto.randomUUID();
-			const got = await q(
-				"UPDATE tp_git_repos SET lease_token=?,lease_expires=? WHERE repository_key=? AND lease_token IS NULL AND state='active'",
-				token,
-				now + leaseMs,
-				key,
-			).run();
-			if (!got.meta.changes) return null;
-			const ids = JSON.stringify(prefix.map((j) => j.operation_id));
-			const [marked] = await db.batch([
-				q(
-					"UPDATE tp_git_intents SET state='leased',lease_token=?,attempts=attempts+1 WHERE operation_id IN (SELECT value FROM json_each(?)) AND state='queued'",
-					token,
-					ids,
-				),
-			]);
-			if (marked.meta.changes !== prefix.length) {
-				await db.batch([
-					q(
-						"UPDATE tp_git_intents SET state='queued',lease_token=NULL,attempts=max(0,attempts-1) WHERE lease_token=?",
-						token,
-					),
-					endLease(key, token),
-				]);
-				return null;
-			}
-			const front = await q(
-				"SELECT attempts FROM tp_git_intents WHERE operation_id=?",
-				prefix[0].operation_id,
-			).first<{ attempts: number }>();
-			return {
-				repositoryKey: key,
-				token,
-				expiresAt: now + leaseMs,
-				expectedHead: r.head ?? null,
-				intents: prefix.map(intentFromRow),
-				attempt: front?.attempts ?? 1,
-			};
-		},
-
-		// A released intent was never sent, so the claim does not count as an attempt.
-		async release(lease, keep) {
-			if (!(await holds(lease))) return false;
-			const ops = await leasedOps(lease.token);
-			if (!Number.isSafeInteger(keep) || keep < 0 || keep > ops.length) return false;
-			if (ops.some((o) => o.state !== "leased")) return false;
-			const tail = JSON.stringify(ops.slice(keep).map((o) => o.operation_id));
-			await db.batch([
-				q(
-					"UPDATE tp_git_intents SET state='queued',lease_token=NULL,attempts=max(0,attempts-1) WHERE operation_id IN (SELECT value FROM json_each(?)) AND lease_token=? AND state='leased'",
-					tail,
-					lease.token,
-				),
-				...(keep === 0 ? [endLease(lease.repositoryKey, lease.token)] : []),
-			]);
-			return true;
-		},
-
-		async markDispatched(lease) {
-			if (!(await holds(lease))) return false;
-			await q(
-				"UPDATE tp_git_intents SET state='dispatched' WHERE lease_token=? AND state='leased'",
-				lease.token,
-			).run();
-			return true;
-		},
-
-		async finish(lease, receipts: DeliveryReceipt[]) {
-			const r = await holds(lease);
-			if (!r || (r.head ?? null) !== lease.expectedHead) return false;
-			const ops = await leasedOps(lease.token);
-			if (
-				receipts.length === 0 ||
-				receipts.length !== ops.length ||
-				receipts.some((x, i) => x.operationId !== ops[i].operation_id)
-			)
-				return false;
-			const last = receipts[receipts.length - 1].commit;
-			const [moved] = await db.batch([
-				q(
-					"UPDATE tp_git_repos SET head=?,head_sequence=?,lease_token=NULL,lease_expires=NULL WHERE repository_key=? AND lease_token=? AND head IS ?",
-					last,
-					ops[ops.length - 1].sequence,
-					lease.repositoryKey,
-					lease.token,
-					lease.expectedHead,
-				),
-				...receipts.map((x) =>
-					q(
-						"UPDATE tp_git_intents SET state='delivered',commit_oid=?,tree_oid=?,parent_oid=?,recovered=?,lease_token=NULL WHERE operation_id=? AND lease_token=? AND state='dispatched' AND EXISTS(SELECT 1 FROM tp_git_repos WHERE repository_key=? AND head=?)",
-						x.commit,
-						x.tree,
-						x.parent,
-						x.recovered ? 1 : 0,
-						x.operationId,
-						lease.token,
-						lease.repositoryKey,
-						last,
-					),
-				),
-			]);
-			return moved.meta.changes === 1;
-		},
-
-		async markUnknown(lease) {
-			if (!(await holds(lease))) return false;
-			await db.batch([
-				q(
-					"UPDATE tp_git_intents SET state='unknown',lease_token=NULL WHERE lease_token=? AND state='dispatched'",
-					lease.token,
-				),
-				q(
-					"UPDATE tp_git_intents SET state='queued',lease_token=NULL WHERE lease_token=? AND state='leased'",
-					lease.token,
-				),
-				endLease(lease.repositoryKey, lease.token),
-			]);
-			return true;
-		},
-
-		async fail(lease, errorClass: ArtifactsErrorClass, retryAt: number | null) {
-			if (!(await holds(lease))) return false;
-			if (isRetryableClass(errorClass) !== (retryAt !== null))
-				throw new TypeError("retry-at-required-for-retryable-only");
-			const ops = await leasedOps(lease.token);
-			await db.batch([
-				...ops.map((o) => {
-					const next = nextDeliveryState(o.state as never, {
-						type: "refused",
-						errorClass,
-					});
-					if (!next) throw new Error(`illegal-transition:${o.state}:refused`);
-					return q(
-						"UPDATE tp_git_intents SET state=?,error_class=?,retry_at=?,lease_token=NULL WHERE operation_id=? AND lease_token=?",
-						next,
-						errorClass,
-						retryAt,
-						o.operation_id,
-						lease.token,
-					);
-				}),
-				endLease(lease.repositoryKey, lease.token),
-			]);
-			return true;
-		},
-
-		async due(now, limit) {
-			await expireAll(now);
-			const fronts = await all<IntentRow>(
-				`SELECT i.repository_key,i.state,i.retry_at,i.sequence FROM tp_git_intents i
- JOIN tp_git_repos r ON r.repository_key=i.repository_key
- WHERE NOT EXISTS(SELECT 1 FROM tp_closure)
- AND r.lease_token IS NULL AND r.state='active' AND i.state!='delivered' AND NOT EXISTS(
-  SELECT 1 FROM tp_git_intents o WHERE o.repository_key=i.repository_key AND o.state!='delivered'
-  AND (o.generation<i.generation OR (o.generation=i.generation AND o.sequence<i.sequence)))
- ORDER BY i.sequence, i.repository_key`,
-			);
-			return fronts
-				.filter(
-					(f) =>
-						f.state === "queued" ||
-						(f.state === "retry-wait" && f.retry_at !== null && f.retry_at <= now),
-				)
-				.slice(0, limit)
-				.map((f) => f.repository_key);
-		},
-
-		async needsReconciliation(now, limit) {
-			await expireAll(now);
-			const result: UnknownDelivery[] = [];
-			for (const { repository_key: key, head } of await all<RepoRow>(
-				`SELECT DISTINCT r.repository_key,r.head FROM tp_git_repos r
- JOIN tp_git_intents i ON i.repository_key=r.repository_key AND i.state='unknown'
- WHERE NOT EXISTS(SELECT 1 FROM tp_closure)`,
-			)) {
-				const intents: DeliveryIntent[] = [];
-				for (const job of await outstanding(key)) {
-					if (job.state !== "unknown") break;
-					intents.push(intentFromRow(job));
-				}
-				if (intents.length)
-					result.push({ repositoryKey: key, expectedHead: head ?? null, intents });
-			}
-			return result
-				.sort((a, b) => a.intents[0].sequence - b.intents[0].sequence)
-				.slice(0, limit);
-		},
-
-		async resolveUnknown(unknown, verdict: ReconciliationVerdict) {
-			const r = await repo(unknown.repositoryKey);
-			const ids = unknown.intents.map((i) => i.operationId);
-			const front = (await outstanding(unknown.repositoryKey)).slice(0, ids.length);
-			if (
-				!r ||
-				r.lease_token ||
-				(r.head ?? null) !== unknown.expectedHead ||
-				front.length !== ids.length ||
-				front.some((o, i) => o.operation_id !== ids[i] || o.state !== "unknown")
-			)
-				return false;
-			const guard =
-				"AND state='unknown' AND EXISTS(SELECT 1 FROM tp_git_repos WHERE repository_key=? AND head IS ? AND lease_token IS NULL)";
-			const scope = [unknown.repositoryKey, unknown.expectedHead] as const;
-			if (verdict.verdict === "present") {
-				const { receipts } = verdict;
-				if (
-					receipts.length !== ids.length ||
-					receipts.some((x, i) => x.operationId !== ids[i] || !x.recovered)
-				)
-					return false;
-				const last = receipts[receipts.length - 1].commit;
-				const [first] = await db.batch([
-					...receipts.map((x) =>
-						q(
-							`UPDATE tp_git_intents SET state='delivered',commit_oid=?,tree_oid=?,parent_oid=?,recovered=1 WHERE operation_id=? ${guard}`,
-							x.commit,
-							x.tree,
-							x.parent,
-							x.operationId,
-							...scope,
-						),
-					),
-					q(
-						"UPDATE tp_git_repos SET head=?,head_sequence=? WHERE repository_key=? AND head IS ? AND lease_token IS NULL",
-						last,
-						unknown.intents[unknown.intents.length - 1].sequence,
-						...scope,
-					),
-				]);
-				return first.meta.changes === 1;
-			}
-			if (verdict.verdict === "absent") {
-				if ((verdict.observedHead ?? null) !== unknown.expectedHead) return false;
-				await db.batch(
-					ids.map((id) =>
-						q(
-							`UPDATE tp_git_intents SET state='retry-wait',retry_at=? WHERE operation_id=? ${guard}`,
-							verdict.retryAt,
-							id,
-							...scope,
-						),
-					),
-				);
-				return true;
-			}
-			await db.batch(
-				ids.map((id) =>
-					q(
-						`UPDATE tp_git_intents SET state='conflict',error_class='destination-conflict' WHERE operation_id=? ${guard}`,
-						id,
-						...scope,
-					),
-				),
-			);
-			return true;
-		},
-
-		operatorRetry: (key) => requeueGitDelivery(db, key),
-	};
-}
-
-/** Loads a captured snapshot from immutable rows only: the intent's manifest and its version. */
-export function gitSnapshots(db: Db): SnapshotLoader {
-	return {
-		async load(intent) {
-			const row = await db
-				.prepare(
-					`SELECT i.manifest,v.title,v.summary,v.topic,v.body FROM tp_git_intents i
- JOIN tp_versions v ON v.post=i.post AND v.version=i.version WHERE i.operation_id=?`,
-				)
-				.bind(intent.operationId)
-				.first<{ manifest: string; title: string; summary: string; topic: string; body: string }>();
-			if (!row) throw new Error("snapshot-missing");
-			const article = new TextEncoder().encode(renderArticle(row));
-			return {
-				manifest: JSON.parse(row.manifest) as SnapshotManifestV1,
-				files: {
-					async read(file) {
-						if (file.path !== ARTICLE_PATH) throw new Error("unknown-file");
-						return article;
-					},
-				},
-			};
-		},
-	};
-}
 
 const WRITE_TTL_SECONDS = 300;
 // Each read token is a billed provider operation, so minting is limited per member and repository.
@@ -467,29 +82,6 @@ function repositoryName(key: string, generation: number) {
 	const scope = /^tp-([0-9a-f]{32})$/.exec(key);
 	if (!scope) throw new TypeError("invalid-repository-key");
 	return generationRepositoryName("tp", scope[1], generation);
-}
-
-/** Resolves each opted-in post's repository; null (disabled) without the binding. */
-export function gitDestinations(env: GitHistoryBindings): DestinationResolver {
-	return {
-		async resolve(key, generation) {
-			const binding = env.ARTIFACTS;
-			const namespace = env.ARTIFACTS_NAMESPACE;
-			if (!binding || !namespace) return null;
-			const name = repositoryName(key, generation);
-			const created = await ensureRepository(binding, name);
-			return {
-				repository: {
-					namespace,
-					name: created.name,
-					generation,
-					remote: created.remote,
-					branch: "main",
-				},
-				credential: await issueToken(binding, name, "write", WRITE_TTL_SECONDS),
-			};
-		},
-	};
 }
 
 export interface DeliveryOptions {
@@ -538,35 +130,470 @@ async function deleteRepositories(env: GitHistoryBindings) {
 	}
 }
 
+/** One push holds at most this many versions, and about this many characters. */
+const CHUNK_VERSIONS = 32;
+const CHUNK_CHARACTERS = 2_000_000;
+const PUSH_MS = 30_000;
+const LONGEST_WAIT_MS = 6 * 3600_000;
+
+interface Repository {
+	post: string;
+	repository_key: string;
+	generation: number;
+	copied: number;
+	head: string | null;
+	sending: number | null;
+	target: string | null;
+	checked: number;
+	attempts: number;
+	/** The newest version of the post. */
+	latest: number;
+}
+interface VersionRow extends Fields {
+	version: number;
+	actor: string;
+	assets: string;
+	recorded: number;
+	name: string | null;
+	notes: string | null;
+	agent: number;
+	/** Set once the version was sent, or was about to be. */
+	message: string | null;
+	trailers: string | null;
+}
+interface CommitRow {
+	version: number;
+	commit: string;
+	digest: string;
+	message: string;
+	trailers: string;
+}
+/** Another run took over, or the post was deleted. */
+class Superseded extends Error {}
+
+const unfinished = "(r.post IS NULL OR r.copied<p.head OR r.checked<r.copied)";
+/** Posts with something to copy or check that nobody works on. `?1` is the time in milliseconds. */
+const due = `FROM tp_posts p LEFT JOIN tp_repositories r ON r.post=p.id
+ WHERE p.head>0 AND ${unfinished} AND coalesce(r.leased,0)<=?1 AND coalesce(r.retry,0)<=?1
+ AND NOT EXISTS(SELECT 1 FROM tp_closure)`;
+
+/** The copying of one post by one run. Every write needs the lease, so that a slower run can't undo a later one. */
+class Copy {
+	readonly token = crypto.randomUUID();
+	private readonly db: Db;
+	private readonly remote: RemoteObjectReader;
+	constructor(
+		private readonly env: GitHistoryBindings,
+		private readonly binding: ArtifactsBinding,
+		private readonly namespace: string,
+		private readonly post: string,
+		private readonly now: () => number,
+		private readonly options: DeliveryOptions,
+	) {
+		this.db = env.DB;
+		this.remote = createBindingObjectReader(binding);
+	}
+	private sql(query: string, ...args: unknown[]) {
+		return this.db.prepare(query).bind(...args);
+	}
+	/** Takes the lease, or renews it. */
+	async claim(): Promise<Repository | null> {
+		const now = this.now();
+		const { meta } = await this.sql(
+			`UPDATE tp_repositories SET lease=?2,leased=?3 WHERE post=?1 AND (lease=?2 OR
+ (coalesce(leased,0)<=?4 AND coalesce(retry,0)<=?4)) AND NOT EXISTS(SELECT 1 FROM tp_closure)`,
+			this.post,
+			this.token,
+			now + (this.options.leaseMs ?? 120_000),
+			now,
+		).run();
+		if (!meta.changes) return null;
+		return this.sql(
+			`SELECT r.post,r.repository_key,r.generation,r.copied,r.head,r.sending,r.target,r.checked,r.attempts,p.head latest
+ FROM tp_repositories r JOIN tp_posts p ON p.id=r.post WHERE r.post=? AND r.lease=?`,
+			this.post,
+			this.token,
+		).first<Repository>();
+	}
+	async enroll() {
+		const settings = await this.db
+			.prepare("SELECT salt FROM tp_git_settings")
+			.first<{ salt: string }>();
+		await this.sql(
+			"INSERT INTO tp_repositories(post,repository_key) SELECT id,?2 FROM tp_posts WHERE id=?1 ON CONFLICT DO NOTHING",
+			this.post,
+			await repositoryKeyFor(settings?.salt ?? "", this.post),
+		).run();
+	}
+	/** Changes the row while the lease holds, after `first` in the same transaction. */
+	private async change(set: string, args: unknown[] = [], first: Statement[] = []) {
+		const results = await this.db.batch([
+			...first,
+			this.sql(
+				`UPDATE tp_repositories SET ${set} WHERE post=? AND lease=?`,
+				...args,
+				this.post,
+				this.token,
+			),
+		]);
+		if (!results.at(-1)?.meta.changes) throw new Superseded();
+	}
+	release(problem?: string, attempts = 0) {
+		return problem
+			? this.change("lease=NULL,leased=NULL,problem=CASE problem WHEN 'mismatch' THEN problem ELSE ? END,attempts=attempts+1,retry=?", [
+					problem,
+					this.now() + Math.min(60_000 * 2 ** Math.min(attempts, 20), LONGEST_WAIT_MS),
+				])
+			: this.change("lease=NULL,leased=NULL");
+	}
+	/** Leaves the repository as it is and starts again in a new one. */
+	private restart() {
+		return this.change(startAgain, [], [
+			this.sql(
+				"DELETE FROM tp_commits WHERE post=?1 AND EXISTS(SELECT 1 FROM tp_repositories WHERE post=?1 AND lease=?2)",
+				this.post,
+				this.token,
+			),
+		]);
+	}
+	/** Does the next piece of work. Returns whether there was any. */
+	async step(repo: Repository): Promise<boolean> {
+		if (repo.target || repo.copied < repo.latest) await this.send(repo);
+		else if (repo.checked < repo.copied) await this.check(repo);
+		else return false;
+		return true;
+	}
+
+	private async send(repo: Repository) {
+		const rows = await this.versions(repo);
+		const { commits, frozen } = await this.requests(repo, rows);
+		const stored = frozen.map((row) => ({ ...row, commit: repo.head ?? "" }));
+		if (!commits.length) return this.record(repo, stored, null);
+		const created = await ensureRepository(
+			this.binding,
+			repositoryName(repo.repository_key, repo.generation),
+		);
+		const repository: RepositoryIdentity = {
+			namespace: this.namespace,
+			name: created.name,
+			generation: repo.generation,
+			remote: created.remote,
+			branch: "main",
+		};
+		const result = await prepareCommits({ repository, base: repo.head, commits });
+		if (result.kind !== "prepared") throw Error("Full content was not prepared");
+		const { prepared } = result;
+		if (repo.target) {
+			// What was sent before can't be made again, so nobody can tell whether it arrived.
+			if (prepared.head !== repo.target) return this.restart();
+		} else {
+			// The commits that fit in one push, and the versions that share them.
+			const ids = new Map(prepared.commits.map((c) => [c.operationId, c.commit]));
+			let commit = repo.head ?? "";
+			const sent: CommitRow[] = [];
+			for (const row of stored) {
+				const own = commits.some((c) => c.operationId === operation(repo, row.version));
+				const id = ids.get(operation(repo, row.version));
+				if (own && !id) break;
+				commit = id ?? commit;
+				sent.push({ ...row, commit });
+			}
+			await this.record(repo, sent, prepared.head);
+		}
+		const timeout = AbortSignal.timeout(PUSH_MS);
+		const outcome = await pushPrepared(prepared, {
+			transport: createSmartHttpTransport({
+				now: this.now,
+				...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+			}),
+			credential: await issueToken(this.binding, created.name, "write", WRITE_TTL_SECONDS),
+			remote: this.remote,
+			signal: this.options.signal
+				? AbortSignal.any([this.options.signal, timeout])
+				: timeout,
+		});
+		switch (outcome.kind) {
+			case "committed":
+				return this.change(
+					"copied=sending,head=target,sending=NULL,target=NULL,attempts=0,retry=NULL,problem=CASE problem WHEN 'mismatch' THEN problem END",
+				);
+			case "diverged":
+				// Somebody else wrote to it, or the database went back to an earlier point.
+				return this.restart();
+			case "refused":
+				throw new ArtifactsStoreError(outcome.errorClass, "push-refused");
+			case "unknown":
+				throw new ArtifactsStoreError("transient", "push-unknown");
+		}
+	}
+	/** Notes what the next push holds before it is sent. Without a `target` nothing has to be sent. */
+	private record(repo: Repository, rows: CommitRow[], target: string | null) {
+		const last = rows.at(-1)?.version ?? repo.copied;
+		return this.change(target ? "sending=?,target=?" : "copied=?", target ? [last, target] : [last], [
+			this.sql(
+				`INSERT INTO tp_commits(post,version,commit_oid,digest,message,trailers)
+ SELECT ?1,value->>'version',value->>'commit',value->>'digest',value->>'message',value->>'trailers' FROM json_each(?2)
+ WHERE EXISTS(SELECT 1 FROM tp_repositories WHERE post=?1 AND lease=?3)`,
+				this.post,
+				JSON.stringify(rows),
+				this.token,
+			),
+		]);
+	}
+	/** The versions of the next push, with the one before them for comparison. */
+	private async versions({ copied, sending }: Repository) {
+		const sizes = (
+			await this.sql(
+				`SELECT version,length(title)+length(summary)+length(body) size FROM tp_versions
+ WHERE post=? AND version>? AND version<=? ORDER BY version`,
+				this.post,
+				copied,
+				sending ?? copied + CHUNK_VERSIONS,
+			).all<{ version: number; size: number }>()
+		).results;
+		let last = copied;
+		let characters = 0;
+		for (const { version, size } of sizes) {
+			characters += size;
+			if (!sending && last > copied && characters > CHUNK_CHARACTERS) break;
+			last = version;
+		}
+		return (
+			await this.sql(
+				`SELECT v.version,v.actor,v.title,v.summary,v.topic,v.body,v.assets,v.recorded,c.name,c.notes,g.message,g.trailers,
+ EXISTS(SELECT 1 FROM tp_requests q WHERE q.post=v.post AND q.version=v.version AND q.client!='') agent
+ FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq
+ LEFT JOIN tp_commits g ON g.post=v.post AND g.version=v.version
+ WHERE v.post=? AND v.version BETWEEN ? AND ? ORDER BY v.version`,
+				this.post,
+				copied,
+				last,
+			).all<VersionRow>()
+		).results;
+	}
+	/** One commit for each version whose text differs from the version before it. */
+	private async requests(repo: Repository, rows: VersionRow[]) {
+		const { salt } =
+			(await this.db
+				.prepare("SELECT salt FROM tp_git_settings")
+				.first<{ salt: string }>()) ?? { salt: "" };
+		const images = await this.images(rows);
+		const commits: CommitRequest[] = [];
+		const frozen: Omit<CommitRow, "commit">[] = [];
+		let previous = rows.find(({ version }) => version === repo.copied) ?? null;
+		for (const row of rows) {
+			if (row === previous) continue;
+			const shared = frozen.at(-1) ?? (previous && (await this.stored(previous.version)));
+			if (shared && sameFields(previous, row)) {
+				const { digest, message, trailers } = shared;
+				frozen.push({ version: row.version, digest, message, trailers });
+				previous = row;
+				continue;
+			}
+			previous = row;
+			const wanted = [...new Set(JSON.parse(row.assets) as string[])];
+			const text = commitText(row);
+			const trailers: CommitTrailer[] = row.trailers
+				? JSON.parse(row.trailers)
+				: commitTrailers({
+						version: row.version,
+						kind: row.agent ? "agent" : "save",
+						auto: text.auto,
+						body: row.body,
+						lostImages: wanted.filter((id) => !images.has(id)),
+					});
+			const lost = new Set(
+				trailers.filter(({ key }) => key === trailer.lostImage).map(({ value }) => value),
+			);
+			const message = row.message ?? text.message;
+			const manifest = await snapshotManifest(
+				row,
+				wanted.flatMap((id) => (lost.has(id) ? [] : (images.get(id) ?? []))),
+			);
+			const article = new TextEncoder().encode(renderArticle(row));
+			const signature = {
+				name: "Team Posts member",
+				email: await memberAddress(salt, this.post, row.actor),
+				timestamp: row.recorded,
+				timezone: "+0000" as const,
+			};
+			commits.push({
+				operationId: operation(repo, row.version),
+				content: { kind: "full", manifest, files: { read: async () => article } },
+				author: signature,
+				committer: signature,
+				message,
+				trailers,
+			});
+			frozen.push({
+				version: row.version,
+				digest: manifest.files[0].sha256,
+				message,
+				trailers: canonicalJson(trailers.map(({ key, value }) => ({ key, value }))),
+			});
+		}
+		return { commits, frozen };
+	}
+	private stored(version: number) {
+		return this.sql(
+			"SELECT digest,message,trailers FROM tp_commits WHERE post=? AND version=?",
+			this.post,
+			version,
+		).first<Pick<CommitRow, "digest" | "message" | "trailers">>();
+	}
+	/** Size and checksum of the images in `rows`. An image whose file is gone is left out. */
+	private async images(rows: VersionRow[]) {
+		const ids = [...new Set(rows.flatMap((row) => JSON.parse(row.assets) as string[]))];
+		const found = new Map<string, AssetHash>();
+		if (!ids.length) return found;
+		const { results } = await this.sql(
+			`SELECT a.id,a.bytes,h.sha256 FROM tp_assets a LEFT JOIN tp_asset_hashes h ON h.asset=a.id
+ WHERE a.id IN (SELECT value FROM json_each(?))`,
+			JSON.stringify(ids),
+		).all<{ id: string; bytes: number; sha256: string | null }>();
+		for (const { id, bytes, sha256 } of results) {
+			let checksum = sha256;
+			if (!checksum) {
+				// A picture is written once under a new id, so its file is still the one that was used.
+				const object = await (this.env.MEDIA as unknown as AssetBucket).get("articles/" + id);
+				if (!object) continue;
+				const data = new Uint8Array(await object.arrayBuffer());
+				if (data.byteLength !== bytes) continue;
+				checksum = await sha256Hex(data);
+				await this.sql(
+					"INSERT INTO tp_asset_hashes(asset,sha256) VALUES(?,?) ON CONFLICT(asset) DO NOTHING",
+					id,
+					checksum,
+				).run();
+			}
+			found.set(id, { id, bytes, sha256: checksum });
+		}
+		return found;
+	}
+
+	/** Reads the next copied versions back and compares them with the database. */
+	private async check(repo: Repository) {
+		const { results } = await this.sql(
+			`SELECT v.version,v.title,v.summary,v.topic,v.body,g.commit_oid,g.digest,g.trailers
+ FROM tp_versions v JOIN tp_commits g ON g.post=v.post AND g.version=v.version
+ WHERE v.post=? AND v.version>? AND v.version<=? ORDER BY v.version LIMIT 16`,
+			this.post,
+			repo.checked,
+			repo.copied,
+		).all<Fields & { version: number; commit_oid: string; digest: string; trailers: string }>();
+		const repository: RepositoryIdentity = {
+			namespace: this.namespace,
+			name: repositoryName(repo.repository_key, repo.generation),
+			generation: repo.generation,
+			remote: "",
+			branch: "main",
+		};
+		const verdicts: { version: number; same: boolean }[] = [];
+		let last: { commit: string; fields: Fields | null } | undefined;
+		for (const row of results) {
+			if (last?.commit !== row.commit_oid)
+				last = {
+					commit: row.commit_oid,
+					fields: await readCommittedFile({
+						remote: this.remote,
+						repository,
+						commit: row.commit_oid,
+						path: ARTICLE_PATH,
+						sha256: row.digest,
+					}).then(
+						(bytes) =>
+							parseArticleFile(
+								new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes),
+								JSON.parse(row.trailers),
+							),
+						(error) => {
+							if (error instanceof ArtifactsStoreError && error.errorClass === "integrity")
+								return null;
+							throw error;
+						},
+					),
+				};
+			verdicts.push({ version: row.version, same: sameFields(last.fields, row) });
+		}
+		const wrong = verdicts.some(({ same }) => !same);
+		await this.change(
+			"checked=?,attempts=0,retry=NULL,problem=CASE WHEN ? OR problem='mismatch' THEN 'mismatch' END",
+			[verdicts.at(-1)?.version ?? repo.copied, Number(wrong)],
+			[
+				this.sql(
+					`UPDATE tp_commits SET verified=(SELECT value->>'same' FROM json_each(?2) WHERE value->>'version'=tp_commits.version)
+ WHERE post=?1 AND version IN (SELECT value->>'version' FROM json_each(?2))
+ AND EXISTS(SELECT 1 FROM tp_repositories WHERE post=?1 AND lease=?3)`,
+					this.post,
+					JSON.stringify(verdicts.map((v) => ({ ...v, same: Number(v.same) }))),
+					this.token,
+				),
+			],
+		);
+	}
+}
+const operation = (repo: Repository, version: number) =>
+	`tp:${repo.repository_key}:${repo.generation}:${version}`;
+
+export interface CopyReport {
+	/** Posts that this run worked on. */
+	posts: number;
+	/** Those that ran into a problem. They are tried again later. */
+	problems: number;
+}
 /**
- * Runs one bounded delivery slice. Hosts call it from `waitUntil` after a
- * request, or from a scheduled handler; editing never waits for it.
+ * Copies and checks versions for a limited time. Hosts call it from `waitUntil`
+ * after a request, or from a scheduled handler; nobody waits for it. It can stop
+ * at any point, and the next run goes on from there.
  */
 export async function deliverGitHistory(
 	env: GitHistoryBindings,
 	options: DeliveryOptions = {},
-): Promise<DeliverySliceReport> {
+): Promise<CopyReport> {
+	const result: CopyReport = { posts: 0, problems: 0 };
+	const { ARTIFACTS: binding, ARTIFACTS_NAMESPACE: namespace } = env;
+	if (!binding || !namespace) return result;
 	await deleteRepositories(env).catch((error) =>
 		report("deleted Git repositories", error),
 	);
-	return runDeliverySlice({
-		store: gitDeliveryStore(env.DB),
-		transport: createSmartHttpTransport({
-			...(options.fetch ? { fetch: options.fetch } : {}),
-			...(options.now ? { now: options.now } : {}),
-		}),
-		snapshots: gitSnapshots(env.DB),
-		destinations: gitDestinations(env),
-		...(env.ARTIFACTS ? { remote: createBindingObjectReader(env.ARTIFACTS) } : {}),
-		now: options.now ?? (() => Date.now()),
-		maxMs: options.maxMs ?? 20_000,
-		maxRepositories: options.maxRepositories ?? 4,
-		leaseMs: options.leaseMs ?? 60_000,
-		...(options.signal ? { signal: options.signal } : {}),
-	});
+	const now = options.now ?? (() => Date.now());
+	const started = Date.now();
+	const over = () =>
+		options.signal?.aborted || Date.now() - started >= (options.maxMs ?? 20_000);
+	const { results } = await env.DB.prepare(
+		`SELECT p.id ${due} ORDER BY coalesce(r.attempts,0),p.rowid LIMIT ?2`,
+	)
+		.bind(now(), options.maxRepositories ?? 25)
+		.all<{ id: string }>();
+	for (const { id } of results) {
+		if (over()) break;
+		const copy = new Copy(env, binding, namespace, id, now, options);
+		await copy.enroll();
+		let repo = await copy.claim();
+		if (!repo) continue;
+		result.posts++;
+		try {
+			while (!over() && (await copy.step(repo))) {
+				repo = await copy.claim();
+				if (!repo) throw new Superseded();
+			}
+			await copy.release();
+		} catch (error) {
+			if (error instanceof Superseded) continue;
+			result.problems++;
+			const known = error instanceof ArtifactsStoreError;
+			if (!known) report("the Git copy of a post", error);
+			await copy
+				.release(known ? error.errorClass : "transient", repo?.attempts)
+				.catch((lost) => {
+					if (!(lost instanceof Superseded)) throw lost;
+				});
+		}
+	}
+	return result;
 }
 
-const editable = `SELECT r.repository_key,r.generation,r.head FROM tp_git_repos r JOIN tp_posts p ON p.id=r.post
+const editable = `SELECT r.repository_key,r.generation,r.head FROM tp_repositories r JOIN tp_posts p ON p.id=r.post
  WHERE r.post=?1 AND (p.owner=?2 OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?2))`;
 
 async function editableRepository(env: GitHistoryBindings, me: Identity, post: string) {
@@ -577,37 +604,52 @@ async function editableRepository(env: GitHistoryBindings, me: Identity, post: s
 
 interface AssetObject {
 	body: ReadableStream<Uint8Array>;
+	arrayBuffer(): Promise<ArrayBuffer>;
 }
 interface AssetBucket {
 	get(key: string): Promise<AssetObject | null>;
 }
 
-/** Streams a ZIP of one delivered version with its asset bytes hydrated from storage. */
+/** Streams a ZIP of one copied version, with the bytes of its images from storage. */
 async function exportVersion(env: GitHistoryBindings, me: Identity, post: string, version: number) {
 	if (!(await editableRepository(env, me, post))) return null;
 	// Only versions already in Git are exported, so an export always matches the repository.
-	const intent = await env.DB.prepare(
-		"SELECT operation_id,captured FROM tp_git_intents WHERE post=? AND version=? AND state='delivered'",
+	const row = await env.DB.prepare(
+		`SELECT v.title,v.summary,v.topic,v.body,v.assets,v.recorded,g.trailers FROM tp_versions v
+ JOIN tp_commits g ON g.post=v.post AND g.version=v.version
+ JOIN tp_repositories r ON r.post=v.post AND r.copied>=v.version WHERE v.post=? AND v.version=?`,
 	)
 		.bind(post, version)
-		.first<{ operation_id: string; captured: number }>();
-	if (!intent) return null;
-	const snapshot = await gitSnapshots(env.DB).load({
-		operationId: intent.operation_id,
-	} as DeliveryIntent);
-	const bucket = env.MEDIA as unknown as AssetBucket;
-	const listed = new Set(snapshot.manifest.assets.assets.map((a: AssetEntry) => a.id));
+		.first<Fields & { assets: string; recorded: number; trailers: string }>();
+	if (!row) return null;
+	const lost = new Set(
+		(JSON.parse(row.trailers) as CommitTrailer[])
+			.filter(({ key }) => key === trailer.lostImage)
+			.map(({ value }) => value),
+	);
+	const wanted = (JSON.parse(row.assets) as string[]).filter((id) => !lost.has(id));
+	const { results } = await env.DB.prepare(
+		`SELECT a.id,a.bytes,h.sha256 FROM tp_assets a JOIN tp_asset_hashes h ON h.asset=a.id
+ WHERE a.id IN (SELECT value FROM json_each(?))`,
+	)
+		.bind(JSON.stringify(wanted))
+		.all<AssetHash>();
+	const article = new TextEncoder().encode(renderArticle(row));
+	const listed = new Set(wanted);
 	const zip = await createZipExport(
-		snapshot,
+		{
+			manifest: await snapshotManifest(row, results),
+			files: { read: async () => article },
+		},
 		{
 			async open(asset) {
-				const object = await bucket.get("articles/" + asset.id);
+				const object = await (env.MEDIA as unknown as AssetBucket).get("articles/" + asset.id);
 				return object?.body ?? null;
 			},
 		},
 		{
 			authorize: async (asset) => listed.has(asset.id),
-			modifiedAt: new Date(intent.captured * 1000),
+			modifiedAt: new Date(row.recorded * 1000),
 		},
 	);
 	return zip.stream;
@@ -618,7 +660,7 @@ async function exportVersion(env: GitHistoryBindings, me: Identity, post: string
  * co-editors only. Agent credentials never reach them: identity reads the
  * session cookie.
  * - POST ?action=access&id=<post>: a short-lived read token and the remote.
- * - GET ?action=export&id=<post>&version=<n>: a ZIP of that captured version.
+ * - GET ?action=export&id=<post>&version=<n>: a ZIP of that version.
  */
 export function gitHistoryRoute(request: Request, env: GitHistoryBindings) {
 	return enter(request, env, () => gitHistoryMember(request, env));
@@ -633,7 +675,7 @@ function gitHistoryMember(request: Request, env: GitHistoryBindings) {
 			const repo = await editableRepository(env, me, post);
 			if (!repo) return missing();
 			if (!env.ARTIFACTS) return Response.json({ error: "disabled" }, { status: 409 });
-			// Nothing delivered yet: no repository to read, and none is created here.
+			// Nothing copied yet: no repository to read, and none is created here.
 			if (!repo.head) return Response.json({ state: "empty", remote: null });
 			if (!(await admitTokenMint(env.DB, me.id, repo.repository_key)))
 				return Response.json(
@@ -665,15 +707,18 @@ function gitHistoryMember(request: Request, env: GitHistoryBindings) {
 interface WaitUntil {
 	waitUntil(promise: Promise<unknown>): void;
 }
-const OUTSTANDING = `SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR
- EXISTS(SELECT 1 FROM tp_git_intents WHERE state IN ('queued','retry-wait','unknown','leased','dispatched')
- AND NOT EXISTS(SELECT 1 FROM tp_closure))`;
+async function outstanding(env: GitHistoryBindings, now: number) {
+	return !!(await env.DB.prepare(
+		`SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR EXISTS(SELECT 1 ${due})`,
+	)
+		.bind(now)
+		.first());
+}
 
 /**
- * Starts one delivery slice after the response, never before it: after a
- * successful write, and when someone opens a post's history (a sweep that
- * also picks up retries and unknown pushes). Returns the response unchanged.
- * Without the binding, or with nothing outstanding, it does nothing.
+ * Copies new versions to Git after the response, never before it: after a
+ * successful write, and when someone opens a post's history or Team settings,
+ * which also picks up what is left from earlier. Returns the response unchanged.
  */
 export function afterGitWrites(
 	request: Request,
@@ -684,19 +729,17 @@ export function afterGitWrites(
 ): Response {
 	if (!env.ARTIFACTS || !env.ARTIFACTS_NAMESPACE) return response;
 	const wrote = request.method === "POST" && response.status < 400;
-	// Only a History page that rendered (an authorized viewer) sweeps.
+	// A page that rendered means an authorized viewer.
 	const viewing =
 		request.method === "GET" &&
 		response.status === 200 &&
-		new URL(request.url).searchParams.get("view") === "history";
+		["history", "team"].includes(new URL(request.url).searchParams.get("view") ?? "");
 	if (wrote || viewing)
 		ctx.waitUntil(
-			(async () => {
-				if (!(await env.DB.prepare(OUTSTANDING).first())) return;
-				await deliverGitHistory(env, options);
-			})().catch(() => {
-				// Delivery state lives in D1; a failed slice is retried by the next one.
-			}),
+			// Whatever fails is still in the database for the next run.
+			scheduledGitDelivery(env, options).catch((error) =>
+				report("copying to Git", error),
+			),
 		);
 	return response;
 }
@@ -704,6 +747,6 @@ export function afterGitWrites(
 /** For hosts with their own Worker entry: call from a `scheduled` handler (for example every 15 minutes). */
 export async function scheduledGitDelivery(env: GitHistoryBindings, options: DeliveryOptions = {}) {
 	if (!env.ARTIFACTS || !env.ARTIFACTS_NAMESPACE) return null;
-	if (!(await env.DB.prepare(OUTSTANDING).first())) return null;
+	if (!(await outstanding(env, (options.now ?? Date.now)()))) return null;
 	return deliverGitHistory(env, options);
 }
