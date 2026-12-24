@@ -1052,8 +1052,10 @@ function writer(root: HTMLElement, viewer: string) {
 	byId("heading").onclick = () => {
 		const { anchor, head } = editor.getSelection();
 		const text = editor.getText();
-		const from = text.slice(0, picked()[0]).lastIndexOf("\n") + 1;
-		const mark = /^#{1,6} +/.exec(text.slice(from))?.[0] ?? "";
+		const line = text.slice(0, picked()[0]).lastIndexOf("\n") + 1;
+		const [, indent, mark = ""] =
+			/^([^\S\n]*)(#{1,6}(?:[^\S\n]+|$))?/m.exec(text.slice(line)) ?? [];
+		const from = line + (indent ?? "").length;
 		const moved = (at: number) => Math.max(from + 3, at + 3 - mark.length);
 		editor.replace(from, from + mark.length, "## ", {
 			selection: { anchor: moved(anchor), head: moved(head) },
@@ -1088,8 +1090,11 @@ function writer(root: HTMLElement, viewer: string) {
 	byId("code").onclick = () => {
 		const [from, to] = picked();
 		const text = editor.getText().slice(from, to);
-		const start = from + 5;
-		editor.replace(from, to, "\n\x60\x60\x60\n" + text + "\n\x60\x60\x60\n", {
+		// Longer than any fence inside, which would close the block.
+		const runs = (text.match(/\x60{3,}/g) ?? []).map((run) => run.length + 1);
+		const fence = "\x60".repeat(Math.max(3, ...runs));
+		const start = from + fence.length + 2;
+		editor.replace(from, to, `\n${fence}\n${text}\n${fence}\n`, {
 			selection: { anchor: start, head: start + text.length },
 		});
 		editor.focus();

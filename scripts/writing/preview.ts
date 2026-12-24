@@ -1,6 +1,5 @@
 import { parseArticle } from "../../packages/zudo-team-posts/src/content.js";
 import {
-	type Child,
 	type Element as Drawn,
 	view,
 } from "../../packages/zudo-team-posts/src/view.js";
@@ -16,14 +15,11 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 }
 /** The preview follows after this pause, so that no key has to wait for it. */
 export const previewDelay = 150;
-/** The page around the preview has its own ids. */
-function withoutIds(children: Child[]) {
-	for (const child of children) {
-		if (typeof child === "string") continue;
-		delete child.attributes.id;
-		withoutIds(child.children);
-	}
-}
+/** What a block looks like. Its numbers also change with the blocks above it. */
+const looks = (block: Drawn) =>
+	JSON.stringify(block, (name, value) =>
+		name === "id" || name === "data-tab" ? undefined : value,
+	);
 /** Draws the article into `paper` while it can be seen. */
 export function articlePreview(paper: HTMLElement) {
 	const body = element("div");
@@ -108,8 +104,7 @@ export function articlePreview(paper: HTMLElement) {
 	}
 	/** Replaces only what changed: pictures, tabs and the scroll position stay. */
 	function drawBody(blocks: Drawn[]) {
-		withoutIds(blocks);
-		const next = blocks.map((block) => JSON.stringify(block));
+		const next = blocks.map(looks);
 		const shorter = Math.min(next.length, drawnBlocks.length);
 		let start = 0,
 			end = 0;
@@ -127,9 +122,13 @@ export function articlePreview(paper: HTMLElement) {
 		);
 		const fresh = document.createDocumentFragment();
 		fresh.append(...nodes(blocks.slice(start, next.length - end)));
-		for (const [index, set] of tabSets(fresh).entries()) {
+		// The page around the preview has its own ids.
+		for (const node of fresh.querySelectorAll("[id]"))
+			node.removeAttribute("id");
+		const added = tabSets(fresh);
+		for (const [index, set] of added.entries()) {
 			enhance(set);
-			choosers.get(set)?.(before[index]);
+			if (added.length === before.length) choosers.get(set)?.(before[index]);
 		}
 		body.insertBefore(fresh, body.childNodes[start] ?? null);
 		drawnBlocks = next;

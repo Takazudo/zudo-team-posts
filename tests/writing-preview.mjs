@@ -155,6 +155,32 @@ try {
 			.evaluateAll((all) => all.map((list) => list.ariaLabel)),
 		["Article tabs 1", "Article tabs 2"],
 	);
+	// Another set further up changes nothing below it.
+	await page.keyboard.press(docStart);
+	await source(page).evaluate((node, text) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData("text/plain", text);
+		node.dispatchEvent(
+			new ClipboardEvent("paste", {
+				clipboardData,
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+	}, '<Tabs>\n<TabItem label="Up">Above</TabItem>\n<TabItem label="Down">Below</TabItem>\n</Tabs>\n\n');
+	await paper.getByText("Above").waitFor({ state: "attached" });
+	assert.deepEqual(
+		await paper
+			.getByRole("tab", { selected: true })
+			.evaluateAll((all) => all.map((tab) => tab.textContent)),
+		["Up", "pnpm", "One"],
+	);
+	assert.deepEqual(
+		await paper
+			.getByRole("tablist")
+			.evaluateAll((all) => all.map((list) => list.ariaLabel)),
+		["Article tabs 1", "Article tabs 2", "Article tabs 3"],
+	);
 	assert.ok(await picture.evaluate((node) => node.isConnected));
 	await page.context().close();
 
@@ -196,6 +222,8 @@ try {
 		["## already one line", "## already one line"],
 		["#### a smaller line", "## a smaller line"],
 		["#nospace line", "## #nospace line"],
+		["##\u3000見出し line", "## 見出し line"],
+		["  ### indented line", "  ## indented line"],
 	]) {
 		await select(text);
 		await buttons.click("#heading");
@@ -230,6 +258,21 @@ try {
 		"```",
 		"",
 	]);
+	// A selection with a code block of its own gets a longer fence around it.
+	await write(buttons, "```js\nx\n```");
+	await buttons.keyboard.press("ControlOrMeta+a");
+	await buttons.click("#code");
+	assert.deepEqual(await lines(buttons), [
+		"",
+		"````",
+		"```js",
+		"x",
+		"```",
+		"````",
+		"",
+	]);
+	await buttons.locator("#paper .code-block").waitFor();
+	assert.equal(await buttons.locator(".preview-problem").count(), 0);
 	await buttons.context().close();
 
 	assert.deepEqual(errors, []);
