@@ -13,7 +13,9 @@ import {
 	timestamp,
 } from "./feedview.js";
 import { Icon } from "./icons.js";
+import { fixed } from "./assets.js";
 import { font } from "./inter.js";
+import { paths, typographyCode } from "./writerbundle.js";
 import { memberMedia } from "./media.js";
 import { notificationSettings } from "./notificationview.js";
 import { released } from "./publication.js";
@@ -317,7 +319,7 @@ export async function articlePage(
 							headers: { Location: location },
 						});
 		}
-		if (view === "typography" || view === "font") return typeAsset(view);
+		if (view === "typography" || view === "font") return typeAsset(request, view);
 		if (view === "media") return await media.get(id);
 		// The frame reads its data while the content reads its own. A failure
 		// surfaces where the frame is used, so nothing is left unhandled here.
@@ -975,14 +977,13 @@ export async function articlePage(
 }
 
 /** The bundled Inter face and its stylesheet. Public, so signed-out pages share the type. */
-export function typeAsset(view: "typography" | "font") {
+export function typeAsset(request: Request, view: "typography" | "font") {
 	return view === "typography"
-		? new Response(
-				'@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url("/?view=font") format("woff2")}',
-				{ headers: { "Content-Type": "text/css" } },
-			)
-		: new Response(
+		? fixed(request, paths.typography, typographyCode, "text/css")
+		: fixed(
+				request,
+				paths.font,
 				Uint8Array.from(atob(font), (ch) => ch.charCodeAt(0)),
-				{ headers: { "Content-Type": "font/woff2" } },
+				"font/woff2",
 			);
 }

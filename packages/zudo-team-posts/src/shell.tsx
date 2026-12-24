@@ -1,4 +1,5 @@
 // The frame around every member page: header, rail, theme picker and drawer.
+import { typographyLink } from "./assets.js";
 import { page } from "./account.js";
 import type { Bindings, Identity } from "./auth.js";
 import { memberArticles } from "./domain.js";
@@ -280,7 +281,7 @@ export async function memberFrame(
 			.replace(
 				"</head>",
 				() =>
-					'<link rel="stylesheet" href="/?view=typography">' +
+					typographyLink +
 					(swapped ? transitions : "") +
 					"</head>",
 			)
@@ -314,7 +315,7 @@ export const plainFrame: Frame = (content, { status = 200 } = {}) =>
 			</div>,
 		).replace(
 			"</head>",
-			() => '<link rel="stylesheet" href="/?view=typography"></head>',
+			() => typographyLink + "</head>",
 		),
 		{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
 	);

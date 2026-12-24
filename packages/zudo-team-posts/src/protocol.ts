@@ -7,7 +7,12 @@ import { failed, report } from "./report.js";
 import { validRegistry, type Client } from "./registry.js";
 import { type Bindings, identity } from "./auth.js";
 import { accountTheme, browserTheme } from "./theme.js";
-import { type SiteAccess, siteGate, staticAsset } from "./gate.js";
+import {
+	type SiteAccess,
+	type SiteGateBindings,
+	siteGate,
+	staticAsset,
+} from "./gate.js";
 import {
 	agentArticles,
 	ArticleError,
@@ -479,7 +484,8 @@ export function handleProtocol(
 	return siteGate(
 		request,
 		env,
-		() => themed(request, env, protocol(request, env, clients, "site")),
+		() => themed(request, env, protocol(request, env, clients, "site"), env),
+		// Without a site pass only the plain /team.css opens.
 		() => themed(request, env, protocol(request, env, clients, "mcp")),
 	);
 }
@@ -487,6 +493,7 @@ async function themed(
 	request: Request,
 	env: Bindings,
 	answer: Promise<Response>,
+	files?: SiteGateBindings,
 ) {
 	const response = await answer;
 	if (!response.headers.get("Content-Type")?.startsWith("text/html"))
@@ -499,7 +506,7 @@ async function themed(
 					return null;
 				})
 			: null;
-	return browserTheme(await accountTheme(response, me?.theme ?? null));
+	return browserTheme(await accountTheme(response, me?.theme ?? null), files);
 }
 async function protocol(
 	request: Request,

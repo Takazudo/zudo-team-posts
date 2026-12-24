@@ -1,5 +1,4 @@
 import { init } from "@takazudo/zfb-runtime/client-router";
-import { commentScript } from "../../packages/zudo-team-posts/src/commentmarkup.js";
 import { loading } from "./loading.js";
 import { arriving, staying } from "./outlets.js";
 
@@ -8,7 +7,8 @@ const readerOf = (doc: Document) =>
 	doc.querySelector<HTMLElement>("[data-reader]")?.dataset.reader;
 const reader = readerOf(document);
 const guest = reader === "guest";
-// The build's hash of the comment bundle, set in scripts/writer.mjs.
+// The address and hash of the comment bundle, set in scripts/writer.mjs.
+declare const COMMENT_PATH: string;
 declare const COMMENT_HASH: string;
 const pinned = (src: string, integrity: string) =>
 	new URL(src, location.href).href + " " + integrity;
@@ -20,7 +20,7 @@ const identify = (script: HTMLScriptElement) => {
 // or a newer version of one, loads normally.
 const known = new Set(Array.from(document.scripts, identify));
 // Every member page allows the comment composer, so any of them can open an article.
-if (!guest) known.add(pinned(commentScript, COMMENT_HASH));
+if (!guest) known.add(pinned(COMMENT_PATH, COMMENT_HASH));
 
 /** Whether an address can be shown inside this reader; others load normally at once. */
 function inside(url: URL) {

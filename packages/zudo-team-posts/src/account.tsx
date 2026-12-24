@@ -4,7 +4,7 @@ import {
 	type InvitationPage,
 } from "./invitations.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
-import { preferenceHash } from "./writerbundle.js";
+import { paths, preferenceHash } from "./writerbundle.js";
 import { StudioMark, Portrait } from "./studio.js";
 import { Icon } from "./icons.js";
 import type { Identity } from "./auth.js";
@@ -440,7 +440,7 @@ export function accountSettings(
 			<script
 				defer
 				integrity={preferenceHash}
-				src="/?view=write&action=preference"
+				src={paths.preference}
 			/>
 			<section class="box" aria-label="Connections">
 				<div class="setting-row">

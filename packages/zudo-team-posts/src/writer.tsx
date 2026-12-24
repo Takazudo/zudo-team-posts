@@ -3,7 +3,8 @@ import { memberLifecycle } from "./lifecycle.js";
 import { memberMedia } from "./media.js";
 import type { Bindings, Identity } from "./auth.js";
 import { Icon } from "./icons.js";
-import { preferenceCode, writerCode, writerHash } from "./writerbundle.js";
+import { script } from "./assets.js";
+import { paths, preferenceCode, writerCode, writerHash } from "./writerbundle.js";
 
 type Articles = ReturnType<typeof memberArticles>;
 type Lifecycle = ReturnType<typeof memberLifecycle>;
@@ -43,15 +44,9 @@ export async function writingRequest(
 		if (request.method === "GET") {
 			switch (url.searchParams.get("action")) {
 				case "preference":
+					return script(request, paths.preference, preferenceCode);
 				case "client":
-					return new Response(
-						url.searchParams.get("action") === "preference"
-							? preferenceCode
-							: writerCode,
-						{
-							headers: { "Content-Type": "text/javascript; charset=utf-8" },
-						},
-					);
+					return script(request, paths.writer, writerCode);
 				case "snapshot":
 					return Response.json(await snapshot(api, id));
 				case "draft":
@@ -457,7 +452,7 @@ export function EditorSettings({
 				<>
 					<noscript>Enable JavaScript to change editor settings.</noscript>
 					<script
-						src={"/?view=write&action=client"}
+						src={paths.writer}
 						integrity={writerHash}
 						defer
 					/>
@@ -801,7 +796,7 @@ export async function writingView(
 				</div>
 				<noscript>Enable JavaScript to edit this post.</noscript>
 				<script
-					src={"/?view=write&action=client"}
+					src={paths.writer}
 					integrity={writerHash}
 					defer
 				/>

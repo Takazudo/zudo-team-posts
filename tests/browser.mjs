@@ -4,9 +4,13 @@ import { resolve } from "node:path";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { typeAsset } from "../packages/zudo-team-posts/dist/reader.js";
+import { paths } from "../packages/zudo-team-posts/dist/writerbundle.js";
 const catalog = createServer(async (req, res) => {
-	if (req.url === "/?view=typography" || req.url === "/?view=font") {
-		const asset = typeAsset(req.url.slice(7));
+	if (req.url === paths.typography || req.url === paths.font) {
+		const asset = typeAsset(
+			new Request(base + req.url),
+			req.url === paths.font ? "font" : "typography",
+		);
 		res.setHeader("content-type", asset.headers.get("content-type"));
 		res.end(Buffer.from(await asset.arrayBuffer()));
 		return;

@@ -1,3 +1,4 @@
+import { typographyLink } from "./assets.js";
 import { page } from "./account.js";
 import { references, report } from "./report.js";
 import { pagePolicy } from "./shell.js";
@@ -85,7 +86,7 @@ export function readable(request: Request, response: Response) {
 			</div>,
 		).replace(
 			"</head>",
-			() => '<link rel="stylesheet" href="/?view=typography"></head>',
+			() => typographyLink + "</head>",
 		),
 		{ status, headers: response.headers },
 	);

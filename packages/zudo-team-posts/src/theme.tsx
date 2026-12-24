@@ -1,3 +1,5 @@
+import { currentStyleLink, styleLink } from "./assets.js";
+import type { SiteGateBindings } from "./gate.js";
 import { Icon } from "./icons.js";
 import { themes } from "./themelist.js";
 
@@ -71,15 +73,21 @@ export async function accountTheme(response: Response, value: string | null) {
 		),
 	);
 }
-/** Adds the script for this browser's own theme, and allows it in the policy. */
-export async function browserTheme(response: Response) {
+/**
+ * Adds the script for this browser's own theme, and allows it in the policy.
+ * With `files` the stylesheet gets the address that the browser may keep.
+ */
+export async function browserTheme(
+	response: Response,
+	files?: SiteGateBindings,
+) {
 	if (!isPage(response)) return response;
-	const source = await scriptSource(headScript);
+	const [source, link] = await Promise.all([
+		scriptSource(headScript),
+		files ? currentStyleLink(files) : styleLink,
+	]);
 	const result = await edit(response, (html) =>
-		html.replace(
-			'<link rel="stylesheet" href="/team.css">',
-			(link) => `<script>${headScript}</script>${link}`,
-		),
+		html.replace(styleLink, () => `<script>${headScript}</script>${link}`),
 	);
 	return allowScript(result, source);
 }

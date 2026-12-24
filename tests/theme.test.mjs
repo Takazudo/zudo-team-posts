@@ -71,7 +71,7 @@ test("a member's theme is saved on the account and written into every page", asy
 		assert.equal(policy.split("script-src ").length, 2, path);
 		const html = await page.text();
 		assert.ok(
-			html.indexOf(headScript) < html.indexOf('href="/team.css"') &&
+			html.indexOf(headScript) < html.indexOf('href="/?view=stylesheet&amp;v=') &&
 				html.includes(headScript),
 			path,
 		);

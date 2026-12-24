@@ -6,7 +6,8 @@ import { memberLifecycle, type Notice } from "./lifecycle.js";
 import { report } from "./report.js";
 import { Portrait } from "./studio.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
-import { commentCode, inboxCode, inboxHash } from "./writerbundle.js";
+import { script } from "./assets.js";
+import { commentCode, inboxCode, inboxHash, paths } from "./writerbundle.js";
 
 const inboxPath = "/?view=notifications";
 const glyph = (d: string) => (
@@ -45,7 +46,7 @@ export function Bell({ unread }: { unread: number }) {
 				{glyph(bellPath)}
 				{unread > 0 && <span class="badge">{badge(unread)}</span>}
 			</a>
-			<script src={inboxPath + "&asset=inbox"} integrity={inboxHash} defer />
+			<script src={paths.inbox} integrity={inboxHash} defer />
 		</>
 	);
 }
@@ -289,11 +290,11 @@ export async function inboxRequest(
 	const lifecycle = memberLifecycle(env, request, me);
 	const asset = params.get("asset");
 	if (request.method === "GET" && asset)
-		return asset === "inbox" || asset === "comment"
-			? new Response(asset === "inbox" ? inboxCode : commentCode, {
-					headers: { "Content-Type": "text/javascript; charset=utf-8" },
-				})
-			: new Response(null, { status: 404 });
+		return asset === "inbox"
+			? script(request, paths.inbox, inboxCode)
+			: asset === "comment"
+				? script(request, paths.comment, commentCode)
+				: new Response(null, { status: 404 });
 	const only = params.get("filter") === "unread";
 	if (request.method === "POST") {
 		const form = new URLSearchParams(await request.text());

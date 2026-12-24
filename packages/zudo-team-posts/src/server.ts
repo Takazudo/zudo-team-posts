@@ -3,7 +3,8 @@ import { failed, report } from "./report.js";
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { invitationPath, invitations } from "./invitations.js";
 import { memberFrame, pagePolicy } from "./shell.js";
-import { navigationCode, preferenceHash, searchCode } from "./writerbundle.js";
+import { isKept, script, styleAsset, typographyLink } from "./assets.js";
+import { navigationCode, paths, preferenceHash, searchCode } from "./writerbundle.js";
 
 export {
 	FakeNotifications,
@@ -99,7 +100,7 @@ const html = (body: string, status = 200) =>
 	new Response(
 		body.replace(
 			"</head>",
-			'<link rel="stylesheet" href="/?view=typography"></head>',
+			typographyLink + "</head>",
 		),
 		{
 			status,
@@ -162,7 +163,8 @@ async function asMember(
 		const result = new Response(response.body, response);
 		const policy = response.headers.get("Content-Security-Policy");
 		for (const [name, value] of Object.entries(headers))
-			result.headers.set(name, value);
+			if (!isKept(response) || !["Cache-Control", "Vary"].includes(name))
+				result.headers.set(name, value);
 		// A page in the member frame brings the policy for its own scripts.
 		if (policy) result.headers.set("Content-Security-Policy", policy);
 		return result;
@@ -486,7 +488,7 @@ export async function handle(
 	views: Partial<TeamViews> = teamViews,
 ): Promise<Response> {
 	return siteGate(request, env, async () =>
-		browserTheme(await route_(request, env, route, views)),
+		browserTheme(await route_(request, env, route, views), env),
 	);
 }
 async function route_(
@@ -539,20 +541,14 @@ async function answer(
 			}
 		}
 		if ((view === "typography" || view === "font") && request.method === "GET")
-			return typeAsset(view);
+			return typeAsset(request, view);
+		if (view === "stylesheet" && request.method === "GET")
+			return await styleAsset(request, env);
 		// The same fixed bundle for members and guests; it holds no team data.
 		if (view === "navigation" && request.method === "GET")
-			return new Response(
-				url.searchParams.get("asset") === "search"
-					? searchCode
-					: navigationCode,
-				{
-					headers: {
-						...headers,
-						"Content-Type": "text/javascript; charset=utf-8",
-					},
-				},
-			);
+			return url.searchParams.get("asset") === "search"
+				? script(request, paths.search, searchCode)
+				: script(request, paths.navigation, navigationCode);
 		if (view !== null) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
 			const required =

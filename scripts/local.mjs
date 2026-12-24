@@ -4,7 +4,9 @@ import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { migrations } from "../packages/zudo-team-posts/src/migrations.ts";
 import { migrationFile } from "./migrations.mjs";
-const root = resolve("examples/local/.cloudflare/output/v1/workers/default");
+export const output = resolve(
+	"examples/local/.cloudflare/output/v1/workers/default",
+);
 import { createServer } from "node:net";
 async function unusedPort() {
 	const listener = createServer();
@@ -21,6 +23,7 @@ export async function worker(
 	gate,
 	// Test-only plain bindings, e.g. ARTIFACTS_NAMESPACE for the Git history panel.
 	extra = {},
+	root = output,
 ) {
 	const config = JSON.parse(readFileSync(root + "/worker.config.json"));
 	if (

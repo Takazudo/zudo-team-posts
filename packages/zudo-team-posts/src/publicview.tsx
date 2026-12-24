@@ -1,3 +1,4 @@
+import { typographyLink } from "./assets.js";
 import { page } from "./account.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { ThemeButton, ThemeDialog } from "./theme.js";
@@ -317,7 +318,7 @@ function guestShell(
 		.replace(
 			"</head>",
 			() =>
-				'<link rel="stylesheet" href="/?view=typography">' +
+				typographyLink +
 				transitions +
 				"</head>",
 		)

@@ -189,6 +189,9 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 	const signIn = await prompt.text();
 	assert.match(signIn, /<h1>Sign in<\/h1>/);
 	assert.match(signIn, /Sign in to review access for notes\./);
+	// Without a site pass only the plain stylesheet opens.
+	assert.match(signIn, /href="\/team\.css"/);
+	assert.doesNotMatch(signIn, /view=stylesheet/);
 	assert.doesNotMatch(signIn, /Allow selected|Site password|invitation code/);
 	const sent = await f.form(flow.path, {
 		action: "request",
