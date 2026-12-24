@@ -17,7 +17,6 @@ Legend: **✓** covered by an assertion in CI · **◐** partial (one path, one 
 | Package boundary | `pnpm boundary` (`scripts/boundary.mjs`) | verify | public assets allowlist, tarball install outside the checkout, exports load |
 | Cloudflare dry run | `pnpm dry-run` | verify | `cf deploy --prebuilt --mode preview --dry-run`, no account |
 | Browser (Chromium) | `pnpm browser` = `browser.mjs` (+`reading.mjs`), `writing.mjs`, `pictures-browser.mjs`, `history.mjs`, `comments.mjs`, `notifications-browser.mjs`, `transitions.mjs` | verify | Playwright 1.58.2, system Chrome in CI |
-| Public before/after diff | `tests/public-visual.mjs` | **M** | needs two built checkouts (`TEAM_POSTS_BASE`); not in any script or workflow |
 | Theme/Studio browser | `pnpm themes` = `themes.mjs`, `studio.mjs` | verify | needs `pnpm run catalog`; documented in `scripts/studio.md` |
 | Initializer | `pnpm --filter create-zudo-team-posts test`, `packages/create-zudo-team-posts/test/consumer.js` | `initializer.yml` | scaffold + fresh npm consumer |
 | Release evidence | `tests/release.test.mjs`, `tests/oidc-pair.test.mjs` | `rehearse.yml` only | not in `pnpm verify` |
@@ -80,7 +79,7 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 | Turn public reading on and off; upgrade never opens an article | ✓ | ✓ denied | – | – | – | – | – | form POST | success, denied, paused by upgrade | public.test, publication-v1.test |
 | Only published versions and their images are public; nothing before sign-in when off | ✓ | – | – | – | ✓ | – | ✓ | SSR, images | success, withdrawn, denied | public.test |
 | Guest sign-in page without JavaScript | – | – | – | – | ✓ | – | ✓ | SSR | default | browser.mjs guest context |
-| Public layout and visuals | – | – | – | – | **M** | – | – | SSR | – | public-visual.mjs (manual before/after only) |
+| Public layout and visuals | – | – | – | – | – | – | – | SSR | – | screen baselines in tests/visual |
 
 ### Comments and notifications
 
@@ -141,5 +140,5 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 2. **View verification:** browser coverage for `view=profile`, `view=collection`, `view=assets`, search empty and denied states, the public reader at all widths, Japanese content in reader and writer.
 3. **Visual and accessibility:** committed, reviewed baselines; an automated accessibility pass; CI artifact upload plus an HTML gallery.
 4. **Protocol depth:** per-tool MCP validation and error cases; HEAD and cache headers asserted for every route family.
-5. **CI shape:** run `public-visual.mjs` in CI or retire it; consider splitting `pnpm test` and `pnpm browser` into parallel jobs, since together they take about 200 s of the 255 s run.
+5. **CI shape:** consider splitting `pnpm test` and `pnpm browser` into parallel jobs, since together they take about 200 s of the 255 s run.
 6. **Password gate** (#60): every row above needs a gate-on variant once the gate exists.
