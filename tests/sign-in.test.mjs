@@ -1,0 +1,333 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { googleSimulation } from "../scripts/fixtures/google.mjs";
+import { migrate, post, seed, worker } from "../scripts/local.mjs";
+
+const mina = "mina@example.test";
+const secret = "correct horse battery";
+const cookieOf = (response) =>
+	response.headers
+		.getSetCookie()
+		.map((c) => c.split(";")[0])
+		.join("; ");
+
+async function site(t, google) {
+	const mf = await worker(false, undefined, [], google);
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const { origin } = await mf.ready;
+	const admin = await seed(mf, "Kit Vale");
+	const send = (action, values = {}, cookie = "") =>
+		post(mf, { action, ...values }, cookie);
+	const get = async (path, cookie = "") =>
+		fetch(origin + path, { headers: { cookie }, redirect: "manual" });
+	const page = async (path, cookie) => (await get(path, cookie)).text();
+	const choose = (methods, cookie = admin) =>
+		fetch(origin + "/?view=sign-in", {
+			method: "POST",
+			headers: { Origin: origin, cookie },
+			body: new URLSearchParams(methods.map((name) => [name, "yes"])),
+			redirect: "manual",
+		});
+	const invite = async (email) => {
+		assert.equal((await send("invite", { email }, admin)).status, 303);
+		return mf.messages.at(-1).code;
+	};
+	const join = async (email) =>
+		cookieOf(await send("verify", { code: await invite(email) }));
+	const signedIn = async (cookie) => (await get("/", cookie)).status === 200;
+	/** Codes for one address are a minute apart; age the ones already sent. */
+	const wait = () => db.prepare("UPDATE tp_codes SET expires=expires-61").run();
+	const setPassword = async (email, password) => {
+		await wait();
+		await send("reset-request", { email });
+		assert.equal(mf.messages.at(-1).email, email);
+		return send("reset", { code: mf.messages.at(-1).code, password });
+	};
+	return {
+		mf,
+		db,
+		origin,
+		admin,
+		send,
+		get,
+		page,
+		choose,
+		invite,
+		join,
+		signedIn,
+		wait,
+		setPassword,
+	};
+}
+
+test("administrators choose the methods, and one that works always stays on", async (t) => {
+	const s = await site(t);
+	const member = await s.join(mina);
+	const guest = await s.page("/account");
+	assert.match(guest, /Email me a code/);
+	assert.doesNotMatch(guest, /type="password"|Sign in with Google/);
+	assert.equal((await s.choose(["password"], member)).status, 403);
+	assert.equal((await s.choose(["password"], "")).status, 401);
+
+	// Without credentials Google cannot be the only one.
+	for (const methods of [[], ["google"]]) {
+		const refused = await s.choose(methods);
+		assert.equal(refused.status, 409);
+		assert.match(await refused.text(), /Keep at least one way to sign in/);
+	}
+	assert.equal((await s.choose(["password", "other"])).status, 400);
+	assert.match(await s.page("/account"), /Email me a code/);
+
+	assert.equal(
+		(await s.choose(["password"])).headers.get("location"),
+		"/?view=sign-in&saved=1",
+	);
+	const after = await s.page("/account");
+	assert.match(after, /name="password"/);
+	assert.match(after, /I have an invitation code/);
+	assert.doesNotMatch(after, /Email me a code/);
+	assert.deepEqual(
+		await s.db.prepare("SELECT google,password,code FROM tp_sign_in").first(),
+		{ google: 1, password: 1, code: 0 },
+		"the stored choice for Google waits for its credentials",
+	);
+	assert.equal(
+		await s.db
+			.prepare("SELECT event FROM tp_audit WHERE subject='sign-in'")
+			.first("event"),
+		"google,password",
+	);
+	// Nobody is signed out by the change.
+	assert.ok(await s.signedIn(member));
+});
+
+test("email codes step in when Google was the only method and loses its credentials", async (t) => {
+	const s = await site(t);
+	await s.db.prepare("UPDATE tp_sign_in SET google=1,password=0,code=0").run();
+	assert.match(await s.page("/account"), /Email me a code/);
+	await s.wait();
+	await s.send("request", { email: "admin@example.test" });
+	const login = await s.send("verify", { code: s.mf.messages.at(-1).code });
+	assert.equal(login.status, 303);
+	assert.match(
+		await s.page("/?view=sign-in", s.admin),
+		/Email codes still work, because nothing else/,
+	);
+});
+
+test("a member sets a password with an emailed code and signs in with it", async (t) => {
+	const s = await site(t);
+	const old = await s.join(mina);
+	for (const action of ["password", "reset-request", "reset"])
+		assert.equal((await s.send(action, { email: mina })).status, 404);
+	assert.equal((await s.choose(["password", "code"])).status, 303);
+
+	await s.wait();
+	const asked = await s.send("reset-request", { email: mina, back: "/x" });
+	assert.equal(
+		asked.headers.get("location"),
+		"/account?step=reset&sent=1&back=%2Fx",
+	);
+	const mail = s.mf.messages.at(-1);
+	assert.equal(mail.subject, "Set your password for zudo-team-posts");
+	assert.ok(
+		mail.text.includes(
+			s.origin + "/account?step=reset&sent=1#code=" + mail.code,
+		),
+	);
+	// A password that is refused does not use the code up.
+	for (const password of ["", "too short", "x".repeat(129)]) {
+		const short = await s.send("reset", { code: mail.code, password });
+		assert.equal(short.status, 400);
+		assert.match(await short.text(), /12 to 128 characters/);
+	}
+	const set = await s.send("reset", { code: mail.code, password: secret });
+	assert.equal(set.status, 303);
+	assert.ok(await s.signedIn(cookieOf(set)));
+	assert.ok(!(await s.signedIn(old)), "earlier sessions end");
+	assert.equal(
+		(await s.send("reset", { code: mail.code, password: secret })).status,
+		400,
+	);
+	const stored = await s.db
+		.prepare("SELECT password FROM account WHERE providerId='credential'")
+		.first("password");
+	assert.match(stored, /^[a-f0-9]{32}:[a-f0-9]{128}$/);
+
+	const login = await s.send("password", {
+		email: "MINA@example.test",
+		password: secret,
+		back: "/?view=drafts",
+	});
+	assert.equal(login.headers.get("location"), "/?view=drafts");
+	const session = cookieOf(login);
+	assert.ok(await s.signedIn(session));
+	assert.match(await s.page("/account", session), /Password set\./);
+
+	// A wrong password, a member without one and a stranger look the same.
+	const answers = [];
+	for (const [email, password] of [
+		[mina, secret + "!"],
+		["admin@example.test", secret],
+		["nobody@example.test", secret],
+	]) {
+		const response = await s.send("password", { email, password });
+		assert.equal(response.status, 401);
+		assert.equal(response.headers.get("set-cookie"), null);
+		answers.push(await response.text());
+	}
+	assert.equal(new Set(answers).size, 1);
+
+	// A new password replaces the old one.
+	assert.equal((await s.setPassword(mina, secret + " 2")).status, 303);
+	assert.equal(
+		(await s.send("password", { email: mina, password: secret })).status,
+		401,
+	);
+	const id = await s.db
+		.prepare("SELECT id FROM user WHERE email=?")
+		.bind(mina)
+		.first("id");
+	await s.send("revoked", { id }, s.admin);
+	assert.equal(
+		(await s.send("password", { email: mina, password: secret + " 2" })).status,
+		401,
+	);
+});
+
+test("signed in, the code for a password goes only to the member's own address", async (t) => {
+	const s = await site(t);
+	const member = await s.join(mina);
+	await s.choose(["password", "code"]);
+	await s.wait();
+	await s.send("reset-request", { email: "admin@example.test" }, member);
+	assert.equal(s.mf.messages.at(-1).email, mina);
+	const page = await s.page("/account?step=reset&sent=1", member);
+	assert.match(page, /We sent a code to your team email address/);
+	assert.match(page, /autocomplete="new-password"/);
+});
+
+test("guessing stops after ten tries from one place, for that address only", async (t) => {
+	const s = await site(t);
+	await s.join(mina);
+	await s.choose(["password", "code"]);
+	assert.equal((await s.setPassword(mina, secret)).status, 303);
+	const attempt = (email, password) => s.send("password", { email, password });
+	assert.equal((await attempt(mina, "wrong")).status, 401);
+	assert.equal((await attempt(mina, secret)).status, 303, "clears the count");
+	const tries = await Promise.all(
+		Array.from({ length: 14 }, () => attempt(mina, "wrong")),
+	);
+	const count = (status) => tries.filter((r) => r.status === status).length;
+	assert.deepEqual([count(401), count(429)], [10, 4]);
+	assert.equal((await attempt(mina, secret)).status, 429);
+	assert.equal((await attempt("admin@example.test", "wrong")).status, 401);
+	const { results } = await s.db
+		.prepare("SELECT DISTINCT key FROM tp_sign_in_attempts")
+		.all();
+	assert.ok(results.every(({ key }) => /^[a-f0-9]{64}$/.test(key)));
+	await s.db.prepare("UPDATE tp_sign_in_attempts SET tried=tried-900").run();
+	assert.equal((await attempt(mina, secret)).status, 303);
+});
+
+test("with email codes off, only invitations still use one", async (t) => {
+	const s = await site(t);
+	await s.wait();
+	await s.send("request", { email: "admin@example.test" });
+	const early = s.mf.messages.at(-1).code;
+	await s.choose(["password"]);
+	const sent = s.mf.messages.length;
+	await s.wait();
+	const asked = await s.send("request", { email: "admin@example.test" });
+	assert.equal(asked.headers.get("location"), "/account?sent=1&back=%2F");
+	assert.equal(s.mf.messages.length, sent);
+	assert.equal((await s.send("verify", { code: early })).status, 400);
+	const joined = await s.send("verify", { code: await s.invite(mina) });
+	assert.equal(joined.headers.get("location"), "/account?setup=1#sign-in");
+	assert.match(
+		await s.page("/account?setup=1", cookieOf(joined)),
+		/choose how you\s+sign in next time/,
+	);
+});
+
+test("Google signs a member in without connecting first when it vouches for the address", async (t) => {
+	const google = googleSimulation();
+	const s = await site(t, google);
+	await s.join(mina);
+	const visit = async (who, extra) => {
+		const { location, cookies } = await google.consent(s.mf, who, "", extra);
+		return fetch(location, {
+			headers: { cookie: cookies.map((c) => c.split(";")[0]).join("; ") },
+			redirect: "manual",
+		});
+	};
+	const failed = "/account?google=failed";
+	const linked = () =>
+		s.db
+			.prepare("SELECT count(*) n FROM account WHERE providerId='google'")
+			.first("n");
+	assert.equal(
+		(await visit("member")).headers.get("location"),
+		failed,
+		"a consumer account with a foreign address proves nothing lasting",
+	);
+	for (const extra of [
+		{ hd: "example.test", email_verified: false },
+		{ hd: "example.test", email: "nobody@example.test" },
+		{ hd: "" },
+	])
+		assert.equal(
+			(await visit("member", extra)).headers.get("location"),
+			failed,
+		);
+	assert.equal(await linked(), 0);
+	const workspace = await visit("member", { hd: "example.test" });
+	assert.equal(workspace.headers.get("location"), "/");
+	assert.ok(await s.signedIn(cookieOf(workspace)));
+	assert.equal(await linked(), 1);
+	assert.equal((await visit("member")).headers.get("location"), "/");
+	assert.equal(
+		(await visit("member", { hd: "example.test", sub: "another" })).headers.get(
+			"location",
+		),
+		failed,
+		"a second Google account never replaces the first",
+	);
+	await s.db
+		.prepare("UPDATE user SET email='kit@gmail.com' WHERE email LIKE 'admin@%'")
+		.run();
+	const gmail = await visit("admin", { email: "Kit@gmail.com" });
+	assert.equal(gmail.headers.get("location"), "/");
+	await s.db
+		.prepare("UPDATE tp_members SET role='revoked' WHERE role='member'")
+		.run();
+	assert.equal((await visit("member")).headers.get("location"), failed);
+
+	// Turned off, neither the button nor the callback is there.
+	const pending = await google.consent(s.mf, "admin");
+	assert.equal((await s.choose(["code"])).status, 303);
+	assert.doesNotMatch(await s.page("/account"), /Sign in with Google/);
+	assert.equal((await s.send("google")).status, 404);
+	assert.equal((await fetch(pending.location)).status, 404);
+});
+
+test("an administrator cannot lock themselves out with Google alone", async (t) => {
+	const google = googleSimulation();
+	const s = await site(t, google);
+	const refused = await s.choose(["google"]);
+	assert.equal(refused.status, 409);
+	assert.match(await refused.text(), /You could not sign in again yourself/);
+	const { location, cookies } = await google.consent(s.mf, "admin", s.admin);
+	await fetch(location, {
+		headers: {
+			cookie: [s.admin, ...cookies.map((c) => c.split(";")[0])].join("; "),
+		},
+		redirect: "manual",
+	});
+	assert.equal((await s.choose(["google"])).status, 303);
+	const page = await s.page("/account");
+	assert.match(page, /Sign in with Google/);
+	assert.doesNotMatch(page, /name="email"/);
+});

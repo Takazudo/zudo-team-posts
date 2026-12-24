@@ -135,6 +135,8 @@ try {
 	for (const path of [
 		"dist/google.js",
 		"dist/google.d.ts",
+		"dist/signin.js",
+		"dist/signin.d.ts",
 		"dist/invitations.js",
 		"dist/invitations.d.ts",
 		"dist/migrations.js",

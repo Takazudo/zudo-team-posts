@@ -16,16 +16,14 @@ import {
 	type Bindings,
 	type Identity,
 } from "./auth.js";
+import {
+	googleEnabled,
+	googleOwns,
+	type GoogleBindings,
+	signInMethods,
+} from "./signin.js";
 
-type Configured = Bindings & {
-	GOOGLE_CLIENT_ID: string;
-	GOOGLE_CLIENT_SECRET: string;
-};
-export function googleEnabled(env: Bindings): env is Configured {
-	return [env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET].every(
-		(x) => typeof x === "string" && !!x && !/\s/.test(x),
-	);
-}
+
 export async function googleStatus(env: Bindings, me: Identity | null) {
 	if (
 		me &&
@@ -66,7 +64,7 @@ function refused(request: Request, error: unknown) {
 type Start = { connect: boolean; back: string };
 // Keep the generic social sign-in and sign-up endpoints unmounted. The existing
 // code redemption flow alone owns invitations, bootstrap and account creation.
-async function flow(request: Request, env: Configured, start?: Start) {
+async function flow(request: Request, env: GoogleBindings, start?: Start) {
 	const redirectURI = env.BETTER_AUTH_URL + callback;
 	const provider = google({
 		clientId: env.GOOGLE_CLIENT_ID,
@@ -174,6 +172,16 @@ async function flow(request: Request, env: Configured, start?: Start) {
 						.run();
 				if (result.meta.changes !== 1) throw new Refused("Cannot connect");
 			} else {
+				// A member with this address needs no earlier connection when Google
+				// vouches for it. Any other address has to be connected first.
+				if (googleOwns(email, claims.hd))
+					await env.DB.prepare(`INSERT INTO account(id,userId,providerId,accountId,createdAt,updatedAt)
+    SELECT ?1,u.id,'google',?2,datetime('now'),datetime('now')
+    FROM user u JOIN tp_members m USING(id)
+    WHERE u.email=?3 AND u.emailVerified=1 AND m.role IN ('admin','member')
+    AND NOT EXISTS(SELECT 1 FROM account WHERE providerId='google' AND (accountId=?2 OR userId=u.id))`)
+						.bind(crypto.randomUUID(), claims.sub, email)
+						.run();
 				const link =
 					await env.DB.prepare(`SELECT u.id FROM user u JOIN tp_members m USING(id) JOIN account a ON a.userId=u.id
     WHERE a.providerId='google' AND a.accountId=? AND u.email=? AND u.emailVerified=1 AND m.role IN ('admin','member')`)
@@ -217,7 +225,8 @@ export async function googleStart(
 	connect: boolean,
 	back: string,
 ) {
-	if (!googleEnabled(env)) return new Response(null, { status: 404, headers });
+	if (!googleEnabled(env) || !(await signInMethods(env)).google)
+		return new Response(null, { status: 404, headers });
 	try {
 		return await flow(request, env, { connect, back });
 	} catch (error) {
@@ -225,7 +234,8 @@ export async function googleStart(
 	}
 }
 export async function googleCallback(request: Request, env: Bindings) {
-	if (!googleEnabled(env)) return new Response(null, { status: 404, headers });
+	if (!googleEnabled(env) || !(await signInMethods(env)).google)
+		return new Response(null, { status: 404, headers });
 	if (request.method !== "GET" || !sameOrigin(request, env))
 		return new Response(null, { status: 403, headers });
 	try {

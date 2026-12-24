@@ -52,6 +52,7 @@ const pages = [
 	["notifications", () => "/?view=notifications", member()],
 	["public reading settings", () => "/?view=public", member({ member: 403 })],
 	["team settings", () => "/?view=team", member({ member: 403 })],
+	["sign-in settings", () => "/?view=sign-in", member({ member: 403 })],
 	["Slack settings", () => "/?view=slack", member({ member: 403 })],
 	[
 		"shared collection",

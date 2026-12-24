@@ -1,0 +1,231 @@
+import {
+	type Bindings,
+	consumeCode,
+	type Identity,
+	openSession,
+	validEmail,
+} from "./auth.js";
+
+/** The ways to sign in that an administrator can turn on for the whole site. */
+export interface SignInMethods {
+	google: boolean;
+	password: boolean;
+	code: boolean;
+}
+export type SignInMethod = keyof SignInMethods;
+export type GoogleBindings = Bindings & {
+	GOOGLE_CLIENT_ID: string;
+	GOOGLE_CLIENT_SECRET: string;
+};
+export function googleEnabled(env: Bindings): env is GoogleBindings {
+	return [env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET].every(
+		(x) => typeof x === "string" && !!x && !/\s/.test(x),
+	);
+}
+export async function chosenMethods(env: Bindings): Promise<SignInMethods> {
+	const row = await env.DB.prepare(
+		"SELECT google,password,code FROM tp_sign_in WHERE singleton=1",
+	).first<Record<SignInMethod, number>>();
+	if (!row) throw Error("No sign-in settings");
+	return { google: !!row.google, password: !!row.password, code: !!row.code };
+}
+/** What works now. Email codes step in when nothing else would let anyone in. */
+export async function signInMethods(env: Bindings): Promise<SignInMethods> {
+	const chosen = await chosenMethods(env);
+	const google = chosen.google && googleEnabled(env);
+	return {
+		google,
+		password: chosen.password,
+		code: chosen.code || !(google || chosen.password),
+	};
+}
+
+/**
+ * Google vouches for the current owner only of Gmail and Workspace addresses.
+ * https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+ */
+export function googleOwns(email: string, workspace?: unknown) {
+	return (
+		email.toLowerCase().endsWith("@gmail.com") ||
+		(typeof workspace === "string" && workspace !== "")
+	);
+}
+
+export type MethodsProblem = "none" | "locked";
+/** Saves the choice, unless it would leave nobody or not this administrator a way in. */
+export async function saveMethods(
+	env: Bindings,
+	me: Identity,
+	wanted: SignInMethods,
+): Promise<MethodsProblem | null> {
+	const ready = googleEnabled(env);
+	// Without credentials Google cannot be chosen, so its stored choice stays.
+	const google = ready ? wanted.google : (await chosenMethods(env)).google;
+	if (!(wanted.password || wanted.code)) {
+		if (!ready || !wanted.google) return "none";
+		const own = await env.DB.prepare(
+			`SELECT email,EXISTS(SELECT 1 FROM account WHERE providerId='google' AND userId=user.id) connected
+ FROM user WHERE id=?`,
+		)
+			.bind(me.id)
+			.first<{ email: string; connected: number }>();
+		if (!own || !(own.connected || googleOwns(own.email))) return "locked";
+	}
+	const on = [
+		google && "google",
+		wanted.password && "password",
+		wanted.code && "code",
+	].filter(Boolean);
+	await env.DB.batch([
+		env.DB.prepare(
+			`UPDATE tp_sign_in SET google=?1,password=?2,code=?3
+ WHERE EXISTS(SELECT 1 FROM tp_members WHERE id=?4 AND role='admin')`,
+		).bind(google ? 1 : 0, wanted.password ? 1 : 0, wanted.code ? 1 : 0, me.id),
+		env.DB.prepare(
+			`INSERT INTO tp_audit(actor,subject,event) SELECT id,'sign-in',?2 FROM tp_members WHERE id=?1 AND role='admin'`,
+		).bind(me.id, on.join(",")),
+	]);
+	return null;
+}
+
+export const passwordLimits = { min: 12, max: 128 };
+export function validPassword(value: string) {
+	const length = Array.from(value).length;
+	return length >= passwordLimits.min && length <= passwordLimits.max;
+}
+// The format and cost of Better Auth's own hashes. Its package would bring a
+// JavaScript scrypt into the Worker, which takes several times as long.
+const cost = { N: 16384, r: 16, p: 1, maxmem: 64 * 1024 * 1024 };
+// ZFB evaluates this module at build time, where no node: import resolves.
+const node = () => process.getBuiltinModule("node:crypto");
+function derive(password: string, salt: string) {
+	return new Promise<Buffer>((resolve, reject) =>
+		node().scrypt(password.normalize("NFKC"), salt, 64, cost, (error, key) =>
+			error ? reject(error) : resolve(key),
+		),
+	);
+}
+async function hashPassword(password: string) {
+	const salt = node().randomBytes(16).toString("hex");
+	return salt + ":" + (await derive(password, salt)).toString("hex");
+}
+async function verifyPassword(stored: string, password: string) {
+	const [salt = "", key = ""] = stored.split(":");
+	const expected = Buffer.from(key, "hex");
+	const actual = await derive(password, salt);
+	return (
+		expected.length === actual.length &&
+		node().timingSafeEqual(actual, expected)
+	);
+}
+export async function hasPassword(env: Bindings, member: string) {
+	return !!(await env.DB.prepare(
+		"SELECT 1 FROM account WHERE providerId='credential' AND userId=? AND password IS NOT NULL",
+	)
+		.bind(member)
+		.first());
+}
+
+const attemptWindow = 900;
+async function attemptKey(env: Bindings, value: string) {
+	const key = await crypto.subtle.importKey(
+		"raw",
+		new TextEncoder().encode(env.BETTER_AUTH_SECRET),
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	const mac = await crypto.subtle.sign(
+		"HMAC",
+		key,
+		new TextEncoder().encode("team-posts-password/v1\n" + value),
+	);
+	return Array.from(new Uint8Array(mac), (n) =>
+		n.toString(16).padStart(2, "0"),
+	).join("");
+}
+/**
+ * Counts an attempt before the password is checked. The limit for one account
+ * from everywhere is high, so that a stranger cannot easily lock a member out.
+ */
+async function admitAttempt(env: Bindings, client: string, email: string) {
+	const pair = await attemptKey(env, `pair\n${client}\n${email}`);
+	const limits = JSON.stringify([
+		[pair, 10],
+		[await attemptKey(env, "client\n" + client), 50],
+		[await attemptKey(env, "email\n" + email), 100],
+	]);
+	const [, added] = await env.DB.batch([
+		env.DB.prepare(
+			"DELETE FROM tp_sign_in_attempts WHERE tried<=unixepoch()-?",
+		).bind(attemptWindow),
+		env.DB.prepare(
+			`INSERT INTO tp_sign_in_attempts(key,tried)
+ SELECT json_extract(value,'$[0]'),unixepoch() FROM json_each(?1)
+ WHERE NOT EXISTS(SELECT 1 FROM json_each(?1) l WHERE json_extract(l.value,'$[1]')<=
+  (SELECT count(*) FROM tp_sign_in_attempts a WHERE a.key=json_extract(l.value,'$[0]')))`,
+		).bind(limits),
+	]);
+	return added?.meta.changes
+		? () =>
+				env.DB.prepare("DELETE FROM tp_sign_in_attempts WHERE key=?")
+					.bind(pair)
+					.run()
+		: null;
+}
+// Checked when there is no password, so the answer takes as long either way.
+let decoy: Promise<string> | undefined;
+
+/** A new session, or why there is none. Every wrong input gets the same answer. */
+export async function passwordSignIn(
+	request: Request,
+	env: Bindings,
+	address: string,
+	password: string,
+): Promise<Response | "password" | "limited"> {
+	const email = address.toLowerCase();
+	if (!validEmail(email) || !password || password.length > 1024)
+		return "password";
+	const client = request.headers.get("CF-Connecting-IP") ?? "unknown";
+	const forget = await admitAttempt(env, client, email);
+	if (!forget) return "limited";
+	const row = await env.DB.prepare(
+		`SELECT a.password FROM account a JOIN user u ON u.id=a.userId JOIN tp_members m ON m.id=u.id
+ WHERE a.providerId='credential' AND u.email=? AND u.emailVerified=1 AND m.role IN ('admin','member')`,
+	)
+		.bind(email)
+		.first<{ password: string | null }>();
+	decoy ??= hashPassword(crypto.randomUUID());
+	const matches = await verifyPassword(
+		row?.password ?? (await decoy),
+		password,
+	);
+	if (!matches || !row?.password) return "password";
+	await forget();
+	return openSession(env, email);
+}
+
+/** Sets the password of whoever holds an emailed code, and signs out everywhere else. */
+export async function resetPassword(
+	env: Bindings,
+	code: string,
+	password: string,
+): Promise<Response | null> {
+	const used = await consumeCode(env, code, "member");
+	if (!used) return null;
+	const hash = await hashPassword(password);
+	const member = "(SELECT id FROM user WHERE email=?1)";
+	await env.DB.batch([
+		env.DB.prepare(
+			`DELETE FROM account WHERE providerId='credential' AND userId=${member}`,
+		).bind(used.email),
+		env.DB.prepare(
+			`INSERT INTO account(id,userId,providerId,accountId,password,createdAt,updatedAt)
+ SELECT ?2,id,'credential',id,?3,datetime('now'),datetime('now') FROM user WHERE email=?1`,
+		).bind(used.email, crypto.randomUUID(), hash),
+		env.DB.prepare(`DELETE FROM session WHERE userId=${member}`).bind(
+			used.email,
+		),
+	]);
+	return openSession(env, used.email);
+}

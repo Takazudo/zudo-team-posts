@@ -152,13 +152,23 @@ test("a failing database gives a page with the reference that the log holds", as
 	}
 	// The public sign-in answer is the same when nothing could be sent.
 	lines.length = 0;
+	const methods = {
+		first: async () => ({ google: 1, password: 0, code: 1 }),
+	};
+	const sending = {
+		...env,
+		DB: {
+			...env.DB,
+			prepare: (sql) => (sql.includes("tp_sign_in") ? methods : statement),
+		},
+	};
 	const sent = await handle(
 		new Request(origin + "/account", {
 			method: "POST",
 			headers: { origin, "content-type": "application/x-www-form-urlencoded" },
 			body: "action=request&email=kit%40example.test",
 		}),
-		env,
+		sending,
 		"account",
 	);
 	assert.equal(sent.status, 303);

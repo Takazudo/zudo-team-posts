@@ -65,9 +65,9 @@ export function googleSimulation() {
 		/**
 		 * Starts the product's own Google form action (sign in, or connect with
 		 * `cookie`) and returns the callback URL plus the state cookies, as if
-		 * Google had approved `who`.
+		 * Google had approved `who`. `extra` adds or replaces identity claims.
 		 */
-		async consent(mf, who, cookie = "") {
+		async consent(mf, who, cookie = "", extra = {}) {
 			const person = people[who];
 			if (!person) throw Error("Unknown identity");
 			const res = await post(
@@ -87,6 +87,7 @@ export function googleSimulation() {
 				sub: "fixture-" + who,
 				email: person.email,
 				nonce: params.get("nonce"),
+				...extra,
 			});
 			const target = new URL(callback, await mf.ready);
 			target.search = new URLSearchParams({ state: params.get("state"), code });

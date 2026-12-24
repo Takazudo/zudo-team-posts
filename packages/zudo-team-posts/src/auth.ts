@@ -213,6 +213,8 @@ export async function issueCode(
 	generation?: string,
 	expected = "pending",
 	waiting = false,
+	/** The code is for a new password, and the mail says so. */
+	reset = false,
 ): Promise<IssuanceOutcome> {
 	if (!validEmail(email)) return "suppressed";
 	try {
@@ -266,7 +268,7 @@ export async function issueCode(
 		};
 		// One transaction, so no invitation is mailed without its record.
 		const [issued] = await env.DB.batch<{
-			kind: MailInput["kind"];
+			kind: "invite" | "login" | "bootstrap";
 		}>(issuer ? [issue, record(issuer.name)] : [issue]);
 		const row = issued?.results[0];
 		if (!row) return "suppressed";
@@ -278,7 +280,14 @@ export async function issueCode(
 					email,
 					code,
 					origin: env.BETTER_AUTH_URL,
-					...codeMail(env, row.kind, language, code, issuer?.name, waiting),
+					...codeMail(
+						env,
+						reset && row.kind === "login" ? "reset" : row.kind,
+						language,
+						code,
+						issuer?.name,
+						waiting,
+					),
 				}),
 			}),
 		);
@@ -308,22 +317,42 @@ export async function issueCode(
 		return "unknown";
 	}
 }
-/** `memberOnly` refuses invitation and first-admin codes, which enroll someone new. */
-export async function redeem(env: Bindings, code: string, memberOnly = false) {
+/**
+ * Which emailed codes an action takes: "member" refuses invitation and
+ * first-administrator codes, which enroll someone new, and "enroll" takes only
+ * those.
+ */
+export type CodeUse = "any" | "member" | "enroll";
+/** Uses a code up. An enrolling code also creates its member. */
+export async function consumeCode(
+	env: Bindings,
+	code: string,
+	use: CodeUse = "any",
+) {
 	if (!/^[a-f0-9]{32}$/.test(code)) return null;
-	const row =
-		await env.DB.prepare(`UPDATE tp_codes SET consumed=unixepoch() WHERE digest=? AND consumed IS NULL
- AND expires>unixepoch() AND (kind='login' OR ?=0) AND (
+	return env.DB.prepare(`UPDATE tp_codes SET consumed=unixepoch() WHERE digest=? AND consumed IS NULL
+ AND expires>unixepoch() AND CASE ? WHEN 'member' THEN kind='login' WHEN 'enroll' THEN kind!='login' ELSE 1 END AND (
  (kind='login' AND EXISTS(SELECT 1 FROM user u JOIN tp_members m USING(id) WHERE u.email=tp_codes.email AND m.role!='revoked'))
  OR (kind='bootstrap' AND email=? AND NOT EXISTS(SELECT 1 FROM tp_installation))
  OR (kind='invite' AND EXISTS(SELECT 1 FROM tp_members WHERE id=issuer AND role='admin')
- AND NOT EXISTS(SELECT 1 FROM user u WHERE u.email=tp_codes.email))) RETURNING email`)
-			.bind(
-				await hash(code),
-				memberOnly ? 1 : 0,
-				env.BOOTSTRAP_EMAIL?.trim().toLowerCase() ?? "",
-			)
-			.first<{ email: string }>();
-	if (!row) return null;
-	return auth(env, row.email).api.redeem({ asResponse: true });
+ AND NOT EXISTS(SELECT 1 FROM user u WHERE u.email=tp_codes.email))) RETURNING email,kind`)
+		.bind(
+			await hash(code),
+			use,
+			env.BOOTSTRAP_EMAIL?.trim().toLowerCase() ?? "",
+		)
+		.first<{ email: string; kind: "bootstrap" | "invite" | "login" }>();
+}
+/** Signs in the member with this address. The caller has verified who asks. */
+export function openSession(env: Bindings, email: string): Promise<Response> {
+	return auth(env, email).api.redeem({ asResponse: true });
+}
+export async function redeem(env: Bindings, code: string, use?: CodeUse) {
+	const used = await consumeCode(env, code, use);
+	return (
+		used && {
+			enrolled: used.kind !== "login",
+			response: await openSession(env, used.email),
+		}
+	);
 }

@@ -15,6 +15,24 @@ export const schemes = ["light", "dark"];
  */
 export const screens = [
 	{ id: "sign-in", role: "guest", path: "account", widths: allWidths },
+	{
+		id: "sign-in-code",
+		role: "guest",
+		path: "signInCode",
+		widths: sideWidths,
+	},
+	{
+		id: "sign-in-reset",
+		role: "guest",
+		path: "signInReset",
+		widths: sideWidths,
+	},
+	{
+		id: "sign-in-settings",
+		role: "admin",
+		path: "signInSettings",
+		widths: sideWidths,
+	},
 	{ id: "feed", role: "admin", path: "feed", widths: allWidths },
 	{
 		id: "feed-drawer",

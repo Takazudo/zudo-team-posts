@@ -13,11 +13,13 @@ export function invitationLanguage(value: string) {
 export const codeLife = 900;
 /** Seconds an invitation works. People may read it days later. */
 export const invitationLife: number = 7 * 86400;
+/** The page where an emailed code sets a new password. */
+export const resetQuery = "?step=reset&sent=1";
 /** Stands in for the one-time code wherever a person looks at a mail in the app. */
 export const maskedCode: string = "•".repeat(32);
 
 export interface MailInput {
-	kind: "invite" | "login" | "bootstrap";
+	kind: "invite" | "login" | "reset" | "bootstrap";
 	language: MailLanguage;
 	origin: string;
 	code: string;
@@ -87,6 +89,17 @@ const copy = {
 			manual:
 				"You can also enter the code on the page where you asked for it, or here:",
 		},
+		reset: {
+			subject: () => "Set your password for zudo-team-posts",
+			title: "Set your password",
+			lead: (_: string, host: string) =>
+				`Someone asked to set a new password for ${host} with this email address.`,
+			button: "Set a password",
+			ignore: () =>
+				"If you did not ask for this, you can ignore this email. Your password stays as it is. Keep the code to yourself.",
+			manual:
+				"You can also enter the code on the page where you asked for it, or here:",
+		},
 		bootstrap: {
 			subject: () => "Your administrator code for zudo-team-posts",
 			title: "Set up zudo-team-posts",
@@ -98,6 +111,8 @@ const copy = {
 			manual: "If the button does not work, open this page and enter the code:",
 		},
 		how: "The button opens the site with your code filled in. Press Continue there to finish.",
+		howReset:
+			"The button opens the site with your code filled in. Choose your new password there.",
 		gate: "The site asks for a shared password first. Get it from the person who invited you. If the code is not filled in after that, enter the one below.",
 		otherDevice:
 			"On another device the site may ask for its shared password first. After that, enter the code below.",
@@ -130,6 +145,17 @@ const copy = {
 			manual:
 				"コードをリクエストしたページか、次のページにコードを入力することもできます。",
 		},
+		reset: {
+			subject: () => "zudo-team-posts のパスワード設定",
+			title: "パスワードを設定する",
+			lead: (_: string, host: string) =>
+				`このメールアドレスで、${host} の新しいパスワードの設定がリクエストされました。`,
+			button: "パスワードを設定する",
+			ignore: () =>
+				"心当たりがない場合は、このメールを無視してください。パスワードは変わりません。コードは他の人に教えないでください。",
+			manual:
+				"コードをリクエストしたページか、次のページにコードを入力することもできます。",
+		},
 		bootstrap: {
 			subject: () => "zudo-team-posts の管理者登録コード",
 			title: "zudo-team-posts を始めましょう",
@@ -142,6 +168,8 @@ const copy = {
 				"ボタンが使えない場合は、次のページを開いてコードを入力してください。",
 		},
 		how: "ボタンを押すと、コードが入力された状態でサイトが開きます。そこで「Continue」を押すと完了です。",
+		howReset:
+			"ボタンを押すと、コードが入力された状態でサイトが開きます。そこで新しいパスワードを決めてください。",
 		gate: "サイトを開くと、最初に共有パスワードの入力を求められます。パスワードは招待した人に確認してください。そのあとコードが入力されていない場合は、下のコードを入力してください。",
 		otherDevice:
 			"別の端末で開くと、最初に共有パスワードの入力を求められることがあります。そのあと、下のコードを入力してください。",
@@ -181,7 +209,8 @@ export function renderMail(input: MailInput): Mail {
 	const all = copy[language];
 	const t = all[input.kind];
 	const who = all.who(oneLine(input.inviter ?? ""));
-	const page = origin + "/account";
+	const reset = input.kind === "reset";
+	const page = origin + "/account" + (reset ? resetQuery : "");
 	// A fragment stays in the browser, so the code never reaches a server log.
 	const link = page + "#code=" + code;
 	const host = new URL(origin).host;
@@ -189,11 +218,12 @@ export function renderMail(input: MailInput): Mail {
 	const lead = t.lead(who, host);
 	const ignore = t.ignore(who);
 	const { waiting } = input;
+	const how = reset ? all.howReset : all.how;
 	const steps = waiting
 		? []
 		: input.siteGate
-			? [all.how, invite ? all.gate : all.otherDevice]
-			: [all.how];
+			? [how, invite ? all.gate : all.otherDevice]
+			: [how];
 	const manual = waiting ? all.waiting : t.manual;
 	const life = all.life(lifetime(invite ? invitationLife : codeLife, language));
 

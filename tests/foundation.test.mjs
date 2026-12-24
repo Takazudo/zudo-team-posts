@@ -359,7 +359,7 @@ test("packaged mail failures and suppression are actionable only for administrat
 			new URL(result.headers.get("location"), await mf.ready),
 		);
 		const text = await notice.text();
-		assert.match(text, /If eligible/);
+		assert.match(text, /If this address can sign in/);
 		assert.doesNotMatch(
 			text,
 			/example.test|one minute|No new invitation|mail service/i,

@@ -17,6 +17,15 @@ import {
 } from "./members.js";
 import { type InvitationMails, MailChoice } from "./mailview.js";
 import { ThemeSettings } from "./theme.js";
+import {
+	CodeForm,
+	EmailCodeForm,
+	PasswordForm,
+	ResetPassword,
+	SignIn,
+	SignInRows,
+} from "./signinview.js";
+import { passwordLimits, type SignInMethods } from "./signin.js";
 export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 	email: string;
 };
@@ -63,6 +72,10 @@ export const errors = {
 	stale:
 		"The invitation changed or is unavailable. Refresh the list and wait at least one minute between sends.",
 	code: "That code is invalid or expired. Request a new sign-in code or ask your administrator to resend the invitation.",
+	password:
+		"That email and password do not match. Check both, or set a new password.",
+	limited: "Too many attempts. Wait 15 minutes before trying again.",
+	newPassword: `Choose a password of ${passwordLimits.min} to ${passwordLimits.max} characters.`,
 	lastAdmin:
 		"Keep at least one administrator. Make another member an administrator before changing this role or revoking access.",
 	changed:
@@ -85,6 +98,9 @@ export type AccountSubmission =
 	| { action: "google" | "connect-google"; back?: string }
 	| { action: "request"; email: string; back?: string }
 	| { action: "verify"; code: string; back?: string }
+	| { action: "password"; email: string; password: string; back?: string }
+	| { action: "reset-request"; email?: string; back?: string }
+	| { action: "reset"; code: string; password: string; back?: string }
 	| {
 			action: "profile";
 			name: string;
@@ -108,6 +124,14 @@ export interface AccountProps {
 	invitations?: InvitationPage;
 	/** For administrators: the invitation email in each language, as it would be sent now. */
 	mails?: InvitationMails;
+	/** The ways to sign in that are on. Offer only these. */
+	methods?: SignInMethods;
+	/** "code" asks for an emailed code, "reset" sets a password, also when signed in. */
+	step?: "code" | "reset";
+	/** For a member, when passwords are on: whether they have set one. */
+	hasPassword?: boolean;
+	/** True right after joining, when the member still needs a way to sign in again. */
+	setup?: boolean;
 	google?: "available" | "connected";
 	googleError?: boolean;
 	/** True when the shared site password gate is active. */
@@ -115,7 +139,12 @@ export interface AccountProps {
 	feedback: {
 		code: AccountError;
 		message: string;
-		target: "#code" | "#profile" | "#members";
+		target:
+			| "#code"
+			| "#email"
+			| "#new-password"
+			| "#profile"
+			| "#members";
 	} | null;
 }
 export interface TeamViews {
@@ -137,8 +166,9 @@ export const codeScript: string = String.raw`(() => {
 		history.replaceState(history.state, "", location.pathname + location.search);
 		const field = document.getElementById("code");
 		if (!field || !/^[a-f0-9]{32}$/.test(code)) return;
+		field.closest("details")?.setAttribute("open", "");
 		field.value = code;
-		field.form.querySelector('[value="verify"]')?.focus();
+		field.form.querySelector('[name="password"], [value="verify"]')?.focus();
 	};
 	addEventListener("hashchange", fill);
 	fill();
@@ -274,46 +304,19 @@ function person(me: Identity) {
 			: undefined,
 	};
 }
-function CodeForms(props: { action: string; back?: string; sent: boolean }) {
-	const back = props.back !== undefined && (
-		<input type="hidden" name="back" value={props.back} />
-	);
-	return (
-		<>
-			{props.sent && <p>If eligible, check your email for a code.</p>}
-			<form class="fields" method="post" action={props.action}>
-				{back}
-				<label>
-					Email
-					<input type="email" name="email" required maxlength={254} />
-				</label>
-				<button type="submit" name="action" value="request">
-					Send code
-				</button>
-			</form>
-			<h2>Use a code</h2>
-			<form class="fields" method="post" action={props.action}>
-				{back}
-				<label>
-					{props.back === undefined
-						? "Sign-in code"
-						: "Sign-in or invitation code"}
-					<input id="code" name="code" required autocomplete="one-time-code" />
-				</label>
-				<button type="submit" class="primary" name="action" value="verify">
-					Continue
-				</button>
-			</form>
-		</>
-	);
-}
 /** The sign-in form on its own, for a member connecting an MCP client. */
 export function connectionSignIn(props: {
+	methods: SignInMethods;
 	client: string;
 	action: string;
 	sent: boolean;
+	/** Ask for the code only. */
+	entering: boolean;
 	message?: string;
 }) {
+	const { methods, action, sent } = props;
+	const entering = props.entering && methods.code;
+	const site = "/account?back=" + encodeURIComponent(action);
 	return page(
 		<div class="tp account" data-screen="signin">
 			<header>
@@ -330,21 +333,59 @@ export function connectionSignIn(props: {
 				)}
 				<h1>Sign in</h1>
 				<p>Sign in to review access for {props.client}.</p>
-				<CodeForms action={props.action} sent={props.sent} />
+				<div class="sign-in">
+					{entering && (
+						<>
+							<CodeForm action={action} sent={sent} />
+							<p class="hint">
+								<a href={action}>Back to sign-in</a>
+							</p>
+						</>
+					)}
+					{!entering && methods.password && <PasswordForm action={action} />}
+					{!entering && methods.password && methods.code && <p class="or">or</p>}
+					{!entering && methods.code && (
+						<>
+							<EmailCodeForm
+								action={action}
+								secondary={methods.password}
+							/>
+							<details class="have-code">
+								<summary>
+									<span>I have a code</span>
+									<span>Back to sign-in</span>
+								</summary>
+								<CodeForm action={action} />
+							</details>
+						</>
+					)}
+					{(methods.google || methods.password) && (
+						<p class="hint">
+							{methods.google ? "To use Google" : "Forgot your password?"}{" "}
+							<a href={site}>
+								{methods.google ? "sign in on the site" : "Open the site"}
+							</a>
+							. It asks for its shared password first.
+						</p>
+					)}
+				</div>
 			</main>
 		</div>,
 	);
 }
 function Messages({
+	methods,
 	googleError,
 	feedback,
-}: Pick<AccountProps, "googleError" | "feedback">) {
+}: Pick<AccountProps, "methods" | "googleError" | "feedback">) {
 	return (
 		<>
 			{googleError && (
 				<p role="alert">
-					Google sign-in was not completed. Use your email code and check your
-					Google connection in Personal settings.
+					Google sign-in was not completed. Choose the Google account with your
+					team email address.
+					{(methods?.password || methods?.code) &&
+						" If that does not work, sign in another way and connect Google in Personal settings."}
 				</p>
 			)}
 			{feedback && (
@@ -386,6 +427,9 @@ export function accountSettings(
 		invitationCancelled,
 		invitations,
 		mails,
+		methods,
+		hasPassword,
+		setup,
 		google,
 		googleError,
 		siteGate,
@@ -395,7 +439,11 @@ export function accountSettings(
 ) {
 	return (
 		<div class="personal account">
-			<Messages googleError={googleError} feedback={feedback} />
+			<Messages
+				methods={methods}
+				googleError={googleError}
+				feedback={feedback}
+			/>
 			<div class="prefs-heading">
 				<h1>Personal settings</h1>
 				<form method="post" action="/account">
@@ -429,6 +477,11 @@ export function accountSettings(
 				</div>
 				{editor("profile", me)}
 			</section>
+			<SignInRows
+				google={google}
+				password={methods?.password ? !!hasPassword : undefined}
+				setup={!!setup}
+			/>
 			<ThemeSettings value={me.theme} />
 			<section hidden aria-label="Editor preferences" class="box">
 				<label class="setting-row">
@@ -461,31 +514,6 @@ export function accountSettings(
 						Manage connected apps
 					</a>
 				</div>
-				{google === "connected" ? (
-					<div class="setting-row">
-						<div>
-							<strong>Google</strong>
-							<em>Google sign-in connected</em>
-						</div>
-					</div>
-				) : (
-					google && (
-						<form class="setting-row" method="post" action="/account">
-							<div>
-								<strong>Google</strong>
-								<em>Choose the Google account matching your team email.</em>
-							</div>
-							<button
-								type="submit"
-								class="outlined"
-								name="action"
-								value="connect-google"
-							>
-								Connect Google
-							</button>
-						</form>
-					)
-				)}
 			</section>
 			{me.role === "admin" && (
 				<section tabindex={-1} id="members">
@@ -547,15 +575,16 @@ export function accountSettings(
 function account(props: AccountProps) {
 	const {
 		viewer: me,
+		methods = { google: !!props.google, password: false, code: true },
+		step,
 		back,
 		sent,
-		google,
 		googleError,
 		siteGate,
 		feedback,
 	} = props;
 	return (
-		<div class="tp account" data-screen={me ? "personal" : "signin"}>
+		<div class="tp account" data-screen={me && step !== "reset" ? "personal" : "signin"}>
 			<header>
 				<a href="/">
 					<StudioMark />
@@ -563,25 +592,36 @@ function account(props: AccountProps) {
 				</a>
 			</header>
 			<main>
-				{me ? (
+				{me && step !== "reset" ? (
 					accountSettings(props, me)
 				) : (
 					<>
-						<Messages googleError={googleError} feedback={feedback} />
-						<h1>Sign in</h1>
-						{google && (
-							<form class="fields" method="post" action="/account">
-								<input type="hidden" name="back" value={back} />
-								<button type="submit" name="action" value="google">
-									Sign in with Google
-								</button>
-								<p>
-									First time? Use your email code, then connect Google in
-									Personal settings.
-								</p>
-							</form>
+						<Messages
+							methods={methods}
+							googleError={googleError}
+							feedback={feedback}
+						/>
+						{step === "reset" ? (
+							<ResetPassword
+								back={back}
+								sent={sent}
+								coded={sent || !!feedback}
+								signedIn={!!me}
+							/>
+						) : (
+							<SignIn
+								methods={methods}
+								back={back}
+								sent={sent}
+								step={
+									sent || feedback?.code === "code"
+										? "enter"
+										: step === "code"
+											? "request"
+											: undefined
+								}
+							/>
 						)}
-						<CodeForms action="/account" back={back} sent={sent} />
 						{siteGate && <SiteAccess />}
 					</>
 				)}

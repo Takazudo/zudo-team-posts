@@ -27,7 +27,9 @@ import {
 	memberFrame,
 	type PendingFrame,
 	problemPage,
+	settingsViews,
 } from "./shell.js";
+import { signInSettings } from "./signinsettings.js";
 import { commentRequest, inboxRequest } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
@@ -211,7 +213,7 @@ export async function articlePage(
 			return await writingRequest(request, env, me);
 		if (view === "history" && request.method === "POST")
 			return await historyRequest(request, env, me);
-		const settings = view === "public" || view === "team" || view === "slack";
+		const settings = settingsViews.has(view ?? "");
 		const inbox = view === "notifications";
 		if (
 			inbox &&
@@ -354,6 +356,8 @@ export async function articlePage(
 			);
 		if (view === "history") return shell(await historyView(request, env, me));
 		if (view === "public") return await publicSettings(request, env, me, shell);
+		if (view === "sign-in")
+			return await signInSettings(request, env, me, shell);
 		if (settings)
 			return await notificationSettings(
 				request,

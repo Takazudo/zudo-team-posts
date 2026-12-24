@@ -1,3 +1,14 @@
+# Unreleased
+
+Administrators choose how members sign in, and the sign-in page is easier to read.
+
+- Team settings has "Sign-in" with a switch for Google, passwords and email codes. The sign-in page offers only what is on. At least one method that works always stays on.
+- Passwords are new and off at first. Members set their own with an emailed code, on the sign-in page or in Personal settings. Repeated wrong tries have to wait.
+- Members with a Gmail or Google Workspace address sign in with Google right away. Connecting it in Personal settings first is needed only for other addresses.
+- The sign-in page asks for one thing at a time. The field for a code shows after a code was sent, from the link in an email, or under "I have a code".
+
+Migration 0014 is required. The app that uses it keeps the methods an installation had before. A custom `account` view gets `methods`, `step`, `hasPassword` and `setup`, and works unchanged while passwords are off and email codes on. The Worker needs the `nodejs_compat` flag, which generated apps already have.
+
 # 0.15.0
 
 No migration is needed. Update the runtime and build the app again.

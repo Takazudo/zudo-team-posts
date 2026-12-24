@@ -1,0 +1,351 @@
+import { codeLife, lifetime } from "./mail.js";
+import { passwordLimits, type SignInMethods } from "./signin.js";
+
+function GoogleMark() {
+	return (
+		<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+			<path
+				fill="#4285f4"
+				d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8a10.1 10.1 0 0 1-4.4 6.6v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.1Z"
+			/>
+			<path
+				fill="#34a853"
+				d="M24 46c6 0 11-2 14.6-5.4l-7.1-5.5c-2 1.3-4.5 2.1-7.5 2.1-5.8 0-10.6-3.9-12.4-9.1H4.3v5.7A22 22 0 0 0 24 46Z"
+			/>
+			<path
+				fill="#fbbc05"
+				d="M11.6 28.1a13.2 13.2 0 0 1 0-8.4V14H4.3a22 22 0 0 0 0 19.8l7.3-5.7Z"
+			/>
+			<path
+				fill="#ea4335"
+				d="M24 10.8c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3A22 22 0 0 0 4.3 14l7.3 5.7c1.8-5.2 6.6-8.9 12.4-8.9Z"
+			/>
+		</svg>
+	);
+}
+interface FormProps {
+	action: string;
+	back?: string;
+}
+function Back({ back }: Pick<FormProps, "back">) {
+	return back === undefined ? null : (
+		<input type="hidden" name="back" value={back} />
+	);
+}
+function EmailField() {
+	return (
+		<label>
+			Email
+			<input
+				id="email"
+				type="email"
+				name="email"
+				required
+				maxlength={254}
+				autocomplete="username"
+			/>
+		</label>
+	);
+}
+export function EmailCodeForm({
+	action,
+	back,
+	secondary,
+}: FormProps & { secondary?: boolean }) {
+	return (
+		<form class="fields" method="post" action={action}>
+			<Back back={back} />
+			{secondary ? (
+				<label>
+					Email for the code
+					<input type="email" name="email" required maxlength={254} />
+				</label>
+			) : (
+				<EmailField />
+			)}
+			<button
+				type="submit"
+				class={secondary ? undefined : "primary"}
+				name="action"
+				value="request"
+			>
+				Email me a code
+			</button>
+		</form>
+	);
+}
+/** Without `back` it is for existing members only. */
+export function CodeForm({
+	action,
+	back,
+	sent,
+}: FormProps & { sent?: boolean }) {
+	return (
+		<form class="fields" method="post" action={action}>
+			<Back back={back} />
+			{sent && (
+				<p>
+					If this address can sign in, a code is on its way. It works for{" "}
+					{lifetime(codeLife)}.
+				</p>
+			)}
+			<label>
+				{back === undefined ? "Sign-in code" : "Sign-in or invitation code"}
+				<input id="code" name="code" required autocomplete="one-time-code" />
+			</label>
+			<button type="submit" class="primary" name="action" value="verify">
+				Continue
+			</button>
+		</form>
+	);
+}
+export function PasswordForm({ action, back }: FormProps) {
+	return (
+		<form class="fields" method="post" action={action}>
+			<Back back={back} />
+			<EmailField />
+			<label>
+				Password
+				<input
+					type="password"
+					name="password"
+					required
+					maxlength={passwordLimits.max * 2}
+					autocomplete="current-password"
+				/>
+			</label>
+			<button type="submit" class="primary" name="action" value="password">
+				Sign in
+			</button>
+		</form>
+	);
+}
+const link = (step: "code" | "reset" | "", back: string) =>
+	"/account?" +
+	(step && "step=" + step + "&") +
+	"back=" +
+	encodeURIComponent(back);
+
+/** The signed-out page. It offers only the methods that are on. */
+export function SignIn({
+	methods: { google, password, code },
+	back,
+	sent,
+	step,
+}: {
+	methods: SignInMethods;
+	back: string;
+	sent: boolean;
+	/** "enter" asks for the code, "request" for the address it goes to. */
+	step?: "enter" | "request";
+}) {
+	const form = { action: "/account", back };
+	if (step)
+		return (
+			<>
+				<h1>
+					{step === "request"
+						? "Sign in with a code"
+						: sent
+							? "Check your email"
+							: "Enter your code"}
+				</h1>
+				<div class="sign-in">
+					{step === "enter" ? (
+						<CodeForm {...form} sent={sent} />
+					) : (
+						<EmailCodeForm {...form} />
+					)}
+					<p class="hint">
+						<a href={link("", back)}>Back to sign-in</a>
+					</p>
+				</div>
+			</>
+		);
+	return (
+		<>
+			<h1>Sign in</h1>
+			<div class="sign-in">
+				{google && (
+					<form class="fields" method="post" action="/account">
+						<Back back={back} />
+						<button type="submit" name="action" value="google">
+							<GoogleMark />
+							Sign in with Google
+						</button>
+					</form>
+				)}
+				{google && (password || code) && <p class="or">or</p>}
+				{password ? (
+					<>
+						<PasswordForm {...form} />
+						<p class="hint">
+							<a href={link("reset", back)}>Set or reset password</a>
+							{code && <a href={link("code", back)}>Email me a code</a>}
+						</p>
+					</>
+				) : (
+					code && <EmailCodeForm {...form} />
+				)}
+				<details class="have-code">
+					<summary>
+						<span>{code ? "I have a code" : "I have an invitation code"}</span>
+						<span>Back to sign-in</span>
+					</summary>
+					<CodeForm {...form} />
+				</details>
+			</div>
+		</>
+	);
+}
+
+/** Sets a password with an emailed code, for someone new to it or who forgot it. */
+export function ResetPassword({
+	back,
+	sent,
+	coded,
+	signedIn,
+}: {
+	back: string;
+	sent: boolean;
+	/** Ask for the code and the new password, not for the address. */
+	coded: boolean;
+	signedIn: boolean;
+}) {
+	const { min, max } = passwordLimits;
+	return (
+		<>
+			<h1>Set your password</h1>
+			<div class="sign-in">
+				{coded ? (
+					<form class="fields" method="post" action="/account">
+						<Back back={back} />
+						{sent && (
+							<p>
+								{signedIn
+									? "We sent a code to your team email address."
+									: "If this address can sign in, a code is on its way."}{" "}
+								It works for {lifetime(codeLife)}.
+							</p>
+						)}
+						<label>
+							Code from the email
+							<input
+								id="code"
+								name="code"
+								required
+								autocomplete="one-time-code"
+							/>
+						</label>
+						<label>
+							New password
+							<input
+								id="new-password"
+								type="password"
+								name="password"
+								required
+								minlength={min}
+								maxlength={max * 2}
+								autocomplete="new-password"
+								aria-describedby="password-rule"
+							/>
+						</label>
+						<p id="password-rule">
+							Use at least {min} characters. Other devices are signed out.
+						</p>
+						<button type="submit" class="primary" name="action" value="reset">
+							Save password
+						</button>
+					</form>
+				) : (
+					<form class="fields" method="post" action="/account">
+						<Back back={back} />
+						<p>
+							We email you a code first, to check that the address is yours.
+						</p>
+						<EmailField />
+						<button
+							type="submit"
+							class="primary"
+							name="action"
+							value="reset-request"
+						>
+							Email me a code
+						</button>
+					</form>
+				)}
+				<p class="hint">
+					<a href={signedIn ? "/account" : link("", back)}>
+						{signedIn ? "Back to Personal settings" : "Back to sign-in"}
+					</a>
+				</p>
+			</div>
+		</>
+	);
+}
+
+/** The Sign-in section of Personal settings. */
+export function SignInRows({
+	google,
+	password,
+	setup,
+}: {
+	google?: "available" | "connected";
+	/** Whether the member has one; undefined while passwords are off. */
+	password?: boolean;
+	setup: boolean;
+}) {
+	if (!google && password === undefined) return null;
+	return (
+		<section class="box" id="sign-in" tabindex={-1} aria-label="Sign-in">
+			{setup && (
+				<output>
+					Welcome to the team. Your invitation code is used up, so choose how
+					you sign in next time.
+				</output>
+			)}
+			{google && (
+				<form class="setting-row" method="post" action="/account">
+					<div>
+						<strong>Google</strong>
+						<em>
+							{google === "connected"
+								? "Google sign-in connected"
+								: "Choose the Google account matching your team email."}
+						</em>
+					</div>
+					{google === "available" && (
+						<button
+							type="submit"
+							class="outlined"
+							name="action"
+							value="connect-google"
+						>
+							Connect Google
+						</button>
+					)}
+				</form>
+			)}
+			{password !== undefined && (
+				<form class="setting-row" method="post" action="/account">
+					<input type="hidden" name="back" value="/account" />
+					<div>
+						<strong>Password</strong>
+						<em>
+							{password ? "Password set." : "No password yet."} We email you a
+							code before you choose a new one.
+						</em>
+					</div>
+					<button
+						type="submit"
+						class="outlined"
+						name="action"
+						value="reset-request"
+					>
+						{password ? "Change password" : "Set password"}
+					</button>
+				</form>
+			)}
+		</section>
+	);
+}

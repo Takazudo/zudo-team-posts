@@ -1478,6 +1478,86 @@ html[data-theme-pack]
 .tp.account[data-screen="signin"] main {
 	max-width: 480px;
 }
+.tp.account[data-screen="signin"] [role="alert"] {
+	margin: 0 0 28px;
+}
+.tp.account .sign-in {
+	display: grid;
+	gap: 22px;
+	margin-top: 22px;
+}
+.tp.account .sign-in .fields {
+	margin-top: 0;
+}
+.tp.account :is(.sign-in .fields, .fields.sign-in) {
+	gap: 18px;
+}
+.tp.account :is(.sign-in .fields, .fields.sign-in) > button {
+	min-height: 46px;
+	gap: 10px;
+	font-weight: 600;
+}
+.tp.account .sign-in .fields > button:not(.primary) {
+	border-color: var(--edge);
+}
+.tp.account .sign-in p {
+	margin: 0;
+	font-size: 14.48px;
+	line-height: 22px;
+	color: var(--sub);
+}
+.tp.account .sign-in .or {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+.tp.account .sign-in .or::before,
+.tp.account .sign-in .or::after {
+	content: "";
+	flex: 1;
+	border-top: 1px solid var(--rule);
+}
+.tp.account .sign-in .hint {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 20px;
+}
+.tp.account .sign-in .have-code {
+	padding-top: 18px;
+	border-top: 1px solid var(--rule);
+}
+.tp.account .sign-in summary {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	width: fit-content;
+	font-size: 14.48px;
+	line-height: 22px;
+	color: var(--key);
+	text-decoration: underline;
+	cursor: pointer;
+}
+/* The code form takes the place of the other ways to sign in. */
+.tp.account .sign-in:has(> .have-code[open]) > :not(.have-code) {
+	display: none;
+}
+.tp.account .sign-in .have-code[open] {
+	display: flex;
+	flex-direction: column;
+	padding-top: 0;
+	border-top: 0;
+}
+.tp.account .sign-in .have-code[open] summary {
+	margin-bottom: 18px;
+}
+.tp.account .sign-in .have-code[open] summary > :first-child,
+.tp.account .sign-in .have-code:not([open]) summary > :last-child {
+	display: none;
+}
+.tp #sign-in > output {
+	display: block;
+	margin-bottom: 18px;
+}
 .tp.account header form.push {
 	display: flex;
 	flex: 0 0 auto;

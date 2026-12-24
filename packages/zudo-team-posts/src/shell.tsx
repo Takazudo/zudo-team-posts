@@ -71,6 +71,13 @@ export function creation() {
 	);
 }
 
+/** Views of the home route that only administrators open. */
+export const settingsViews: ReadonlySet<string> = new Set([
+	"public",
+	"team",
+	"slack",
+	"sign-in",
+]);
 /**
  * `view` is the `view` parameter of the home route, or "account" for the pages
  * outside it. `teammate` leaves out what other members cannot see.
@@ -95,7 +102,7 @@ export async function memberFrame(
 		views.includes(view) ? "page" : undefined;
 	const profile = "/?view=profile&id=" + encodeURIComponent(me.id);
 	const query = new URL(request.url).searchParams.get("q") ?? "";
-	const screen = ["public", "team", "slack"].includes(view)
+	const screen = settingsViews.has(view)
 		? "settings"
 		: view === "post"
 			? "article"
@@ -220,7 +227,7 @@ export async function memberFrame(
 						{me.role === "admin" && (
 							<a
 								href="/?view=team"
-								aria-current={current("public", "team", "slack")}
+								aria-current={current(...settingsViews)}
 							>
 								<Icon name="settings" />
 								Team settings

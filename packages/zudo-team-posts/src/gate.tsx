@@ -173,7 +173,7 @@ export function gateView(props: { back: string; message?: GateMessage }) {
 					Enter the shared password to open this site. Member features still
 					need your own sign-in.
 				</p>
-				<form class="fields" method="post" action={gatePath}>
+				<form class="fields sign-in" method="post" action={gatePath}>
 					<input type="hidden" name="back" value={props.back} />
 					<label>
 						Password
