@@ -19,6 +19,7 @@ import {
 	openRepository,
 	type PushOptions,
 	push,
+	pushCredential,
 	repositoryOf,
 	versionCommit,
 } from "./commits.js";
@@ -72,6 +73,7 @@ interface PendingRow extends Fields {
 	kind: "save" | "agent" | "import";
 	member: string;
 	client: string;
+	request_key: string;
 	version: number;
 	live: number;
 	recorded: number;
@@ -201,14 +203,24 @@ class Saver {
 		if (!row) throw unconfirmed();
 		// The earlier versions are still being copied, and this one will be copied after them.
 		if (row.switched) await this.commit(row);
+		let finished: boolean;
 		try {
-			await this.finish(row);
+			finished =
+				(await this.finish(row)) ||
+				// Another run got there first, and either finished it too or gave it up.
+				!!(await this.sql(
+					"SELECT 1 FROM tp_requests WHERE owner=? AND client=? AND request_key=?",
+					row.member,
+					row.client,
+					row.request_key,
+				).first());
 		} catch (error) {
 			// The commit is there, so another try only has to do this step.
 			report("finishing a Save", error);
 			await this.wait(row);
 			throw unconfirmed();
 		}
+		if (!finished) throw unconfirmed();
 	}
 	private async commit(row: PendingRow) {
 		const before = await this.sql(
@@ -241,11 +253,22 @@ class Saver {
 			const { prepared } = result;
 			if (row.commit_oid && row.commit_oid !== prepared.head)
 				throw Error("The commit of a Save could not be made again");
+			const remote = createBindingObjectReader(this.binding);
+			const credential = await pushCredential(this.binding, prepared).catch(async (error) => {
+				// An earlier push may have arrived, and after a while one that didn't never will.
+				if (row.sent !== null) {
+					const head = await readHead(remote, repository);
+					if (head === prepared.head) return null;
+					if (head === row.base && this.now() - row.sent > LOST_MS) row.sent = null;
+				}
+				throw error;
+			});
+			if (!credential) return;
 			await this.freeze(row, prepared.head, frozen, this.now());
 			sending = true;
 			const outcome = await push(
-				this.binding,
-				createBindingObjectReader(this.binding),
+				credential,
+				remote,
 				prepared,
 				this.options.pushMs ?? PUSH_MS,
 				this.options,
@@ -338,7 +361,7 @@ class Saver {
 	/** Makes the version. Doing it twice changes nothing, because the last step removes what the others read. */
 	private async finish(row: { post: string; operation: string }) {
 		const pending = "FROM tp_pending n WHERE n.operation=?1";
-		await this.db.batch(
+		const results = await this.db.batch(
 			[
 				// What was typed since stays, as changes on top of this version.
 				`UPDATE tp_drafts SET base=n.version FROM tp_pending n WHERE n.operation=?1 AND n.revision IS NOT NULL
@@ -358,6 +381,7 @@ class Saver {
 				"DELETE FROM tp_pending WHERE operation=?1",
 			].map((step) => this.sql(step, row.operation)),
 		);
+		return !!results.at(-1)?.meta.changes;
 	}
 	/**
 	 * Adds the versions that Git has and the database lost, for example after the

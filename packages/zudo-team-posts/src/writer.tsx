@@ -247,7 +247,7 @@ function MoreItem({
 	children: string;
 }) {
 	return (
-		<button type="button" role="menuitem" data-more={name}>
+		<button type="button" role="menuitem" data-command={name}>
 			<Icon name={icon} />
 			<span>
 				<strong>{label}</strong>

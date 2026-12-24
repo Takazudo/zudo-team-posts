@@ -11,6 +11,7 @@ import {
 	type PushResult,
 	pushPrepared,
 	type RemoteObjectReader,
+	type TransportCredential,
 	type RepositoryIdentity,
 	sha256Hex,
 } from "@takazudo/zudo-artifacts-store";
@@ -203,20 +204,17 @@ export interface PushOptions {
 	fetch?: typeof fetch;
 	signal?: AbortSignal;
 }
+/** The right to send commits to a repository. Until it is there, nothing can have been sent. */
+export const pushCredential = (binding: ArtifactsBinding, prepared: PreparedCommits) =>
+	issueToken(binding, prepared.repository.name, "write", WRITE_TTL_SECONDS);
 /** Sends prepared commits within `limit` milliseconds. */
 export async function push(
-	binding: ArtifactsBinding,
+	credential: TransportCredential,
 	remote: RemoteObjectReader,
 	prepared: PreparedCommits,
 	limit: number,
 	options: PushOptions,
 ): Promise<PushResult> {
-	const credential = await issueToken(
-		binding,
-		prepared.repository.name,
-		"write",
-		WRITE_TTL_SECONDS,
-	);
 	const timeout = AbortSignal.timeout(limit);
 	return pushPrepared(prepared, {
 		transport: createSmartHttpTransport({

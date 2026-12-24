@@ -140,7 +140,7 @@ try {
 	const off = (locator) => locator.getAttribute("aria-disabled").then((v) => v === "true");
 	const menu = async (p, item) => {
 		await p.click("#more");
-		await p.click(`[data-more=${item}]`);
+		await p.click(`[data-command=${item}]`);
 	};
 	const env = await mf.getBindings();
 	const api = memberArticles(

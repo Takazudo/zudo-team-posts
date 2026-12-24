@@ -7,7 +7,7 @@ export interface Message {
 	stay?: number;
 	actions?: { label: string; run: () => void }[];
 }
-/** One message at a time in the corner. A new one replaces it. */
+/** One message at a time in the corner. A new one replaces it. `show` returns how to close that one. */
 export function messages(region: HTMLElement) {
 	const template = region.querySelector("template") as HTMLTemplateElement;
 	let shown: HTMLElement | null = null;
@@ -49,6 +49,9 @@ export function messages(region: HTMLElement) {
 		region.append(node);
 		shown = node;
 		wait();
+		return () => {
+			if (shown === node) close();
+		};
 	}
 	return { show, close };
 }

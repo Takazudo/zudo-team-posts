@@ -312,7 +312,10 @@ function writer(root: HTMLElement, viewer: string) {
 		if (value === "synced") delete root.dataset.unsynced;
 		else root.dataset.unsynced = "";
 	}
+	/** Closes a message whose "Undo" would drop what is typed now. */
+	let endUndo = () => {};
 	function changed() {
+		endUndo();
 		autosave.changed();
 		render();
 	}
@@ -766,7 +769,7 @@ function writer(root: HTMLElement, viewer: string) {
 		if (before.base !== head) autosave.adopt(autosave.revision, autosave.acked, head);
 		autosave.resume();
 		render();
-		toast.show(heading, {
+		endUndo = toast.show(heading, {
 			stay: 12_000,
 			text: note,
 			actions: before.unsaved
@@ -917,9 +920,9 @@ function writer(root: HTMLElement, viewer: string) {
 	const moreMenu = byId("more-menu");
 	menu(byId("more"), moreMenu, ({ dataset }) => {
 		if (busy || dialog.open) return;
-		if (dataset.more === "comment") openComment(null);
-		else if (dataset.more === "see") compare();
-		else if (dataset.more === "discard") discard();
+		if (dataset.command === "comment") openComment(null);
+		else if (dataset.command === "see") compare();
+		else if (dataset.command === "discard") discard();
 		else if (state.publishedFields)
 			replace(
 				state.publishedFields,
@@ -1127,9 +1130,9 @@ function writer(root: HTMLElement, viewer: string) {
 			["live", !live || inLive],
 		] as const)
 			moreMenu
-				.querySelector(`[data-more=${name}]`)
+				.querySelector(`[data-command=${name}]`)
 				?.setAttribute("aria-disabled", String(off));
-		const discarding = moreMenu.querySelector("[data-more=discard]");
+		const discarding = moreMenu.querySelector("[data-command=discard]");
 		if (discarding) {
 			const [heading, note] = head
 				? ["Discard autosaved changes", "Throw away what you typed since version " + head + ", the last save."]

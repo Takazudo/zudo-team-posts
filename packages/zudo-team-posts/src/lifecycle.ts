@@ -290,7 +290,7 @@ export function memberLifecycle(
 				expected === 0
 					? sql(
 							`INSERT INTO tp_drafts(post,base,revision,member,last_key,title,summary,topic,body,assets)
- SELECT ?2,p.head,1,?1,?3,?4,?5,?6,?7,?8 FROM tp_posts p WHERE p.id=?2 AND ${editor}`,
+ SELECT ?2,p.head,1,?1,?3,?4,?5,?6,?7,?8 FROM tp_posts p WHERE p.id=?2 AND p.head=?9 AND ${editor}`,
 							member,
 							post,
 							requestKey,
@@ -299,6 +299,7 @@ export function memberLifecycle(
 							fields.topic,
 							fields.body,
 							assets,
+							nextBase,
 						)
 					: sql(
 							`UPDATE tp_drafts SET revision=revision+1,last_key=?3,title=?4,summary=?5,topic=?6,body=?7,assets=?8,
@@ -533,7 +534,9 @@ export function memberLifecycle(
 					head,
 				),
 				sql(
-					`INSERT INTO tp_publications(post,actor,action,version) SELECT ?1,?3,'publish',?2 WHERE ${published}`,
+					`INSERT INTO tp_publications(post,actor,action,version) SELECT ?1,?3,'publish',?2 WHERE ${published}
+ AND NOT EXISTS(SELECT 1 FROM tp_publications WHERE post=?1 AND action='publish' AND version=?2
+   AND seq=(SELECT max(seq) FROM tp_publications WHERE post=?1))`,
 					id,
 					head,
 					member,

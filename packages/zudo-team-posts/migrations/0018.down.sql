@@ -4,20 +4,22 @@ DROP TRIGGER tp_draft_open
 -- next
 DROP TRIGGER tp_commit_revision
 -- next
--- The text of a Save that wasn't finished is still in the draft of that member.
+-- A new post of an app whose first Save wasn't finished has nothing else in it.
+CREATE TABLE tp_unsaved AS SELECT n.post FROM tp_pending n JOIN tp_posts p ON p.id=n.post
+ WHERE p.head=0 AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE post=p.id)
+-- next
+-- The text of any other Save that wasn't finished is still in the draft of that member.
 DROP TABLE tp_pending
 -- next
--- A post that never got a version belonged to such a Save of an app.
-DELETE FROM tp_repositories WHERE post IN (SELECT id FROM tp_posts p WHERE p.head=0 AND p.client!=''
- AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE post=p.id))
+DELETE FROM tp_repositories WHERE post IN (SELECT post FROM tp_unsaved)
 -- next
-DELETE FROM tp_editors WHERE post IN (SELECT id FROM tp_posts p WHERE p.head=0 AND p.client!=''
- AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE post=p.id))
+DELETE FROM tp_editors WHERE post IN (SELECT post FROM tp_unsaved)
 -- next
-DELETE FROM tp_editor_changes WHERE post IN (SELECT id FROM tp_posts p WHERE p.head=0 AND p.client!=''
- AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE post=p.id))
+DELETE FROM tp_editor_changes WHERE post IN (SELECT post FROM tp_unsaved)
 -- next
-DELETE FROM tp_posts WHERE head=0 AND client!='' AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE post=tp_posts.id)
+DELETE FROM tp_posts WHERE id IN (SELECT post FROM tp_unsaved)
+-- next
+DROP TABLE tp_unsaved
 -- next
 ALTER TABLE tp_repositories DROP COLUMN switched
 -- next
@@ -30,9 +32,12 @@ CREATE TABLE tp_drafts_next (
  updated INTEGER NOT NULL DEFAULT(unixepoch())
 )
 -- next
--- The draft with unsaved text that was edited last is the shared one again.
+-- The shared one is again the draft that was edited last, of those with unsaved text, by somebody who still
+-- has access.
 INSERT INTO tp_drafts_next SELECT post,base,revision,member,last_key,title,summary,topic,body,assets,updated FROM (
- SELECT d.*,row_number() OVER (PARTITION BY d.post ORDER BY EXISTS(SELECT 1 FROM tp_versions v WHERE v.post=d.post
+ SELECT d.*,row_number() OVER (PARTITION BY d.post ORDER BY NOT EXISTS(
+   SELECT 1 FROM tp_posts p JOIN tp_members m ON m.id=d.member AND m.role!='revoked' WHERE p.id=d.post
+   AND (p.owner=d.member OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=d.post AND e.member=d.member))),EXISTS(SELECT 1 FROM tp_versions v WHERE v.post=d.post
    AND v.version=d.base AND v.title=d.title AND v.summary=d.summary AND v.topic=d.topic AND v.body=d.body),
    d.updated DESC,d.rowid) n FROM tp_drafts d) WHERE n=1
 -- next

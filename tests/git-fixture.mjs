@@ -128,8 +128,8 @@ export async function setup(t, { until } = {}) {
 		return post;
 	};
 	/** The editing API of a member, saving to the in-memory remote. */
-	const as = (cookie = admin, options = {}) =>
-		memberLifecycle(env, request(cookie), undefined, { now: () => clock, fetch: git, ...options });
+	const as = (cookie = admin, options = {}, bindings = env) =>
+		memberLifecycle(bindings, request(cookie), undefined, { now: () => clock, fetch: git, ...options });
 	/** Stores the member's draft, as the editor does. */
 	const type = async (id, content, who = as()) => {
 		const text = typeof content === "string" ? fields(content) : content;

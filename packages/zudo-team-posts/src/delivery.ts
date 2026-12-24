@@ -28,6 +28,7 @@ import {
 	openRepository,
 	operationId,
 	push,
+	pushCredential,
 	repositoryName,
 	repositoryOf,
 	versionCommit,
@@ -276,7 +277,7 @@ class Copy {
 			}
 			await this.record(repo, sent, prepared.head);
 		}
-		const outcome = await push(this.binding, this.remote, prepared, PUSH_MS, {
+		const outcome = await push(await pushCredential(this.binding, prepared), this.remote, prepared, PUSH_MS, {
 			...this.options,
 			now: this.now,
 		});

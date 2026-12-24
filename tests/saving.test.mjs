@@ -130,6 +130,102 @@ test("a refusal after an unknown push keeps the Save, and a clear refusal ends i
 	await same(s, id, ["One", "Two"]);
 });
 
+test("a Save that can't get a token ends, and frees the post for others", async (t) => {
+	const s = await setup(t);
+	const id = await s.commit(undefined, "One", "One");
+	await s.type(id, "Two");
+	const save = await s.press(id, "Two");
+	const { ARTIFACTS } = s.env;
+	const broken = {
+		...s.env,
+		ARTIFACTS: new Proxy(ARTIFACTS, {
+			get: (target, name) =>
+				name !== "get"
+					? target[name].bind(target)
+					: async (repository) => {
+							const handle = await target.get(repository);
+							return new Proxy(handle, {
+								get: (inner, key) => {
+									if (key === "createToken") return async () => Promise.reject(Error("no tokens"));
+									const value = inner[key];
+									return typeof value === "function" ? value.bind(inner) : value;
+								},
+							});
+						},
+		}),
+	};
+	const without = s.as(s.admin, {}, broken);
+	await assert.rejects(save.send(without), code("unsaved"));
+	assert.equal((await s.kit.draft(id)).pending, false);
+
+	// After a push without an answer it isn't known at first, and tries without a token don't put that off.
+	const offline = s.as(s.admin, {
+		fetch: async (input, init) => {
+			if (isPush(input, init)) throw new TypeError("offline");
+			return s.git(input, init);
+		},
+	});
+	await assert.rejects(save.send(offline), code("checking"));
+	s.wait(10 * MINUTE);
+	await assert.rejects(save.send(without), code("checking"));
+	s.wait(6 * MINUTE);
+	await assert.rejects(save.send(without), code("unsaved"));
+	assert.equal((await s.kit.draft(id)).pending, false);
+
+	// One that did arrive is finished without a token.
+	const lost = s.as(s.admin, {
+		fetch: async (input, init) => {
+			const response = await s.git(input, init);
+			if (isPush(input, init)) {
+				s.env.ARTIFACTS.get = async () => Promise.reject(Error("offline"));
+				throw new TypeError("offline");
+			}
+			return response;
+		},
+	});
+	const { get } = s.env.ARTIFACTS;
+	await assert.rejects(save.send(lost), code("checking"));
+	s.env.ARTIFACTS.get = get;
+	assert.deepEqual(await save.send(without), { id, version: 2 });
+	await same(s, id, ["One", "Two"]);
+});
+
+test("a first autosave never lands on a version that its text doesn't know", async (t) => {
+	const s = await setup(t);
+	const id = await s.commit(undefined, "One");
+	await s.share(id, s.coeditor, true, 0);
+	const mina = s.as(s.mina);
+	let between = () => s.commit(id, "Kit wrote this");
+	const DB = new Proxy(s.env.DB, {
+		get(db, name) {
+			if (name === "batch")
+				return async (steps) => {
+					const work = between;
+					between = null;
+					await work?.();
+					return db.batch(steps);
+				};
+			const value = db[name];
+			return typeof value === "function" ? value.bind(db) : value;
+		},
+	});
+	const slow = s.as(s.mina, {}, { ...s.env, DB });
+	await assert.rejects(s.type(id, "One, and Mina", slow), code("stale"));
+	assert.equal((await mina.draft(id)).revision, 0);
+	assert.equal((await mina.draft(id)).fields.body, "Kit wrote this");
+});
+
+test("two publish requests at once are recorded once", async (t) => {
+	const s = await setup(t);
+	const id = await s.commit(undefined, "One");
+	await Promise.all([1, 2, 3].map(() => s.kit.publish(id, { head: 1, key: key() }).catch(() => {})));
+	const rows = () => s.all("SELECT action,version FROM tp_publications WHERE post=? ORDER BY seq", id);
+	assert.deepEqual(await rows(), [{ action: "publish", version: 1 }]);
+	await s.kit.withdraw(id, { published: 1 });
+	await s.kit.publish(id, { head: 1, key: key() });
+	assert.deepEqual((await rows()).map((row) => row.action), ["publish", "withdraw", "publish"]);
+});
+
 test("a Save that stopped after its push is finished by the next visit", async (t) => {
 	const s = await setup(t);
 	const id = await s.commit(undefined, "One", "One");
@@ -383,4 +479,17 @@ test("migration 0018 gives a shared draft to its last editor, and back", async (
 	);
 	await migrate(s.db);
 	assert.deepEqual(await s.all(drafts), expected);
+	// Of two drafts, the one of somebody without access isn't the shared one.
+	await s.run(
+		"INSERT INTO tp_drafts SELECT post,?,base,revision,'k2',title,summary,topic,'Kit too',assets,updated-9 FROM tp_drafts WHERE post='shared'",
+		s.owner,
+	);
+	await s.run("DELETE FROM tp_editors WHERE post='shared' AND member=?", s.coeditor);
+	await s.db.batch(down.split("\n-- next\n").map((sql) => s.db.prepare(sql)));
+	assert.deepEqual(await s.all("SELECT actor,body FROM tp_drafts WHERE post='shared'"), [
+		{ actor: s.owner, body: "Kit too" },
+	]);
+	assert.deepEqual(await s.all("SELECT DISTINCT actor,body FROM tp_saves WHERE post='shared'"), [
+		{ actor: s.coeditor, body: "Mina's" },
+	]);
 });

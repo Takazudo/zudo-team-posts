@@ -268,7 +268,7 @@ When a member deletes their account, the repositories of posts that go, and of k
 
 ### Upgrade from 0.18
 
-Apply migration 0018 (combined up/down SHA-256 `3a9c6a6b4e9864ae6ccb63c84aa1e79b1b3115edf82f2184a5007a984684e5c1`) and deploy the app right after it. In between, the earlier app can't back up what people type. You don't have to wait until every old version is copied. [Editing history](history.md#upgrade-and-rollback) explains what happens to drafts, and how to go back.
+Apply migration 0018 (combined up/down SHA-256 `9a4b92abc7d3991418c0ea98322b95206ea38294e2768fab0d40e97cb6950cfd`) and deploy the app right after it. In between, the earlier app can't back up what people type. You don't have to wait until every old version is copied. [Editing history](history.md#upgrade-and-rollback) explains what happens to drafts, and how to go back.
 
 ### Upgrade from optional Git history
 
@@ -305,7 +305,7 @@ Migration 0014 (combined up/down SHA-256 `76f0f4822672f84ddabb60ce86b4da1c853918
 
 Members delete their own account at the end of Personal settings. Nobody can undo it, and administrators can't do it for somebody else. Kept posts and comments show "Former member", which nobody can choose as a display name. What people wrote inside a post or comment is not changed, so a name in the text stays.
 
-Administrators can edit, unpublish or delete the published posts that stay. "Edit" on such a post makes the administrator a co-editor for good, who sees its history and unpublished changes, also those of other co-editors. "Move to draft" in the editor unpublishes it. An unpublished post is open only to its co-editors. If the only one loses access, restore that member to get to the post; if they delete their account, the post goes too. Drafts that a deleted member shared stay with their co-editors, and administrators can't open them.
+Administrators can edit, unpublish or delete the published posts that stay. "Edit" on such a post makes the administrator a co-editor for good, who sees all its versions, also those that were never published. What somebody else typed since the last Save stays private. "Move to draft" in the editor unpublishes it. An unpublished post is open only to its co-editors. If the only one loses access, restore that member to get to the post; if they delete their account, the post goes too. Drafts that a deleted member shared stay with their co-editors, and administrators can't open them.
 
 Backups are not touched: D1 Time Travel and exports made before still hold the deleted person's data until they expire or you delete them. After restoring an older copy of the database, delete the account again.
 
