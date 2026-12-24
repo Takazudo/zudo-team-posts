@@ -1,6 +1,6 @@
 # create-zudo-team-posts
 
-Creates a private [zudo-team-posts](https://github.com/Takazudo/zudo-team-posts) project: a team blog where people and AI write together. Version 0.17.0 pins @takazudo/zudo-team-posts 0.17.0.
+Creates a private [zudo-team-posts](https://github.com/Takazudo/zudo-team-posts) project: a team blog where people and AI write together. Version 0.18.0 pins @takazudo/zudo-team-posts 0.18.0.
 
 ## Start
 
@@ -17,7 +17,7 @@ Then follow the README in the new directory. It runs on your computer without a 
 ```sh
 npm create zudo-team-posts@latest sub/team-ci -- --yes --no-install --no-git
 pnpm create zudo-team-posts team-pnpm --yes --no-install --no-git
-npx --yes create-zudo-team-posts@0.17.0 team-exact --yes --no-install --no-git
+npx --yes create-zudo-team-posts@0.18.0 team-exact --yes --no-install --no-git
 ```
 
 | Option | Effect |
