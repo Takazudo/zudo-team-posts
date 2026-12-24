@@ -10,6 +10,13 @@ Pages open faster for signed-in members. A page waits for the database four to s
 
 The package now lists its migrations: `import { migrations } from "@takazudo/zudo-team-posts/migrations"` gives each `id`, `up` and `down` file and `checksum` in order. A host that applies this list needs no edit when a later version adds a migration. A host with its own list keeps working and adds new entries by hand as before.
 
+Smaller changes to the settings pages:
+
+- Team settings shows Slack notifications only on the local test host, because nothing is delivered to Slack yet.
+- "Turn off public reading" is a plain button of normal width, and the links back to Team settings and Personal settings look the same.
+- Connections shows times like the rest of the app, such as "5m ago" or "Jan 23".
+- "Load automatically" is hidden when there is nothing more to load, and long choices in the editor settings are no longer cut off on phones.
+
 # 0.14.0
 
 Invitation emails are designed, written in English or Japanese, and shown exactly before they are sent.

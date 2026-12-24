@@ -1,7 +1,7 @@
 import type { Identity } from "./auth.js";
-import { Icon } from "./icons.js";
+import { day } from "./feedview.js";
 import { type Client, descriptions, permissions } from "./registry.js";
-import type { Frame } from "./shell.js";
+import { BackLink, type Frame } from "./shell.js";
 
 export interface ListedConnection {
 	id: string;
@@ -12,18 +12,17 @@ export interface ListedConnection {
 	last_used: number | null;
 }
 const path = "/connections";
-const when = (time: number) =>
-	new Date(time).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+const when = (time: number) => day(Math.floor(time / 1000));
 const channel = (c: ListedConnection) =>
 	c.resource.endsWith("/api/mcp") ? "MCP" : "REST";
 
 function Heading({ title, back }: { title: string; back?: boolean }) {
 	return (
 		<>
-			<a class="back-link" href={back ? path : "/account"}>
-				<Icon name="chevron-left" />
-				{back ? "Connections" : "Personal settings"}
-			</a>
+			<BackLink
+				href={back ? path : "/account"}
+				label={back ? "Connections" : "Personal settings"}
+			/>
 			<h1>{title}</h1>
 		</>
 	);

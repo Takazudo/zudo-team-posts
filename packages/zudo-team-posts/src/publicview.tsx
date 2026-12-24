@@ -30,7 +30,7 @@ import {
 	type Topics,
 } from "./query.js";
 import { SearchField, SearchPanel, searchResults } from "./search.js";
-import { type PendingFrame, problemPage } from "./shell.js";
+import { BackLink, type PendingFrame, problemPage } from "./shell.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
 import { articleView } from "./view.js";
 import { navigationHash, searchHash } from "./writerbundle.js";
@@ -74,7 +74,7 @@ export async function publicSettings(
 	const count = site.posts + (site.posts === 1 ? " post" : " posts");
 	return shell(
 		<div class="notifications public-settings">
-			<a href="/?view=team">Team settings</a>
+			<BackLink href="/?view=team" label="Team settings" />
 			<h1>Public reading</h1>
 			<section class="box">
 				<h2>{site.enabled ? "Public" : "Members only"}</h2>
@@ -106,7 +106,7 @@ export async function publicSettings(
 					<div class="line">
 						<button
 							type="submit"
-							class="primary"
+							class={site.enabled ? "outlined" : "primary"}
 							name="action"
 							value={site.enabled ? "disable" : "enable"}
 						>
