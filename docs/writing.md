@@ -5,7 +5,9 @@ The member lifecycle service checks editing rights again on every load, sync,
 checkpoint and publication. Agents never reach these surfaces. The editing
 model, storage and publication rules are described in [editing history](history.md).
 
-Preview uses the [article contract](article-contract.md). The toolbar inserts headings, bold, italic,
+Preview uses the [article contract](article-contract.md). While the Markdown has
+an error, such as a code block that isn't closed yet, it keeps the last article
+that could be read and shows the error above it. The toolbar inserts headings, bold, italic,
 lists, code blocks and images, and links to the public
 [notation page](https://zudo-team-posts.zudolab.dev/notation.html).
 

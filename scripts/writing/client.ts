@@ -1,7 +1,7 @@
 import type { Editor } from "@takazudo/zudo-editor";
 import { createEditor } from "./editor.js";
 import { byId, layout } from "./layout.js";
-import { element, preview } from "./preview.js";
+import { articlePreview, element } from "./preview.js";
 import {
 	formats,
 	hint,
@@ -19,6 +19,7 @@ import {
 } from "./settings.js";
 import {
 	applyPreferences,
+	characters,
 	editorSettings,
 	position,
 } from "./editor-settings.js";
@@ -952,6 +953,7 @@ function writer(root: HTMLElement, viewer: string) {
 	});
 
 	// Rendering of status, buttons and preview.
+	const showPreview = articlePreview(byId("paper"));
 	function status() {
 		byId("position").textContent =
 			(mode ? mode + " · " : "") + position(editor);
@@ -1014,9 +1016,9 @@ function writer(root: HTMLElement, viewer: string) {
 				? "Your team sees the last published version until you update."
 				: "Your team sees this version.";
 		byId("mount").classList.toggle("empty", !current.body);
-		byId("count").textContent = current.body.length + " characters";
+		byId("count").textContent = characters(current.body);
 		status();
-		preview(byId("paper"), current);
+		showPreview(current);
 	}
 
 	// Editing events.
@@ -1048,7 +1050,14 @@ function writer(root: HTMLElement, viewer: string) {
 		return [Math.min(anchor, head), Math.max(anchor, head)] as const;
 	};
 	byId("heading").onclick = () => {
-		editor.insert("## ");
+		const { anchor, head } = editor.getSelection();
+		const text = editor.getText();
+		const from = text.slice(0, picked()[0]).lastIndexOf("\n") + 1;
+		const mark = /^#{1,6} +/.exec(text.slice(from))?.[0] ?? "";
+		const moved = (at: number) => Math.max(from + 3, at + 3 - mark.length);
+		editor.replace(from, from + mark.length, "## ", {
+			selection: { anchor: moved(anchor), head: moved(head) },
+		});
 		editor.focus();
 	};
 	for (const [id, mark] of [
@@ -1077,7 +1086,12 @@ function writer(root: HTMLElement, viewer: string) {
 		editor.focus();
 	};
 	byId("code").onclick = () => {
-		editor.insert("\n\x60\x60\x60\n\n\x60\x60\x60\n");
+		const [from, to] = picked();
+		const text = editor.getText().slice(from, to);
+		const start = from + 5;
+		editor.replace(from, to, "\n\x60\x60\x60\n" + text + "\n\x60\x60\x60\n", {
+			selection: { anchor: start, head: start + text.length },
+		});
 		editor.focus();
 	};
 	for (const id of ["save", "quick"]) byId(id).onclick = () => openCheckpoint();
