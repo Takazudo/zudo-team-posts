@@ -13,7 +13,7 @@ test("a PNG written in many small chunks is accepted, an excessive count is not"
 	const large = png({ width: 1300, height: 1000, split: 4096, level: 0 });
 	const count = large.toString("latin1").split("IDAT").length - 1;
 	assert.ok(count > 1200 && large.length < 5 * 1024 * 1024, String(count));
-	const clean = Buffer.from(await cleanImage(file(large), false));
+	const clean = Buffer.from((await cleanImage(file(large), false)).data);
 	assert.deepEqual([clean.readUInt32BE(16), clean.readUInt32BE(20)], [1300, 1000]);
 	const split = png({ width: 300, height: 300, split: 40, level: 0 });
 	assert.ok(split.toString("latin1").split("IDAT").length - 1 > 8192);

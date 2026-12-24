@@ -251,10 +251,19 @@ async function setup(t) {
 		}
 		return found;
 	};
-	const stored = async () =>
-		(await env.MEDIA.list()).objects
+	/** The stored pictures. No small copy outlives its picture. */
+	const stored = async () => {
+		const keys = (await env.MEDIA.list()).objects
 			.map((object) => object.key.replace("articles/", ""))
 			.sort();
+		const files = keys.filter((key) => !key.endsWith(".small"));
+		const alone = keys.filter(
+			(key) => !files.includes(key.replace(".small", "")),
+		);
+		assert.ok(files.length < keys.length);
+		assert.deepEqual(alone, []);
+		return files;
+	};
 	const get = (path, who) =>
 		fetch(new URL(path, url), {
 			redirect: "manual",
