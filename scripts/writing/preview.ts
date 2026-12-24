@@ -1,5 +1,9 @@
 import { parseArticle } from "../../packages/zudo-team-posts/src/content.js";
-import { view } from "../../packages/zudo-team-posts/src/view.js";
+import {
+	type Child,
+	type Element as Drawn,
+	view,
+} from "../../packages/zudo-team-posts/src/view.js";
 import { nodes } from "./elements.js";
 import type { Fields } from "./merge.js";
 export function element<K extends keyof HTMLElementTagNameMap>(
@@ -10,98 +14,173 @@ export function element<K extends keyof HTMLElementTagNameMap>(
 	el.textContent = text;
 	return el;
 }
-type Peers = Map<string, ((value: string) => void)[]>;
-/** Turns a drawn tab set into keyboard tabs, as the reader script does. */
-function enhance(set: HTMLElement, number: number, groups: Peers) {
-	const panels = Array.from(set.children) as HTMLElement[];
-	const list = element("div");
-	list.setAttribute("role", "tablist");
-	list.setAttribute("aria-label", "Article tabs " + number);
-	set.prepend(list);
-	const group = panels[0].dataset.group;
-	const peers = group ? (groups.get(group) ?? []) : [];
-	if (group) groups.set(group, peers);
-	const entries = panels.map((panel, index) => {
-		const label = panel.firstElementChild as HTMLElement;
-		const button = element("button", label.textContent ?? "");
-		label.hidden = true;
-		button.type = "button";
-		button.id = "preview-tab-" + number + "-" + index;
-		panel.id = button.id + "-panel";
-		panel.tabIndex = 0;
-		button.setAttribute("role", "tab");
-		button.setAttribute("aria-controls", panel.id);
-		panel.setAttribute("role", "tabpanel");
-		panel.setAttribute("aria-labelledby", button.id);
-		list.append(button);
-		button.onclick = () => select(index, true);
-		button.onkeydown = (e) => {
-			const dest = new Map([
-				["ArrowRight", (index + 1) % panels.length],
-				["ArrowLeft", (index + panels.length - 1) % panels.length],
-				["Home", 0],
-				["End", panels.length - 1],
-			]).get(e.key);
-			if (dest === undefined) return;
-			e.preventDefault();
-			select(dest, true);
-		};
-		return { button, panel };
-	});
-	function select(selected: number, focus = false) {
-		entries.forEach(({ button, panel }, index) => {
-			button.tabIndex = index === selected ? 0 : -1;
-			button.setAttribute("aria-selected", String(index === selected));
-			panel.hidden = index !== selected;
-		});
-		if (focus) {
-			entries[selected].button.focus();
-			for (const sync of peers) sync(panels[selected].dataset.key ?? "");
-		}
+/** The preview follows after this pause, so that no key has to wait for it. */
+export const previewDelay = 150;
+/** The page around the preview has its own ids. */
+function withoutIds(children: Child[]) {
+	for (const child of children) {
+		if (typeof child === "string") continue;
+		delete child.attributes.id;
+		withoutIds(child.children);
 	}
-	if (group)
-		peers.push((value) => {
-			const index = panels.findIndex((p) => p.dataset.key === value);
-			if (index >= 0) select(index);
-		});
-	select(
-		Math.max(
-			0,
-			panels.findIndex((p) => p.dataset.selected === "true"),
-		),
-	);
 }
-export function preview(paper: HTMLElement, fields: Fields) {
-	const scroll = paper.scrollTop;
-	paper.replaceChildren();
-	if (fields.title) paper.append(element("h1", fields.title));
-	if (fields.summary) {
-		const summary = element("p", fields.summary);
-		summary.className = "preview-summary";
-		paper.append(summary);
-	}
-	try {
-		const { blocks } = parseArticle(fields.body);
-		if (!blocks.length)
-			paper.append(element("small", "Your article preview will appear here."));
-		const body = element("div");
-		body.className = "article-body";
-		body.append(...nodes(view(blocks, { blank: true })));
-		// The page around the preview has its own ids.
-		for (const node of body.querySelectorAll("[id]"))
-			node.removeAttribute("id");
-		const groups: Peers = new Map();
-		body.querySelectorAll<HTMLElement>(".tabs").forEach((set, index) => {
-			enhance(set, index + 1, groups);
+/** Draws the article into `paper` while it can be seen. */
+export function articlePreview(paper: HTMLElement) {
+	const body = element("div");
+	body.className = "article-body";
+	paper.replaceChildren(body);
+	let wanted: Fields | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let drawnHead = "";
+	let drawnBlocks: string[] = [];
+
+	/** Selects a tab of a set by its key, or leaves the set as it is. */
+	const choosers = new WeakMap<Element, (key?: string) => void>();
+	/** The tab that the reader chose. It outlives the redrawing of its block. */
+	const chosen = new WeakMap<Element, string>();
+	const tabSets = (root: ParentNode) =>
+		Array.from(root.querySelectorAll<HTMLElement>(".tabs"));
+	let sets = 0;
+	/** Turns a drawn tab set into keyboard tabs, as the reader script does. */
+	function enhance(set: HTMLElement) {
+		const number = ++sets;
+		const panels = Array.from(set.children) as HTMLElement[];
+		const { group } = panels[0].dataset;
+		const list = element("div");
+		list.setAttribute("role", "tablist");
+		set.prepend(list);
+		const buttons = panels.map((panel, index) => {
+			const label = panel.firstElementChild as HTMLElement;
+			const button = element("button", label.textContent ?? "");
+			label.hidden = true;
+			button.type = "button";
+			button.id = "preview-tab-" + number + "-" + index;
+			panel.id = button.id + "-panel";
+			panel.tabIndex = 0;
+			button.setAttribute("role", "tab");
+			button.setAttribute("aria-controls", panel.id);
+			panel.setAttribute("role", "tabpanel");
+			panel.setAttribute("aria-labelledby", button.id);
+			list.append(button);
+			button.onclick = () => choose(index);
+			button.onkeydown = (e) => {
+				const dest = new Map([
+					["ArrowRight", (index + 1) % panels.length],
+					["ArrowLeft", (index + panels.length - 1) % panels.length],
+					["Home", 0],
+					["End", panels.length - 1],
+				]).get(e.key);
+				if (dest === undefined) return;
+				e.preventDefault();
+				choose(dest);
+			};
+			return button;
 		});
-		paper.append(body);
-	} catch (error) {
-		paper.append(
-			element(
-				"p",
-				error instanceof Error ? error.message : "Check the article syntax.",
+		function select(selected: number) {
+			panels.forEach((panel, index) => {
+				buttons[index].tabIndex = index === selected ? 0 : -1;
+				buttons[index].setAttribute(
+					"aria-selected",
+					String(index === selected),
+				);
+				panel.hidden = index !== selected;
+			});
+		}
+		function choose(selected: number) {
+			buttons[selected].focus();
+			const { key } = panels[selected].dataset;
+			for (const peer of group ? tabSets(body) : [set])
+				if ((peer.children[1] as HTMLElement).dataset.group === group)
+					choosers.get(peer)?.(key);
+		}
+		choosers.set(set, (key) => {
+			const index = panels.findIndex((panel) => panel.dataset.key === key);
+			if (key === undefined || index < 0) return;
+			select(index);
+			chosen.set(set, key);
+		});
+		select(
+			Math.max(
+				0,
+				panels.findIndex((panel) => panel.dataset.selected === "true"),
 			),
 		);
 	}
-	paper.scrollTop = scroll;
+	/** Replaces only what changed: pictures, tabs and the scroll position stay. */
+	function drawBody(blocks: Drawn[]) {
+		withoutIds(blocks);
+		const next = blocks.map((block) => JSON.stringify(block));
+		const shorter = Math.min(next.length, drawnBlocks.length);
+		let start = 0,
+			end = 0;
+		while (start < shorter && next[start] === drawnBlocks[start]) start++;
+		while (
+			end < shorter - start &&
+			next[next.length - 1 - end] === drawnBlocks[drawnBlocks.length - 1 - end]
+		)
+			end++;
+		const range = document.createRange();
+		range.setStart(body, start);
+		range.setEnd(body, drawnBlocks.length - end);
+		const before = tabSets(range.extractContents()).map((set) =>
+			chosen.get(set),
+		);
+		const fresh = document.createDocumentFragment();
+		fresh.append(...nodes(blocks.slice(start, next.length - end)));
+		for (const [index, set] of tabSets(fresh).entries()) {
+			enhance(set);
+			choosers.get(set)?.(before[index]);
+		}
+		body.insertBefore(fresh, body.childNodes[start] ?? null);
+		drawnBlocks = next;
+		for (const [index, set] of tabSets(body).entries())
+			set.children[0].setAttribute("aria-label", "Article tabs " + (index + 1));
+	}
+	function drawHead(title: string, summary: string, problem: string) {
+		const key = JSON.stringify([title, summary, problem, !drawnBlocks.length]);
+		if (key === drawnHead) return;
+		drawnHead = key;
+		const head = [];
+		if (problem) {
+			const line = element("p", problem);
+			line.className = "preview-problem";
+			head.push(line);
+		}
+		if (title) head.push(element("h1", title));
+		if (summary) {
+			const line = element("p", summary);
+			line.className = "preview-summary";
+			head.push(line);
+		}
+		if (!drawnBlocks.length && !problem)
+			head.push(element("small", "Your article preview will appear here."));
+		while (body.previousSibling) body.previousSibling.remove();
+		body.before(...head);
+	}
+	function draw() {
+		clearTimeout(timer);
+		timer = undefined;
+		if (!wanted || !paper.offsetWidth) return;
+		const fields = wanted;
+		wanted = undefined;
+		let problem = "";
+		try {
+			drawBody(view(parseArticle(fields.body).blocks, { blank: true }));
+		} catch (error) {
+			// The last article that could be read stays below the message.
+			problem =
+				error instanceof Error ? error.message : "Check the article syntax.";
+		}
+		drawHead(fields.title, fields.summary, problem);
+	}
+	// What changed while the preview was hidden is drawn when it appears.
+	new ResizeObserver(draw).observe(paper, { box: "border-box" });
+	let started = false;
+	return (fields: Fields) => {
+		wanted = fields;
+		clearTimeout(timer);
+		if (started) timer = setTimeout(draw, previewDelay);
+		else draw();
+		started = true;
+	};
 }
