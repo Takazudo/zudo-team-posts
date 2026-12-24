@@ -51,6 +51,12 @@ while the draft had edits, the writer merges that version before a checkpoint
 or publication and then syncs with the new base. A revoked member keeps their
 edits in the editor and on the device; syncing stops with Access lost.
 
+A session lasts eight hours. When it ends while somebody writes, the editor says
+so, keeps the edits on the device and links to the sign-in page in a new tab.
+Once the same member has signed in, coming back to the editor, typing or Sync now
+goes on without a reload. If somebody else has signed in, the editor sends
+nothing, so that a text is never saved under another member's name.
+
 Recovery copies live in local storage under
 `team-posts:recovery:<origin>:<member>:<post or new-draft id>:article:<tab>`.
 A copy from the same tab is restored on reload with its selection and expanded

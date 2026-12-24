@@ -1,7 +1,12 @@
 import { memberArticles, ArticleError, type Change } from "./domain.js";
 import { memberLifecycle } from "./lifecycle.js";
 import { memberMedia } from "./media.js";
-import type { Bindings, Identity } from "./auth.js";
+import {
+	type Bindings,
+	type Identity,
+	writerMark,
+	writerOf,
+} from "./auth.js";
 import { Icon } from "./icons.js";
 import { script } from "./assets.js";
 import { paths, preferenceCode, writerCode, writerHash } from "./writerbundle.js";
@@ -40,12 +45,17 @@ export async function writingRequest(
 ) {
 	const url = new URL(request.url),
 		id = url.searchParams.get("id") ?? "";
+	// A text must never be saved under the name of whoever signed in since.
+	if ((writerOf(request) || me.id) !== me.id)
+		return Response.json({ code: "other" }, { status: 403 });
 	const api = memberArticles(env, request, me),
 		media = memberMedia(env, request, undefined, me),
 		lifecycle = memberLifecycle(env, request, me);
 	try {
 		if (request.method === "GET") {
 			switch (url.searchParams.get("action")) {
+				case "session":
+					return new Response(null, { status: 204 });
 				case "preference":
 					return script(request, paths.preference, preferenceCode);
 				case "client":
@@ -470,6 +480,7 @@ export async function writingView(
 	lifecycle: Lifecycle,
 	id: string,
 	me: Identity,
+	env: Bindings,
 	publicTeam: Promise<boolean>,
 ) {
 	const blank = {
@@ -484,9 +495,10 @@ export async function writingView(
 		publishedFields: null,
 		headFields: null,
 	};
-	const [initial, open] = await Promise.all([
+	const [initial, open, mark] = await Promise.all([
 		id ? editingState(lifecycle, api, id) : blank,
 		publicTeam,
+		writerMark(env, me.id),
 	]);
 	const live = initial.published !== null;
 	return (
@@ -494,6 +506,7 @@ export async function writingView(
 			<section
 				class="writer"
 				data-initial={JSON.stringify(initial)}
+				data-writer={mark}
 				data-public={open ? "" : undefined}
 				aria-label="Write a post"
 			>

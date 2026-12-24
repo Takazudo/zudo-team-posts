@@ -3802,11 +3802,15 @@ html[data-zfb-transition] [data-arriving="2"] {
 .writer dialog p {
 	line-height: 1.55;
 }
-.writer dialog .checkpoint p:last-of-type:empty {
-	display: none;
-}
 .writer dialog [role="alert"] {
 	color: var(--red);
+}
+.writer dialog [role="alert"]:empty {
+	display: none;
+}
+.writer :is(output, [role="alert"]) a {
+	text-decoration: underline;
+	text-underline-offset: 3px;
 }
 .writer dialog .primary {
 	background: var(--key);
