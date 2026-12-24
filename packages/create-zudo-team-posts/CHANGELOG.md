@@ -1,3 +1,7 @@
+# Unreleased
+
+`local.mjs` applies the migration list of the runtime package. To get this in an existing app, copy the `migrations` import and the `migrate` function of the new `local.mjs`; later upgrades then need no edit there.
+
 # 0.14.0
 
 Generate a private app pinned to runtime 0.14.0, with invitation emails in English or Japanese, their exact preview and migration 0013. An existing app needs the 0013 entry and the mail handler of the new `local.mjs`, a mail Worker that accepts the new fields, and a new build.

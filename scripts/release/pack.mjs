@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { migrations } from "../../packages/zudo-team-posts/src/migrations.ts";
 
 export const runtime = "@takazudo/zudo-team-posts";
 export const initializer = "create-zudo-team-posts";
@@ -53,12 +54,13 @@ export const inventory = [
 		..."ArchivoBlack-latin AtkinsonHyperlegible-400-latin AtkinsonHyperlegible-700-latin AtkinsonHyperlegible-italic-400-latin AtkinsonHyperlegible-italic-700-latin CormorantGaramond-latin CrimsonPro-latin-italic CrimsonPro-latin EBGaramond-latin-italic EBGaramond-latin Fraunces-latin IBMPlexSans-italic-latin IBMPlexSans-latin InterTight-latin JetBrainsMono-latin JosefinSans-latin Jost-italic-latin Jost-latin Manrope-latin NotoSans-italic-latin NotoSans-latin Nunito-latin PlayfairDisplay-latin ShipporiMincho-500-latin ShipporiMincho-600-latin ShipporiMincho-700-latin ShipporiMinchoB1-600-latin ShipporiMinchoB1-700-latin ShipporiMinchoB1-800-latin SourceSans3-italic-latin SourceSans3-latin SourceSerif4-italic-latin SourceSerif4-latin SpaceGrotesk-latin VT323-latin ZenKakuGothicNew-400-latin ZenKakuGothicNew-500-latin ZenKakuGothicNew-700-latin"
 			.split(" ")
 			.map((name) => "team-fonts/" + name + ".woff2"),
-		..."account appearance auth blocks commentmarkup comments connections connectionview content delivery domain feedview gate githistory google guide highlight history icons images inbox index inter invitations lifecycle mail mailview media notation notifications notificationview protocol publication publicview query reader registry resources routes search server shell studio theme themelist view writer writerbundle"
+		..."account appearance auth blocks commentmarkup comments connections connectionview content delivery domain feedview gate githistory google guide highlight history icons images inbox index inter invitations lifecycle mail mailview media migrations notation notifications notificationview protocol publication publicview query reader registry resources routes search server shell studio theme themelist view writer writerbundle"
 			.split(" ")
 			.flatMap((name) => ["dist/" + name + ".js", "dist/" + name + ".d.ts"]),
-		...["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013"].flatMap(
-			(id) => ["migrations/" + id + ".sql", "migrations/" + id + ".down.sql"],
-		),
+		...migrations.flatMap(({ up, down }) => [
+			"migrations/" + up,
+			"migrations/" + down,
+		]),
 	],
 	[
 		...shared,

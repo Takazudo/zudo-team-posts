@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
+import { checkMigrations, migrationFile } from "../scripts/migrations.mjs";
+import { migrations } from "../packages/zudo-team-posts/dist/migrations.js";
 import {
 	memberArticles,
 	memberLifecycle,
@@ -16,18 +17,12 @@ const fields = (body, title = "Harbour notes") => ({
 });
 const key = () => crypto.randomUUID();
 const migrationDir = "packages/zudo-team-posts/migrations/";
-const checksum = (id) =>
-	createHash("sha256")
-		.update(readFileSync(migrationDir + id + ".sql", "utf8"))
-		.update(readFileSync(migrationDir + id + ".down.sql", "utf8"))
-		.digest("hex");
-
 const steps = (db, file) =>
 	readFileSync(migrationDir + file, "utf8")
 		.split("\n-- next\n")
 		.map((q) => db.prepare(q));
 
-async function setup(t, until = "0013") {
+async function setup(t, until) {
 	const mf = await worker();
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
@@ -35,9 +30,7 @@ async function setup(t, until = "0013") {
 	// Signing in reads the member's theme and inviting stores the email, so an
 	// older schema borrows both for the seeding; the upgrade test drops them again.
 	if (until < "0011")
-		await db.batch(
-			["0011.sql", "0013.sql"].flatMap((file) => steps(db, file)),
-		);
+		await db.batch(["0011.sql", "0013.sql"].flatMap((file) => steps(db, file)));
 	const env = await mf.getBindings(),
 		url = await mf.ready;
 	const admin = await seed(mf, "Kit Vale");
@@ -83,34 +76,20 @@ async function setup(t, until = "0013") {
 	};
 }
 
-test("migrations 0008 to 0013 keep earlier checksums and register everywhere", () => {
-	const auth = readFileSync("packages/zudo-team-posts/src/auth.ts", "utf8");
-	for (const id of [
-		"0001",
-		"0002",
-		"0003",
-		"0005",
-		"0006",
-		"0007",
-		"0008",
-		"0009",
-		"0010",
-		"0011",
-		"0012",
-		"0013",
-	])
-		assert.ok(auth.includes(checksum(id)), "readiness pins " + id);
-	for (const file of [
-		"scripts/local.mjs",
-		"scripts/release/pack.mjs",
-		"packages/create-zudo-team-posts/template/v1/local.mjs",
-		"ops/isolated/ledger.mjs",
-	])
-		assert.match(
-			readFileSync(file, "utf8"),
-			/"0007", "0008", "0009", "0010", "0011", "0012", "0013"/,
-			file,
-		);
+test("the migration list pins every SQL file and refuses a changed one", () => {
+	checkMigrations();
+	assert.throws(
+		() =>
+			checkMigrations(migrations, (name) =>
+				name === "0008.sql" ? migrationFile(name) + " " : migrationFile(name),
+			),
+		/Migration 0008 .* must not change/,
+	);
+	assert.throws(
+		() => checkMigrations(migrations, migrationFile, ["9999.sql"]),
+		/Add to src\/migrations.ts: 9999.sql/,
+	);
+	assert.throws(() => checkMigrations(migrations.toReversed()), /ascending/);
 });
 
 test("working drafts sync idempotently and reject stale writes", async (t) => {

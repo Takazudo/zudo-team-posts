@@ -1,18 +1,13 @@
 // Build a reviewable plan. Execution belongs to the operator.
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { migrations } from "../../packages/zudo-team-posts/src/migrations.ts";
+import { migrationFile } from "../../scripts/migrations.mjs";
 export const ledger =
 	"CREATE TABLE IF NOT EXISTS tp_migrations(id TEXT PRIMARY KEY, checksum TEXT NOT NULL)";
 export function plan(rows) {
-	const steps = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013"].map((id) => {
-		const read = (suffix) =>
-			readFileSync(
-				`packages/zudo-team-posts/migrations/${id}${suffix}.sql`,
-				"utf8",
-			);
-		const up = read(""),
-			down = read(".down");
-		const checksum = createHash("sha256").update(up).update(down).digest("hex");
+	const steps = migrations.map((step) => {
+		const { id, checksum } = step;
+		const up = migrationFile(step.up),
+			down = migrationFile(step.down);
 		return {
 			id,
 			checksum,

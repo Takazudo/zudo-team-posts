@@ -1,7 +1,9 @@
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { readFileSync } from "node:fs";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
+import { migrations } from "../packages/zudo-team-posts/src/migrations.ts";
+import { migrationFile } from "./migrations.mjs";
 const root = resolve("examples/local/.cloudflare/output/v1/workers/default");
 import { createServer } from "node:net";
 async function unusedPort() {
@@ -138,38 +140,32 @@ export async function worker(
 	}
 	throw Error("Local fixture could not bind a loopback port");
 }
-export async function migrate(db, down = false, until = "0013") {
-	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013"].filter((id) => id <= until);
+export async function migrate(db, down = false, until = migrations.at(-1).id) {
+	const steps = migrations.filter(({ id }) => id <= until);
 	const statements = [];
 	await db
 		.prepare(
 			"CREATE TABLE IF NOT EXISTS tp_migrations(id TEXT PRIMARY KEY, checksum TEXT NOT NULL)",
 		)
 		.run();
-	for (const id of down ? ids.reverse() : ids) {
-		const sql = (suffix) =>
-			readFileSync(
-				"packages/zudo-team-posts/migrations/" + id + suffix + ".sql",
-				"utf8",
-			);
-		const digest = createHash("sha256")
-			.update(sql(""))
-			.update(sql(".down"))
-			.digest("hex");
+	for (const step of down ? steps.reverse() : steps) {
+		const { id, checksum } = step;
 		const row = await db
 			.prepare("SELECT checksum FROM tp_migrations WHERE id=?")
 			.bind(id)
 			.first();
-		if (row && row.checksum !== digest)
+		if (row && row.checksum !== checksum)
 			throw Error("Migration checksum mismatch");
 		if (Boolean(row) === !down) continue;
 		statements.push(
-			...sql(down ? ".down" : "")
+			...migrationFile(down ? step.down : step.up)
 				.split("\n-- next\n")
 				.map((s) => db.prepare(s)),
 			down
 				? db.prepare("DELETE FROM tp_migrations WHERE id=?").bind(id)
-				: db.prepare("INSERT INTO tp_migrations VALUES (?,?)").bind(id, digest),
+				: db
+						.prepare("INSERT INTO tp_migrations VALUES (?,?)")
+						.bind(id, checksum),
 		);
 	}
 	if (statements.length) await db.batch(statements);

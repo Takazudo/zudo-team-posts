@@ -38,7 +38,7 @@
 	},
 	"scripts": {
 		"prepare": "node scripts/themes.mjs && node scripts/writer.mjs",
-		"build": "node scripts/themes.mjs && node scripts/writer.mjs && tsc -p packages/zudo-team-posts && node scripts/routes.mjs && pnpm --filter local-installation build",
+		"build": "node scripts/migrations.mjs && node scripts/themes.mjs && node scripts/writer.mjs && tsc -p packages/zudo-team-posts && node scripts/routes.mjs && pnpm --filter local-installation build",
 		"dev": "node scripts/local.mjs serve",
 		"dev:fixture": "node scripts/fixtures/cli.mjs serve",
 		"db:reset:local": "node scripts/fixtures/cli.mjs reset",
