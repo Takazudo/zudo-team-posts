@@ -3,10 +3,10 @@ import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { StudioMark } from "./studio.js";
 import {
 	type Bindings,
+	guestCode,
 	hasSecret,
 	type Identity,
 	identity,
-	issueCode,
 	redeem,
 	sameOrigin,
 } from "./auth.js";
@@ -236,7 +236,6 @@ function redirect(location: string, source?: Response) {
 		response.headers.append("Set-Cookie", cookie);
 	return response;
 }
-const codeRequestFloor = 2000;
 // Your account is behind the site password, so a member who arrives through the
 // MCP flow signs in on the authorization page itself. Existing members only.
 // Google and password resets need pages behind the site password.
@@ -281,20 +280,12 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 			: redirect(back, result);
 	}
 	if (action === "request" && methods.code) {
-		// Only an eligible address reaches the mail service. Anyone can post here,
-		// so hold every answer long enough that its timing does not name members.
-		await Promise.all([
-			issueCode(
-				env,
-				fields?.get("email")?.trim().toLowerCase() ?? "",
-				requestLanguage(request),
-				undefined,
-				undefined,
-				undefined,
-				true,
-			),
-			new Promise((done) => setTimeout(done, codeRequestFloor)),
-		]);
+		await guestCode(
+			env,
+			fields?.get("email")?.trim().toLowerCase() ?? "",
+			requestLanguage(request),
+			{ waiting: true },
+		);
 		return redirect(back + "&sent=1");
 	}
 	if (action !== "verify" || !methods.code) return error(401, "unauthorized");

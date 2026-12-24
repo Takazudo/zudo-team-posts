@@ -114,7 +114,7 @@ export const errors = {
 		"That email and password do not match. Check both, or set a new password.",
 	limited: "Too many attempts. Wait 15 minutes before trying again.",
 	passwordMail:
-		"No new code was confirmed as sent. If you got one in the last minutes, use it. Otherwise wait one minute and ask again.",
+		"No new code was confirmed as sent. If you got one in the last 15 minutes, use it. Otherwise ask again in a few minutes.",
 	newPassword: `Choose a password of ${passwordLimits.min} to ${passwordLimits.max} characters.`,
 	lastAdmin:
 		"Keep at least one administrator. Make another member an administrator before changing this role or revoking access.",
