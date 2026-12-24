@@ -304,7 +304,7 @@ try {
 	await actual.getByRole("button", { name: "Filter" }).click();
 	await actual.waitForURL(/status=cancelled/);
 	assert.equal(await actual.locator(".inv-item").count(), 1);
-	await actual.getByRole("link", { name: "Members", exact: true }).click();
+	await actual.locator("main").getByRole("link", { name: "Members", exact: true }).click();
 	const row = actual
 		.locator("#members .box > .line")
 		.filter({ hasText: "reader@example.test" });

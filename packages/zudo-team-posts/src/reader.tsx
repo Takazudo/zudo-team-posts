@@ -10,6 +10,8 @@ import {
 	Hero,
 	OutlineDisclosure,
 	OutlineRail,
+	StarredEmpty,
+	StarredHeading,
 	timestamp,
 } from "./feedview.js";
 import { Icon } from "./icons.js";
@@ -767,12 +769,14 @@ export async function articlePage(
 			});
 		}
 		const one = view === "profile" || view === "collection";
+		const starred = view === "starred";
 		const searching = view === "feed" && !!q.trim();
 		// A missing profile or collection refuses the page, whatever its feed says.
-		const [profile, collection, team, feed] = await Promise.all([
+		const [profile, collection, total, team, feed] = await Promise.all([
 			view === "profile" ? api.profile(id) : null,
 			view === "collection" ? api.collection(id) : null,
-			one
+			starred ? api.starredTotal() : 0,
+			one || starred
 				? null
 				: env.DB.prepare(`SELECT u.name,m.id,m.avatar,count(*) OVER() total,
    (SELECT COUNT(DISTINCT p.companion) FROM tp_posts p JOIN tp_members a ON a.id=p.owner WHERE a.role!='revoked' AND p.published IS NOT NULL) agents
@@ -790,10 +794,17 @@ export async function articlePage(
 				...filters,
 				owner: view === "profile" ? id : undefined,
 				collection: view === "collection" ? id : undefined,
-				starred: view === "starred",
+				starred,
 				...(view === "profile" && { kind: "human" }),
 			}),
 		]);
+		if (starred && !total)
+			return shell(
+				<>
+					<StarredHeading params={params} />
+					<StarredEmpty />
+				</>,
+			);
 		const talk = await commentCounts(
 			env,
 			me.id,
@@ -873,7 +884,7 @@ export async function articlePage(
 						<h1>{collection.name}</h1>
 						{collection.owner === me.id && visibility(id, collection.shared)}
 					</>
-				) : searching ? null : (
+				) : searching || starred ? null : (
 					<Hero
 						people={(team ?? []).map((person) => ({
 							...person,
@@ -886,23 +897,27 @@ export async function articlePage(
 					/>
 				)}
 				<div
-					data-outlet={profile || collection ? undefined : "team"}
+					data-outlet={
+						profile || collection ? undefined : starred ? "starred" : "team"
+					}
 					data-query={searching ? "view q" : "view"}
 				>
-					<FeedControls
-						action="/"
-						params={params}
-						title={
-							searching
-								? `Results for “${q.trim()}”`
-								: profile || collection
-								? "Posts"
-								: view === "starred"
-									? "Starred"
-									: "Team feed"
-						}
-						clear={searching ? clearSearch("/", params) : undefined}
-					/>
+					{starred ? (
+						<StarredHeading params={params} total={total} />
+					) : (
+						<FeedControls
+							action="/"
+							params={params}
+							title={
+								searching
+									? `Results for “${q.trim()}”`
+									: profile || collection
+										? "Posts"
+										: "Team feed"
+							}
+							clear={searching ? clearSearch("/", params) : undefined}
+						/>
+					)}
 					{!profile && <FeedFilters action="/" params={params} />}
 					<div
 						data-outlet={
@@ -949,7 +964,15 @@ export async function articlePage(
 								</article>
 							))}
 						</PostList>
-						{!feed.items.length && <p>No posts found.</p>}
+						{!feed.items.length &&
+							(starred ? (
+								<div class="empty-list">
+									<p>No starred post matches.</p>
+									<a href="/?view=starred">Show all starred posts</a>
+								</div>
+							) : (
+								<p>No posts found.</p>
+							))}
 						<div data-pages="" class="line">
 							<label hidden>
 								<input type="checkbox" data-auto="" checked /> Load

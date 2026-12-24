@@ -178,7 +178,7 @@ try {
 	]) {
 		assert.equal((await kit.goto(origin + path))?.status(), 404, path);
 		await kit.getByRole("heading", { name: "Not available" }).waitFor();
-		assert.ok(await kit.getByRole("link", { name: "My profile" }).isVisible());
+		assert.ok(await kit.getByRole("banner").getByRole("link", { name: "My profile" }).isVisible());
 		const body = await text(kit);
 		assert.doesNotMatch(body, /夜の校正|Ren Ito/, path);
 		notFound.push(await kit.locator("main section.empty-list").innerText());
@@ -267,7 +267,7 @@ try {
 
 	// Stars: Sora starts with none; star by keyboard, list, unstar by pointer.
 	await sora.goto(origin + "/?view=starred");
-	assert.match(await text(sora), /No posts found\./);
+	assert.match(await text(sora), /No starred posts yet/);
 	await sora.goto(origin + "/?view=feed");
 	const starButton = sora
 		.locator("article", { hasText: "海と川を刷り分ける" })
@@ -301,7 +301,7 @@ try {
 			.locator("button.reaction"),
 	);
 	assert.match(sora.url(), /view=starred/);
-	assert.match(await text(sora), /No posts found\./);
+	assert.match(await text(sora), /No starred posts yet/);
 	// Denied: starring an unpublished draft.
 	const draftStar = await sora.request.post(`${origin}/?view=feed`, {
 		headers: { origin },
@@ -405,7 +405,7 @@ try {
 		0,
 	);
 	await pico.getByLabel("Choose image").setInputFiles(png);
-	await pico.getByRole("button", { name: "Set image" }).click();
+	await submit(mina, pico.getByRole("button", { name: "Set image" }));
 	await submit(
 		mina,
 		mina

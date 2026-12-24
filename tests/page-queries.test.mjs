@@ -76,6 +76,7 @@ test("pages stay within their number of queries and consecutive trips", async (t
 		["guest feed", "/", "", 3, 3],
 		["guest post", "/public/articles/" + id, "", 1, 1],
 		["feed", "/", cookies.admin, 9, 5],
+		["starred", "/?view=starred", cookies.member, 9, 5],
 		["post", "/?view=post&id=" + id, cookies.admin, 10, 4],
 		["edit", "/?view=write&id=" + id, cookies.admin, 8, 4],
 		["my posts", "/?view=drafts", cookies.admin, 7, 4],

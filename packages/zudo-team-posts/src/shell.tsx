@@ -4,6 +4,7 @@ import { page } from "./account.js";
 import type { Bindings, Identity } from "./auth.js";
 import { memberArticles } from "./domain.js";
 import { transitions } from "./feedview.js";
+import { SiteFooter } from "./footer.js";
 import { Icon } from "./icons.js";
 import { Bell, unreadCount } from "./inbox.js";
 import { publicReading } from "./publication.js";
@@ -277,12 +278,8 @@ export async function memberFrame(
 				</button>
 				<main id="content">
 					{content}
-					<footer>
-						<a href="/?view=feed">Team feed</a> ·{" "}
-						<a href="/?view=starred">Starred</a> ·{" "}
-						<a href="/account">Your account</a>
-					</footer>
 				</main>
+				{!writing && view !== "history" && <SiteFooter me={me} />}
 			</div>,
 		)
 			.replace(

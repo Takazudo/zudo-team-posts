@@ -152,7 +152,7 @@ try {
 
 	// Personal settings: the General Vim toggle and the Editor tab share one store.
 	await page.goto(url.href);
-	await page.getByRole("link", { name: "New post" }).click();
+	await page.getByRole("banner").getByRole("link", { name: "New post" }).click();
 	assert.equal(page.url(), endpoint);
 	await page.waitForSelector(".cm-content");
 	const viewer = await page
@@ -198,7 +198,7 @@ try {
 		() => !document.querySelector("#position").textContent.includes("normal"),
 	);
 	await shot(account, "account-general");
-	await account.getByRole("link", { name: "Editor" }).click();
+	await account.locator("main").getByRole("link", { name: "Editor" }).click();
 	await account.waitForURL("**/?view=settings&section=editor");
 	await account.waitForSelector("[data-sample] .cm-content");
 	await shot(account, "settings-page");
@@ -208,7 +208,7 @@ try {
 		.getByRole("link", { name: "Team settings" })
 		.click();
 	await account.waitForURL("**/?view=team");
-	await account.getByRole("link", { name: "New post" }).click();
+	await account.getByRole("banner").getByRole("link", { name: "New post" }).click();
 	await account.waitForSelector(".cm-content");
 	await account.close();
 
