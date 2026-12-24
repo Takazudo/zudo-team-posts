@@ -11,7 +11,7 @@ export const schemes = ["light", "dark"];
  * query, layout: what the search state types and chooses.
  * theme: a pack this browser remembers; without it, the built-in Graphite.
  * status: expected HTTP status (default 200). server: "gate" for the
- * password-gated worker.
+ * password-gated worker, "closed" for the deleted team.
  */
 export const screens = [
 	{ id: "sign-in", role: "guest", path: "account", widths: allWidths },
@@ -220,6 +220,28 @@ export const screens = [
 		path: "account",
 		widths: sideWidths,
 		state: "left",
+	},
+	{
+		id: "close",
+		role: "admin",
+		path: "team",
+		widths: sideWidths,
+		state: "close",
+	},
+	{
+		id: "closed",
+		server: "closed",
+		role: "admin",
+		path: "account",
+		widths: sideWidths,
+		state: "closed",
+	},
+	{
+		id: "closed-member",
+		server: "closed",
+		role: "member",
+		path: "account",
+		widths: sideWidths,
 	},
 	{
 		id: "revoked",

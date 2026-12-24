@@ -323,6 +323,25 @@ try {
 		.click();
 	await actual.getByRole("button", { name: /^Make admin/ }).waitFor();
 	await row.getByText("Member", { exact: true }).waitFor();
+	// Deleting the team starts on the safe button and needs the site's name.
+	await actual.goto(new URL("/?view=team", url).href);
+	const end = actual.getByRole("button", { name: "Delete team" });
+	await end.focus();
+	await actual.keyboard.press("Enter");
+	const ending = actual.getByRole("dialog", { name: "Delete this team?" });
+	const keepTeam = ending.getByRole("button", { name: "Keep the team" });
+	assert.ok(await keepTeam.evaluate((el) => el === document.activeElement));
+	await actual.keyboard.press("Escape");
+	assert.ok(await end.evaluate((el) => el === document.activeElement));
+	await actual.keyboard.press("Enter");
+	await ending.getByLabel(/Type .* to confirm/).fill("example.test");
+	await actual.keyboard.press("Enter");
+	assert.ok(await ending.isVisible(), "a wrong name is not sent");
+	await ending.getByLabel(/Type .* to confirm/).fill("127.0.0.1");
+	await actual.keyboard.press("Enter");
+	await actual.getByRole("heading", { name: "This team is closed" }).waitFor();
+	await actual.getByRole("button", { name: "Reopen the team" }).click();
+	await actual.getByText("The team is open again.").waitFor();
 	// Handing over works by keyboard, starts on the first choice and returns the focus.
 	const transfer = roster.getByRole("button", { name: "Transfer admin" });
 	await transfer.focus();

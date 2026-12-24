@@ -34,7 +34,8 @@ export {
 } from "./notifications.js";
 
 import { articlePage, typeAsset } from "./reader.js";
-import { siteGate, siteGateEnabled } from "./gate.js";
+import { closeTeam, enter, siteName } from "./closing.js";
+import { siteGateEnabled } from "./gate.js";
 import { guest } from "./publicview.js";
 export {
 	gateView,
@@ -314,6 +315,7 @@ async function renderAccount(
 					})),
 		people,
 		roleChanged: me ? roleNotice(me, changed, people, admins) : undefined,
+		reopened: me?.role === "admin" && url.searchParams.has("reopened"),
 		leaving: facts,
 		revoked,
 		back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
@@ -681,6 +683,11 @@ async function settings(
 				const accepted = redirect(invitationPath + "#members");
 				accepted.headers.append("Set-Cookie", invitationNotice(url, 30));
 				return accepted;
+			} else if (action === "close") {
+				if (get("site").toLowerCase() !== siteName(env))
+					return renderAccount(views, request, env, "close", 400);
+				if (!(await closeTeam(env, me)))
+					return renderAccount(views, request, env, "changed", 409);
 			} else if (action === "transfer") {
 				const heir = get("id");
 				if (!(await canReturn(env, heir)))
@@ -741,7 +748,7 @@ export async function handle(
 	route: "home" | "ready" | "account",
 	views: Partial<TeamViews> = teamViews,
 ): Promise<Response> {
-	return siteGate(request, env, async () =>
+	return enter(request, env, async () =>
 		browserTheme(await route_(request, env, route, views), env),
 	);
 }

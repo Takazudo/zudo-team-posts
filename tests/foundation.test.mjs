@@ -24,7 +24,10 @@ test("anonymous requests never perform a member lookup", async () => {
 		"home",
 	);
 	assert.equal(response.status, 401);
-	assert.deepEqual(queries, ["SELECT 1 FROM tp_public_site WHERE enabled=1"]);
+	assert.deepEqual(
+		queries.map((sql) => sql.match(/FROM (\w+)/)[1]),
+		["tp_closure", "tp_public_site"],
+	);
 });
 test("mail and Slack are isolated in-memory sinks", async () => {
 	const { messages, sinks } = fakeDelivery();

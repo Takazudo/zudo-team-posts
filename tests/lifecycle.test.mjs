@@ -27,12 +27,12 @@ async function setup(t, until) {
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db, false, until);
-	// Signing in reads the member's theme and the sign-in methods, and inviting
-	// stores the email, so an older schema borrows these for the seeding; the
+	// Signing in reads the member's theme, the sign-in methods and whether the
+	// team is closed, and inviting stores the email, so an older schema borrows these for the seeding; the
 	// upgrade test drops them again.
 	if (until < "0011")
 		await db.batch(
-			["0011.sql", "0013.sql", "0014.sql"].flatMap((file) => steps(db, file)),
+			["0011.sql", "0013.sql", "0014.sql", "0016.sql"].flatMap((file) => steps(db, file)),
 		);
 	const env = await mf.getBindings(),
 		url = await mf.ready;
@@ -556,7 +556,7 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 		.bind(ids.owner, id)
 		.run();
 	await db.batch(
-		["0014.down.sql", "0013.down.sql", "0011.down.sql"].flatMap((file) =>
+		["0016.down.sql", "0014.down.sql", "0013.down.sql", "0011.down.sql"].flatMap((file) =>
 			steps(db, file),
 		),
 	);

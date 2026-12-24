@@ -153,6 +153,7 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
 | transfer | Admin only. Supply the id of a member. They become administrator and the sender becomes a member, both or neither. |
 | restore | Admin only. Supply the id of someone whose access was revoked. They return as a member and sign in again. |
+| close | Admin only. Supply the host name of the site as `site`. Closes the team, see [Deleting the team](#deleting-the-team). |
 | leave | Deletes the account of the signed-in member. Supply their own `id`, the `email` they typed and `posts`, `keep` or `delete`. A wrong address returns 400, the only administrator gets 403. Afterwards the browser is signed out and `/account` says so. |
 | logout | No other fields. Returns to sign-in. |
 
@@ -185,6 +186,22 @@ Use a browser with native dialog command support. Open Edit profile or Invite me
 To review locally, run `pnpm verify` with Chromium installed. Inspect `dist/evidence` for profile and invite captures, focused errors, and member and administrator states. For manual review run `pnpm db:migrate:local`, then `pnpm dev`. Use only the printed loopback address, `admin@example.test` and the synthetic code printed locally. Navigate from Your account to Edit profile or Invite member. The local fixture accepts only example.test mail and never forwards delivery.
 
 Compile the shell styles into the existing same-origin `/team.css`. Use classes, server-rendered markup and guarded same-origin images. Keep the default deny policy, same-origin form and asset restrictions, frame protection and private response headers intact. Do not inject inline styles, scripts or serialized account data. If a future enhancement needs a new asset type, review that directive and its exact sources separately and test with the packaged Worker. Check keyboard recovery, native form submission, CSP violations and the public asset inventory before integration.
+
+### Deleting the team
+
+An administrator deletes the team in Team settings. The site closes at once: everybody else is signed out, apps and agents lose their connections, public reading ends, and invitations don't work. Visitors see the ordinary sign-in page. Administrators can sign in and reopen the team for 7 days and the rest of the last day (UTC). Reopening brings everything back except sessions and connected apps.
+
+After that day the next request to the site erases all posts, people, settings and pictures before it is answered. Nothing is served from the old team any more, but until such a request arrives the data is still stored. To have it erased on time, request `/ready` after the last day. If a very large team needs more than one request, the site answers 503 until it is done.
+
+To start again, set `BOOTSTRAP_EMAIL` and enroll the first administrator as on a new installation. Without it the site shows its sign-in page and lets nobody in, and `/ready` answers 503.
+
+What the erasure can't reach:
+
+- D1 Time Travel and exports still hold the old data until they expire or you delete them.
+- Git repositories of the old team are deleted when somebody in the new team saves or opens a history. Without a new team, delete them in Cloudflare yourself.
+- Objects in the bucket outside `articles/` are not touched.
+
+Migration 0016 (combined up/down SHA-256 `293a4df3da79aa27c3e925077b73ab26fed25991de8d786377187a2e6d238c40`) is required. Reopen a closed team before you reverse it: its down migration forgets that the team was closed, and public reading stays off.
 
 ## Optional site password gate
 

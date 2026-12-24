@@ -28,8 +28,9 @@ import {
 } from "@takazudo/zudo-artifacts-store";
 import type { Bindings, Identity } from "./auth.js";
 import { ARTICLE_PATH, renderArticle, requeueGitDelivery } from "./githistory.js";
+import { enter } from "./closing.js";
 import { report } from "./report.js";
-import { siteGate, withMember } from "./server.js";
+import { withMember } from "./server.js";
 
 export interface GitHistoryBindings extends Bindings {
 	/** The Artifacts Workers binding. Without it delivery reports `disabled`. */
@@ -298,7 +299,8 @@ export function gitDeliveryStore(db: Db): DeliveryStore {
 			const fronts = await all<IntentRow>(
 				`SELECT i.repository_key,i.state,i.retry_at,i.sequence FROM tp_git_intents i
  JOIN tp_git_repos r ON r.repository_key=i.repository_key
- WHERE r.lease_token IS NULL AND r.state='active' AND i.state!='delivered' AND NOT EXISTS(
+ WHERE NOT EXISTS(SELECT 1 FROM tp_closure)
+ AND r.lease_token IS NULL AND r.state='active' AND i.state!='delivered' AND NOT EXISTS(
   SELECT 1 FROM tp_git_intents o WHERE o.repository_key=i.repository_key AND o.state!='delivered'
   AND (o.generation<i.generation OR (o.generation=i.generation AND o.sequence<i.sequence)))
  ORDER BY i.sequence, i.repository_key`,
@@ -318,7 +320,8 @@ export function gitDeliveryStore(db: Db): DeliveryStore {
 			const result: UnknownDelivery[] = [];
 			for (const { repository_key: key, head } of await all<RepoRow>(
 				`SELECT DISTINCT r.repository_key,r.head FROM tp_git_repos r
- JOIN tp_git_intents i ON i.repository_key=r.repository_key AND i.state='unknown'`,
+ JOIN tp_git_intents i ON i.repository_key=r.repository_key AND i.state='unknown'
+ WHERE NOT EXISTS(SELECT 1 FROM tp_closure)`,
 			)) {
 				const intents: DeliveryIntent[] = [];
 				for (const job of await outstanding(key)) {
@@ -618,7 +621,7 @@ async function exportVersion(env: GitHistoryBindings, me: Identity, post: string
  * - GET ?action=export&id=<post>&version=<n>: a ZIP of that captured version.
  */
 export function gitHistoryRoute(request: Request, env: GitHistoryBindings) {
-	return siteGate(request, env, () => gitHistoryMember(request, env));
+	return enter(request, env, () => gitHistoryMember(request, env));
 }
 function gitHistoryMember(request: Request, env: GitHistoryBindings) {
 	return withMember(request, env, "member", async (me) => {
@@ -663,7 +666,8 @@ interface WaitUntil {
 	waitUntil(promise: Promise<unknown>): void;
 }
 const OUTSTANDING = `SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR
- EXISTS(SELECT 1 FROM tp_git_intents WHERE state IN ('queued','retry-wait','unknown','leased','dispatched'))`;
+ EXISTS(SELECT 1 FROM tp_git_intents WHERE state IN ('queued','retry-wait','unknown','leased','dispatched')
+ AND NOT EXISTS(SELECT 1 FROM tp_closure))`;
 
 /**
  * Starts one delivery slice after the response, never before it: after a
