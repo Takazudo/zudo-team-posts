@@ -207,6 +207,7 @@ test("one team setting decides whether every published post is public", async (t
 			shown
 				.replace(/<link rel="stylesheet"[^>]*>/g, "")
 				.replace('<a class="sign-in" href="/account">', "")
+				.replace('<a href="/account">Sign in</a>', "")
 				.replace(/<script src="\/\?view=navigation[^>]*>/g, "")
 				.split('<script id="reader:script" data-zfb-rerun>')[0],
 			/Hidden draft|example.test|Private label|Hidden folder|view=|\/account|\/connections|method="post"|class="reaction"|comment|collection|New post|Your account|Team settings/i,

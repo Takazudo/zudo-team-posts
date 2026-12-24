@@ -178,7 +178,7 @@ try {
 	]) {
 		assert.equal((await kit.goto(origin + path))?.status(), 404, path);
 		await kit.getByRole("heading", { name: "Not available" }).waitFor();
-		assert.ok(await kit.getByRole("link", { name: "My profile" }).isVisible());
+		assert.ok(await kit.getByRole("banner").getByRole("link", { name: "My profile" }).isVisible());
 		const body = await text(kit);
 		assert.doesNotMatch(body, /夜の校正|Ren Ito/, path);
 		notFound.push(await kit.locator("main section.empty-list").innerText());
@@ -405,7 +405,7 @@ try {
 		0,
 	);
 	await pico.getByLabel("Choose image").setInputFiles(png);
-	await pico.getByRole("button", { name: "Set image" }).click();
+	await submit(mina, pico.getByRole("button", { name: "Set image" }));
 	await submit(
 		mina,
 		mina

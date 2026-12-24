@@ -260,7 +260,7 @@ const tests = {
 	async "leaving while results load"() {
 		const page = await open("admin", "/?view=feed");
 		await page.getByRole("link", { name: "Starred" }).first().click();
-		await page.locator("main").getByRole("heading", { name: "Starred" }).waitFor();
+		await page.locator("main").getByRole("heading", { level: 1, name: "Starred" }).waitFor();
 		await page.route(/view=feed/, async (route) => {
 			const wait = route.request().url().includes("panel=1") ? 300 : 900;
 			await new Promise((done) => setTimeout(done, wait));
