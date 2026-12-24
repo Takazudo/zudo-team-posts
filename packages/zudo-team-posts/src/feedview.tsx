@@ -22,7 +22,7 @@ export const transitions =
 	navigationHash +
 	'" defer data-zfb-transition-persist="tp-navigation"></script>';
 /** A time in short form, such as "5m ago", "in 5m" or "Mar 14". */
-export function day(recorded: number) {
+export function day(recorded: number, before = "") {
 	const date = new Date(recorded * 1000);
 	const minutes = Math.trunc((Date.now() - date.getTime()) / 60000);
 	const size = Math.abs(minutes);
@@ -45,17 +45,11 @@ export function day(recorded: number) {
 						});
 	return (
 		<time datetime={date.toISOString()} title={date.toUTCString()}>
-			{label}
+			{before + label}
 		</time>
 	);
 }
-export function timestamp(recorded: number) {
-	return (
-		<>
-			·  {day(recorded)}
-		</>
-	);
-}
+export const timestamp = (recorded: number) => day(recorded, "·  ");
 export function Hero({
 	people,
 	total,
