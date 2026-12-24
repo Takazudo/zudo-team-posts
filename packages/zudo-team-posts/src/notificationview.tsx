@@ -254,7 +254,7 @@ export async function notificationSettings(
 							</a>
 						</div>
 					</section>
-					<h2>Connected agents</h2>
+					<h2>Connected apps</h2>
 					<section class="box">
 						<div class="line">
 							<div>

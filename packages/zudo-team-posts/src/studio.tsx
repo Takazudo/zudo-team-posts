@@ -823,7 +823,7 @@ export function TeamShell(s: Studio) {
 								<span class="push">Configure ›</span>
 							</a>
 						</div>
-						<h2>Connected agents</h2>
+						<h2>Connected apps</h2>
 						<div class="box">
 							{s.connections?.map((c) => (
 								<div class="line">

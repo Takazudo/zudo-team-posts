@@ -51,7 +51,7 @@ export function connectionList(
 				Each connection gives one app access on your behalf. Manage a connection
 				to review or revoke its permissions.
 			</p>
-			<section class="box" aria-label="Connected agents">
+			<section class="box" aria-label="Connected apps">
 				{connections.map((c) => {
 					const access = c.scopes.split(" ").join(", ");
 					return (
