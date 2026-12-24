@@ -367,7 +367,7 @@ export async function articlePage(
 						});
 		}
 		if (view === "typography" || view === "font") return typeAsset(request, view);
-		if (view === "media") return await media.get(id);
+		if (view === "media") return await media.get(id, params.get("size"));
 		// The frame reads its data while the content reads its own. A failure
 		// surfaces where the frame is used, so nothing is left unhandled here.
 		const frame = framed();
@@ -581,7 +581,12 @@ export async function articlePage(
 					<div class="library">
 						{library.assets.map((a) => (
 							<article>
-								<img width="96" src={href("media", a.id)} alt={a.label} />
+								<img
+									width="96"
+									loading="lazy"
+									src={href("media", a.id) + "&size=small"}
+									alt={a.label}
+								/>
 								<div>
 									<strong>
 										<bdi>{a.label}</bdi>

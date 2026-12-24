@@ -1,3 +1,5 @@
+// First, because the router returns to the old line as soon as it is imported.
+import "./places.js";
 import { init } from "@takazudo/zfb-runtime/client-router";
 import { loading } from "./loading.js";
 import { arriving, staying } from "./outlets.js";

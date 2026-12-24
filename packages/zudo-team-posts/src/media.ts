@@ -4,13 +4,77 @@ import {
 	sameOrigin,
 	viewer,
 } from "./auth.js";
+import { asked } from "./assets.js";
 import { ArticleError, check, identifier } from "./content.js";
 import { sha256Hex } from "@takazudo/zudo-artifacts-store";
-import { cleanImage, type ImageDecoder } from "./images.js";
+import { cleanImage, type ImageDecoder, smallCopy } from "./images.js";
+import { report } from "./report.js";
 interface Bucket {
 	put(key: string, data: ArrayBuffer): Promise<unknown>;
-	get(key: string): Promise<{ body: ReadableStream } | null>;
-	delete(key: string): Promise<void>;
+	get(
+		key: string,
+		options?: { range: { offset: number; length: number } },
+	): Promise<{ body: ReadableStream<Uint8Array> } | null>;
+	delete(keys: string[]): Promise<void>;
+}
+/** The file of a picture and the small copy that lists show. Both are deleted together. */
+export const pictureFiles = (id: string) => [
+	"articles/" + id,
+	"articles/" + id + ".small",
+];
+/** The small copy, which pictures from earlier versions get when it is first asked for. */
+async function small(env: Bindings, id: string) {
+	const bucket = env.MEDIA as unknown as Bucket;
+	const [file, copy] = pictureFiles(id);
+	const stored = await bucket.get(copy);
+	if (stored) return stored.body;
+	const data = await smallCopy(async (offset, length) => {
+		const part = await bucket.get(file, { range: { offset, length } });
+		if (!part) throw Error("The file is gone");
+		return part.body;
+	});
+	await bucket.put(copy, data);
+	// Somebody may have deleted the picture in the meantime.
+	const known = await env.DB.prepare("SELECT 1 FROM tp_assets WHERE id=?")
+		.bind(id)
+		.first();
+	if (!known) await bucket.delete([copy]);
+	return data;
+}
+/**
+ * Answers with a picture that the reader may see, or with nothing when its
+ * file is gone. A browser may keep a picture of a page, but has to ask each
+ * time before it shows it, so that it goes when the right to see it goes.
+ */
+export async function pictureResponse(
+	request: Request,
+	env: Bindings,
+	id: string,
+	size?: string | null,
+) {
+	const reduced = size === "small";
+	// Browsers go back to a page without asking, and a picture can be opened as a page.
+	const inPage = request.headers.get("Sec-Fetch-Dest") === "image";
+	// The file of an id never changes.
+	const tag = `"${id}${reduced ? ".small" : ""}"`;
+	const headers = new Headers({
+		"Content-Type": "image/png",
+		"X-Content-Type-Options": "nosniff",
+		"Cache-Control": inPage ? asked : "private, no-store",
+		Vary: "Cookie, Sec-Fetch-Dest",
+	});
+	if (inPage) {
+		headers.set("ETag", tag);
+		if (request.headers.get("If-None-Match")?.includes(tag))
+			return new Response(null, { status: 304, headers });
+	}
+	const body =
+		(reduced &&
+			(await small(env, id).catch((error) => {
+				report("a small picture", error);
+			}))) ||
+		(await (env.MEDIA as unknown as Bucket).get("articles/" + id))?.body;
+	return body ? new Response(body, { headers }) : null;
 }
 export function memberMedia(
 	env: Bindings,
@@ -53,7 +117,7 @@ export function memberMedia(
 		).results;
 		return { assets, companions };
 	}
-	async function get(id: string) {
+	async function get(id: string, size?: string | null) {
 		const member = await owner();
 		const allowed = await db
 			.prepare(`SELECT a.id FROM tp_assets a WHERE a.id=? AND EXISTS(
@@ -64,15 +128,11 @@ export function memberMedia(
  SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?))))`)
 			.bind(id, member, member, member, member)
 			.first();
-		const object = allowed ? await bucket.get("articles/" + id) : null;
-		if (!object) throw new ArticleError("unavailable");
-		return new Response(object.body, {
-			headers: {
-				"Content-Type": "image/png",
-				"Cache-Control": "private, no-store",
-				"X-Content-Type-Options": "nosniff",
-			},
-		});
+		const response = allowed
+			? await pictureResponse(request, env, id, size)
+			: null;
+		if (!response) throw new ArticleError("unavailable");
+		return response;
 	}
 	async function remove(id: string) {
 		const member = await owner(true);
@@ -82,7 +142,7 @@ export function memberMedia(
 			.bind(id, member, member, id, id)
 			.run();
 		if (!result.meta.changes) throw new ArticleError("in-use");
-		await bucket.delete("articles/" + id);
+		await bucket.delete(pictureFiles(id));
 	}
 	async function upload(
 		file: File,
@@ -101,9 +161,13 @@ export function memberMedia(
 		if (companion !== undefined)
 			check(identifier.test(companion), "Invalid companion");
 		const old = companion ? await owned(companion, member) : null;
-		const data = await cleanImage(file, !!companion, decoder);
+		const { data, small } = await cleanImage(file, !!companion, decoder);
 		const id = crypto.randomUUID();
-		await bucket.put("articles/" + id, data);
+		const files = pictureFiles(id);
+		await Promise.all([
+			bucket.put(files[0], data),
+			small && bucket.put(files[1], small),
+		]);
 		const insert = db
 			.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,'image/png',?,? WHERE EXISTS(
  SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')`)
@@ -134,7 +198,7 @@ export function memberMedia(
 		);
 		const results = await db.batch(operations);
 		if (!results[0].meta.changes) {
-			await bucket.delete("articles/" + id);
+			await bucket.delete(files);
 			throw new ArticleError("unavailable");
 		}
 		if (companion && !results[1].meta.changes) {

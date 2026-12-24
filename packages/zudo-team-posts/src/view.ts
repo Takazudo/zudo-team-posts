@@ -52,6 +52,8 @@ export type ViewOptions = {
 	comment?: boolean;
 	/** Opens links in a new tab, for the writer preview. */
 	blank?: boolean;
+	/** Images after the first one load when the reader comes near them. */
+	lazy?: boolean;
 };
 
 const el = (
@@ -77,9 +79,21 @@ export function outlineText(nodes: Inline[]): Child[] {
 
 export function view(
 	blocks: Block[],
-	{ image = memberImage, comment = false, blank = false }: ViewOptions = {},
+	{
+		image = memberImage,
+		comment = false,
+		blank = false,
+		lazy = false,
+	}: ViewOptions = {},
 ): Element[] {
 	let budget = limits.highlightTotal;
+	let images = 0;
+	const picture = (id: string, alt: string) =>
+		el("img", {
+			...(images++ && lazy ? { loading: "lazy" } : {}),
+			src: image(id),
+			alt,
+		});
 	const link = (href: string, children: Child[]) => {
 		const attributes: Element["attributes"] = { href };
 		if (!href.startsWith("#")) {
@@ -108,7 +122,7 @@ export function view(
 			case "asset":
 				return link(image(node.target), inline(node.children));
 			case "image":
-				return el("img", { src: image(node.target), alt: node.text });
+				return picture(node.target, node.text);
 		}
 	};
 	const code = (b: Code) => {
@@ -246,7 +260,7 @@ export function view(
 					),
 				);
 			case "image":
-				return el("img", { src: image(b.target), alt: b.text });
+				return picture(b.target, b.text);
 			case "asset":
 				return el("p", {}, link(image(b.target), ["Attachment · " + b.text]));
 		}
@@ -259,7 +273,7 @@ export function articleView(body: string, options?: ViewOptions) {
 	const { blocks, outline } = readArticle(body);
 	return {
 		content: blocks
-			? view(blocks, options)
+			? view(blocks, { lazy: true, ...options })
 			: [el("p", { class: "plain-body" }, body)],
 		outline,
 	};

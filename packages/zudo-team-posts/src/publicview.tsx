@@ -15,6 +15,7 @@ import {
 } from "./feedview.js";
 import { SiteFooter } from "./footer.js";
 import { Icon } from "./icons.js";
+import { pictureResponse } from "./media.js";
 import {
 	currentPublication,
 	decide,
@@ -522,16 +523,15 @@ export async function guest(request: Request, env: Bindings) {
 			)
 			.bind(image[1], image[2])
 			.first();
-		if (!allowed) return fail();
-		const bucket = env.MEDIA as unknown as {
-			get(key: string): Promise<{ body: ReadableStream } | null>;
-		};
-		const object = await bucket.get("articles/" + image[2]);
-		if (!object) return fail();
-		if (head) await object.body.cancel();
-		return new Response(head ? null : object.body, {
-			headers: { ...headers, "Content-Type": "image/png" },
-		});
+		const picture = allowed
+			? await pictureResponse(request, env, image[2])
+			: null;
+		if (!picture) return fail();
+		if (head) await picture.body?.cancel();
+		const response = new Response(head ? null : picture.body, picture);
+		for (const [name, value] of Object.entries(headers))
+			if (!response.headers.has(name)) response.headers.set(name, value);
+		return response;
 	} catch (error) {
 		return failed(request, error, fail(503));
 	}

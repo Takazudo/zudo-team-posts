@@ -11,6 +11,7 @@ import {
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { ArticleError } from "./content.js";
 import { startAgain } from "./githistory.js";
+import { pictureFiles } from "./media.js";
 import { report } from "./report.js";
 import { formerMember, StudioMark } from "./studio.js";
 
@@ -321,7 +322,7 @@ export async function emptyTrash(env: Bindings) {
 				).all<{ name: string }>()
 			).results.map(({ name }) => name);
 			if (!names.length) return;
-			await bucket.delete(names.map((name) => "articles/" + name));
+			await bucket.delete(names.flatMap(pictureFiles));
 			await env.DB.prepare(
 				"DELETE FROM tp_trash WHERE kind='picture' AND name IN (SELECT value FROM json_each(?))",
 			)

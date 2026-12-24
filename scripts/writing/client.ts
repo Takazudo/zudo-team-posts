@@ -1311,7 +1311,9 @@ function writer(root: HTMLElement, viewer: string) {
 					insertImage(asset, range);
 				});
 				const img = element("img");
-				img.src = "/?view=media&id=" + encodeURIComponent(asset.id);
+				img.loading = "lazy";
+				img.src =
+					"/?view=media&size=small&id=" + encodeURIComponent(asset.id);
 				img.alt = "";
 				img.width = 40;
 				b.prepend(img);
