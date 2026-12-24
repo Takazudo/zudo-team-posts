@@ -214,6 +214,20 @@ async function applyState(page, { state, query, layout }) {
 			.click();
 		await page.getByRole("dialog", { name: "Transfer admin" }).waitFor();
 	}
+	if (state === "leave") {
+		await page.getByRole("button", { name: "Delete account" }).click();
+		await page.getByRole("dialog", { name: "Delete your account?" }).waitFor();
+	}
+	if (state === "left") {
+		await page.context().addCookies([
+			{ name: "tp-left", value: "keep", url: page.url() },
+		]);
+		await page.reload();
+		await page
+			.getByRole("heading", { name: "Your account is deleted" })
+			.waitFor();
+		await page.evaluate(() => document.fonts.ready);
+	}
 	if (state === "revoked")
 		// The access is revoked while the fixture is built, at the real time.
 		await page.locator("#members time").evaluate((time) => {

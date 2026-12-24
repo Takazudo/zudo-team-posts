@@ -208,6 +208,20 @@ export const screens = [
 		state: "transfer",
 	},
 	{
+		id: "leave",
+		role: "member",
+		path: "account",
+		widths: sideWidths,
+		state: "leave",
+	},
+	{
+		id: "left",
+		role: "guest",
+		path: "account",
+		widths: sideWidths,
+		state: "left",
+	},
+	{
 		id: "revoked",
 		role: "admin",
 		path: "revoked",

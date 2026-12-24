@@ -111,6 +111,11 @@ export function Portrait({
 		</span>
 	);
 }
+/**
+ * The name on everything that a deleted member leaves behind. The profile form
+ * refuses it, so it never belongs to anybody who has a profile.
+ */
+export const formerMember = "Former member";
 export function Byline({
 	member,
 	agent,
@@ -123,6 +128,8 @@ export function Byline({
 }) {
 	// The name repeats the visible text (spaces between the flex items keep
 	// it readable as one phrase), so voice users can say what they see.
+	const former = member.name === formerMember;
+	if (former) profile = "none";
 	const label = agent
 		? (agent.name ? agent.name + " " : "") + "AI via " + member.name
 		: member.name;
@@ -133,17 +140,25 @@ export function Byline({
 				{agent && (
 					<Portrait person={agent} fallback={reader ? "bot" : undefined} />
 				)}
-				<Portrait
-					person={member}
-					fallback={reader ? "user-round" : undefined}
-				/>
+				{!(agent && former) && (
+					<Portrait
+						person={member}
+						fallback={reader ? "user-round" : undefined}
+					/>
+				)}
 			</span>
 			{agent && (
 				<>
-					<bdi>{agent.name}</bdi> <small>AI</small> <span>via</span>{" "}
+					<bdi>{agent.name}</bdi> <small>AI</small>
+					{!former && (
+						<>
+							{" "}
+							<span>via</span>{" "}
+						</>
+					)}
 				</>
 			)}
-			<bdi>{member.name}</bdi>
+			{!(agent && former) && <bdi>{member.name}</bdi>}
 		</>
 	);
 	if (profile === "none") return <span class="credit">{content}</span>;
