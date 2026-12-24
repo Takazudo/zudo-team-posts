@@ -4,6 +4,10 @@ import { worker, migrate, seed, post } from "../scripts/local.mjs";
 import { fakeDelivery } from "../examples/local/bindings.ts";
 import { handle } from "../packages/zudo-team-posts/dist/server.js";
 
+// Only this dialog shows members an address, and only their own.
+const withoutOwnAddress = (page) =>
+	page.replace(/<dialog id="leave-dialog"[\s\S]*?<\/dialog>/, "");
+
 test("anonymous requests never perform a member lookup", async () => {
 	const queries = [];
 	const response = await handle(
@@ -271,7 +275,7 @@ test("packaged auth, concurrent enrollment and membership changes", async (t) =>
 	);
 	const profile = await (await status(get("/account", member), 200)).text();
 	assert.match(profile, /日本語/);
-	assert.doesNotMatch(profile, /Manage members|invite-dialog|@example.test/);
+	assert.doesNotMatch(withoutOwnAddress(profile), /Manage members|invite-dialog|@example.test/);
 	assert.match(profile, /commandfor="profile-dialog" command="show-modal"/);
 	assert.match(profile, /commandfor="profile-dialog" command="close"/);
 	const image = "/account?image=" + memberId;

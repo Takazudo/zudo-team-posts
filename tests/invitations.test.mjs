@@ -36,6 +36,10 @@ async function fixture(t, mail) {
 	const down = () => db.batch([...reverse("0013"), ...reverse("0007")]);
 	return { mf, admin, email, db, send, get, sql, invite, latest, down };
 }
+// Only this dialog shows members an address, and only their own.
+const withoutOwnAddress = (page) =>
+	page.replace(/<dialog id="leave-dialog"[\s\S]*?<\/dialog>/, "");
+
 test("generation changes only once and cancellation cannot enroll or revive on rollback", async (t) => {
 	const { mf, email, send, get, sql, invite, latest, down, db } =
 		await fixture(t);
@@ -117,7 +121,7 @@ test("legacy overlapping codes keep original expiry and either can complete one 
 	assert.ok((await latest()).accepted);
 	assert.match(await get(), /inv-status accepted/);
 	assert.doesNotMatch(
-		await get(member),
+		withoutOwnAddress(await get(member)),
 		/inv-status|Manage members|min@example/,
 	);
 	const id = (await latest()).id;
@@ -264,7 +268,7 @@ test("demotion fences the issuer, other admins can replace unusable codes", asyn
 			.status,
 		303,
 	);
-	assert.ok(!(await get(admin)).includes(email));
+	assert.ok(!withoutOwnAddress(await get(admin)).includes(email));
 	assert.equal((await send("resend", { id })).status, 403);
 	assert.equal((await send("cancel", { id })).status, 403);
 	assert.equal((await send("verify", { code }, "")).status, 400);

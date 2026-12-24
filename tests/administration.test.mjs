@@ -4,6 +4,10 @@ import { googleSimulation } from "../scripts/fixtures/google.mjs";
 import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { post, worker } from "../scripts/local.mjs";
 
+// Only this dialog shows members an address, and only their own.
+const withoutOwnAddress = (page) =>
+	page.replace(/<dialog id="leave-dialog"[\s\S]*?<\/dialog>/, "");
+
 test("an administrator hands the role to a member in one step", async (t) => {
 	const mf = await worker(false, undefined, agentClients);
 	t.after(() => mf.dispose());
@@ -80,7 +84,7 @@ test("an administrator hands the role to a member in one step", async (t) => {
 		.run();
 	const after = await (await get(location, cookies.admin)).text();
 	assert.match(after, /is now the administrator\. You are a member\./);
-	assert.doesNotMatch(after, /id="members"|@example\.test/);
+	assert.doesNotMatch(withoutOwnAddress(after), /id="members"|@example\.test/);
 	for (const view of ["team", "public", "sign-in", "slack"])
 		assert.equal(
 			(await get("/?view=" + view, cookies.admin)).status,
@@ -150,6 +154,17 @@ test("the role goes only to somebody who can sign in again", async (t) => {
 	const refused = await transfer();
 	assert.equal(refused.status, 409);
 	assert.match(await refused.text(), /connect Google/);
+	// Making somebody an administrator first is no way around it.
+	await post(mf, { action: "admin", id: ids.member }, cookies.admin);
+	for (const values of [
+		{ action: "member", id: ids.admin },
+		{ action: "leave", id: ids.admin, email: "admin@example.test", posts: "keep" },
+	]) {
+		const response = await post(mf, values, cookies.admin);
+		assert.equal(response.status, 409, values.action);
+		assert.match(await response.text(), /no other administrator could sign in/);
+	}
+	await post(mf, { action: "member", id: ids.member }, cookies.admin);
 	await db
 		.prepare(
 			"INSERT INTO account(id,userId,accountId,providerId,createdAt,updatedAt) VALUES('a',?,'subject','google','','')",

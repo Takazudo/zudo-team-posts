@@ -3,6 +3,7 @@ import { failed, report } from "./report.js";
 import { googleStart, googleStatus } from "./google.js";
 import {
 	canReturn,
+	othersReturn,
 	hasPassword,
 	passwordSignIn,
 	resetPassword,
@@ -593,6 +594,8 @@ async function settings(
 				// The dialog names one person; another tab may have signed in someone else.
 				if (!posts || get("id") !== me.id)
 					return renderAccount(views, request, env, "leave", 400);
+				if (!(await othersReturn(env, me)))
+					return renderAccount(views, request, env, "heirs", 409);
 				const facts = await leaving(env, me.id);
 				const problem = await leave(
 					env,
@@ -697,6 +700,12 @@ async function settings(
 					return renderAccount(views, request, env, "changed", 409);
 				return redirect("/account?changed=" + me.id);
 			} else if (["member", "admin", "revoked", "restore"].includes(action)) {
+				if (
+					action === "member" &&
+					get("id") === me.id &&
+					!(await othersReturn(env, me))
+				)
+					return renderAccount(views, request, env, "heirs", 409);
 				try {
 					const change = await db
 						.prepare(`UPDATE tp_members SET role=?1,changed_by=?2 WHERE id=?3 AND deleted IS NULL AND (role='revoked')=?4

@@ -6,6 +6,10 @@ import { migrate, post, seed, worker } from "../scripts/local.mjs";
 const hash = (code) =>
 	"'sha256-" + createHash("sha256").update(code).digest("base64") + "'";
 
+// Only this dialog shows members an address, and only their own.
+const withoutOwnAddress = (page) =>
+	page.replace(/<dialog id="leave-dialog"[\s\S]*?<\/dialog>/, "");
+
 test("every member page and refusal has the same frame and only allowed scripts", async (t) => {
 	const mf = await worker(false);
 	t.after(() => mf.dispose());
@@ -55,7 +59,7 @@ test("every member page and refusal has the same frame and only allowed scripts"
 				marked.some((name) => name.includes(current)),
 				path + " marks " + marked,
 			);
-		assert.doesNotMatch(html, /member@example\.test/, path);
+		assert.doesNotMatch(withoutOwnAddress(html), /member@example\.test/, path);
 
 		const policy = page.headers.get("content-security-policy");
 		assert.match(policy, /default-src 'none'/, path);

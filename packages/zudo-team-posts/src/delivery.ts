@@ -507,14 +507,25 @@ export interface DeliveryOptions {
 async function deleteRepositories(env: GitHistoryBindings) {
 	if (!env.ARTIFACTS) return;
 	const { results } = await env.DB.prepare(
-		"SELECT name,queued<unixepoch()-3600 settled FROM tp_trash WHERE kind='repository' ORDER BY queued LIMIT 4",
+		"SELECT name,queued<unixepoch()-3600 settled FROM tp_trash WHERE kind='repository' ORDER BY tried,queued LIMIT 4",
 	).all<{ name: string; settled: number }>();
 	for (const { name, settled } of results) {
+		// Noted first, so that one that fails does not hold up the others.
+		await env.DB.prepare(
+			"UPDATE tp_trash SET tried=unixepoch() WHERE kind='repository' AND name=?",
+		)
+			.bind(name)
+			.run();
 		const [key = "", generation] = name.split("/");
-		await requestRepositoryDeletion(
-			env.ARTIFACTS,
-			repositoryName(key, Number(generation)),
-		);
+		try {
+			await requestRepositoryDeletion(
+				env.ARTIFACTS,
+				repositoryName(key, Number(generation)),
+			);
+		} catch (error) {
+			report("a deleted Git repository", error);
+			continue;
+		}
 		if (settled)
 			await env.DB.prepare(
 				"DELETE FROM tp_trash WHERE kind='repository' AND name=?",

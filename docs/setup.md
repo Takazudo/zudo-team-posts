@@ -243,7 +243,7 @@ An installation can copy the versions people save to private Git repositories in
 
 Then a post's owner turns Git history on, pauses or resumes it from the post's History page. The page shows each version's status, and it shows the owner a banner when delivery stops. Pausing keeps the repository.
 
-When a member deletes their account, the repositories of the posts that go are deleted too, after somebody next saves or opens a history. Keep the Artifacts binding until then. Copies that people downloaded or cloned stay with them.
+When a member deletes their account, the repositories of posts that go, and of kept posts without a co-editor, are deleted too, after somebody next saves or opens a history. Keep the Artifacts binding until then. Copies that people downloaded or cloned stay with them.
 
 ## Optional guest reader
 
@@ -271,4 +271,4 @@ Members delete their own account at the end of Personal settings. Nobody can und
 
 Backups are not touched: D1 Time Travel and exports made before still hold the deleted person's data until they expire or you delete them. After restoring an older copy of the database, delete the account again.
 
-Migration 0015 (combined up/down SHA-256 `a35f9c30cfb7f42731f7c1b03fd782949d317d9355a106e8c5d08d28367e3459`) is required. It lets a deletion, and nothing else, remove stored versions. Its down migration keeps deleted accounts deleted, but shows them as "Former member" under Revoked.
+Migration 0015 (combined up/down SHA-256 `872b4870936557660eba2891bfa01aa70f7a251262eb0137b02ee698b162ca53`) is required. It lets a deletion, and nothing else, remove stored versions. Its down migration keeps deleted accounts deleted, but shows them as "Former member" under Revoked.

@@ -23,6 +23,8 @@ export interface Leaving {
 	shared: number;
 	/** Drafts nobody else can open. They always go. */
 	drafts: number;
+	/** Git copies that only this member could open. They always go. */
+	copies: number;
 }
 /** Whether somebody else can edit the post `p`. */
 const coEdited = `EXISTS(SELECT 1 FROM tp_editors e JOIN tp_members m ON m.id=e.member
@@ -35,8 +37,8 @@ export async function leaving(
 		`SELECT u.email,EXISTS(SELECT 1 FROM tp_trash WHERE kind='picture') trash,
  count(CASE WHEN live THEN 1 END) published,
  count(CASE WHEN co AND NOT live THEN 1 END) sharedDrafts,count(CASE WHEN co THEN 1 END) shared,
- count(CASE WHEN NOT co AND NOT live THEN 1 END) drafts
- FROM user u LEFT JOIN (SELECT p.owner,p.published IS NOT NULL live,${coEdited} co FROM tp_posts p WHERE p.owner=?1) p ON p.owner=u.id
+ count(CASE WHEN NOT co AND NOT live THEN 1 END) drafts,count(CASE WHEN NOT co AND git THEN 1 END) copies
+ FROM user u LEFT JOIN (SELECT p.owner,p.published IS NOT NULL live,EXISTS(SELECT 1 FROM tp_git_repos WHERE post=p.id) git,${coEdited} co FROM tp_posts p WHERE p.owner=?1) p ON p.owner=u.id
  WHERE u.id=?1 GROUP BY u.id`,
 	)
 		.bind(member)
@@ -93,7 +95,9 @@ const steps = [
 	"DELETE FROM tp_companions WHERE owner=?1 AND id NOT IN (SELECT companion FROM tp_posts WHERE companion IS NOT NULL)",
 	`INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'picture',id FROM tp_assets WHERE owner=?1
  AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=tp_assets.id)
- AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=tp_assets.id)`,
+ AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=tp_assets.id)
+ AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE instr(body,'asset:'||tp_assets.id))
+ AND NOT EXISTS(SELECT 1 FROM tp_saves WHERE instr(body,'asset:'||tp_assets.id))`,
 	"DELETE FROM tp_assets WHERE owner=?1 AND id IN (SELECT name FROM tp_trash WHERE kind='picture')",
 	// The owner chose these two, and only the owner ever saw them.
 	"UPDATE tp_assets SET label='Image',folder='' WHERE owner=?1",
@@ -221,7 +225,7 @@ export function TypeToConfirm({
 	);
 }
 function LeaveDialog({ me, facts }: { me: string; facts: Leaving }) {
-	const { published, sharedDrafts, shared, drafts, email } = facts;
+	const { published, sharedDrafts, shared, drafts, copies, email } = facts;
 	const posts = [
 		published && count(published, "published post"),
 		sharedDrafts && count(sharedDrafts, "shared draft"),
@@ -271,7 +275,7 @@ function LeaveDialog({ me, facts }: { me: string; facts: Leaving }) {
 							<dd>
 								Your name, email, sign-in,{" "}
 								{!!drafts && count(drafts, "draft") + ", "}stars, collections
-								and connected apps.
+								{copies ? ", connected apps and the Git copies of posts nobody else edits." : " and connected apps."}
 							</dd>
 						</div>
 						<div>

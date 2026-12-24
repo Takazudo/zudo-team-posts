@@ -127,6 +127,7 @@ async function setup(t) {
 		unused: await upload("Unused"),
 		lent: await upload("Lent"),
 		draft: await upload("Only in a draft"),
+		autosaved: await upload("Not saved yet"),
 	};
 	const lifecycle = memberLifecycle(env, request("member"));
 	const write = async (id, title, body) => {
@@ -167,6 +168,7 @@ async function setup(t) {
 	await kits.share(posts.harbour, me, true, harbour.version);
 	await write(posts.harbour, "A fold through the harbour", `![Lent](asset:${pictures.lent})`);
 	await save(posts.harbour);
+	await write(posts.harbour, "A fold through the harbour", `![New](asset:${pictures.autosaved})`);
 	const companion = (await media.list()).companions[0].id;
 	pictures.agent = await upload("Pico", companion);
 	await run("INSERT INTO tp_companions VALUES('idle',?,'Idle helper',NULL,1)", me);
@@ -272,7 +274,7 @@ for (const choice of ["keep", "delete"])
 		const page = await s.read("/account", "member");
 		assert.match(page, /Your 3 published posts and 1 shared draft</);
 		assert.match(page, /1 is shared with co-editors, who lose it too/);
-		assert.match(page, /sign-in, 2 drafts, stars/);
+		assert.match(page, /sign-in, 2 drafts, stars[^<]*Git copies of posts nobody else edits/);
 
 		const response = await s.goodbye({ posts: choice });
 		assert.equal(response.status, 303);
@@ -312,7 +314,7 @@ for (const choice of ["keep", "delete"])
 		const files = await s.stored();
 		assert.deepEqual(
 			files,
-			[s.image, pictures.lent, ...(kept ? [pictures.used, pictures.agent] : [])].sort(),
+			[s.image, pictures.lent, pictures.autosaved, ...(kept ? [pictures.used, pictures.agent] : [])].sort(),
 		);
 		assert.deepEqual(
 			(await db.prepare("SELECT id FROM tp_assets ORDER BY id").all()).results.map(({ id }) => id),
@@ -493,7 +495,7 @@ test("a second click and an interrupted deletion both end well", async (t) => {
 	assert.ok((await s.stored()).includes(s.pictures.unused));
 	// Pictures are out of reach at once, and gone when somebody opens the account page.
 	await s.read("/account", "editor");
-	assert.deepEqual(await s.stored(), [s.image, s.pictures.lent].sort());
+	assert.deepEqual(await s.stored(), [s.image, s.pictures.lent, s.pictures.autosaved].sort());
 
 	const again = await s.goodbye({ posts: "delete" });
 	assert.equal(again.status, 303);
@@ -505,7 +507,7 @@ test("a second click and an interrupted deletion both end well", async (t) => {
 		const response = await fetch(new URL("/account", s.url), { headers: { cookie } });
 		return response.text();
 	};
-	assert.match(await page(), /Your account is deleted[^]*Your posts are deleted too[^]*href="\/public"/);
+	assert.match(await page(), /Your account is deleted[\s\S]*Your posts are deleted too[\s\S]*href="\/public"/);
 	await s.run("UPDATE tp_public_site SET enabled=0");
 	assert.doesNotMatch(await page(), /href="\/public"/);
 });

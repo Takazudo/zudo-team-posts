@@ -15,7 +15,7 @@ CREATE TABLE tp_erasing (
 -- Pictures and Git repositories to remove once the database no longer refers to them.
 CREATE TABLE tp_trash (
  kind TEXT NOT NULL CHECK(kind IN ('picture','repository')), name TEXT NOT NULL,
- queued INTEGER NOT NULL DEFAULT(unixepoch()), PRIMARY KEY(kind,name)
+ queued INTEGER NOT NULL DEFAULT(unixepoch()), tried INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(kind,name)
 )
 -- next
 DROP TRIGGER tp_version_kept

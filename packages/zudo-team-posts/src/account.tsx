@@ -86,6 +86,8 @@ export const errors = {
 	changed:
 		"Membership has changed. Review the current list before trying again.",
 	heir: "They could not sign in again as the only administrator. Ask them to connect Google in Personal settings first.",
+	heirs:
+		"Nothing changed, because no other administrator could sign in again. Ask one of them to connect Google in Personal settings first.",
 	profile:
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image. “Former member” is reserved.",
 	leave:

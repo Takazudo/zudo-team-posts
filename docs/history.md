@@ -62,7 +62,7 @@ The same people can download any version as a ZIP with its images. The archive s
 
 **When delivery is uncertain.** A push without an answer is never simply sent again. The remote is read first, and only a push that is proven absent is repeated. If the remote holds anything unexpected, delivery stops and nothing is overwritten.
 
-**What is kept.** Pausing, moving a post to draft or revoking a member deletes no repository, and nothing here prunes one.
+**What is kept.** Pausing, moving a post to draft or revoking a member deletes no repository, and nothing here prunes one. When a member deletes their account, the repositories of deleted posts and of posts nobody else edits are deleted with it.
 
 Pushes run inside the Worker. A container would add a requirement and a standing cost for every host, and each push is only a few text files. Reconsider it only if a measured Worker limit blocks delivery.
 
