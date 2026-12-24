@@ -111,13 +111,17 @@ test("the search panel finds published posts by every word, for members and gues
 		};
 	};
 
-	// Private team: the guest's answer is the one /public always gives.
+	// Private team: the guest's answer is the one /public always gives. Only the
+	// way back after signing in repeats the search that was asked for.
 	const closed = await load({ q: "fold" }, "");
 	const plain = await mf.dispatchFetch(origin + "/public", {
 		headers: { accept: "text/html" },
 	});
 	assert.equal(closed.response.status, 404);
-	assert.equal(closed.html, await plain.text());
+	assert.equal(
+		closed.html.replace("view=feed&amp;q=fold", "view=feed"),
+		await plain.text(),
+	);
 	assert.deepEqual(
 		[...closed.response.headers].filter(([k]) => k !== "date"),
 		[...plain.headers].filter(([k]) => k !== "date"),
