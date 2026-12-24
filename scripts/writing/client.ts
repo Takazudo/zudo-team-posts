@@ -1,7 +1,7 @@
 import type { Editor } from "@takazudo/zudo-editor";
 import { createEditor } from "./editor.js";
 import { byId, layout } from "./layout.js";
-import { element, preview } from "./preview.js";
+import { articlePreview, element } from "./preview.js";
 import {
 	formats,
 	hint,
@@ -19,11 +19,12 @@ import {
 } from "./settings.js";
 import {
 	applyPreferences,
+	characters,
 	editorSettings,
 	position,
 } from "./editor-settings.js";
 import { isDark, watchDark } from "./scheme.js";
-import { Autosave, type SyncOutcome, type SyncState } from "./sync.js";
+import { Autosave, type SyncRefusal, type SyncState } from "./sync.js";
 import { isNewDraft, newDraftId, recovery } from "./recovery.js";
 
 type Person = { id: string; name: string };
@@ -99,8 +100,32 @@ function writer(root: HTMLElement, viewer: string) {
 	summary.value = state.fields.summary;
 	topic.value = state.fields.topic;
 
+	/** Also fills the line of an open dialog, which hides the notice behind it. */
 	function notify(message: string) {
-		byId("notice").textContent = message;
+		for (const node of [
+			byId("notice"),
+			...answers.querySelectorAll("[role=alert]"),
+		])
+			if (message || !autosave.away) node.textContent = message;
+			else signedOut(node);
+	}
+	function alertLine() {
+		const line = element("p");
+		line.setAttribute("role", "alert");
+		return line;
+	}
+	/** Stays until the member of this page is signed in again. */
+	function signedOut(node: Element) {
+		const text = autosave.detail + " ",
+			label = autosave.halted === "other" ? "Switch account" : "Sign in";
+		// Written again, it would be read out at every key.
+		if (node.textContent === text + label) return;
+		const link = element("a", label);
+		link.href = "/account";
+		link.target = "_blank";
+		link.rel = "noopener";
+		link.setAttribute("aria-label", label + " (new tab)");
+		node.replaceChildren(text, link);
 	}
 	function show(label: string) {
 		byId("prompt").textContent = label;
@@ -162,6 +187,24 @@ function writer(root: HTMLElement, viewer: string) {
 		() => queueMicrotask(render),
 	);
 
+	/** Every request names the member this page was opened for. */
+	const send = (query: string, init: RequestInit = {}) =>
+		fetch("/?view=write&action=" + query, {
+			...init,
+			headers: {
+				...init.headers,
+				"X-Team-Posts-Writer": root.dataset.writer ?? "",
+			},
+		});
+	async function refusal(response: Response): Promise<SyncRefusal> {
+		const error = await response.json().catch(() => ({}));
+		if (response.status >= 500 || [408, 429].includes(response.status))
+			return "network";
+		if (response.status === 401) return "signed-out";
+		if (error.code === "stale" || error.code === "other") return error.code;
+		return [403, 404].includes(response.status) ? "denied" : "invalid";
+	}
+
 	// Working draft synchronization.
 	const autosave = new Autosave(
 		{
@@ -169,35 +212,30 @@ function writer(root: HTMLElement, viewer: string) {
 			key: () => crypto.randomUUID(),
 			delay: () => preferences.delay,
 			online: () => navigator.onLine,
-			send: async (op, keepalive): Promise<SyncOutcome> => {
+			send: async (op, keepalive) => {
 				try {
-					const response = await fetch(
-						"/?view=write&action=sync&id=" + encodeURIComponent(op.id),
-						{
-							method: "POST",
-							keepalive,
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({ action: "sync", ...op }),
-						},
-					);
-					if (response.ok) {
-						const result = await response.json();
-						adoptId(result.id);
-						return { ok: true, id: result.id, revision: result.revision };
-					}
-					const error = await response.json().catch(() => ({}));
-					if (
-						response.status >= 500 ||
-						response.status === 408 ||
-						response.status === 429
-					)
-						return { ok: false, reason: "network" };
-					if (error.code === "stale") return { ok: false, reason: "stale" };
-					if ([401, 403, 404].includes(response.status))
-						return { ok: false, reason: "denied" };
-					return { ok: false, reason: "invalid" };
+					const response = await send("sync&id=" + encodeURIComponent(op.id), {
+						method: "POST",
+						keepalive,
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ action: "sync", ...op }),
+					});
+					if (!response.ok)
+						return { ok: false, reason: await refusal(response) };
+					const result = await response.json();
+					adoptId(result.id);
+					return { ok: true, id: result.id, revision: result.revision };
 				} catch {
 					return { ok: false, reason: "network" };
+				}
+			},
+			present: async () => {
+				try {
+					const response = await send("session");
+					const reason = response.ok ? "" : await refusal(response);
+					return reason === "stale" || reason === "invalid" ? "denied" : reason;
+				} catch {
+					return "network";
 				}
 			},
 			store: () => {
@@ -247,6 +285,7 @@ function writer(root: HTMLElement, viewer: string) {
 		offline: ["cloud-off", "Offline"],
 		error: ["cloud-off", "Sync error"],
 	};
+	let away = false;
 	function showSync(value: SyncState, detail: string) {
 		const word = words[value][1];
 		for (const node of document.querySelectorAll<HTMLElement>(
@@ -260,13 +299,17 @@ function writer(root: HTMLElement, viewer: string) {
 			if (node instanceof HTMLButtonElement)
 				node.setAttribute("aria-label", "Draft sync · " + word);
 		}
-		byId("sync-caption").textContent =
-			detail ||
-			(value === "synced"
-				? "All draft changes are synced."
-				: value === "syncing"
-					? "Sending your latest edits."
-					: "Your latest edits are on this device.");
+		if (autosave.away) signedOut(byId("sync-caption"));
+		else
+			byId("sync-caption").textContent =
+				detail ||
+				(value === "synced"
+					? "All draft changes are synced."
+					: value === "syncing"
+						? "Sending your latest edits."
+						: "Your latest edits are on this device.");
+		if (away || autosave.away) notify("");
+		away = autosave.away;
 		byId<HTMLButtonElement>("sync-now").disabled = value === "synced";
 		if (value === "synced") delete root.dataset.unsynced;
 		else root.dataset.unsynced = "";
@@ -281,12 +324,8 @@ function writer(root: HTMLElement, viewer: string) {
 		data?: object,
 		query = "",
 	): Promise<T> {
-		const response = await fetch(
-			"/?view=write&action=" +
-				action +
-				"&id=" +
-				encodeURIComponent(state.id) +
-				query,
+		const response = await send(
+			action + "&id=" + encodeURIComponent(state.id) + query,
 			data instanceof FormData
 				? { method: "POST", body: data }
 				: data
@@ -298,6 +337,8 @@ function writer(root: HTMLElement, viewer: string) {
 					: {},
 		);
 		if (!response.ok) {
+			const reason = await refusal(response.clone());
+			if (reason === "signed-out" || reason === "other") autosave.halt(reason);
 			const error = await response.json().catch(() => ({}));
 			throw new Failure(
 				error.code ?? String(response.status),
@@ -319,9 +360,13 @@ function writer(root: HTMLElement, viewer: string) {
 			notify(error.message);
 			return;
 		}
+		if (autosave.away) {
+			notify("");
+			return;
+		}
 		notify(
 			error instanceof Failure &&
-				["401", "403", "unavailable", "404"].includes(error.code)
+				["403", "unavailable", "404"].includes(error.code)
 				? "Access lost. Your changes are still here."
 				: error instanceof Failure && error.code === "codec"
 					? "Choose an 8-bit RGB or RGBA PNG."
@@ -459,11 +504,12 @@ function writer(root: HTMLElement, viewer: string) {
 					element("pre", merged[key]),
 				);
 		}
+		answers.append(alertLine());
 		choice(
 			"Apply to my draft",
 			() => {
 				if (selected.size !== conflicts.length) {
-					answers.append(element("p", "Choose a version for each conflict."));
+					notify("Choose a version for each conflict.");
 					return;
 				}
 				dialog.close();
@@ -498,11 +544,13 @@ function writer(root: HTMLElement, viewer: string) {
 		if (composing) return false;
 		if (!(await autosave.flush())) {
 			notify(
-				autosave.halted === "denied"
-					? "Access lost. Your changes are still here."
-					: autosave.halted === "rejected" || autosave.halted === "stale"
-						? "Sync stopped. Use Sync now to try again."
-						: "Reconnect to continue. Your draft stays on this device.",
+				autosave.away
+					? ""
+					: autosave.halted === "denied"
+						? "Access lost. Your changes are still here."
+						: autosave.halted === "rejected" || autosave.halted === "stale"
+							? "Sync stopped. Use Sync now to try again."
+							: "Reconnect to continue. Your draft stays on this device.",
 			);
 			return false;
 		}
@@ -548,8 +596,6 @@ function writer(root: HTMLElement, viewer: string) {
 		nameLabel.append(name);
 		const notesLabel = element("label", "Notes ");
 		notesLabel.append(element("span", "(optional)"), notes);
-		const error = element("p");
-		error.setAttribute("role", "alert");
 		const submit = element("button", "Save checkpoint");
 		submit.type = "submit";
 		submit.className = "primary";
@@ -562,7 +608,7 @@ function writer(root: HTMLElement, viewer: string) {
 			nameLabel,
 			notesLabel,
 			element("p", "This won’t change the published post."),
-			error,
+			alertLine(),
 			submit,
 		);
 		answers.append(form);
@@ -586,12 +632,9 @@ function writer(root: HTMLElement, viewer: string) {
 			if (busy || !name.value.trim()) return;
 			busy = true;
 			submit.disabled = true;
-			error.textContent = "";
+			notify("");
 			try {
-				if (!(await settled())) {
-					error.textContent = byId("notice").textContent ?? "";
-					return;
-				}
+				if (!(await settled())) return;
 				const payload = JSON.stringify([
 					name.value,
 					notes.value,
@@ -617,7 +660,6 @@ function writer(root: HTMLElement, viewer: string) {
 				);
 			} catch (failure) {
 				report(failure);
-				error.textContent = byId("notice").textContent ?? "";
 			} finally {
 				busy = false;
 				submit.disabled = !name.value.trim();
@@ -664,6 +706,7 @@ function writer(root: HTMLElement, viewer: string) {
 					? "Uses the latest checkpoint as the published version."
 					: "This will also create one checkpoint in the post history.",
 			),
+			alertLine(),
 		);
 		let key = crypto.randomUUID(),
 			sent = "";
@@ -673,6 +716,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (busy) return;
 				busy = true;
 				confirm.disabled = true;
+				notify("");
 				try {
 					if (!(await settled())) return;
 					const payload = JSON.stringify([state.head, state.revision]);
@@ -716,6 +760,7 @@ function writer(root: HTMLElement, viewer: string) {
 					: "Your unpublished edits and history will stay intact.") +
 					" Comments will be visible again when you republish.",
 			),
+			alertLine(),
 		);
 		const confirm = choice(
 			"Move to draft",
@@ -723,6 +768,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (busy) return;
 				busy = true;
 				confirm.disabled = true;
+				notify("");
 				try {
 					await request("withdraw", { published: state.published });
 					dialog.close();
@@ -792,7 +838,10 @@ function writer(root: HTMLElement, viewer: string) {
 		if (open && headerStatus) {
 			const bounds = headerStatus.getBoundingClientRect();
 			syncPanel.style.top = bounds.bottom + 8 + "px";
-			syncPanel.style.right = Math.max(8, innerWidth - bounds.right) + "px";
+			// On a phone the button is far from the right edge.
+			const room = innerWidth - syncPanel.offsetWidth - 8;
+			syncPanel.style.right =
+				Math.max(8, Math.min(innerWidth - bounds.right, room)) + "px";
 			byId("sync-delay").focus();
 		}
 	}
@@ -904,6 +953,7 @@ function writer(root: HTMLElement, viewer: string) {
 	});
 
 	// Rendering of status, buttons and preview.
+	const showPreview = articlePreview(byId("paper"));
 	function status() {
 		byId("position").textContent =
 			(mode ? mode + " · " : "") + position(editor);
@@ -966,9 +1016,9 @@ function writer(root: HTMLElement, viewer: string) {
 				? "Your team sees the last published version until you update."
 				: "Your team sees this version.";
 		byId("mount").classList.toggle("empty", !current.body);
-		byId("count").textContent = current.body.length + " characters";
+		byId("count").textContent = characters(current.body);
 		status();
-		preview(byId("paper"), current);
+		showPreview(current);
 	}
 
 	// Editing events.
@@ -1000,7 +1050,16 @@ function writer(root: HTMLElement, viewer: string) {
 		return [Math.min(anchor, head), Math.max(anchor, head)] as const;
 	};
 	byId("heading").onclick = () => {
-		editor.insert("## ");
+		const { anchor, head } = editor.getSelection();
+		const text = editor.getText();
+		const line = text.slice(0, picked()[0]).lastIndexOf("\n") + 1;
+		const [, indent, mark = ""] =
+			/^([^\S\n]*)(#{1,6}(?:[^\S\n]+|$))?/m.exec(text.slice(line)) ?? [];
+		const from = line + (indent ?? "").length;
+		const moved = (at: number) => Math.max(from + 3, at + 3 - mark.length);
+		editor.replace(from, from + mark.length, "## ", {
+			selection: { anchor: moved(anchor), head: moved(head) },
+		});
 		editor.focus();
 	};
 	for (const [id, mark] of [
@@ -1029,7 +1088,15 @@ function writer(root: HTMLElement, viewer: string) {
 		editor.focus();
 	};
 	byId("code").onclick = () => {
-		editor.insert("\n\x60\x60\x60\n\n\x60\x60\x60\n");
+		const [from, to] = picked();
+		const text = editor.getText().slice(from, to);
+		// Longer than any fence inside, which would close the block.
+		const runs = (text.match(/\x60{3,}/g) ?? []).map((run) => run.length + 1);
+		const fence = "\x60".repeat(Math.max(3, ...runs));
+		const start = from + fence.length + 2;
+		editor.replace(from, to, `\n${fence}\n${text}\n${fence}\n`, {
+			selection: { anchor: start, head: start + text.length },
+		});
 		editor.focus();
 	};
 	for (const id of ["save", "quick"]) byId(id).onclick = () => openCheckpoint();
@@ -1063,8 +1130,14 @@ function writer(root: HTMLElement, viewer: string) {
 		return safe;
 	}
 	addEventListener("pagehide", () => void leave());
+	/** The member may have signed in again in another tab or window. */
+	const returned = () => {
+		if (autosave.away) void autosave.retryNow();
+	};
+	addEventListener("focus", returned);
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "hidden") leave();
+		else returned();
 	});
 	addEventListener("beforeunload", (event) => {
 		if ((!leave() && autosave.pending) || uploading) {
@@ -1227,6 +1300,7 @@ function writer(root: HTMLElement, viewer: string) {
 		answers.append(
 			element("p", "Upload an image, or choose an existing one. " + hint),
 			file,
+			alertLine(),
 		);
 		try {
 			const assets = await request<Asset[]>("assets");
