@@ -54,14 +54,17 @@
 		"themes": "node tests/themes.mjs && node tests/studio.mjs",
 		"sites": "node scripts/sites.mjs",
 		"sites:browser": "node tests/sites-browser.mjs",
-		"test": "node --test tests/foundation.test.mjs tests/fixtures.test.mjs tests/sites.test.mjs",
-		"test:git-acceptance": "node --test tests/git-acceptance.test.mjs",
+		"test": "node --test \"tests/*.test.mjs\"",
 		"boundary": "node scripts/boundary.mjs",
-		"browser": "node tests/browser.mjs && node tests/site-gate-browser.mjs && node tests/mail-browser.mjs && node tests/writing.mjs && node tests/pictures-browser.mjs && node tests/history.mjs && node tests/comments.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/theme-picker.mjs && node tests/notation-browser.mjs && node tests/transitions.mjs && node tests/search-browser.mjs && node tests/cached-assets-browser.mjs && node tests/git-history-browser.mjs",
+		"browser": "pnpm browser:writing && pnpm browser:screens && pnpm browser:motion",
+		"browser:writing": "node tests/browser.mjs && node tests/writing.mjs && node tests/pictures-browser.mjs && node tests/history.mjs && node tests/comments.mjs",
+		"browser:screens": "node tests/site-gate-browser.mjs && node tests/mail-browser.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/theme-picker.mjs && node tests/notation-browser.mjs",
+		"browser:motion": "node tests/transitions.mjs && node tests/search-browser.mjs && node tests/cached-assets-browser.mjs && node tests/git-history-browser.mjs",
 		"visual": "node tests/visual/run.mjs",
 		"visual:update": "node tests/visual/run.mjs --update",
 		"visual:container": "bash tests/visual/container.sh",
 		"gallery": "node scripts/gallery/build.mjs",
-		"verify": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run themes && pnpm run sites && pnpm run sites:browser && pnpm test && pnpm boundary && pnpm dry-run && pnpm browser"
+		"verify": "pnpm verify:checks && pnpm test && pnpm browser",
+		"verify:checks": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run themes && pnpm run sites && pnpm run sites:browser && pnpm boundary && pnpm dry-run"
 	}
 }
