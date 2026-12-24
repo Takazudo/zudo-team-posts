@@ -1,24 +1,29 @@
-# First-publication notification simulation
+# Simulate Slack notifications
 
-This implementation has no Slack client, token, webhook, scheduler or external destination. Use only a disposable local installation with synthetic content. The two channel choices are fixture keys. A missing policy is off. The consumer and settings writes are restricted to the loopback test host.
+zudo-team-posts can record one notification for the first publication of a post, but nothing sends it to Slack yet. There is no Slack client, token or webhook. This simulation shows what a message would contain and how failures are handled. It works only on the loopback address `127.0.0.1` and with synthetic content.
 
-## Check the settings and event
+## Try it
 
-1. Build with `pnpm build`. Run `node --test tests/notifications.test.mjs` against fresh local bindings. Run `node tests/notifications-browser.mjs` with Playwright Chromium available to exercise the packaged admin UI. Test screenshots stay in `dist/evidence`.
-2. As a synthetic administrator, open Account → Team settings → Slack notifications. A member must have no navigation entry and must receive a denial from both the team and notification views. Verify that the disclosure appears before enablement. Refresh the sample after changing the author filter, destination or length.
-3. Enable the simulation and publish a synthetic first revision. The article transaction records at most one event. Saving a draft, updating, changing a profile or replaying the request must add none. No transport runs on save. History shows the most recent 20 events.
-4. In a test harness, call `simulateNext(env, sink)` with a `FakeNotifications` instance and a scripted outcome list. Use a synthetic timestamp for an accepted result. Inspect the in-memory messages and confirm the first revision, immutable origin, approved destination, sign-in link and no mention expansion, markup, unfurls or media. Discard the messages with the fixture.
+1. Run `pnpm build`, then `pnpm dev:fixture`. The fixture turns notifications on, delivers due events to a fake sink and shows each message on the quick sign-in page.
+2. Sign in as the administrator and open Team settings → Slack notifications to change the author filter, channel or excerpt length. Members can't open this page.
+3. Publish a new post. It records one event. Drafts, updates and publishing again record none.
 
-## Interpret history
+The page lists the latest 20 events. To stop, turn off Notify Slack and save. Events that were waiting are then suppressed, and so are events recorded under earlier settings.
 
-P1 migration 0003 already supplies the policy version, frozen event and unique post key. This simulation requires no new migration. A conditional update claims one due row. While sending, retry_at is the lease deadline in Unix seconds. The attempt number fences completion. Before formatting, the consumer checks current publication, author membership, origin, channel, excerpt and policy version. Settings changes invalidate earlier pending events when consumed.
+`node --test tests/notifications.test.mjs` checks the rules and `node tests/notifications-browser.mjs` checks the page. In your own test, call `simulateNext(env, sink)` with a `FakeNotifications` instance that holds the results you want to try.
 
-| Status | Action |
+## What a message contains
+
+The first published version of the post, its author, an excerpt and a link that asks for sign-in. Mentions, markup, link previews and images are left out, because the channel may have readers who can't open the post.
+
+## What a status means
+
+| Status | Meaning |
 | --- | --- |
-| pending | Wait for the due time. Only a definite rate limit permits retry, at most three attempts and at most one hour of requested delay each. |
-| sending | Leave the active lease alone. After 60 seconds a subsequent consumer marks it unknown. |
-| unknown | Stop. Never enqueue another copy. Only with a matching synthetic receipt, use the server helper `reconcileSimulation(env, post, attempt, timestamp)`. A stale attempt or repeated reconciliation fails. |
-| simulated plus timestamp | Compare with the scripted receipt. This records no real delivery. |
-| rejected, exhausted or suppressed | Keep terminal. Review the fixture policy, membership and scripted response before starting a separate scenario. |
+| pending | Waiting. After a rate limit it is tried again, at most three times in all and never after a requested wait of more than an hour. |
+| sending | Being sent. After 60 seconds without a result it becomes unknown. |
+| unknown | The message may have arrived, so it is never sent again. `reconcileSimulation(env, post, attempt, timestamp)` marks it as sent when a receipt proves it. |
+| simulated | Accepted by the fake sink. Nothing was really delivered. |
+| rejected, exhausted, suppressed | Final. The sink refused it, the tries ran out, or the post, author or settings no longer allow it. |
 
-To disable the simulation, turn off Notify Slack and save. History retains the original synthetic channel label. Pending retries display their scheduled time in UTC. Removed destinations display a generic label. Share only redacted status counts and synthetic test evidence. Live configuration, operator approval and any delivery verification are separate work.
+A real delivery would need the same rules, a private channel and its own approval.
