@@ -1,7 +1,44 @@
 # @takazudo/zudo-team-posts
 
-Runtime 0.14.0 for create-zudo-team-posts 0.14.0, Node 26.15.0 and ZFB 10.1.0 on Linux x64. Original runtime code is MIT licensed. Retain LICENSE and NOTICE.txt when redistributing. The latter preserves Lucide (ISC), Feather (MIT) and Inter (SIL OFL 1.1) notices. The theme fonts in team-fonts/ are under the same license; keep their OFL.txt beside them. The fonts remain under OFL. Preserve the embedded editor licenses in dist/writerbundle.js, including the BSD terms for diff. Third-party assets and dependencies retain their own terms. No trademark rights are granted.
+The runtime of zudo-team-posts, a private team blog where people and AI write together. It runs as a Cloudflare Worker with D1 and R2.
 
-Use the paired initializer for a private host. Import UI from the root, Worker handlers from `./server`, route generation from `./routes` and styles from `./panel.css`. Keep server code and local secrets out of static assets. Back up state before applying the paired migration ledger through 0008. Test restoration separately.
+- [Demo](https://zudo-team-posts-demo.zudolab.dev)
+- [Documentation](https://zudo-team-posts.zudolab.dev)
+- [Source code](https://github.com/Takazudo/zudo-team-posts)
 
-Public reading starts disabled. When an administrator turns it on, everyone can read every published post and its images at `/`. While it is off, signed-out visitors see only a sign-in page. Serve guest routes dynamically without shared caches. Keep media storage private.
+## Start
+
+Don't install this package by hand. The initializer creates a project that uses it:
+
+```sh
+npm create zudo-team-posts@latest my-team
+```
+
+Version 0.14.0 pairs with create-zudo-team-posts 0.14.0. It needs Node 26.15.0 and ZFB 10.1.0 on Linux x64.
+
+## Upgrade
+
+Read the [changelog](https://github.com/Takazudo/zudo-team-posts/blob/main/packages/zudo-team-posts/CHANGELOG.md), then follow the upgrade steps in your project's README. Back up the database and the images first.
+
+## Entry points
+
+| Import | Use |
+| --- | --- |
+| `@takazudo/zudo-team-posts` | UI components |
+| `/server` | Request handling in the Worker |
+| `/routes` | Source of the host's route files |
+| `/delivery` | Optional [Git history](https://zudo-team-posts.zudolab.dev/setup#optional-git-history) |
+| `/panel.css` | Styles |
+| `/migrations/*` | SQL for the database |
+
+Keep server code and secrets out of static assets. Serve pages without shared caches and keep the image bucket private, because public reading can be turned off at any time.
+
+## License
+
+The original code is MIT licensed. When you redistribute it, keep these notices:
+
+- LICENSE and NOTICE.txt, which covers Lucide (ISC), Feather (MIT) and Inter (SIL OFL 1.1).
+- OFL.txt beside the theme fonts in team-fonts/, which are under the SIL OFL 1.1 too.
+- The editor licenses inside dist/writerbundle.js, including the BSD terms for diff.
+
+Other dependencies and assets keep their own terms. No trademark rights are granted.

@@ -2,7 +2,7 @@ import type { Bindings } from "./auth.js";
 import { ArticleError } from "./content.js";
 
 /**
- * Capture side of the optional Git checkpoint history (docs/git-history-design.md).
+ * Capture side of the optional Git checkpoint history (docs/history.md).
  * The serialization below must stay byte-compatible with `canonicalJson`,
  * `sha256Hex` and `SnapshotManifestV1` of @takazudo/zudo-artifacts-store, whose
  * delivery runner re-verifies `snapshotDigest`; the conformance vectors in
