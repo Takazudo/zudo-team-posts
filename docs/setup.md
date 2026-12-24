@@ -81,7 +81,7 @@ An isolated installation needs these additional Worker bindings. The local runne
 | BOOTSTRAP_EMAIL | Intended first administrator's verified mailbox. Remove after enrollment. The installation record prevents a second bootstrap. |
 | MAIL | Private service binding accepting POST at `https://mail.internal/code` with JSON fields `email`, `code`, `origin`, `subject`, `text` and `html`. Send the subject, text and HTML to that mailbox unchanged, because administrators see exactly this mail in the app. Return 2xx on acceptance. Do not log the payload. See [Code emails](#code-emails). |
 
-Verify the sender, mailbox delivery, TLS, secure cookies and sign-out in the isolated environment before rollout. Sign-in and first-administrator codes expire after 15 minutes, invitations after 7 days, with a one-minute resend interval while pending. Retry sign-in after a missed bootstrap message. An administrator must resend a missed invitation. Use isolated resources and enforce delivery quotas.
+Verify the sender, mailbox delivery, TLS, secure cookies and sign-out in the isolated environment before rollout. Sign-in and first-administrator codes expire after 15 minutes, invitations after 7 days, with a one-minute resend interval while pending. After three unused sign-in codes within an hour, an address gets the next one when the last has expired. The page never says whether a mail went out, but the Worker's log shows when the mail service refuses one. Retry sign-in after a missed bootstrap message. An administrator must resend a missed invitation. Use isolated resources and enforce delivery quotas.
 
 ### Code emails
 
