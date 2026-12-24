@@ -1718,6 +1718,10 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	white-space: nowrap;
 	color: var(--sub);
 }
+.tp[data-reader] .account :is(em, p) > time {
+	font: inherit;
+	color: inherit;
+}
 .tp[data-reader] .posts .line.push {
 	margin: 0 0 0 auto;
 	gap: 8px;
