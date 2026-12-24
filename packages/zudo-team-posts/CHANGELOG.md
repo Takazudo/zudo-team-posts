@@ -1,5 +1,7 @@
 # Unreleased
 
+Pages open faster for signed-in members. A page waits for the database four to six times in a row, where the feed waited 24 times and a post 33 times.
+
 The package now lists its migrations: `import { migrations } from "@takazudo/zudo-team-posts/migrations"` gives each `id`, `up` and `down` file and `checksum` in order. A host that applies this list needs no edit when a later version adds a migration. A host with its own list keeps working and adds new entries by hand as before.
 
 # 0.14.0

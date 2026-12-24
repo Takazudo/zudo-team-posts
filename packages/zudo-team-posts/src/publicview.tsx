@@ -28,7 +28,7 @@ import {
 	type Topics,
 } from "./query.js";
 import { SearchField, SearchPanel, searchResults } from "./search.js";
-import { type Frame, problemPage } from "./shell.js";
+import { type PendingFrame, problemPage } from "./shell.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
 import { articleView } from "./view.js";
 import { navigationHash, searchHash } from "./writerbundle.js";
@@ -41,7 +41,7 @@ export async function publicSettings(
 	request: Request,
 	env: Bindings,
 	me: Identity,
-	shell: Frame,
+	shell: PendingFrame,
 ) {
 	if (me.role !== "admin") return new Response(null, { status: 403 });
 	const error = (status: number) =>

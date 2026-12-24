@@ -18,7 +18,13 @@ import { memberMedia } from "./media.js";
 import { notificationSettings } from "./notificationview.js";
 import { released } from "./publication.js";
 import { publicSettings } from "./publicview.js";
-import { creation, type Frame, memberFrame, problemPage } from "./shell.js";
+import {
+	creation,
+	type Frame,
+	memberFrame,
+	type PendingFrame,
+	problemPage,
+} from "./shell.js";
 import { commentRequest, inboxRequest } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
@@ -172,8 +178,9 @@ export async function articlePage(
 		params = url.searchParams;
 	const view = params.get("view"),
 		id = params.get("id") ?? "";
-	const api = memberArticles(env, request),
-		media = memberMedia(env, request);
+	const api = memberArticles(env, request, me),
+		media = memberMedia(env, request, undefined, me),
+		lifecycle = memberLifecycle(env, request, me);
 	const link = (key: string, value: string) => {
 		const q = new URLSearchParams(params);
 		q.delete("cursor");
@@ -183,7 +190,11 @@ export async function articlePage(
 	};
 	const teammate =
 		view === "profile" && id === me.id && params.get("as") === "team";
-	const framed = () => memberFrame(request, env, me, view ?? "feed", teammate);
+	let framing: ReturnType<typeof memberFrame> | undefined;
+	const framed = () => {
+		framing ??= memberFrame(request, env, me, view ?? "feed", teammate);
+		return framing;
+	};
 	// A refusal still answers when the frame itself cannot be read.
 	const refusalFrame = async () =>
 		(await framed().catch(() => undefined))?.render;
@@ -302,17 +313,26 @@ export async function articlePage(
 		}
 		if (view === "typography" || view === "font") return typeAsset(view);
 		if (view === "media") return await media.get(id);
-		const { open, collections, render } = await framed();
+		// The frame reads its data while the content reads its own. A failure
+		// surfaces where the frame is used, so nothing is left unhandled here.
+		const frame = framed();
+		frame.catch(() => {});
 		const own = me.id === id && !teammate;
 		const visible = <T extends { shared: number }>(rows: T[]) =>
 			teammate ? rows.filter((row) => row.shared) : rows;
 		// A refused no-JS comment re-renders the post with its text at the failure status.
-		const shell: Frame = (inside, options) =>
-			render(inside, { status: rejected?.status, ...options });
+		const shell: PendingFrame = async (inside, options) =>
+			(await frame).render(inside, { status: rejected?.status, ...options });
 		if (inbox) return await inboxRequest(request, env, me, shell);
 		if (view === "write")
 			return shell(
-				await writingView(api, memberLifecycle(env, request), id, me, open),
+				await writingView(
+					api,
+					lifecycle,
+					id,
+					me,
+					frame.then(({ open }) => open),
+				),
 			);
 		if (view === "settings")
 			return shell(
@@ -338,7 +358,7 @@ export async function articlePage(
 			const requested = params.get("filter");
 			const filter: PostFilter =
 				requested === "drafts" || requested === "published" ? requested : "all";
-			const list = await memberLifecycle(env, request).posts(
+			const list = await lifecycle.posts(
 				filter,
 				params.get("cursor") ?? "",
 			);
@@ -550,24 +570,22 @@ export async function articlePage(
 		}
 		if (view === "post") {
 			const version = params.get("revision");
-			const p = await api.read(id, version ? Number(version) : undefined);
-			const shown = await env.DB.prepare(
-				"SELECT 1 FROM " + released + " WHERE p.id=? AND v.version=?",
-			)
-				.bind(id, p.version)
-				.first();
-			const { content, outline } = articleView(p.body);
-			const history = await api.history(id);
-			const discussion =
-				!version &&
-				!!(await env.DB.prepare(
-					"SELECT 1 FROM tp_posts WHERE id=? AND published IS NOT NULL",
+			const [p, state, history, comments] = await Promise.all([
+				api.read(id, version ? Number(version) : undefined),
+				env.DB.prepare(
+					`SELECT EXISTS(SELECT 1 FROM ${released} WHERE p.id=?1 AND (?2 IS NULL OR v.version=?2)) shown,
+ EXISTS(SELECT 1 FROM tp_posts WHERE id=?1 AND published IS NOT NULL) live`,
 				)
-					.bind(id)
-					.first());
-			const thread = discussion
-				? await memberLifecycle(env, request).comments(id)
-				: [];
+					.bind(id, version ? Number(version) : null)
+					.first<{ shown: number; live: number }>(),
+				api.history(id),
+				version ? [] : lifecycle.comments(id),
+			]);
+			const { collections } = await frame;
+			const shown = !!state?.shown;
+			const discussion = !version && !!state?.live;
+			const thread = discussion ? comments : [];
+			const { content, outline } = articleView(p.body);
 			return shell(
 				<>
 					<div class="reading">
@@ -736,13 +754,15 @@ export async function articlePage(
 				),
 			});
 		}
-		const profile = view === "profile" ? await api.profile(id) : null;
-		const collection = view === "collection" ? await api.collection(id) : null;
-		const team =
-			profile || collection
+		const one = view === "profile" || view === "collection";
+		const searching = view === "feed" && !!q.trim();
+		// A missing profile or collection refuses the page, whatever its feed says.
+		const [profile, collection, team, feed] = await Promise.all([
+			view === "profile" ? api.profile(id) : null,
+			view === "collection" ? api.collection(id) : null,
+			one
 				? null
-				: (
-						await env.DB.prepare(`SELECT u.name,m.id,m.avatar,count(*) OVER() total,
+				: env.DB.prepare(`SELECT u.name,m.id,m.avatar,count(*) OVER() total,
    (SELECT COUNT(DISTINCT p.companion) FROM tp_posts p JOIN tp_members a ON a.id=p.owner WHERE a.role!='revoked' AND p.published IS NOT NULL) agents
     FROM tp_members m JOIN user u USING(id) WHERE m.role!='revoked' AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked') ORDER BY m.id=? DESC,u.name,m.id LIMIT 5`)
 							.bind(me.id, me.id)
@@ -753,15 +773,15 @@ export async function articlePage(
 								total: number;
 								agents: number;
 							}>()
-					).results;
-		const searching = view === "feed" && !!q.trim();
-		const feed = await api.feed({
-			...filters,
-			owner: profile?.id,
-			collection: collection?.id,
-			starred: view === "starred",
-			...(profile && { kind: "human" }),
-		});
+							.then(({ results }) => results),
+			api.feed({
+				...filters,
+				owner: view === "profile" ? id : undefined,
+				collection: view === "collection" ? id : undefined,
+				starred: view === "starred",
+				...(view === "profile" && { kind: "human" }),
+			}),
+		]);
 		const talk = await commentCounts(
 			env,
 			me.id,

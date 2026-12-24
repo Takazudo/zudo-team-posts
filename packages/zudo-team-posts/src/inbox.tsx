@@ -50,9 +50,13 @@ export function Bell({ unread }: { unread: number }) {
 }
 
 /** Unread count for the header. Any failure shows no badge rather than an error. */
-export async function unreadCount(env: Bindings, request: Request) {
+export async function unreadCount(
+	env: Bindings,
+	request: Request,
+	me: Identity,
+) {
 	try {
-		return await memberLifecycle(env, request).unread();
+		return await memberLifecycle(env, request, me).unread();
 	} catch {
 		return 0;
 	}
@@ -274,11 +278,13 @@ export async function inboxRequest(
 	request: Request,
 	env: Bindings,
 	me: Identity,
-	shell: (inside: Parameters<typeof renderToString>[0]) => Response,
+	shell: (
+		inside: Parameters<typeof renderToString>[0],
+	) => Response | Promise<Response>,
 ) {
 	const url = new URL(request.url),
 		params = url.searchParams;
-	const lifecycle = memberLifecycle(env, request);
+	const lifecycle = memberLifecycle(env, request, me);
 	const asset = params.get("asset");
 	if (request.method === "GET" && asset)
 		return asset === "inbox" || asset === "comment"

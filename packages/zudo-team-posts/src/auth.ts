@@ -126,6 +126,9 @@ export function authOptions(env: Bindings) {
 			disableSessionRefresh: true,
 			cookieCache: { enabled: false },
 		},
+		// Every request builds this anew, and the check reads the whole database
+		// schema. /ready already verifies it by the migration checksums.
+		advanced: { database: { validateSchema: false } },
 	};
 }
 export function auth(env: Bindings, verifiedEmail?: string) {
@@ -162,6 +165,17 @@ export async function identity(request: Request, env: Bindings) {
  WHERE m.id=? AND m.role IN ('admin','member')`)
 		.bind(result.user.id)
 		.first<Identity>();
+}
+/**
+ * The member behind a page that already asked who is signed in. Only a GET may
+ * reuse `known`, which must come from the same request; a write asks again.
+ */
+export async function viewer(
+	request: Request,
+	env: Bindings,
+	known?: Identity,
+) {
+	return known && request.method === "GET" ? known : identity(request, env);
 }
 const hash = async (value: string) =>
 	Array.from(

@@ -36,9 +36,9 @@ export async function writingRequest(
 ) {
 	const url = new URL(request.url),
 		id = url.searchParams.get("id") ?? "";
-	const api = memberArticles(env, request),
-		media = memberMedia(env, request),
-		lifecycle = memberLifecycle(env, request);
+	const api = memberArticles(env, request, me),
+		media = memberMedia(env, request, undefined, me),
+		lifecycle = memberLifecycle(env, request, me);
 	try {
 		if (request.method === "GET") {
 			switch (url.searchParams.get("action")) {
@@ -472,22 +472,24 @@ export async function writingView(
 	lifecycle: Lifecycle,
 	id: string,
 	me: Identity,
-	open: boolean,
+	publicTeam: Promise<boolean>,
 ) {
-	const initial = id
-		? await editingState(lifecycle, api, id)
-		: {
-				id: "",
-				owner: me.id,
-				head: 0,
-				base: 0,
-				revision: 0,
-				published: null,
-				coEditors: [] as { id: string; name: string }[],
-				fields: blankFields,
-				publishedFields: null,
-				headFields: null,
-			};
+	const blank = {
+		id: "",
+		owner: me.id,
+		head: 0,
+		base: 0,
+		revision: 0,
+		published: null,
+		coEditors: [] as { id: string; name: string }[],
+		fields: blankFields,
+		publishedFields: null,
+		headFields: null,
+	};
+	const [initial, open] = await Promise.all([
+		id ? editingState(lifecycle, api, id) : blank,
+		publicTeam,
+	]);
 	const live = initial.published !== null;
 	return (
 		<>

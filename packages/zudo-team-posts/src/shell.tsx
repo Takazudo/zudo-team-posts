@@ -28,6 +28,12 @@ export type FrameOptions = {
 /** Puts content into the member frame and answers with the whole page. */
 export type Frame = (content: Content, options?: FrameOptions) => Response;
 
+/** The same, for content that is ready before the frame has read its own data. */
+export type PendingFrame = (
+	content: Content,
+	options?: FrameOptions,
+) => Promise<Response>;
+
 /** The policy of private pages; `scripts` are the hashes a page may run. */
 export function pagePolicy(...scripts: string[]) {
 	return (
@@ -76,8 +82,8 @@ export async function memberFrame(
 	teammate = false,
 ) {
 	const [mine, unread, open, reader] = await Promise.all([
-		memberArticles(env, request).profile(me.id),
-		unreadCount(env, request),
+		memberArticles(env, request, me).profile(me.id),
+		unreadCount(env, request, me),
 		publicReading(env),
 		integrity(),
 	]);
@@ -314,8 +320,8 @@ export const plainFrame: Frame = (content, { status = 200 } = {}) =>
 	);
 
 /** A refusal inside the frame, or on a plain page when there is no frame. */
-export function problemPage(
-	frame: Frame | undefined,
+export function problemPage<Page extends Response | Promise<Response>>(
+	frame: ((content: Content, options?: FrameOptions) => Page) | undefined,
 	status: number,
 	title: string,
 	message: string,

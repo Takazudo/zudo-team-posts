@@ -61,6 +61,7 @@ import {
 	redeem,
 	sameOrigin,
 	validEmail,
+	viewer,
 } from "./auth.js";
 import { invitationLanguage, maskedCode, requestLanguage } from "./mail.js";
 import { invitationMails, mailDocument } from "./mailview.js";
@@ -128,9 +129,18 @@ export async function withMember(
 	required: "member" | "admin",
 	load: (member: Identity) => Promise<Response>,
 ) {
+	return asMember(request, env, required, load);
+}
+async function asMember(
+	request: Request,
+	env: Bindings,
+	required: "member" | "admin",
+	load: (member: Identity) => Promise<Response>,
+	known?: Identity,
+) {
 	try {
 		if (!sameOrigin(request, env)) return reply(403);
-		const me = await identity(request, env);
+		const me = await viewer(request, env, known);
 		if (!me) {
 			if (
 				request.method === "GET" &&
@@ -182,21 +192,6 @@ async function renderAccount(
 ) {
 	const url = new URL(request.url);
 	const me = error === "code" ? null : await identity(request, env);
-	const list =
-		me?.role === "admin" &&
-		request.method === "GET" &&
-		url.searchParams.get("section") === "invitations"
-			? await invitations(env.DB, url, me.id)
-			: undefined;
-	const members =
-		me?.role === "admin" && !list && status < 409
-			? (
-					await env.DB.prepare(
-						"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
-					).all<MemberRow>()
-				).results
-			: [];
-
 	const custom =
 		views.account && views.account !== teamViews.account
 			? views.account
@@ -206,11 +201,30 @@ async function renderAccount(
 		/(?:^|;\s*)tp-invitation=(accepted|cancelled)(?:;|$)/.exec(
 			request.headers.get("Cookie") ?? "",
 		)?.[1];
+	const admin = me?.role === "admin" ? me : undefined;
+	const listing =
+		request.method === "GET" &&
+		url.searchParams.get("section") === "invitations";
+	const [list, members, mails, google, frame] = await Promise.all([
+		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
+		admin && !listing && status < 409
+			? env.DB.prepare(
+					"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
+				)
+					.all<MemberRow>()
+					.then(({ results }) => results)
+			: [],
+		admin ? invitationMails(request, env, admin) : undefined,
+		googleEnabled(env) ? googleStatus(env, me) : undefined,
+		me && !custom
+			? memberFrame(request, env, me, "account").catch(() => undefined)
+			: undefined,
+	]);
 	const props: AccountProps = {
 		viewer: me,
-		...(googleEnabled(env)
+		...(google
 			? {
-					google: await googleStatus(env, me),
+					google,
 					googleError: url.searchParams.get("google") === "failed",
 				}
 			: {}),
@@ -219,10 +233,7 @@ async function renderAccount(
 		siteGate: siteGateEnabled(env),
 		sent: !me && !error && url.searchParams.has("sent"),
 		invitations: list,
-		mails:
-			me?.role === "admin"
-				? await invitationMails(request, env, me)
-				: undefined,
+		mails,
 		invitationCancelled: me?.role === "admin" && notice === "cancelled",
 		invitationAccepted: me?.role === "admin" && notice === "accepted",
 		feedback: error
@@ -238,10 +249,6 @@ async function renderAccount(
 				}
 			: null,
 	};
-	const frame =
-		me && !custom
-			? await memberFrame(request, env, me, "account").catch(() => undefined)
-			: undefined;
 	let response =
 		me && frame
 			? frame.render(accountSettings(props, me), { status })
@@ -498,9 +505,11 @@ async function route_(
 		if (route !== "home") return reply(404);
 		const url = new URL(request.url);
 		let view = url.searchParams.get("view");
+		let known: Identity | undefined;
 		const feedHome = !views.home || views.home === teamViews.home;
 		if (view === null && request.method === "GET" && feedHome) {
-			if (await identity(request, env)) {
+			known = (await identity(request, env)) ?? undefined;
+			if (known) {
 				view = "feed";
 				url.searchParams.set("view", view);
 				request = new Request(url, request);
@@ -537,8 +546,12 @@ async function route_(
 				view === "public" || view === "team" || view === "slack"
 					? "admin"
 					: "member";
-			return await withMember(request, env, required, (me) =>
-				articlePage(request, env, me),
+			return await asMember(
+				request,
+				env,
+				required,
+				(me) => articlePage(request, env, me),
+				known,
 			);
 		}
 		if (request.method !== "GET") return reply(405);
