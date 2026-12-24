@@ -299,7 +299,7 @@ try {
 	await actual.getByRole("button", { name: "Filter" }).click();
 	await actual.waitForURL(/status=cancelled/);
 	assert.equal(await actual.locator(".inv-item").count(), 1);
-	await actual.getByRole("link", { name: "Members", exact: true }).click();
+	await actual.locator("main").getByRole("link", { name: "Members", exact: true }).click();
 	const row = actual
 		.locator("#members .box > .line")
 		.filter({ hasText: "reader@example.test" });
@@ -332,11 +332,15 @@ try {
 		await handover
 			.getByRole("radio")
 			.first()
-			.evaluate((el) => el === document.activeElement && el.checked),
+			.evaluate((el) => el === document.activeElement && !el.checked),
 	);
 	await actual.keyboard.press("Escape");
 	assert.ok(await transfer.evaluate((el) => el === document.activeElement));
 	await actual.keyboard.press("Enter");
+	// A second Enter must not hand the role to whoever is listed first.
+	await actual.keyboard.press("Enter");
+	assert.ok(await handover.isVisible());
+	await actual.keyboard.press("Space");
 	await handover.getByRole("button", { name: "Transfer admin" }).click();
 	await actual.waitForURL(/changed=/);
 	await actual.getByText(/is now the administrator\. You are a member\./).waitFor();

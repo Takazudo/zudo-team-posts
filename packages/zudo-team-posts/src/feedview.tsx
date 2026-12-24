@@ -91,28 +91,19 @@ export function clearSearch(action: string, params: URLSearchParams) {
 	for (const name of ["q", "cursor", "layout"]) rest.delete(name);
 	return action + (rest.size ? "?" + rest : "");
 }
-export function FeedControls({
+/** The sort and layout controls of a list of posts. */
+function ListControls({
 	action,
 	params,
-	title,
-	clear,
 	stars = true,
 }: {
 	action: string;
 	params: URLSearchParams;
-	title: string;
-	/** Set on search results: where the visitor leaves them. */
-	clear?: string;
 	stars?: boolean;
 }) {
 	const sort = params.get("sort");
 	return (
-		<FeedToolbar title={title} main={!!clear}>
-			{clear && (
-				<a class="clear-search" href={clear}>
-					Clear search
-				</a>
-			)}
+		<>
 			<form class="push sort" action={action}>
 				{Array.from(params)
 					.filter(([k]) =>
@@ -163,7 +154,79 @@ export function FeedControls({
 					</button>
 				))}
 			</fieldset>
+		</>
+	);
+}
+export function FeedControls({
+	action,
+	params,
+	title,
+	clear,
+	stars = true,
+}: {
+	action: string;
+	params: URLSearchParams;
+	title: string;
+	/** Set on search results: where the visitor leaves them. */
+	clear?: string;
+	stars?: boolean;
+}) {
+	return (
+		<FeedToolbar title={title} main={!!clear}>
+			{clear && (
+				<a class="clear-search" href={clear}>
+					Clear search
+				</a>
+			)}
+			<ListControls action={action} params={params} stars={stars} />
 		</FeedToolbar>
+	);
+}
+/** The heading of the Starred page. Without `total` it has no controls. */
+export function StarredHeading({
+	params,
+	total,
+}: {
+	params: URLSearchParams;
+	total?: number;
+}) {
+	return (
+		<div class="page-head">
+			<span class="tile" aria-hidden="true">
+				<Icon name="star" />
+			</span>
+			<div class="words">
+				<h1>
+					Starred{!!total && <> <small>{total}</small></>}
+				</h1>
+				<p>Posts you want to find again. Only you see this list.</p>
+			</div>
+			{!!total && (
+				<div class="line toolbar">
+					<ListControls action="/" params={params} />
+				</div>
+			)}
+		</div>
+	);
+}
+/** What the Starred page says before the first star. */
+export function StarredEmpty() {
+	return (
+		<div class="starred-empty">
+			<div class="sample" aria-hidden="true">
+				<i />
+				<i />
+				<i />
+				<span>
+					<Icon name="star" /> 1
+				</span>
+			</div>
+			<h2>No starred posts yet</h2>
+			<p>Press the star on a post to keep it here. Only you see this list.</p>
+			<a class="outlined" href="/?view=feed">
+				Open the team feed
+			</a>
+		</div>
 	);
 }
 export function FeedFilters({

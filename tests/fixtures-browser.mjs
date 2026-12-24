@@ -57,7 +57,7 @@ try {
 
 	const member = await contexts.member.newPage();
 	await member.goto(origin + "/");
-	assert.ok(await member.getByRole("link", { name: "New post" }).isVisible());
+	assert.ok(await member.getByRole("banner").getByRole("link", { name: "New post" }).isVisible());
 	await member.screenshot({ path: "dist/evidence/fixture-member-home.png" });
 	console.log(
 		"Fixture contexts, quick sign-in, sign-out isolation and guest reading passed",

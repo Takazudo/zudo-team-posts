@@ -1,0 +1,333 @@
+// What surrounds every page: the focus outline in the menu and the footer.
+// Also the Starred page, whose heading takes the place of the team's.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright";
+import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
+import { signedIn, visualFixture } from "./visual/fixture.mjs";
+
+const fixture = await visualFixture();
+const browser = await chromium.launch({
+	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+});
+const { paths, mf } = fixture;
+const { origin } = fixture.url;
+const problems = [];
+
+async function open(who, path, options = {}) {
+	const context = await signedIn(browser, fixture.url, fixture.cookies[who], {
+		reducedMotion: "reduce",
+		locale: "en-US",
+		viewport: { width: 1280, height: 900 },
+		...options,
+	});
+	const page = await context.newPage();
+	page.setDefaultTimeout(5000);
+	page.on("pageerror", (error) => problems.push(error.message));
+	await page.goto(origin + path);
+	await page.waitForLoadState("networkidle");
+	return page;
+}
+const footer = (page) => page.getByRole("contentinfo");
+const heading = (page) => page.getByRole("heading", { level: 1 }).innerText();
+const rows = (page) => page.locator(".posts > article").count();
+
+/** Focuses each control of a menu and lists the outlines its scroller cuts off. */
+const outlines = (page, menu) =>
+	page.locator(menu).evaluate((nav) => {
+		const controls = Array.from(
+			nav.querySelectorAll("a, button, summary"),
+		).filter((node) => node.checkVisibility());
+		const box = nav.getBoundingClientRect();
+		// A control that has the focus from a click would keep it without a ring.
+		document.activeElement.blur();
+		const cut = controls.filter((node) => {
+			node.focus({ focusVisible: true });
+			const style = getComputedStyle(node);
+			const width = Number.parseFloat(style.outlineWidth);
+			if (style.outlineStyle === "none" || width < 2) return true;
+			const reach = width + Number.parseFloat(style.outlineOffset);
+			const { left, right, top, bottom } = node.getBoundingClientRect();
+			return (
+				left - reach < box.left ||
+				right + reach > box.left + nav.clientWidth ||
+				top - reach < box.top ||
+				bottom + reach > box.top + nav.clientHeight
+			);
+		});
+		return {
+			controls: controls.length,
+			scrolls: nav.scrollHeight > nav.clientHeight,
+			cut: cut.map((node) => node.textContent.trim() || node.ariaLabel),
+		};
+	});
+
+const tests = {
+	async "the menu shows the whole focus outline"() {
+		// The low window makes the menu scroll.
+		for (const height of [900, 330]) {
+			const page = await open("admin", paths.feed, {
+				viewport: { width: 1280, height },
+			});
+			const wide = await outlines(page, ".rail nav");
+			assert.deepEqual([wide.cut, wide.scrolls], [[], height === 330]);
+			assert.ok(wide.controls > 7);
+			await page.getByRole("button", { name: "Compact navigation" }).click();
+			const compact = await outlines(page, ".rail nav");
+			assert.deepEqual(compact.cut, []);
+			assert.ok(compact.controls > 6);
+			await page.setViewportSize({ width: 390, height });
+			await page.getByRole("button", { name: "Open navigation" }).click();
+			const drawer = await outlines(page, "[data-drawer] nav");
+			assert.deepEqual(drawer.cut, []);
+			assert.ok(drawer.controls > 6);
+		}
+	},
+
+	async "everybody sees the links they can open"() {
+		const site = "https://zudo-team-posts.zudolab.dev/";
+		const source = "https://github.com/Takazudo/zudo-team-posts";
+		const license =
+			source + "/blob/main/packages/zudo-team-posts/LICENSE";
+		const help = [site, site + "notation", source, site, license];
+		const member = (id, ...admin) => [
+			"/?view=feed",
+			"/?view=feed",
+			"/?view=starred",
+			"/?view=drafts",
+			"/?view=write",
+			...admin,
+			"/?view=assets",
+			"/?view=profile&id=" + id,
+			"/account",
+			"/connections",
+			"/?view=settings",
+			...help,
+		];
+		const { ids } = fixture;
+		for (const [who, path, expected] of [
+			[
+				"admin",
+				paths.feed,
+				member(ids.admin, "/?view=team", "/account#members"),
+			],
+			["admin", paths.account, member(ids.admin, "/?view=team", "/account#members")],
+			["member", paths.article, member(ids.member)],
+			["guest", "/", ["/public", "/public", "/account", ...help]],
+		]) {
+			const page = await open(who, path);
+			const links = await footer(page)
+				.locator("a")
+				.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+			assert.deepEqual(links, expected, who + " " + path);
+			for (const link of new Set(links.filter((href) => href[0] === "/"))) {
+				const answer = await page.request.get(origin + link);
+				assert.equal(answer.status(), 200, who + " " + link);
+			}
+		}
+		const [, year] = readFileSync(
+			new URL("../packages/zudo-team-posts/LICENSE", import.meta.url),
+			"utf8",
+		).match(/Copyright \(c\) (\d{4})/);
+		const page = await open("guest", "/");
+		await footer(page).getByText(`zudo-team-posts © ${year} Takazudo`).waitFor();
+	},
+
+	async "screens that fill the window and sign-in have no footer"() {
+		for (const path of [paths.editor, paths.settings, paths.history]) {
+			const page = await open("admin", path);
+			assert.equal(await footer(page).count(), 0, path);
+		}
+		const db = await mf.getD1Database("DB");
+		await db.prepare("UPDATE tp_public_site SET enabled=0").run();
+		try {
+			const page = await open("guest", "/");
+			await page.getByRole("heading", { name: "Sign in" }).waitFor();
+			assert.equal(await footer(page).count(), 0);
+			assert.doesNotMatch(await page.content(), /site-footer|Takazudo/);
+		} finally {
+			await db.prepare("UPDATE tp_public_site SET enabled=1").run();
+		}
+	},
+
+	async "the footer ends the page or the window"() {
+		for (const [width, height] of [
+			[1440, 1300],
+			[390, 1600],
+			[1280, 600],
+		]) {
+			const page = await open("editor", paths.starred, {
+				viewport: { width, height },
+			});
+			const [bottom, page_, left, right] = await footer(page).evaluate(
+				(node) => {
+					const box = node.getBoundingClientRect();
+					return [
+						box.bottom + scrollY,
+						document.documentElement.scrollHeight,
+						box.left,
+						innerWidth - box.right,
+					];
+				},
+			);
+			assert.ok(Math.abs(bottom - page_) < 1, `${bottom} of ${page_}`);
+			assert.equal(page_ > height, height === 600, "Short pages do not scroll");
+			assert.deepEqual([left, right], [width > 1023 ? 224 : 0, 0]);
+		}
+		const phone = await open("admin", paths.feed, {
+			viewport: { width: 390, height: 844 },
+		});
+		const links = await footer(phone)
+			.locator("li")
+			.evaluateAll((nodes) =>
+				nodes.map((node) => {
+					const { left, height } = node.getBoundingClientRect();
+					return { left: Math.round(left), height };
+				}),
+			);
+		assert.equal(new Set(links.map(({ left }) => left)).size, 2);
+		assert.ok(links.every(({ height }) => height >= 36));
+	},
+
+	async "the button that hides the menu covers no footer link"() {
+		for (const width of [1024, 1280, 1440, 2200]) {
+			const page = await open("admin", paths.article, {
+				viewport: { width, height: 700 },
+			});
+			for (const name of ["Hide navigation", "Show navigation"]) {
+				const button = page.getByRole("button", { name });
+				const { x, width: size } = await button.boundingBox();
+				const first = await footer(page)
+					.locator("a")
+					.evaluateAll((nodes) =>
+						Math.min(...nodes.map((n) => n.getBoundingClientRect().left)),
+					);
+				assert.ok(x + size <= first, `${width} ${name}`);
+				await button.click();
+			}
+		}
+	},
+
+	async "a swapped page has its own footer, which does not move"() {
+		const page = await open("admin", paths.feed, {
+			reducedMotion: "no-preference",
+		});
+		await page.evaluate(() => {
+			window.sameDocument = true;
+			window.moving = [];
+			const start = document.startViewTransition.bind(document);
+			document.startViewTransition = (update) => {
+				const transition = start(update);
+				transition.ready.then(() => {
+					for (const { effect } of document.getAnimations())
+						window.moving.push(effect.pseudoElement);
+				});
+				return transition;
+			};
+		});
+		await footer(page).getByRole("link", { name: "Starred" }).click();
+		await page.getByRole("heading", { name: "Starred", level: 1 }).waitFor();
+		await page.waitForFunction(() => window.moving.length);
+		assert.deepEqual(
+			await page.evaluate(() => [
+				window.sameDocument,
+				...new Set(window.moving),
+				document.querySelector(".site-footer").getAnimations({ subtree: true })
+					.length,
+				document.querySelectorAll(".site-footer").length,
+			]),
+			[true, "::view-transition-new(tp-main)", 0, 1],
+		);
+		// This screen fills the window, so its page comes without a footer.
+		await page.goto(origin + paths.drafts);
+		await page.getByRole("link", { name: /^History of / }).first().click();
+		await page.locator("#historyScreen").waitFor();
+		assert.equal(await footer(page).count(), 0);
+		await page.goBack();
+		await footer(page).waitFor();
+	},
+
+	async "Starred is empty until the first star"() {
+		const page = await open("editor", paths.starred);
+		assert.equal(await heading(page), "Starred");
+		await page.getByRole("heading", { name: "No starred posts yet" }).waitFor();
+		assert.equal(
+			await page.locator("main :is(form, select, fieldset)").count(),
+			0,
+		);
+		assert.equal(await page.locator(".hero").count(), 0);
+		await page.getByRole("link", { name: "Open the team feed" }).click();
+		await page.locator(".hero h1").waitFor();
+	},
+
+	async "Starred keeps its controls when a filter hides everything"() {
+		// Mina's only star is on an article that a person wrote.
+		const page = await open("member", paths.starred);
+		assert.match(await heading(page), /^Starred\s+1$/);
+		await page.getByRole("button", { name: "AI agents", exact: true }).click();
+		await page.getByText("No starred post matches.").waitFor();
+		assert.match(await heading(page), /^Starred\s+1$/);
+		assert.equal(await page.getByLabel("Sort posts").isVisible(), true);
+		await page.goto(origin + paths.starred + "&topic=None");
+		await page.getByText("No starred post matches.").waitFor();
+		await page.getByRole("link", { name: "Show all starred posts" }).click();
+		await page.locator(".posts > article").waitFor();
+	},
+
+	async "the count covers more than one page and follows the stars"() {
+		const api = memberArticles(
+			await mf.getBindings(),
+			new Request(origin, {
+				method: "POST",
+				headers: { origin, cookie: fixture.cookies.admin },
+			}),
+		);
+		for (let i = 0; i < 12; i++) {
+			const { id } = await api.save(
+				{ title: "Kept " + i, summary: "Synthetic", body: "Text", topic: "Kept" },
+				{ expected: 0, key: crypto.randomUUID(), publish: true },
+			);
+			await api.organize({ action: "star", post: id, add: true });
+		}
+		const page = await open("admin", paths.starred, {
+			viewport: { width: 1280, height: 500 },
+		});
+		assert.match(await heading(page), /^Starred\s+12$/);
+		await page.locator("[data-more]").scrollIntoViewIfNeeded();
+		await page.waitForFunction(
+			() => document.querySelectorAll(".posts > article").length === 12,
+		);
+		await page.getByRole("button", { name: "Unstar · 1" }).first().click();
+		await page.getByRole("heading", { name: /^Starred\s+11$/ }).waitFor();
+		// A withdrawn post leaves the list, so it is not counted either.
+		await (await mf.getD1Database("DB"))
+			.prepare("UPDATE tp_posts SET published=NULL WHERE id=(SELECT post FROM tp_stars WHERE member=? LIMIT 1)")
+			.bind(fixture.ids.admin)
+			.run();
+		await page.reload();
+		assert.match(await heading(page), /^Starred\s+10$/);
+		assert.equal(await rows(page), 10);
+	},
+};
+
+try {
+	const only = process.argv[2];
+	const failed = [];
+	for (const [name, run] of Object.entries(tests)) {
+		if (only && !name.includes(only)) continue;
+		try {
+			await run();
+			console.log("ok " + name);
+		} catch (error) {
+			failed.push(name);
+			console.error("not ok " + name, error);
+		}
+		for (const context of browser.contexts()) await context.close();
+	}
+	assert.deepEqual(failed, []);
+	assert.deepEqual(problems, []);
+	console.log("Frame, footer and Starred passed");
+} finally {
+	await browser.close();
+	await Promise.all([mf.dispose(), fixture.gate.dispose()]);
+}

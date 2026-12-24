@@ -2,6 +2,7 @@ import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
 import { googleStart, googleStatus } from "./google.js";
 import {
+	canReturn,
 	hasPassword,
 	passwordSignIn,
 	resetPassword,
@@ -498,6 +499,18 @@ async function settings(
 				asResponse: true,
 			}),
 		);
+	if (action === "transfer" && sameOrigin(request, env)) {
+		// A second click arrives after the first one took the role away.
+		const me = await identity(request, env);
+		const done =
+			me?.role === "member" &&
+			(await env.DB.prepare(
+				"SELECT 1 FROM tp_audit WHERE actor=? AND subject=? AND event='admin' AND recorded>unixepoch()-60",
+			)
+				.bind(me.id, get("id"))
+				.first());
+		if (done) return redirect("/account?changed=" + me.id);
+	}
 	return withMember(
 		request,
 		env,
@@ -594,6 +607,8 @@ async function settings(
 				return accepted;
 			} else if (action === "transfer") {
 				const heir = get("id");
+				if (!(await canReturn(env, heir)))
+					return renderAccount(views, request, env, "heir", 409);
 				// The new administrator comes first, so there is one at every moment.
 				const [, given] = await db.batch([
 					db

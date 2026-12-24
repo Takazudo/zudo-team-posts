@@ -111,7 +111,6 @@ export function HandOver(party: Party) {
 											name="id"
 											value={person.id}
 											required
-											checked={i === 0}
 											autofocus={i === 0}
 										/>
 										<Portrait

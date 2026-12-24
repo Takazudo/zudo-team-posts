@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { googleSimulation } from "../scripts/fixtures/google.mjs";
 import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { post, worker } from "../scripts/local.mjs";
 
@@ -70,6 +71,13 @@ test("an administrator hands the role to a member in one step", async (t) => {
 	const location = both.find(({ status }) => status === 303).headers.get(
 		"location",
 	);
+	const again = await transfer(ids[winner]);
+	assert.equal(again.status, 303, "a second click");
+	assert.equal(again.headers.get("location"), location);
+	await db
+		.prepare("UPDATE tp_audit SET recorded=recorded-60 WHERE actor=?")
+		.bind(ids.admin)
+		.run();
 	const after = await (await get(location, cookies.admin)).text();
 	assert.match(after, /is now the administrator\. You are a member\./);
 	assert.doesNotMatch(after, /id="members"|@example\.test/);
@@ -124,4 +132,29 @@ test("an administrator steps down only while another one stays", async (t) => {
 		post(mf, { action: "member", id: ids.member }, cookies.member),
 	]);
 	assert.deepEqual(results.map(({ status }) => status).sort(), [303, 409]);
+});
+
+test("the role goes only to somebody who can sign in again", async (t) => {
+	const mf = await worker(
+		false,
+		undefined,
+		agentClients,
+		googleSimulation(),
+	);
+	t.after(() => mf.dispose());
+	const { cookies, ids } = await studioPals(mf);
+	const db = await mf.getD1Database("DB");
+	await db.prepare("UPDATE tp_sign_in SET google=1,password=0,code=0").run();
+	const transfer = () =>
+		post(mf, { action: "transfer", id: ids.member }, cookies.admin);
+	const refused = await transfer();
+	assert.equal(refused.status, 409);
+	assert.match(await refused.text(), /connect Google/);
+	await db
+		.prepare(
+			"INSERT INTO account(id,userId,accountId,providerId,createdAt,updatedAt) VALUES('a',?,'subject','google','','')",
+		)
+		.bind(ids.member)
+		.run();
+	assert.equal((await transfer()).status, 303);
 });

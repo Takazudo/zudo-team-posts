@@ -3,6 +3,9 @@
 - The only administrator can hand the role to a member in one step with "Transfer admin", in the member list and under Team settings → Administration. When there is another administrator, the button is "Step down as admin".
 - The member list shows each role as a label and marks your own row. You can no longer revoke your own access there.
 - A custom `account` view gets `people` and `roleChanged`, and hands over the role with the action `transfer`.
+- The Starred page has its own heading with the number of posts you starred, instead of the team's logo and name. Before the first star it says how to add one.
+- Pages end with a footer: links to the pages you can open, the documentation and the license. It stays at the bottom of the window on short pages. The editor, editor settings, post history and sign-in page have none.
+- The outline that marks the focused item in the left menu is no longer cut off at the sides.
 
 # 0.16.0
 

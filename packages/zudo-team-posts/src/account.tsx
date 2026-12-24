@@ -84,6 +84,7 @@ export const errors = {
 		"Keep at least one administrator. Make another member an administrator before changing this role or revoking access.",
 	changed:
 		"Membership has changed. Review the current list before trying again.",
+	heir: "They could not sign in again as the only administrator. Ask them to connect Google in Personal settings first.",
 	profile:
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
 	language: "Choose English or Japanese for the email.",
@@ -447,7 +448,9 @@ export function accountSettings(
 				googleError={googleError}
 				feedback={feedback}
 			/>
-			{roleChanged && <output class="done-note">{roleChanged}</output>}
+			{roleChanged && me.role !== "admin" && (
+				<output class="done-note">{roleChanged}</output>
+			)}
 			<div class="prefs-heading">
 				<h1>Personal settings</h1>
 				<form method="post" action="/account">
@@ -548,6 +551,7 @@ export function accountSettings(
 							Revoked
 						</a>
 					</nav>
+					{roleChanged && <output class="done-note">{roleChanged}</output>}
 					{invitationCancelled && (
 						<output>Invitation cancelled. The code no longer works.</output>
 					)}

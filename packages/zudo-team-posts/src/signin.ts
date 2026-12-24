@@ -52,6 +52,18 @@ export function googleOwns(email: string, workspace?: unknown) {
 	);
 }
 
+/** Whether a member could sign in again with the methods that are on. */
+export async function canReturn(env: Bindings, member: string) {
+	const { password, code } = await signInMethods(env);
+	if (password || code) return true;
+	const row = await env.DB.prepare(
+		"SELECT email,EXISTS(SELECT 1 FROM account WHERE providerId='google' AND userId=user.id) connected FROM user WHERE id=?",
+	)
+		.bind(member)
+		.first<{ email: string; connected: number }>();
+	return !row || !!row.connected || googleOwns(row.email);
+}
+
 export type MethodsProblem = "none" | "locked";
 /** Saves the choice, unless it would leave nobody or not this administrator a way in. */
 export async function saveMethods(

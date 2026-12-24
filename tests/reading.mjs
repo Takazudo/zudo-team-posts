@@ -53,13 +53,13 @@ export async function exerciseReading(mf, context, cookie) {
 		.click();
 	await page.getByRole("link", { name: "更新", exact: true }).click();
 	assert.equal(decodeURIComponent(new URL(page.url()).hash), "#更新");
-	await page.getByRole("link", { name: "My profile" }).click();
+	await page.getByRole("banner").getByRole("link", { name: "My profile" }).click();
 	await page.locator("main summary").first().click();
 	await page.locator("main input[name=name]").fill("Reading");
 	await page.locator("main button[value=create]").click();
 	await page.getByRole("button", { name: "Make private" }).click();
 	await page.getByRole("button", { name: "Share with team" }).waitFor();
-	await page.getByRole("link", { name: "My profile" }).click();
+	await page.getByRole("banner").getByRole("link", { name: "My profile" }).click();
 	await page.getByRole("link", { name: "View as teammate" }).click();
 	assert.equal(await page.locator("main [data-private=true]").count(), 0);
 	await page.getByRole("link", { name: "Exit preview" }).click();
@@ -86,7 +86,7 @@ export async function exerciseReading(mf, context, cookie) {
 	const missing = await page.goto(url.href + "?view=collection&id=missing");
 	assert.equal(missing.status(), 404);
 	await page.getByRole("heading", { name: "Not available" }).waitFor();
-	await page.getByRole("link", { name: "My profile" }).waitFor();
+	await page.getByRole("banner").getByRole("link", { name: "My profile" }).waitFor();
 	await page
 		.locator("main")
 		.getByRole("link", { name: "Team feed" })
@@ -204,7 +204,7 @@ async function exerciseNavigation(context, url) {
 	await page.evaluate(() => {
 		window.tpSameDocument = true;
 	});
-	await page.getByRole("link", { name: "New post" }).click();
+	await page.getByRole("banner").getByRole("link", { name: "New post" }).click();
 	await page.waitForURL(/view=write/);
 	await page.locator("#mount").waitFor({ state: "attached" });
 	assert.equal(
