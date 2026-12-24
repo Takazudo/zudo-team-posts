@@ -249,24 +249,30 @@ For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic
 
 ## Saved versions in Git
 
-Every installation needs a namespace in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). The app copies each saved version there by itself, into one private Git repository per post. In this release the database is still the source of truth, so editing never waits for a copy. [Editing history](history.md#git-history-in-cloudflare-artifacts) says what is copied, what never is and who has access.
+Every installation needs a namespace in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). Every post has a private Git repository there, and a version is saved once its commit is in it. Without the namespace nothing can be saved. [Editing history](history.md#git-history-in-cloudflare-artifacts) says what a commit holds, what never leaves the database and who has access.
 
 1. Choose a namespace, and a separate one for every environment. Artifacts creates it with the first repository. Create it yourself beforehand if the data has to stay in one jurisdiction.
 2. Give the Worker two bindings: `ARTIFACTS`, the Artifacts binding, and `ARTIFACTS_NAMESPACE`, a text binding with the name of the same namespace. `/ready` answers 503 without them.
 3. Give the credential that deploys the Worker the right **Account → Artifacts → Write**.
 4. Use the exact text of `routeSource("home")` for `pages/index.tsx` and of `gitRouteSource` for `pages/git.tsx`, both from `@takazudo/zudo-team-posts/routes`. New projects have them, and `npm run routes:check` compares them.
 
-Copying runs after the response when somebody writes, opens a post's History or opens Team settings. The versions from before the upgrade are copied in the same way, over several such visits. A host with its own Worker entry can also call `scheduledGitDelivery(env)` from a `scheduled` handler, so that copying goes on while nobody is there.
+Saving takes about half a second longer than the database alone. Versions from before Git was needed are copied after the response when somebody writes, opens a post's History or opens Team settings. This takes several such visits. A host with its own Worker entry can also call `scheduledGitDelivery(env)` from a `scheduled` handler, so that copying goes on, and Saves that were cut off are finished, while nobody is there.
 
-**Team settings → Saved versions** shows administrators how many versions are copied and checked. Each copy is read back and compared with the database. A problem is shown there with the id of the post, and is tried again after a while or with **Try again**.
+**Team settings → Saved versions** shows administrators how many versions are in Git and checked. Each one is read back and compared with the database. A problem is shown there with the id of the post, and is tried again after a while or with **Try again**.
 
 `pages/git.tsx` serves a read token for `git clone` (`POST /git?action=access&id=<post>`) and single versions as a ZIP (`GET /git?action=export&id=<post>&version=<n>`). Only the owner of the post and its co-editors can use it, signed in as people. A member gets 5 tokens per repository every 10 minutes. The site gate applies.
 
 When a member deletes their account, the repositories of posts that go, and of kept posts without a co-editor, are deleted too, the next time copying runs. Copies that people downloaded or cloned stay with them.
 
+**After restoring the database to an earlier point**, Git has versions that the database lost. Saving stops for those posts, and Team settings lists them. **Try again** brings the versions back from Git. Unsaved text, comments and publication are only as new as the restored database.
+
+### Upgrade from 0.18
+
+Apply migration 0018 (combined up/down SHA-256 `3a9c6a6b4e9864ae6ccb63c84aa1e79b1b3115edf82f2184a5007a984684e5c1`) and deploy the app right after it. In between, the earlier app can't back up what people type. You don't have to wait until every old version is copied. [Editing history](history.md#upgrade-and-rollback) explains what happens to drafts, and how to go back.
+
 ### Upgrade from optional Git history
 
-Copying used to be optional and per post. From migration 0017 it covers every post and all of its versions.
+Copying used to be optional and per post. From migration 0017 (combined up/down SHA-256 `8f7ce822d37f4759e89460ee6941719ec80c41ec2a7822b7de14f2aced15d9d6`) it covers every post and all of its versions.
 
 - A post that had a repository gets a new one, because the old one can lack versions. The old repository stays as it is, and nothing reads it any more.
 - `@takazudo/zudo-artifacts-store` is a dependency of the runtime now. Remove it from the host's own dependencies.

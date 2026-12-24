@@ -2,7 +2,7 @@
 
 Authenticated links open `/?view=write` or `/?view=write&id=<encoded post ID>`.
 The member lifecycle service checks editing rights again on every load, sync,
-checkpoint and publication. Agents never reach these surfaces. The editing
+Save and publication. Agents never reach these surfaces. The editing
 model, storage and publication rules are described in [editing history](history.md).
 
 Preview uses the [article contract](article-contract.md). While the Markdown has
@@ -15,43 +15,53 @@ Images can be pasted, dropped or chosen with Insert image. PNG, JPEG and WebP
 up to 30 MiB work, and the browser shrinks an image over two megapixels before
 the upload. The notice shows the new size.
 
-## Working draft, Save and Publish
+## Typing, Save and Publish
 
 The writer keeps three operations apart.
 
 | Action | What happens |
 | --- | --- |
-| Typing | A local recovery copy after about 500 ms, then a server sync of the shared working draft after the chosen pause (1, 3, 10 or 30 seconds, default 10) and at least once a minute while typing. Unchanged text is never sent. |
-| Save, Ctrl/Cmd+S or Vim `:w` | Opens the checkpoint dialog. A name (1–100 characters) is required, notes (up to 1,200) are optional and visible only to editors. |
-| Publish or Update | Confirms, then promotes the working draft to the team-visible article. Update is disabled while title, topic, summary and body equal the published version. |
+| Typing | A copy on the device after about 500 ms, then a backup on the server after the chosen pause (1, 3, 10 or 30 seconds, default 10) and at least once a minute while typing. Unchanged text is never sent. |
+| Save, Ctrl/Cmd+S or Vim `:w` | Saves a new version at once, without a dialog. The message offers to add a comment. "Save with a comment…" in the "…" menu asks first. |
+| Publish or Update | Shows the newest version to readers at once. It is off while anything is unsaved. |
 
-The status menu next to Back offers Draft and Published. Choosing Draft for a
-published post asks for confirmation and runs Move to draft, which removes team
-and guest access at once. Unpublished changes links to the history comparison
-(`/?view=history&id=<post>&compare=published`).
+The filled button is the next step. A button that is working shows it inside
+itself, and nothing on the page moves.
 
-The header and the expanded editor show the sync state: Saving (local copy
-pending), Saved locally, Syncing, Synced (only after the server acknowledged the
-latest edits), Offline and Sync error. The header control opens the sync pause
-and Sync now. The writer root carries `data-unsynced` while edits have not
-reached the server.
+"Unsaved changes" next to the status opens the comparison with the last Save.
+"Not updated yet" opens the one with the published version. The status menu
+offers Draft and Published. Choosing Draft for a published post asks for
+confirmation and runs Move to draft, which removes team and guest access at once.
+
+The "…" menu also has "Discard autosaved changes" and "Go back to the published
+version". Neither asks first; the message offers Undo for 12 seconds. A post that
+was never saved has "Delete this draft" there, which asks.
+
+The cloud next to the status says whether the text is backed up: a turning ring
+while it is sent, a crossed-out cloud when it is offline or failed. It opens the
+pause and Back up now. The writer root carries `data-unsynced` while edits have
+not reached the server.
 
 New posts get a local ID (`/?view=write&draft=new-<uuid>`) until their first
-sync creates the post; the address then changes to the post ID. Opening
+backup creates the post; the address then changes to the post ID. Opening
 `/?view=write` offers unfinished new posts from this device for recovery.
 
 ## Conflicts, retries and recovery
 
-Each sync carries the draft revision it was based on and a request key. After a
-network failure the same request is retried with the same key before newer
-edits, so a lost acknowledgement never writes twice. The pending request is
-stored with the local copy and replayed after a reload. A stale revision (another
-tab or co-editor synced first) loads the server draft and merges edits that do
-not overlap. Overlapping edits open a review dialog and pause syncing until each
-field is resolved. When a version was recorded elsewhere (REST, MCP, sharing)
-while the draft had edits, the writer merges that version before a checkpoint
-or publication and then syncs with the new base. A revoked member keeps their
-edits in the editor and on the device; syncing stops with Access lost.
+Each backup carries the revision it was based on and a request key. After a
+network failure the same request is sent again with the same key before newer
+edits, so a lost answer never writes twice. The pending request is stored with the
+local copy and sent again after a reload. When the same member typed in another
+tab, the writer combines edits that do not overlap.
+
+A Save first backs up the text, then asks for the version. If the answer is late,
+the same request is sent up to three more times. After that the message says that
+it isn't clear whether it was saved, and "Check again" finds out.
+
+When somebody else saved a newer version, Save combines both texts and goes on.
+Overlapping edits open a dialog, and Save goes on after "Use this text". A revoked
+member keeps their edits in the editor and on the device; backing up stops with
+Access lost.
 
 A session lasts eight hours. When it ends while somebody writes, the editor says
 so, keeps the edits on the device and links to the sign-in page in a new tab.
@@ -66,7 +76,7 @@ state. Copies from other tabs are offered with Recover and Discard. A copy is
 removed once the server acknowledged everything it holds.
 
 Leaving the page stores the local copy and, for an existing post, sends the
-pending sync with `keepalive`. Navigation that would lose unsynced edits without
+pending backup with `keepalive`. Navigation that would lose unsynced edits without
 a local copy is refused (`beforeunload` and `zfb:before-preparation`).
 
 ## Personal settings
@@ -85,8 +95,8 @@ Preferences are stored per member in this browser profile under
 through storage events. The Editor section covers font family, size (10–24 px),
 line height (1.2–2.4), padding, Automatic or Tabs preview layout, line wrapping,
 line numbers, status bar, hanging indent, browser spellcheck, Vim mode and the
-sync pause. Its live sample has its own text and undo history and never creates
-checkpoints. Reset editor settings restores the defaults and offers Undo.
+backup pause. Its live sample has its own text and undo history and never creates
+versions. Reset editor settings restores the defaults and offers Undo.
 
 The writer measures its own container: at 864 CSS pixels and wider (with the
 Automatic layout) Markdown and Preview sit side by side with a resizable divider.
@@ -106,14 +116,14 @@ separate device checks.
 
 1. With a native Japanese IME, compose in the title, summary and body. While
    the candidate list is open, cross 863 and 864 CSS pixels of editor width,
-   maximize and restore, press Escape and try Ctrl/Cmd+S. Check that no sync
-   runs and no checkpoint dialog opens during composition, and the candidate
+   maximize and restore, press Escape and try Ctrl/Cmd+S. Check that nothing
+   is backed up or saved during composition, and the candidate
    window gets Escape first. Commit the conversion, verify the text appears once
-   and syncs, undo and redo. Repeat in Vim insert mode, exit to normal mode and
+   and is backed up, undo and redo. Repeat in Vim insert mode, exit to normal mode and
    use `:w`.
 2. On a physical phone, keep the software keyboard visible while selecting
    text, switching Write and Preview, rotating, maximizing and restoring.
    Check caret, selection, scroll, focus, touch targets and keyboard clearance.
-   Put the phone offline, edit, reload, reconnect and confirm the edit syncs once.
+   Put the phone offline, edit, reload, reconnect and confirm the edit is backed up once.
 3. Record device, OS, browser, input method, build revision, observed results
    and matching light and dark screenshots for independent review.
