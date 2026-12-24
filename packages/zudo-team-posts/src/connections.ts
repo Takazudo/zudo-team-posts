@@ -547,7 +547,7 @@ export async function authorization(
 				.bind(member.id, now),
 			db
 				.prepare(`INSERT INTO tp_connections(id,member,client,redirect,resource,scopes,challenge,code_digest,expires,offline)
- VALUES(?,?,?,?,?,?,?,?,?,?)`)
+ SELECT ?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM tp_closure)`)
 				.bind(
 					crypto.randomUUID(),
 					member.id,

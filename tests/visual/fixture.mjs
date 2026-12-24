@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import {
 	agentClients,
+	people,
 	studioPals,
 } from "../../scripts/fixtures/studio-pals.mjs";
 import { googleSimulation } from "../../scripts/fixtures/google.mjs";
-import { migrate, worker } from "../../scripts/local.mjs";
+import { migrate, post, worker } from "../../scripts/local.mjs";
 import {
 	memberLifecycle,
 	memberMedia,
@@ -131,6 +132,29 @@ export async function visualFixture() {
 			guestArticle: `/public/articles/${posts.tide}`,
 			guestNotFound: "/public/none",
 			gate: "/?view=feed",
+		},
+	};
+}
+
+/** An installation whose team was deleted, with an administrator and a member signed in. */
+export async function closedFixture() {
+	const mf = await worker(false, undefined, agentClients);
+	const { cookies } = await studioPals(mf);
+	await post(mf, { action: "close", site: "127.0.0.1" }, cookies.admin);
+	const { email } = people.member;
+	const db = await mf.getD1Database("DB");
+	await db.prepare("DELETE FROM tp_codes WHERE email=?").bind(email).run();
+	await post(mf, { action: "request", email });
+	const response = await post(mf, {
+		action: "verify",
+		code: mf.messages.at(-1).code,
+	});
+	return {
+		mf,
+		url: new URL(await mf.ready),
+		cookies: {
+			admin: cookies.admin,
+			member: response.headers.get("set-cookie").split(";")[0],
 		},
 	};
 }

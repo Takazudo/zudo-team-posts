@@ -153,6 +153,7 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
 | transfer | Admin only. Supply the id of a member. They become administrator and the sender becomes a member, both or neither. |
 | restore | Admin only. Supply the id of someone whose access was revoked. They return as a member and sign in again. |
+| close | Admin only. Supply the host name of the site as `site`. Closes the team, see [Deleting the team](#deleting-the-team). |
 | leave | Deletes the account of the signed-in member. Supply their own `id`, the `email` they typed and `posts`, `keep` or `delete`. A wrong address returns 400, the only administrator gets 403. Afterwards the browser is signed out and `/account` says so. |
 | logout | No other fields. Returns to sign-in. |
 
@@ -186,6 +187,22 @@ To review locally, run `pnpm verify` with Chromium installed. Inspect `dist/evid
 
 Compile the shell styles into the existing same-origin `/team.css`. Use classes, server-rendered markup and guarded same-origin images. Keep the default deny policy, same-origin form and asset restrictions, frame protection and private response headers intact. Do not inject inline styles, scripts or serialized account data. If a future enhancement needs a new asset type, review that directive and its exact sources separately and test with the packaged Worker. Check keyboard recovery, native form submission, CSP violations and the public asset inventory before integration.
 
+### Deleting the team
+
+An administrator deletes the team in Team settings. The site closes at once: everybody else is signed out, apps and agents lose their connections, public reading ends, and invitations don't work. Visitors see the ordinary sign-in page. Administrators can sign in and reopen the team for 7 days and the rest of the last day (UTC). Reopening brings everything back except sessions and connected apps.
+
+After that day the next request to the site erases all posts, people, settings and pictures before it is answered. Nothing is served from the old team any more, but until such a request arrives the data is still stored. To have it erased on time, request `/ready` after the last day. If a very large team needs more than one request, the site answers 503 until it is done.
+
+To start again, set `BOOTSTRAP_EMAIL` and enroll the first administrator as on a new installation. Without it the site shows its sign-in page and lets nobody in, and `/ready` answers 503.
+
+What the erasure can't reach:
+
+- D1 Time Travel and exports still hold the old data until they expire or you delete them.
+- Git repositories of the old team are deleted when somebody in the new team saves or opens a history. Without a new team, delete them in Cloudflare yourself.
+- Objects in the bucket outside `articles/` are not touched.
+
+Migration 0016 (combined up/down SHA-256 `293a4df3da79aa27c3e925077b73ab26fed25991de8d786377187a2e6d238c40`) is required. Reopen a closed team before you reverse it: its down migration forgets that the team was closed, and public reading stays off.
+
 ## Optional site password gate
 
 A host can put the whole site behind one shared password, for example on a staging installation reviewed by people outside the team. Configure it in `cloudflare.config.ts` with `siteGate.type`:
@@ -206,7 +223,7 @@ The pass is an `HttpOnly`, `SameSite=Lax`, host-only cookie named `__Host-tp-sit
 
 Apart from the [MCP flow](#mcp-behind-the-gate), only four paths answer without a pass: the form at `/__site-gate` (GET shows it, POST checks the password), its stylesheet `/team.css`, the adaptive `/favicon.svg`, and `/ready`, which reports readiness only. `POST /__site-gate/logout` clears the pass; signed-in or not, Your account shows **Lock site** while the gate is on. Login and logout accept only same-origin form posts, and the return address is limited to a path on the same site. Browsers asking for HTML receive the form with status 401; REST, image and other non-HTML requests receive `401 {"error":"site_password_required"}` and never interactive HTML. Requests for any other host name, such as `workers.dev`, receive 403.
 
-Google sign-in keeps working because the Lax pass accompanies the top-level callback navigation. Custom host pages that do not go through `handle` or `handleProtocol` must wrap their response with `siteGate(request, env, next)` from `@takazudo/zudo-team-posts/server`; prefer keeping all routes on the runtime wrappers.
+Google sign-in keeps working because the Lax pass accompanies the top-level callback navigation. Custom host pages that do not go through `handle` or `handleProtocol` must wrap their response with `siteGate(request, env, next)` from `@takazudo/zudo-team-posts/server`, also without a site password: it closes them when the team is deleted. Prefer keeping all routes on the runtime wrappers.
 
 ### MCP behind the gate
 

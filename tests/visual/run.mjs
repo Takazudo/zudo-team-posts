@@ -11,7 +11,7 @@ import {
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { chromium } from "playwright";
-import { frozen, gatePassword, signedIn, visualFixture } from "./fixture.mjs";
+import { frozen, gatePassword, closedFixture, signedIn, visualFixture } from "./fixture.mjs";
 import { denied, schemes, screens } from "./screens.mjs";
 
 // Tolerance policy (docs: tests/visual/README.md). A pixel differs when any
@@ -52,9 +52,19 @@ const report = {
 	failures: [],
 };
 const fail = (message) => report.failures.push(message);
-const cookieOf = (role) => (role === "guest" ? null : fixture.cookies[role]);
+const closed = mine.some(({ server }) => server === "closed")
+	? await closedFixture()
+	: null;
+const cookieOf = ({ role, server }) =>
+	role === "guest"
+		? null
+		: (server === "closed" ? closed : fixture).cookies[role];
 const originOf = (screen) =>
-	screen.server === "gate" ? fixture.gateUrl : fixture.url;
+	screen.server === "gate"
+		? fixture.gateUrl
+		: screen.server === "closed"
+			? closed.url
+			: fixture.url;
 const urlOf = (screen) =>
 	new URL(fixture.paths[screen.path], originOf(screen)).href;
 const comparer = await browser.newPage();
@@ -214,6 +224,23 @@ async function applyState(page, { state, query, layout }) {
 			.click();
 		await page.getByRole("dialog", { name: "Transfer admin" }).waitFor();
 	}
+	if (state === "close") {
+		await page.getByRole("button", { name: "Delete team" }).click();
+		await page.getByRole("dialog", { name: "Delete this team?" }).waitFor();
+	}
+	if (state === "close" || state === "closed")
+		// These dates follow the real clock.
+		await page.evaluate(() => {
+			const walker = document.createTreeWalker(
+				document.querySelector("#close-dialog, main.closed"),
+				NodeFilter.SHOW_TEXT,
+			);
+			while (walker.nextNode())
+				walker.currentNode.data = walker.currentNode.data.replace(
+					/\b(January|February|March|April|May|June|July|August|September|October|November|December) \d+/,
+					"March 21",
+				);
+		});
 	if (state === "leave") {
 		await page.getByRole("button", { name: "Delete account" }).click();
 		await page.getByRole("dialog", { name: "Delete your account?" }).waitFor();
@@ -341,7 +368,7 @@ try {
 		const context = await signedIn(
 			browser,
 			originOf(screen),
-			cookieOf(screen.role),
+			cookieOf(screen),
 			{
 				reducedMotion: "reduce",
 				locale: "en-US",
@@ -468,6 +495,7 @@ try {
 	await browser.close();
 	await fixture.mf.dispose();
 	await fixture.gate.dispose();
+	await closed?.mf.dispose();
 }
 console.log(
 	`Visual shard ${shard}/${shards}: ${report.captures.length} captures, ${report.a11y.length} a11y findings, ${report.failures.length} failures in ${report.seconds}s`,

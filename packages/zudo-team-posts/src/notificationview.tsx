@@ -1,5 +1,6 @@
 import { Administration, HandOver, roster } from "./administration.js";
 import type { Bindings, Identity } from "./auth.js";
+import { CloseTeam, DeleteTeam, holdings, siteName } from "./closing.js";
 import { Icon } from "./icons.js";
 import { channels, notificationPreview, type Policy } from "./notifications.js";
 import { BackLink, type PendingFrame, problemPage } from "./shell.js";
@@ -183,7 +184,10 @@ export async function notificationSettings(
 		draft.excerpt,
 	).split("\n");
 	if (team) {
-		const people = await roster(env);
+		const [people, numbers] = await Promise.all([
+			roster(env),
+			holdings(env),
+		]);
 		return shell(
 			<>
 				<div class="notifications team-settings">
@@ -258,9 +262,11 @@ export async function notificationSettings(
 						</div>
 					</section>
 					<Administration people={people} me={me.id} />
+					<DeleteTeam />
 				</div>
 				<div class="account">
 					<HandOver people={people} me={me.id} />
+					<CloseTeam numbers={numbers} site={siteName(env)} />
 				</div>
 			</>,
 		);

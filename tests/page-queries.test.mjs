@@ -73,15 +73,15 @@ test("pages stay within their number of queries and consecutive trips", async (t
 		url = await mf.ready;
 	const id = posts.harbour;
 	for (const [name, path, cookie, queries, trips] of [
-		["guest feed", "/", "", 3, 3],
-		["guest post", "/public/articles/" + id, "", 1, 1],
-		["feed", "/", cookies.admin, 9, 5],
-		["starred", "/?view=starred", cookies.member, 9, 5],
-		["post", "/?view=post&id=" + id, cookies.admin, 10, 4],
-		["edit", "/?view=write&id=" + id, cookies.admin, 8, 4],
-		["my posts", "/?view=drafts", cookies.admin, 7, 4],
-		["history", "/?view=history&id=" + id, cookies.admin, 11, 6],
-		["account", "/account", cookies.admin, 10, 4],
+		["guest feed", "/", "", 4, 3],
+		["guest post", "/public/articles/" + id, "", 2, 1],
+		["feed", "/", cookies.admin, 10, 5],
+		["starred", "/?view=starred", cookies.member, 10, 5],
+		["post", "/?view=post&id=" + id, cookies.admin, 11, 4],
+		["edit", "/?view=write&id=" + id, cookies.admin, 9, 4],
+		["my posts", "/?view=drafts", cookies.admin, 8, 4],
+		["history", "/?view=history&id=" + id, cookies.admin, 12, 6],
+		["account", "/account", cookies.admin, 11, 4],
 	]) {
 		const { db, count } = counted(env.DB);
 		const request = new Request(new URL(path, url), {

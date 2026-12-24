@@ -44,7 +44,7 @@ export const brandHead =
 export function page(content: Parameters<typeof renderToString>[0]) {
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	const markup = renderToString(content).replace(
-		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown|leave)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
+		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown|leave|close)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>zudo-team-posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
@@ -92,6 +92,8 @@ export const errors = {
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image. “Former member” is reserved.",
 	leave:
 		"Your account was not deleted. Type your own email address exactly as shown.",
+	close:
+		"The team was not deleted. Type the name of this site exactly as shown in Team settings.",
 	leaveAdmin:
 		"Your account was not deleted, because you are the only administrator. Hand the team to someone else first.",
 	language: "Choose English or Japanese for the email.",
@@ -125,6 +127,8 @@ export type AccountSubmission =
 	| { action: "admin" | "member" | "revoked" | "restore"; id: string }
 	/** Hands the role of the signed-in administrator to the member `id`. */
 	| { action: "transfer"; id: string }
+	/** Closes the team and deletes it after 7 days. `site` is the host name, typed by an administrator. */
+	| { action: "close"; site: string }
 	/** Deletes the account of the signed-in member `id`, who types `email` for it. */
 	| { action: "leave"; id: string; email: string; posts: "keep" | "delete" }
 	| { action: "logout" };
@@ -135,6 +139,8 @@ export interface AccountProps {
 	people?: readonly RosterRow[];
 	/** One sentence about the role change that led here. */
 	roleChanged?: string;
+	/** An administrator just reopened the deleted team. */
+	reopened?: boolean;
 	/** What deleting the account of the signed-in member would affect. */
 	leaving?: Leaving;
 	/** People whose access was revoked, on their own page for administrators. */
@@ -438,6 +444,7 @@ export function accountSettings(
 		members,
 		people = [],
 		roleChanged,
+		reopened,
 		leaving,
 		revoked,
 		invitationAccepted,
@@ -461,6 +468,9 @@ export function accountSettings(
 				googleError={googleError}
 				feedback={feedback}
 			/>
+			{reopened && (
+				<output class="done-note">The team is open again.</output>
+			)}
 			{roleChanged && me.role !== "admin" && (
 				<output class="done-note">{roleChanged}</output>
 			)}

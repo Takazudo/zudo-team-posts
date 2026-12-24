@@ -1642,6 +1642,7 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	width: 34px;
 	height: 34px;
 	justify-content: center;
+	border: 0;
 	font-size: 23px;
 	color: var(--sub);
 }
@@ -7226,4 +7227,19 @@ html.searching {
 		flex-direction: column;
 		align-items: start;
 	}
+}
+.closed .date {
+	margin: 22px 0;
+	padding: 18px 20px;
+	border: 1px solid var(--rule);
+	background: var(--soft);
+}
+.closed .date strong {
+	display: block;
+	margin-bottom: 4px;
+	font-size: 19px;
+	color: var(--heading);
+}
+.closed .date .nowrap {
+	white-space: nowrap;
 }

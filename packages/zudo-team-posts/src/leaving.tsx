@@ -60,6 +60,11 @@ const versions = `SELECT v.seq FROM tp_versions v JOIN tp_erasing e ON e.post=v.
 const gone = "(SELECT post FROM tp_erasing WHERE whole=1)";
 const touched = "(SELECT post FROM tp_erasing)";
 const mine = "(SELECT email FROM user WHERE id=?1)";
+/** Lists every generation of the Git repositories of the posts that a deletion touches. */
+export const repositoriesToTrash = `WITH RECURSIVE every(key,generation) AS (
+ SELECT repository_key,generation FROM tp_git_repos WHERE post IN ${touched}
+ UNION ALL SELECT key,generation-1 FROM every WHERE generation>0)
+ INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'repository',key||'/'||generation FROM every`;
 /**
  * The steps of one transaction, in the order that foreign keys need. `?1` is
  * the member. The first step fails, and with it all others, when the member
@@ -82,10 +87,7 @@ const steps = [
 	"DELETE FROM tp_collections WHERE owner=?1",
 	`DELETE FROM tp_editors WHERE member=?1 OR post IN ${gone}`,
 	`DELETE FROM tp_sharing WHERE post IN ${gone}`,
-	`WITH RECURSIVE every(key,generation) AS (
- SELECT repository_key,generation FROM tp_git_repos WHERE post IN ${touched}
- UNION ALL SELECT key,generation-1 FROM every WHERE generation>0)
- INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'repository',key||'/'||generation FROM every`,
+	repositoriesToTrash,
 	`DELETE FROM tp_git_tokens WHERE member=?1 OR repository_key IN (SELECT repository_key FROM tp_git_repos WHERE post IN ${touched})`,
 	`DELETE FROM tp_git_intents WHERE post IN ${touched}`,
 	`DELETE FROM tp_git_repos WHERE post IN ${touched}`,
@@ -326,7 +328,7 @@ export function DeleteAccount({
 					<strong>Delete your account</strong>
 					<em>
 						{only
-							? "You are the only administrator. Hand the team to someone else first."
+							? "You are the only administrator. Hand the team to someone else first, or delete the whole team."
 							: "Removes your profile, sign-in, drafts, stars and connected apps. You choose what happens to your posts."}
 						{only && stuck(party) && " " + nobody}
 					</em>

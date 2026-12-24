@@ -33,6 +33,7 @@ const tables = {
 	tp_audit: "id",
 	tp_bookmarks: "none",
 	tp_checkpoints: "none",
+	tp_closure: "none",
 	tp_codes: "gone",
 	tp_collections: "gone",
 	tp_comments: "id",

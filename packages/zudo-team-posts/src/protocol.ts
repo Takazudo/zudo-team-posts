@@ -1,3 +1,4 @@
+import { enter } from "./closing.js";
 import { googleCallback } from "./google.js";
 import { guest } from "./publicview.js";
 import { authoringGuide, bodyNotation, instructions } from "./guide.js";
@@ -10,7 +11,6 @@ import { accountTheme, browserTheme } from "./theme.js";
 import {
 	type SiteAccess,
 	type SiteGateBindings,
-	siteGate,
 	staticAsset,
 } from "./gate.js";
 import {
@@ -481,7 +481,7 @@ export function handleProtocol(
 	env: Bindings,
 	clients?: readonly Client[],
 ) {
-	return siteGate(
+	return enter(
 		request,
 		env,
 		() => themed(request, env, protocol(request, env, clients, "site"), env),

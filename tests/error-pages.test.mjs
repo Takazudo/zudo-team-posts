@@ -159,7 +159,12 @@ test("a failing database gives a page with the reference that the log holds", as
 		...env,
 		DB: {
 			...env.DB,
-			prepare: (sql) => (sql.includes("tp_sign_in") ? methods : statement),
+			prepare: (sql) =>
+				sql.includes("tp_sign_in")
+					? methods
+					: sql.includes("tp_closure")
+						? { first: async () => null }
+						: statement,
 		},
 	};
 	const sent = await handle(
