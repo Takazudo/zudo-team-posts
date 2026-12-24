@@ -198,6 +198,8 @@ async function capture(browser, mf) {
 		const [name, ...parts] = cookie.split("=");
 		await context.addCookies([
 			{ name, value: parts.join("="), url, httpOnly: true },
+			// Pages without scripts can't tell the zone, and the hosts guess apart.
+			{ name: "tp-zone", value: "UTC", url },
 		]);
 		for (const colorScheme of ["light", "dark"]) {
 			await page.emulateMedia({ colorScheme });
