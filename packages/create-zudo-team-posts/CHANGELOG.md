@@ -1,3 +1,7 @@
+# 0.13.0
+
+Generate a private app pinned to runtime 0.13.0, whose lists of posts grow to 1800px and five cards in a row. The template is otherwise unchanged.
+
 # 0.12.0
 
 Generate a private app pinned to runtime 0.12.0, whose themes bring their backgrounds and fonts. `local.mjs` copies the fonts to `public/team-fonts/` when it compiles the stylesheet, and Git ignores that folder. An existing app needs both changes, as described under Themes in the setup guide, and a new build.
