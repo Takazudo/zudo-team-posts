@@ -1,21 +1,44 @@
 # create-zudo-team-posts
 
-For Linux x64 and Node 26.15.0. Version 0.14.0 generates a private single-team preview pinned to @takazudo/zudo-team-posts 0.14.0. Building it needs pnpm on PATH, even with npm as the package manager. The original initializer and bundled template are MIT licensed. Retain LICENSE with the package and TEMPLATE-LICENSE.txt with copied template code. Generated projects remain private and choose their own license for user contributions. Dependencies and third-party assets retain their own terms.
+Creates a private [zudo-team-posts](https://github.com/Takazudo/zudo-team-posts) project: a team blog where people and AI write together. Version 0.14.0 pins @takazudo/zudo-team-posts 0.14.0.
 
-Run one of these commands.
+## Start
+
+You need Linux x64, Node 26.15.0 and pnpm. The build uses pnpm even in an npm project; `npm install -g pnpm` installs it.
 
 ```sh
 npm create zudo-team-posts@latest my-team
+```
+
+Then follow the README in the new directory. It runs on your computer without a Cloudflare account.
+
+## Options
+
+```sh
 npm create zudo-team-posts@latest sub/team-ci -- --yes --no-install --no-git
 pnpm create zudo-team-posts team-pnpm --yes --no-install --no-git
 npx --yes create-zudo-team-posts@0.14.0 team-exact --yes --no-install --no-git
 ```
 
-Choose a new relative directory beneath a trusted working directory. Parent names may contain spaces. The final name starts with an ASCII letter or digit, may contain dots, underscores and hyphens, and becomes lowercase in package.json. Existing destinations (even empty ones), traversal and symbolic links are rejected. Use a dedicated directory without competing writers or an enclosing package workspace.
+| Option | Effect |
+| --- | --- |
+| `--yes` | Create without asking. Name the directory on the command line. |
+| `--package-manager npm` or `pnpm` | Choose the package manager instead of detecting it |
+| `--no-install` | Don't install dependencies |
+| `--no-git` | Don't run `git init` |
+| `--help`, `--version` | Print and exit |
 
-The interactive prompt asks before creation. With piped input supply the destination. Use `--yes` to skip confirmation, `--package-manager npm` or `--package-manager pnpm` to override automatic detection, `--no-git` to skip git init and `--no-install` to generate offline after fetching this executable. Use `--help` or `--version` for inspection. Git setup creates no remote or commit. On install failure enter the generated directory and retry the printed command. The initializer stages the missing directory tree before moving it into place. Ctrl+C during installation retains the project and prints a retry command.
+## The directory
 
-The synchronous ESM API accepts the same destination and a configuration object. It defaults to npm, Git and installation enabled. Abort before generation with an AbortSignal. The package ships runnable JavaScript without a compilation step.
+- Give a new path below the current directory. An existing directory is refused, even an empty one, and so are `..` and symbolic links.
+- The last part starts with an ASCII letter or digit and may contain dots, underscores and hyphens. Its lowercase form becomes the package name.
+- Don't create the project inside another package workspace.
+
+Git gets no commit and no remote. If the installation fails or you stop it with Ctrl+C, the project stays: enter it and run the printed command.
+
+## Use it from code
+
+`scaffold` is synchronous and takes the same destination. It defaults to npm, with Git and installation on. An `AbortSignal` can stop it before it writes anything.
 
 ```js
 import { scaffold } from "create-zudo-team-posts";
@@ -24,6 +47,6 @@ const { target, manager, runtime } = scaffold("my-team", {
 });
 ```
 
-## Verification
+## License
 
-After the root locked install, run `pnpm exec tsc -p packages/zudo-team-posts` at the root. From this directory run `node --test test/scaffold.test.js` and `node test/consumer.js`. Use pnpm 12.29.0 and npm 11.9.0. The latter test packs both candidates and serves them read-only over loopback to fresh external projects. Third-party dependencies download from npm. The test uses separate caches and discards its temporary projects. Repeat against the integrated runtime before release.
+The initializer and its template are MIT licensed. Keep LICENSE with the package and TEMPLATE-LICENSE.txt with copied template code. Your generated project stays private and you choose its license. Dependencies and third-party assets keep their own terms.

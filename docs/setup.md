@@ -43,7 +43,7 @@ pnpm exec playwright install --with-deps chromium
 pnpm verify
 ```
 
-The Linux job runs lint, runtime compilation, route drift checks, example and adapter packaging, host type checking, specs, catalog, unit and workerd tests, the CSS and public asset audit, a fresh npm consumer, the Cloudflare dry run and Chromium. For an installed Chromium set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. On managed workstations run the suite through the shared heavy test guard.
+The Linux job runs lint, runtime compilation, route drift checks, example and adapter packaging, host type checking, specs, catalog, unit and workerd tests, the CSS and public asset audit, a fresh npm consumer, the Cloudflare dry run and Chromium. For an installed Chromium set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable.
 
 - `pnpm run docs` builds the zudo-doc navigation and installation page under `dist/docs`.
 - `pnpm run catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. The diagnostic disclosure stays in the catalog. The authenticated home has a keyboard-accessible account link. Browser tests compare its normal and focused states against a separate fixture in both modes.
@@ -52,29 +52,9 @@ The Linux job runs lint, runtime compilation, route drift checks, example and ad
 
 ## Toolchain
 
-The npm manifests for ZFB, zudo-doc and zudo-sg intersect at Node 26.15.0. Recheck with `npm view @takazudo/zudo-doc@19.2.0 engines peerDependencies` and `npm view @takazudo/zudo-sg@0.16.5 engines peerDependencies` before upgrading.
+`mise.toml` and `package.json` hold the exact versions. zudo-doc and zudo-sg need Node 26.15.0 or later, and zudo-sg does not accept 27. Check their `engines` before you change the Node version.
 
-| Layer | Tested pins |
-| --- | --- |
-| ZFB, runtime, Cloudflare adapter, MD Wasm | 10.1.0 |
-| zudo-react and zudo-wind | ZFB 10.1.0 JSX/server exports and CSS compiler |
-| zudo-doc, zudo-sg, zdtp | 19.2.0, 0.16.5, 0.11.5 |
-| cf, Miniflare, Worker types | 1.3.0, 5.20261217.1, 5.20261217.1 |
-| TypeScript, Playwright | 7.1.2, 1.58.2 |
-
-## Contracts and ownership
-
-<!-- site:omit -->
-
-| Surface | Owner and rule |
-| --- | --- |
-| Root manifests, lockfile, CI, runtime exports and route map | F1 until handoff. Coordinate one writer with the integration owner afterward. |
-| GET / and GET /ready | Team feed and readiness. I1 also owns GET and POST /account. U1 owns the product shell. Use literal SSR flags and private, no-store responses. |
-| Migrations | F1 reserves 0001 for preview only. I1 owns auth next. P1 coordinates subsequent domain allocations. Add new numbered up/down pairs and register each step in order. Keep released files immutable. Apply SQL and its ledger entry in a D1 batch. Check both directions against the recorded checksum before repeating or undoing. |
-| Data and integration routes | Reserve articles and private media for P1, editor for W1, REST and MCP for A1, Slack for S1. Keep credentials and server dependencies outside browser exports. |
-| Installation | N1 owns the initializer and generated host. M1 owns isolated bindings. M2 adds a verified operator guide here. Only the runtime and eventual initializer are candidates for publication. The initializer stays private until implemented. |
-
-<!-- /site:omit -->
+## Runtime entry points
 
 The browser entry exports TeamPanel. Use `/server` for request handling, `/routes` for route source, `/panel.css` for styling and `/migrations/*` for SQL. After compilation `node scripts/routes.mjs` verifies generated wrappers. Use `--create` only for a new host with no wrappers. It refuses overwrites. Review changes manually before updating existing pages.
 
@@ -90,7 +70,7 @@ Register the literal `routeSource("account")` wrapper alongside home and ready. 
 
 Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0013 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
 
-For an isolated installation, M1 supplies the following additional Worker bindings through the host. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
+An isolated installation needs these additional Worker bindings. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
 
 | Binding | Required value |
 | --- | --- |
@@ -100,8 +80,6 @@ For an isolated installation, M1 supplies the following additional Worker bindin
 | MAIL | Private service binding accepting POST at `https://mail.internal/code` with JSON fields `email`, `code`, `origin`, `subject`, `text` and `html`. Send the subject, text and HTML to that mailbox unchanged, because administrators see exactly this mail in the app. Return 2xx on acceptance. Do not log the payload. See [Code emails](#code-emails). |
 
 Verify the sender, mailbox delivery, TLS, secure cookies and sign-out in the isolated environment before rollout. Sign-in and first-administrator codes expire after 15 minutes, invitations after 7 days, with a one-minute resend interval while pending. Retry sign-in after a missed bootstrap message. An administrator must resend a missed invitation. Use isolated resources and enforce delivery quotas.
-
-Production identifiers, credentials, publication rights, license and release approvals remain operator decisions. Follow the [zudo-doc release sequence](https://github.com/zudolab/zudo-doc/blob/a005fa70308a6393b8d6d7c6091d0e2a368c8726/RELEASE.md) with runtime verification before initializer publication.
 
 ### Code emails
 
@@ -138,7 +116,7 @@ Only `openid` and `email` are requested. Sign-in checks both the previously conn
 The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `AccountProps`, `AccountSubmission` and `Identity` as types from `@takazudo/zudo-team-posts/server`. Supply either or both renderers in `Partial<TeamViews>`. Each returns a synchronous zudo-react node. The server wraps it in the private HTML document and owns authentication, POST handling, redirects and response headers.
 
 - Without a `home` view, `/` is the team feed. A custom `home({ viewer, accountHref })` replaces it and runs only for an active member. Link to `accountHref` for account settings.
-- `account({ viewer, members, invitations, mails, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for the roster. Use `/account?section=invitations#members` for invitation status. For administrators `mails` holds the starting language and, for each language, the subject and text of the invitation as it would be sent now; show its HTML with `<iframe sandbox="" src="/account?mail=ja">`. A future `/personal/edit` alias should redirect to the profile anchor.
+- `account({ viewer, members, invitations, mails, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for the roster. Use `/account?section=invitations#members` for invitation status. For administrators `mails` holds the starting language and, for each language, the subject and text of the invitation as it would be sent now; show its HTML with `<iframe sandbox="" src="/account?mail=ja">`.
 - Without an `account` view, a member's `/account` has the same header and navigation as the other pages, and so does `/connections`. A custom `account` view is the whole page: the package adds no frame around it and allows it no scripts besides the theme script and the one that fills in an emailed code. Sign-in, codes and the app consent page have no navigation.
 - Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests.
 
@@ -225,7 +203,7 @@ For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic
 
 ## Optional Git history
 
-An installation can copy the versions people save to private Git repositories in Cloudflare Artifacts, one repository per post. Editing never waits for it, and D1 stays the source of truth. The design is in [git-history-design.md](git-history-design.md).
+An installation can copy the versions people save to private Git repositories in Cloudflare Artifacts, one repository per post. Editing never waits for it, and D1 stays the source of truth. [Editing history](history.md#git-history-in-cloudflare-artifacts) says what is copied, what never is and who has access.
 
 1. Add `@takazudo/zudo-artifacts-store` to the host's dependencies. It is an optional peer of the runtime. Hosts without it never load it.
 2. Add two Worker bindings: `ARTIFACTS`, the Artifacts Workers binding, and `ARTIFACTS_NAMESPACE`, a text binding with its namespace. Without both, nothing is offered and nothing is delivered.

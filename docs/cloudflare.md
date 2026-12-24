@@ -151,9 +151,3 @@ For code-only recovery, take a read-only snapshot of current versions and bindin
 Keep separate QA and production signing secrets, and protect the one-time bootstrap value. Rotating the signing secret forces existing sessions to sign in again, so schedule it deliberately. Rotate deploy credentials through their approved account/workflow and verify the replacement before retiring the old one; do not print credentials or retain plaintext copies.
 
 Slack is **off by default**. To exercise the fake transport only, run `pnpm build` followed by `node --test tests/notifications.test.mjs` from the source checkout. The committed simulation is a local check of policy and first-publication behavior, not a delivery setup. Do not point it at a real channel or enter a live secret. If separately approved later, verify the dedicated private destination, installation scope, one synthetic message, emergency disable behavior and receipt before allowing further delivery. A timeout or ambiguous acceptance is not permission to resend.
-
-<!-- site:omit -->
-
-**Operator evidence, December 17, 2026:** The zudo-team-posts maintainer owns updates to this guide and reviews them at the V1/V2 acceptance gates. An earlier hosted QA build verified: dedicated custom host, private R2, D1 migration ledger, no-public-route mail Worker with provider-enforced single recipient, real sign-in code receipt and authentication, bootstrap removal, continued session, anonymous denial and readiness. This does not attest a public npm installation, hosted public-content/media isolation on the final candidate, external Slack, a full backup restore, physical IME or production rollout. Repeat those checks where applicable on the final candidate.
-
-<!-- /site:omit -->
