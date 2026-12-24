@@ -56,11 +56,40 @@ export function Hero({
 }
 /** Address parameters that choose the posts of a feed. */
 export const feedQuery = "kind sort q topic cursor";
-/** The same feed without its search. */
-export function clearSearch(action: string, params: URLSearchParams) {
-	const rest = new URLSearchParams(params);
-	for (const name of ["q", "cursor", "layout"]) rest.delete(name);
-	return action + (rest.size ? "?" + rest : "");
+/** What a search and a topic leave of a feed, in words. Empty for all of it. */
+export function narrowed(params: URLSearchParams) {
+	const q = params.get("q")?.trim(),
+		topic = params.get("topic");
+	if (!q) return topic ? `Topic “${topic}”` : "";
+	return `Results for “${q}”` + (topic ? ` in “${topic}”` : "");
+}
+/** The ways back from a search and a topic. */
+function Clear({
+	action,
+	params,
+}: {
+	action: string;
+	params: URLSearchParams;
+}) {
+	const without = (parameter: string) => {
+		const rest = new URLSearchParams(params);
+		for (const name of [parameter, "cursor", "layout"]) rest.delete(name);
+		return action + (rest.size ? "?" + rest : "");
+	};
+	return (
+		<>
+			{!!params.get("q")?.trim() && (
+				<a class="clear-search" href={without("q")}>
+					Clear search
+				</a>
+			)}
+			{!!params.get("topic") && (
+				<a class="clear-search" href={without("topic")}>
+					Clear topic
+				</a>
+			)}
+		</>
+	);
 }
 /** The sort and layout controls of a list of posts. */
 function ListControls({
@@ -132,23 +161,20 @@ export function FeedControls({
 	action,
 	params,
 	title,
-	clear,
+	main,
 	stars = true,
 }: {
 	action: string;
 	params: URLSearchParams;
+	/** What the list is called while nothing narrows it. */
 	title: string;
-	/** Set on search results: where the visitor leaves them. */
-	clear?: string;
+	/** Nothing stands above the list, so its title is the page's own. */
+	main?: boolean;
 	stars?: boolean;
 }) {
 	return (
-		<FeedToolbar title={title} main={!!clear}>
-			{clear && (
-				<a class="clear-search" href={clear}>
-					Clear search
-				</a>
-			)}
+		<FeedToolbar title={narrowed(params) || title} main={main}>
+			<Clear action={action} params={params} />
 			<ListControls action={action} params={params} stars={stars} />
 		</FeedToolbar>
 	);
@@ -161,6 +187,7 @@ export function StarredHeading({
 	params: URLSearchParams;
 	total?: number;
 }) {
+	const chosen = narrowed(params);
 	return (
 		<div class="page-head">
 			<span class="tile" aria-hidden="true">
@@ -170,7 +197,15 @@ export function StarredHeading({
 				<h1>
 					Starred{!!total && <> <small>{total}</small></>}
 				</h1>
-				<p>Posts you want to find again. Only you see this list.</p>
+				<p>
+					{chosen ? (
+						<>
+							{chosen} <Clear action="/" params={params} />
+						</>
+					) : (
+						"Posts you want to find again. Only you see this list."
+					)}
+				</p>
 			</div>
 			{!!total && (
 				<div class="line toolbar">

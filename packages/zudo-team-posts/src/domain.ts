@@ -102,6 +102,8 @@ const tables = ` FROM tp_posts p JOIN user u ON u.id=p.owner JOIN tp_members m O
 LEFT JOIN tp_companions c ON c.id=p.companion JOIN tp_versions v ON v.post=p.id `;
 const editor =
 	"(p.owner=? OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?))";
+const readable =
+	"EXISTS(SELECT 1 FROM tp_posts WHERE id=? AND published IS NOT NULL)";
 const newId = () => crypto.randomUUID();
 function nameOf(value: unknown) {
 	check(
@@ -633,7 +635,8 @@ function service(
 	}
 	async function organize(
 		change:
-			| { action: "create"; name: string; shared?: boolean }
+			// With `post`, the collection starts with it or is not created.
+			| { action: "create"; name: string; shared?: boolean; post?: string }
 			| { action: "visibility"; collection: string; shared: boolean }
 			| { action: "star"; post: string; add: boolean }
 			| { action: "bookmark"; post: string; collection: string; add: boolean },
@@ -641,26 +644,36 @@ function service(
 		write();
 		const { member } = await actor("personal");
 		if (change.action === "create") {
+			const { post } = change;
 			check(
 				change.name.trim() && change.name.length <= 80,
 				"Enter a collection name (80 characters maximum)",
 			);
 			const id = newId();
-			if (
-				!(
-					await sql(
-						"INSERT INTO tp_collections SELECT ?,?,?,? WHERE EXISTS(" +
-							active +
-							")",
-						id,
-						member,
-						change.name.trim(),
-						Number(change.shared ?? true),
-						member,
-					).run()
-				).meta.changes
-			)
-				deny();
+			const [made] = await db.batch([
+				sql(
+					"INSERT INTO tp_collections SELECT ?,?,?,? WHERE EXISTS(" +
+						active +
+						")" +
+						(post === undefined ? "" : " AND " + readable),
+					id,
+					member,
+					change.name.trim(),
+					Number(change.shared ?? true),
+					member,
+					...(post === undefined ? [] : [post]),
+				),
+				...(post === undefined
+					? []
+					: [
+							sql(
+								"INSERT INTO tp_bookmarks SELECT id,? FROM tp_collections WHERE id=?",
+								post,
+								id,
+							),
+						]),
+			]);
+			if (!made.meta.changes) deny();
 			return id;
 		}
 		if (change.action === "visibility") {
@@ -687,7 +700,8 @@ function service(
 		const valid =
 			"EXISTS(" +
 			active +
-			") AND EXISTS(SELECT 1 FROM tp_posts WHERE id=? AND published IS NOT NULL)" +
+			") AND " +
+			readable +
 			(bookmark
 				? " AND EXISTS(SELECT 1 FROM tp_collections WHERE id=? AND owner=?)"
 				: "");

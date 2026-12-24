@@ -4,11 +4,11 @@ import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { ThemeButton, ThemeDialog } from "./theme.js";
 import { Elements } from "./blocks.js";
 import {
-	clearSearch,
 	FeedControls,
 	FeedFilters,
 	feedQuery,
 	Hero,
+	narrowed,
 	OutlineDisclosure,
 	OutlineRail,
 	transitions,
@@ -381,8 +381,7 @@ export async function guest(request: Request, env: Bindings) {
 					headers: { ...headers, ...Object.fromEntries(found.headers) },
 				});
 			}
-			const searching = !!q.trim();
-			const title = searching ? `Results for “${q.trim()}”` : "";
+			const title = narrowed(params);
 			const team = await db
 				.prepare(
 					"SELECT count(DISTINCT p.owner) people,count(DISTINCT p.companion) agents FROM " +
@@ -399,7 +398,7 @@ export async function guest(request: Request, env: Bindings) {
 			};
 			return render(
 				<>
-					{!searching && (
+					{!title && (
 					<Hero
 						people={Array.from({ length: Math.min(people, 5) }, () => ({
 							id: "",
@@ -412,8 +411,8 @@ export async function guest(request: Request, env: Bindings) {
 					<FeedControls
 						action="/public"
 						params={params}
-						title={title || "Team feed"}
-						clear={searching ? clearSearch("/public", params) : undefined}
+						title="Team feed"
+						main={!!title}
 						stars={false}
 					/>
 					<FeedFilters action="/public" params={params} />
@@ -428,12 +427,14 @@ export async function guest(request: Request, env: Bindings) {
 									<h3>
 										<a href={article(p.id)}>{p.title}</a>
 									</h3>
-									<p>{p.summary}</p>
-									<div class="line metrics">
-										<a class="topic" href={link("topic", p.topic)}>
-											{p.topic}
-										</a>
-									</div>
+									{p.summary.trim() && <p>{p.summary}</p>}
+									{p.topic.trim() && (
+										<div class="line metrics">
+											<a class="topic" href={link("topic", p.topic)}>
+												{p.topic}
+											</a>
+										</div>
+									)}
 								</article>
 							))}
 						</PostList>
@@ -485,14 +486,15 @@ export async function guest(request: Request, env: Bindings) {
 							</a>
 						</div>
 						<p class="line audience">
-							<span class="topic">{post.topic}</span> Public
+							{post.topic.trim() && <span class="topic">{post.topic}</span>}{" "}
+							Public
 						</p>
 						<h1>{post.title}</h1>
 						<div class="line article-byline">
 							{credit(post)} {times.timestamp(post.recorded)}
 						</div>
 						<OutlineDisclosure outline={outline} />
-						<p class="intro">{post.summary}</p>
+						{post.summary.trim() && <p class="intro">{post.summary}</p>}
 					</div>
 					<div class="article-body">
 						<Elements of={content} />
