@@ -27,7 +27,7 @@ Read the [changelog](https://github.com/Takazudo/zudo-team-posts/blob/main/packa
 | `@takazudo/zudo-team-posts` | UI components |
 | `/server` | Request handling in the Worker |
 | `/routes` | Source of the host's route files |
-| `/delivery` | Optional [Git history](https://zudo-team-posts.zudolab.dev/setup#optional-git-history) |
+| `/delivery` | [Saved versions in Git](https://zudo-team-posts.zudolab.dev/setup#saved-versions-in-git) |
 | `/panel.css` | Styles |
 | `/migrations/*` | SQL for the database |
 
