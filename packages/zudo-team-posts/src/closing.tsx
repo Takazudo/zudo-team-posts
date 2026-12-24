@@ -292,10 +292,11 @@ async function whileOpen(
 	request: Request,
 	env: Bindings,
 	next: () => Promise<Response>,
+	hosted = false,
 ): Promise<Response> {
 	const url = new URL(request.url);
 	const read = ["GET", "HEAD"].includes(request.method);
-	if (read && appFile(url)) return next();
+	if (read && !hosted && appFile(url)) return next();
 	// A page asks at the same time, so that this costs no extra wait. Its answer
 	// only leaves when the team is open. Everything that changes something waits.
 	const eager =
@@ -321,6 +322,11 @@ async function whileOpen(
 		}
 		// Connecting an app would sign somebody in, only to refuse them.
 		if (!read && url.pathname === "/oauth/authorize") return readable(request, bare(403));
+		// Nobody but the host knows what its page shows to visitors.
+		if (hosted) {
+			await drop();
+			return readable(request, bare(404));
+		}
 		return eager ?? next();
 	} catch (error) {
 		const answer = await eager?.catch(() => undefined);
@@ -344,6 +350,14 @@ export function enter(
 		mcp && (() => whileOpen(request, env, mcp)),
 	);
 }
+/** The same for a page of the host's own, which is closed to visitors as well. */
+export const enterHosted: typeof siteGate = (request, env, next, mcp) =>
+	siteGate(
+		request,
+		env,
+		() => whileOpen(request, env as Bindings, next, true),
+		mcp && (() => whileOpen(request, env as Bindings, mcp, true)),
+	);
 
 const dialog = "close-dialog";
 /** The last box of Team settings. Opens `CloseTeam`, which must be on the page. */

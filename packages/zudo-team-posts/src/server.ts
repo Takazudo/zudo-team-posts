@@ -35,7 +35,7 @@ export {
 
 import { articlePage, typeAsset } from "./reader.js";
 // Hosts wrap their own pages in this, so those close with the team too.
-export { enter as siteGate } from "./closing.js";
+export { enterHosted as siteGate } from "./closing.js";
 import { closeTeam, enter, siteName } from "./closing.js";
 import { siteGateEnabled } from "./gate.js";
 import { guest } from "./publicview.js";

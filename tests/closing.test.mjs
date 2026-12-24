@@ -190,12 +190,17 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 	assert.equal(media.status, 403);
 	assert.equal((await ask("/?view=stylesheet", { cookie: member })).status, 200);
 	assert.equal((await ask("/team-fonts/none.woff2", { cookie: member })).status, 404);
-	const own = await siteGate(
-		new Request(new URL("/custom", s.url), { headers: { Cookie: admin } }),
-		s.env,
-		async () => new Response("a page of the host"),
-	);
-	assert.equal(own.status, 403);
+	const hosted = async (path, headers) =>
+		(
+			await siteGate(
+				new Request(new URL(path, s.url), { headers }),
+				s.env,
+				async () => new Response("a page of the host"),
+			)
+		).status;
+	assert.equal(await hosted("/custom", { Cookie: admin }), 403);
+	assert.equal(await hosted("/?view=font", { Cookie: admin }), 403);
+	assert.equal(await hosted("/custom"), 404);
 
 	// Requests that found the team open just before it was closed.
 	const late = {
