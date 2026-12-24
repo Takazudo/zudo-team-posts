@@ -1,10 +1,10 @@
 // The search panel that opens under the header, for members and guests, and the
 // server-rendered results it loads.
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
-import { timestamp } from "./feedview.js";
 import { Icon } from "./icons.js";
 import { flatten } from "./inbox.js";
 import { fold, searchWords, type Topics } from "./query.js";
+import type { Times } from "./time.js";
 import { paths, searchHash } from "./writerbundle.js";
 
 const mostTopics = 8;
@@ -114,6 +114,7 @@ export function searchResults<Post extends Found>({
 	href,
 	credit,
 	counts,
+	times,
 }: {
 	items: Post[];
 	next: string | null;
@@ -123,6 +124,7 @@ export function searchResults<Post extends Found>({
 	href: (id: string) => string;
 	credit: (post: Post) => Node;
 	counts?: (post: Post) => Node;
+	times: Times;
 }) {
 	const words = searchWords(query);
 	const total = topics.reduce(
@@ -158,7 +160,7 @@ export function searchResults<Post extends Found>({
 							<li>
 								<div class="line">
 									{credit(post)}
-									{timestamp(post.recorded)}
+									{times.timestamp(post.recorded)}
 								</div>
 								<h3>
 									<a href={href(post.id)}>

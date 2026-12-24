@@ -54,6 +54,8 @@ export async function worker(
 		const opts = convertV4MiniflareOptions({
 			host: "127.0.0.1",
 			port,
+			// Otherwise every start asks Cloudflare where this computer is.
+			cf: { timezone: "UTC" },
 			// Local runs never reach the network: only a test's simulated provider may answer.
 			outboundService: async (request) => {
 				const { hostname, pathname, host } = new URL(request.url);

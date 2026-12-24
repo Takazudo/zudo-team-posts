@@ -135,6 +135,7 @@ The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `Ac
 - `account({ viewer, members, invitations, mails, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for the roster. Use `/account?section=invitations#members` for invitation status. For administrators `mails` holds the starting language and, for each language, the subject and text of the invitation as it would be sent now; show its HTML with `<iframe sandbox="" src="/account?mail=ja">`.
 - Without an `account` view, a member's `/account` has the same header and navigation as the other pages, and so does `/connections`. A custom `account` view is the whole page: the package adds no frame around it and allows it no scripts besides the theme script and the one that fills in an emailed code. Sign-in, codes and the app consent page have no navigation.
 - Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests. Offer only the `methods` that are on, but always the code form, because invitations need it. `step` is `reset` when the page should set a new password, also for a signed-in member, whose `hasPassword` says whether there is one. After a wrong password the target is `#email`, after an unsuitable new one `#new-password`.
+- `times` writes a time, given in seconds, in the zone of the reader, such as `times.sent(invitation.issued)`.
 - For administrators `people` lists everyone with access, whichever list is shown. It is empty on a 409 response. `roleChanged` is one sentence to show after a role changed. The only administrator needs a form with the action `transfer` to hand over the role.
 - `leaving` holds the member's address and the numbers of posts and drafts for a form with the action `leave`, which deletes the account. Show the address and let the member type it. The feedback target is `#delete-account`.
 
@@ -176,6 +177,10 @@ cpSync(
 ```
 
 A browser downloads only the fonts of the theme that is on, and none for Graphite. They cover Latin letters; Japanese text uses the reader's own fonts. Without the folder everything still works in fallback fonts. All of them are under the SIL Open Font License; keep `OFL.txt` in the folder.
+
+### Times
+
+Pages show times in the reader's zone. The browser reports it in the cookie `tp-zone`. Until then the place that Cloudflare names for the request counts, and without that UTC. Mails, the tools for AI apps, Git copies and the last day of a deleted team use UTC, because more than one person reads them.
 
 ### Invitation feedback and host composition
 

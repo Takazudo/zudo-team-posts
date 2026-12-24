@@ -128,6 +128,16 @@ const link = (step: "code" | "reset" | "", back: string) =>
 	"back=" +
 	encodeURIComponent(back);
 
+/** "enter" asks for the code, "request" for the address it goes to. */
+type Step = "enter" | "request" | undefined;
+export const signInHeading = (step: Step, sent: boolean) =>
+	step === "request"
+		? "Sign in with a code"
+		: step === "enter"
+			? sent
+				? "Check your email"
+				: "Enter your code"
+			: "Sign in";
 /** The signed-out page. It offers only the methods that are on. */
 export function SignIn({
 	methods: { google, password, code },
@@ -138,20 +148,14 @@ export function SignIn({
 	methods: SignInMethods;
 	back: string;
 	sent: boolean;
-	/** "enter" asks for the code, "request" for the address it goes to. */
-	step?: "enter" | "request";
+	step?: Step;
 }) {
 	const form = { action: "/account", back };
+	const heading = signInHeading(step, sent);
 	if (step)
 		return (
 			<>
-				<h1>
-					{step === "request"
-						? "Sign in with a code"
-						: sent
-							? "Check your email"
-							: "Enter your code"}
-				</h1>
+				<h1>{heading}</h1>
 				<div class="sign-in">
 					{step === "enter" ? (
 						<CodeForm {...form} sent={sent} />
@@ -166,7 +170,7 @@ export function SignIn({
 		);
 	return (
 		<>
-			<h1>Sign in</h1>
+			<h1>{heading}</h1>
 			<div class="sign-in">
 				{google && (
 					<form class="fields" method="post" action="/account">
@@ -200,6 +204,7 @@ export function SignIn({
 	);
 }
 
+export const passwordHeading = "Set your password";
 /** Sets a password with an emailed code, for someone new to it or who forgot it. */
 export function ResetPassword({
 	back,
@@ -216,7 +221,7 @@ export function ResetPassword({
 	const { min, max } = passwordLimits;
 	return (
 		<>
-			<h1>Set your password</h1>
+			<h1>{passwordHeading}</h1>
 			<div class="sign-in">
 				{coded ? (
 					<form class="fields" method="post" action="/account">

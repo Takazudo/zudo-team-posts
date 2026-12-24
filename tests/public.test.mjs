@@ -174,9 +174,10 @@ test("one team setting decides whether every published post is public", async (t
 		await (await browse("/public")).text(),
 	);
 	const guestHome = await (await get("/public", 200)).text();
-	assert.match(
-		guestHome,
-		/property="og:image" content="\/img\/social-card.png"/,
+	assert.ok(
+		guestHome.includes(
+			`property="og:image" content="${origin}/img/social-card.png"`,
+		),
 	);
 	assert.match(guestHome, /name="twitter:card" content="summary_large_image"/);
 	assert.match(guestHome, /rel="icon" href="\/favicon.svg"/);

@@ -84,6 +84,7 @@ export function readable(request: Request, response: Response) {
 					</p>
 				</main>
 			</div>,
+			{ title },
 		).replace(
 			"</head>",
 			() => typographyLink + "</head>",

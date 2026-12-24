@@ -465,7 +465,8 @@ export function EditorSettings({
 	);
 }
 
-export async function writingView(
+/** What the editor starts with. Without an id that is a new post. */
+export async function editedPost(
 	api: Articles,
 	lifecycle: Lifecycle,
 	id: string,
@@ -488,6 +489,13 @@ export async function writingView(
 		id ? editingState(lifecycle, api, id) : blank,
 		publicTeam,
 	]);
+	return { id, initial, open };
+}
+export function writingView({
+	id,
+	initial,
+	open,
+}: Awaited<ReturnType<typeof editedPost>>) {
 	const live = initial.published !== null;
 	return (
 		<>

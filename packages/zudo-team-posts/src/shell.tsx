@@ -24,16 +24,18 @@ import { SyncStatus } from "./writer.js";
 
 type Content = Parameters<typeof page>[0];
 export type FrameOptions = {
+	/** What the browser calls the page. Only the feed has an empty one. */
+	title: string;
 	outline?: boolean;
 	status?: number;
 };
 /** Puts content into the member frame and answers with the whole page. */
-export type Frame = (content: Content, options?: FrameOptions) => Response;
+export type Frame = (content: Content, options: FrameOptions) => Response;
 
 /** The same, for content that is ready before the frame has read its own data. */
 export type PendingFrame = (
 	content: Content,
-	options?: FrameOptions,
+	options: FrameOptions,
 ) => Promise<Response>;
 
 /** The policy of private pages; `scripts` are the hashes a page may run. */
@@ -127,7 +129,7 @@ export async function memberFrame(
 				? [writerHash]
 				: [navigationHash, commentHash]),
 	);
-	const render: Frame = (content, { outline = false, status = 200 } = {}) => {
+	const render: Frame = (content, { title, outline = false, status = 200 }) => {
 		const body = page(
 			<div
 				class="tp"
@@ -281,6 +283,7 @@ export async function memberFrame(
 				</main>
 				{!writing && view !== "history" && <SiteFooter me={me} />}
 			</div>,
+			{ title },
 		)
 			.replace(
 				"</head>",
@@ -311,12 +314,13 @@ export async function memberFrame(
 }
 
 /** For when the member frame's own data cannot be read. */
-export const plainFrame: Frame = (content, { status = 200 } = {}) =>
+export const plainFrame: Frame = (content, { title, status = 200 }) =>
 	new Response(
 		page(
 			<div class="tp account">
 				<main>{content}</main>
 			</div>,
+			{ title },
 		).replace(
 			"</head>",
 			() => typographyLink + "</head>",
@@ -336,7 +340,7 @@ export function BackLink({ href, label }: { href: string; label: string }) {
 
 /** A refusal inside the frame, or on a plain page when there is no frame. */
 export function problemPage<Page extends Response | Promise<Response>>(
-	frame: ((content: Content, options?: FrameOptions) => Page) | undefined,
+	frame: ((content: Content, options: FrameOptions) => Page) | undefined,
 	status: number,
 	title: string,
 	message: string,
@@ -350,6 +354,6 @@ export function problemPage<Page extends Response | Promise<Response>>(
 			</p>
 			<a href={link.href}>{link.label}</a>
 		</section>,
-		{ status },
+		{ title, status },
 	);
 }

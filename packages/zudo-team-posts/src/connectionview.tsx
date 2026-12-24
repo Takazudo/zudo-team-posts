@@ -1,7 +1,7 @@
 import type { Identity } from "./auth.js";
-import { day } from "./feedview.js";
 import { type Client, descriptions, permissions } from "./registry.js";
 import { BackLink, type Frame } from "./shell.js";
+import type { Times } from "./time.js";
 
 export interface ListedConnection {
 	id: string;
@@ -12,7 +12,10 @@ export interface ListedConnection {
 	last_used: number | null;
 }
 const path = "/connections";
-const when = (time: number) => day(Math.floor(time / 1000));
+const lastUsed = ({ last_used }: ListedConnection, times: Times) =>
+	last_used ? times.ago(Math.floor(last_used / 1000)) : "never";
+const expires = (c: ListedConnection, times: Times) =>
+	times.ago(Math.floor(c.expires / 1000));
 const channel = (c: ListedConnection) =>
 	c.resource.endsWith("/api/mcp") ? "MCP" : "REST";
 
@@ -31,6 +34,7 @@ function Heading({ title, back }: { title: string; back?: boolean }) {
 export function connectionList(
 	frame: Frame,
 	me: Identity,
+	times: Times,
 	connections: ListedConnection[],
 	{ focus, revoked }: { focus?: string | null; revoked?: string },
 ) {
@@ -59,8 +63,8 @@ export function connectionList(
 								<em>
 									{access} · via {me.name}
 								</em>
-								<em>Last used: {c.last_used ? when(c.last_used) : "never"}</em>
-								<em>Expires: {when(c.expires)}</em>
+								<em>Last used: {lastUsed(c, times)}</em>
+								<em>Expires: {expires(c, times)}</em>
 							</div>
 							<a
 								class="outlined"
@@ -76,10 +80,15 @@ export function connectionList(
 				{!connections.length && <p>No active connections.</p>}
 			</section>
 		</div>,
+		{ title: "Connections" },
 	);
 }
 
-export function connectionDetails(frame: Frame, c: ListedConnection) {
+export function connectionDetails(
+	frame: Frame,
+	times: Times,
+	c: ListedConnection,
+) {
 	const granted = c.scopes.split(" ");
 	return frame(
 		<div class="personal account">
@@ -97,9 +106,9 @@ export function connectionDetails(frame: Frame, c: ListedConnection) {
 						))}
 				</ul>
 				<p>
-					Last used: {c.last_used ? when(c.last_used) : "never"}
+					Last used: {lastUsed(c, times)}
 					<br />
-					Expires: {when(c.expires)}
+					Expires: {expires(c, times)}
 				</p>
 				<p id="consequence">
 					Revoking access stops this connection immediately. Existing articles
@@ -124,5 +133,6 @@ export function connectionDetails(frame: Frame, c: ListedConnection) {
 				</form>
 			</section>
 		</div>,
+		{ title: "Manage connection" },
 	);
 }
