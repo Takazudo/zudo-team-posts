@@ -305,6 +305,8 @@ Migration 0014 (combined up/down SHA-256 `76f0f4822672f84ddabb60ce86b4da1c853918
 
 Members delete their own account at the end of Personal settings. Nobody can undo it, and administrators can't do it for somebody else. Kept posts and comments show "Former member", which nobody can choose as a display name. What people wrote inside a post or comment is not changed, so a name in the text stays.
 
+Administrators can edit, unpublish or delete the published posts that stay. "Edit" on such a post makes the administrator a co-editor for good, who sees its history and unpublished changes, also those of other co-editors. "Move to draft" in the editor unpublishes it. An unpublished post is open only to its co-editors. If the only one loses access, restore that member to get to the post; if they delete their account, the post goes too. Drafts that a deleted member shared stay with their co-editors, and administrators can't open them.
+
 Backups are not touched: D1 Time Travel and exports made before still hold the deleted person's data until they expire or you delete them. After restoring an older copy of the database, delete the account again.
 
 Migration 0015 (combined up/down SHA-256 `872b4870936557660eba2891bfa01aa70f7a251262eb0137b02ee698b162ca53`) is required. It lets a deletion, and nothing else, remove stored versions. Its down migration keeps deleted accounts deleted, but shows them as "Former member" under Revoked.

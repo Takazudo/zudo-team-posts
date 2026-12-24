@@ -72,7 +72,7 @@ Versions from before the upgrade are copied in the background. Until a post is c
 
 **What is never copied.** Names, emails and member ids, roles, credentials, comments, notifications, stars, collections, drafts and the name of an AI author. Commit authors use an address under the reserved `.invalid` domain. It is the same for one member within a post and can't be linked to their other posts.
 
-**Who can read a repository.** Only the post's owner and current co-editors, signed in as people. A repository holds versions that were never published, so readers of the post, other administrators and AI clients are refused. Access tokens are read-only and last 15 minutes. **A clone made before someone lost access can't be recalled.**
+**Who can read a repository.** Only the post's owner and current co-editors, signed in as people. A repository holds versions that were never published, so readers of the post, other administrators and AI clients are refused. Access tokens are read-only and last 15 minutes. An administrator becomes a co-editor with "Edit" on a published post whose author deleted the account. **A clone made before someone lost access can't be recalled.**
 
 The same people can download any copied version as a ZIP with its images. The archive says so when an image file is missing or changed; it never leaves one out silently.
 
