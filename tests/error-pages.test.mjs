@@ -4,6 +4,7 @@ import {
 	handle,
 	handleProtocol,
 } from "../packages/zudo-team-posts/dist/server.js";
+import { readable } from "../packages/zudo-team-posts/dist/failure.js";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
 
 const browser = { accept: "text/html,application/xhtml+xml,*/*;q=0.8" };
@@ -80,6 +81,17 @@ test("a browser gets a page for every refusal, other clients the answer as it wa
 	assert.equal(head.status, 404);
 	assert.match(head.headers.get("content-type"), /^text\/html/);
 	assert.equal(await head.text(), "");
+});
+
+test("the link to try again stays on this site", async (t) => {
+	listen(t);
+	const page = await readable(
+		new Request("https://team.example.test//other.example.test/x?y=1", {
+			headers: browser,
+		}),
+		new Response(null, { status: 503 }),
+	).text();
+	assert.match(page, /href="\/other\.example\.test\/x\?y=1">Try again/);
 });
 
 test("a failing database gives a page with the reference that the log holds", async (t) => {

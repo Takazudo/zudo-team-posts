@@ -1,7 +1,7 @@
 import { protocolPaths } from "./routes.js";
 
 const views = new Set(
-	"feed starred drafts write history settings post profile collection assets media notifications search public team slack typography font navigation".split(
+	"feed starred drafts write history settings post profile collection assets media notifications search public team slack typography font stylesheet navigation".split(
 		" ",
 	),
 );

@@ -79,7 +79,7 @@ export function readable(request: Request, response: Response) {
 						</form>
 					)}
 					<p class="line">
-						{again && <a href={url.pathname + url.search}>Try again</a>}
+						{again && <a href={url.pathname.replace(/^\/+/, "/") + url.search}>Try again</a>}
 						<a href="/">Go to the top page</a>
 					</p>
 				</main>

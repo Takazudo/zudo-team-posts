@@ -7,7 +7,7 @@ import {
 	lstatSync,
 } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 const root = resolve(".cloudflare/output/v1/workers/default");
 import { migrations } from "@takazudo/zudo-team-posts/migrations";
@@ -195,6 +195,16 @@ export async function migrate(db, down = false) {
 		.run();
 	for (const step of down ? migrations.toReversed() : migrations) {
 		const { id, checksum } = step;
+		const [up, undo] = [step.up, step.down].map((file) =>
+			readFileSync(
+				new URL(
+					import.meta.resolve("@takazudo/zudo-team-posts/migrations/" + file),
+				),
+				"utf8",
+			),
+		);
+		if (createHash("sha256").update(up).update(undo).digest("hex") !== checksum)
+			throw Error("Migration file mismatch: " + id);
 		const row = await db
 			.prepare("SELECT checksum FROM tp_migrations WHERE id=?")
 			.bind(id)
@@ -203,15 +213,7 @@ export async function migrate(db, down = false) {
 			throw Error("Migration checksum mismatch");
 		if (Boolean(row) === !down) continue;
 		statements.push(
-			...readFileSync(
-				new URL(
-					import.meta.resolve(
-						"@takazudo/zudo-team-posts/migrations/" +
-							(down ? step.down : step.up),
-					),
-				),
-				"utf8",
-			)
+			...(down ? undo : up)
 				.split("\n-- next\n")
 				.map((s) => db.prepare(s)),
 			down

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { migrations } from "../packages/zudo-team-posts/src/migrations.ts";
-import { migrationFile } from "./migrations.mjs";
+import { checkMigrations, migrationFile } from "./migrations.mjs";
 export const output = resolve(
 	"examples/local/.cloudflare/output/v1/workers/default",
 );
@@ -144,6 +144,7 @@ export async function worker(
 	throw Error("Local fixture could not bind a loopback port");
 }
 export async function migrate(db, down = false, until = migrations.at(-1).id) {
+	checkMigrations();
 	const steps = migrations.filter(({ id }) => id <= until);
 	const statements = [];
 	await db

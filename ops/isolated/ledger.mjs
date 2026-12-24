@@ -1,9 +1,10 @@
 // Build a reviewable plan. Execution belongs to the operator.
 import { migrations } from "../../packages/zudo-team-posts/src/migrations.ts";
-import { migrationFile } from "../../scripts/migrations.mjs";
+import { checkMigrations, migrationFile } from "../../scripts/migrations.mjs";
 export const ledger =
 	"CREATE TABLE IF NOT EXISTS tp_migrations(id TEXT PRIMARY KEY, checksum TEXT NOT NULL)";
 export function plan(rows) {
+	checkMigrations();
 	const steps = migrations.map((step) => {
 		const { id, checksum } = step;
 		const up = migrationFile(step.up),
