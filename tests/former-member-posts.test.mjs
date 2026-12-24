@@ -177,6 +177,9 @@ test("deleting a post of a former member leaves nothing of it", async (t) => {
 
 test("a draft that only the leaving member can open goes with the account", async (t) => {
 	const s = await setup(t);
+	// Unpublished changes to a published post must not outlive their writer either.
+	await s.db.prepare("INSERT INTO tp_editors VALUES(?,?)").bind(s.posts.sea, s.ids.editor).run();
+	await s.change("editor", s.posts.sea, { ...s.fields, body: "Private notes" });
 	const page = await (await s.get("/account", "editor")).text();
 	assert.match(page, /1 draft, /);
 	const left = await post(
@@ -187,4 +190,7 @@ test("a draft that only the leaving member can open goes with the account", asyn
 	assert.equal(left.status, 303);
 	assert.equal(await s.count("tp_posts", s.posts.shared, "id"), 0);
 	assert.equal(await s.count("tp_posts", s.posts.sea, "id"), 1);
+	for (const table of ["tp_drafts", "tp_saves", "tp_editors"])
+		assert.equal(await s.count(table, s.posts.sea), 0, table);
+	assert.match(await (await s.get("/?view=post&id=" + s.posts.sea, "admin")).text(), /take-over/);
 });

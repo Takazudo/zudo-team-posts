@@ -32,8 +32,8 @@ const coEdited = `EXISTS(SELECT 1 FROM tp_editors e JOIN tp_members m ON m.id=e.
 /** Whether the author of the post `p` deleted the account. */
 export const orphaned =
 	"EXISTS(SELECT 1 FROM tp_members o WHERE o.id=p.owner AND o.deleted IS NOT NULL)";
-/** Drafts of a deleted author that only the member `?1` can still open. */
-const lastHands = `p.published IS NULL AND ${orphaned}
+/** Posts of a deleted author that only the member `?1` can still edit. */
+const lastHands = `${orphaned}
  AND EXISTS(SELECT 1 FROM tp_editors WHERE post=p.id AND member=?1)
  AND NOT EXISTS(SELECT 1 FROM tp_editors e JOIN tp_members m ON m.id=e.member
  WHERE e.post=p.id AND e.member!=?1 AND m.role!='revoked')`;
@@ -45,7 +45,7 @@ export async function leaving(
 		`SELECT u.email,EXISTS(SELECT 1 FROM tp_trash WHERE kind='picture') trash,
  count(CASE WHEN live THEN 1 END) published,
  count(CASE WHEN co AND NOT live THEN 1 END) sharedDrafts,count(CASE WHEN co THEN 1 END) shared,
- count(CASE WHEN NOT co AND NOT live THEN 1 END)+(SELECT count(*) FROM tp_posts p WHERE ${lastHands}) drafts
+ count(CASE WHEN NOT co AND NOT live THEN 1 END)+(SELECT count(*) FROM tp_posts p WHERE p.published IS NULL AND ${lastHands}) drafts
  FROM user u LEFT JOIN (SELECT p.owner,p.published IS NOT NULL live,${coEdited} co FROM tp_posts p WHERE p.owner=?1) p ON p.owner=u.id
  WHERE u.id=?1 GROUP BY u.id`,
 	)
@@ -161,7 +161,7 @@ export async function leave(
 			db
 				.prepare(`INSERT INTO tp_erasing(post,whole)
  SELECT p.id,?2 OR p.published IS NULL FROM tp_posts p WHERE p.owner=?1 AND (?2 OR NOT ${coEdited})
- UNION ALL SELECT p.id,1 FROM tp_posts p WHERE ${lastHands}`)
+ UNION ALL SELECT p.id,p.published IS NULL FROM tp_posts p WHERE ${lastHands}`)
 				.bind(member, posts === "delete" ? 1 : 0),
 			...erasePosts.map((step) => db.prepare(step)),
 			...eraseMember.map((step) => db.prepare(step).bind(member)),
