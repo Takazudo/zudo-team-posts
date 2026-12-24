@@ -1,4 +1,6 @@
-# Unreleased
+# 0.18.0
+
+Generate a private app pinned to runtime 0.18.0.
 
 **An Artifacts namespace is now needed.** The generated app has the bindings `ARTIFACTS` and `ARTIFACTS_NAMESPACE` and the page `pages/git.tsx`, and copies every saved version to Git. The local preview keeps its repositories in `.local/state`. An existing app needs these changes to `cloudflare.config.ts`, `local.mjs`, `pages/index.tsx` and `pages/git.tsx`, and migration 0017.
 
