@@ -119,6 +119,7 @@ export async function writingRequest(
 			name,
 			notes,
 			published,
+			version,
 		} = payload as {
 			action: string;
 			fields: Change;
@@ -133,6 +134,7 @@ export async function writingRequest(
 			name: string;
 			notes: string;
 			published: number;
+			version: number;
 		};
 		switch (action) {
 			case "sync":
@@ -150,8 +152,12 @@ export async function writingRequest(
 				);
 			case "publish":
 				return Response.json(
-					await lifecycle.publish(id, { head, revision, key }),
+					await lifecycle.publish(id, { head, key }),
 				);
+			case "comment":
+				return Response.json(await lifecycle.annotate(id, { version, name, notes }));
+			case "discard":
+				return Response.json(await lifecycle.discard(id));
 			case "withdraw":
 				return Response.json(await lifecycle.withdraw(id, { published }));
 		}
@@ -195,7 +201,9 @@ export async function writingRequest(
 						? 404
 						: error.code === "invalid"
 							? 400
-							: 409,
+							: ["setup", "unsaved", "checking"].includes(error.code)
+								? 503
+								: 409,
 			},
 		);
 	}
@@ -209,23 +217,42 @@ export const settingsHref = (from = "") =>
 	"/?view=settings&section=editor" +
 	(from ? "&from=" + encodeURIComponent(from) : "");
 
-/** Header slot for draft synchronization. Filled in by the writer client. */
-export function SyncStatus() {
+/** Says whether the text is backed up. It keeps its size, whatever it has to say. */
+function Backup({ id }: { id: string }) {
 	return (
 		<button
 			type="button"
-			class="sync-status push"
+			id={id}
+			class="backup"
 			data-sync-status=""
 			data-state="synced"
 			aria-haspopup="dialog"
-			aria-label="Draft sync · Synced"
-			hidden
+			aria-expanded="false"
 		>
 			<Icon name="cloud" />
-			<Icon name="pending" />
-			<Icon name="refresh-cw" />
 			<Icon name="cloud-off" />
-			<span>Synced</span>
+			<span class="visually-hidden">Everything is saved</span>
+		</button>
+	);
+}
+function MoreItem({
+	name,
+	icon,
+	label,
+	children,
+}: {
+	name: string;
+	icon: Parameters<typeof Icon>[0]["name"];
+	label: string;
+	children: string;
+}) {
+	return (
+		<button type="button" role="menuitem" data-more={name}>
+			<Icon name={icon} />
+			<span>
+				<strong>{label}</strong>
+				<small>{children}</small>
+			</span>
 		</button>
 	);
 }
@@ -401,15 +428,15 @@ export function EditorSettings({
 						<Toggle
 							pref="vim"
 							label="Vim mode"
-							help="Use Vim keys in Markdown. Type :w to save a checkpoint."
+							help="Use Vim keys in Markdown. Type :w to save."
 						/>
 					</section>
 					<section class="pref-section">
-						<h2>Draft sync</h2>
+						<h2>Autosave</h2>
 						<Choice
 							pref="delay"
-							label="Sync after a pause"
-							help="Drafts save locally after half a second and sync at least once a minute while you type."
+							label="Back up after a pause"
+							help="Your text is kept on this device after half a second and backed up at least once a minute while you type."
 							options={[
 								["1", "1 second"],
 								["3", "3 seconds"],
@@ -536,14 +563,9 @@ export function writingView({
 							<span class="status-tag">{live ? "Published" : "Draft"}</span>
 							<Icon name="chevron-down" />
 						</button>
-						<a
-							class="delta-link"
-							id="pending-edits"
-							href={historyHref(id, true)}
-							hidden
-						>
-							<Icon name="pencil" />
-							<span>Unpublished changes</span>
+						<Backup id="backup" />
+						<a class="delta-link" id="pending-edits" href={historyHref(id)} hidden>
+							Unsaved changes
 						</a>
 					</div>
 					<button type="button" id="share" aria-label="Co-editors">
@@ -558,13 +580,39 @@ export function writingView({
 						<Icon name="rotate-ccw" />
 						<span>History</span>
 					</a>
-					<button type="button" id="save" title="Save a checkpoint (Ctrl+S)">
+					<button
+						type="button"
+						id="more"
+						aria-label="More actions"
+						aria-haspopup="menu"
+						aria-expanded="false"
+						aria-controls="more-menu"
+					>
+						<Icon name="more" />
+					</button>
+					<button type="button" id="save" aria-disabled="true">
 						<Icon name="flag" />
 						<span>Save</span>
 					</button>
-					<button type="button" id="publish">
-						{live ? "Update" : "Publish"}
+					<button type="button" id="publish" aria-disabled="true">
+						<Icon name="send" />
+						<span>{live ? "Update" : "Publish"}</span>
 					</button>
+				</div>
+				<div id="more-menu" class="more-menu" role="menu" aria-labelledby="more" hidden>
+					<MoreItem name="comment" icon="pencil" label="Save with a comment…">
+						Say what changed. You can also add it later in History.
+					</MoreItem>
+					<MoreItem name="see" icon="compare" label="See unsaved changes">
+						Compare the editor with your last save.
+					</MoreItem>
+					<hr />
+					<MoreItem name="discard" icon="discard" label="Discard autosaved changes">
+						Throw away what you typed since the last save.
+					</MoreItem>
+					<MoreItem name="live" icon="undo" label="Go back to the published version">
+						Put it in the editor. Your saves stay in History.
+					</MoreItem>
 				</div>
 				<div id="status-menu" class="status-menu" role="menu" hidden>
 					<h2>Post status</h2>
@@ -678,9 +726,7 @@ export function writingView({
 						<div class="focus-meta">
 							<strong id="focus-title" />
 							<span class="status-tag" id="focus-status" />
-							<span id="focus-pending" hidden>
-								Unpublished changes
-							</span>
+							<span class="delta-link" id="focus-pending" hidden />
 						</div>
 						<div class="modes">
 							<button type="button" id="write">
@@ -701,24 +747,8 @@ export function writingView({
 							>
 								<Icon name="help" />
 							</a>
-							<output
-								id="focus-sync"
-								class="sync-status"
-								data-sync-status=""
-								data-state="synced"
-							>
-								<Icon name="cloud" />
-								<Icon name="pending" />
-								<Icon name="refresh-cw" />
-								<Icon name="cloud-off" />
-								<span>Synced</span>
-							</output>
-							<button
-								type="button"
-								id="quick"
-								aria-label="Save checkpoint"
-								title="Save checkpoint"
-							>
+							<Backup id="focus-sync" />
+							<button type="button" id="quick" aria-disabled="true">
 								<Icon name="flag" />
 								<span>Save</span>
 							</button>
@@ -765,6 +795,40 @@ export function writingView({
 						<output id="notice" />
 						<span id="count" />
 					</div>
+					{/* In here, because everything outside is out of reach while the editor is maximized. */}
+					<form id="comment-form" class="comment-form" hidden>
+						<label>
+							<span data-title="">What changed?</span>
+							<input
+								name="comment"
+								maxlength={100}
+								autocomplete="off"
+								placeholder="Optional"
+							/>
+						</label>
+						<div class="line">
+							<small>Enter saves, also when it’s empty</small>
+							<button type="submit" class="primary push">
+								Save
+							</button>
+						</div>
+					</form>
+					<section id="messages" class="toasts" aria-label="Messages" aria-live="polite">
+						<template id="message">
+							<div class="toast">
+								<Icon name="check" />
+								<Icon name="alert" />
+								<div>
+									<strong />
+									<p />
+									<div class="toast-actions" />
+								</div>
+								<button type="button" data-close="" aria-label="Close message">
+									<Icon name="x" />
+								</button>
+							</div>
+						</template>
+					</section>
 					<dialog id="choices" aria-labelledby="prompt">
 						<h2 id="prompt">Draft options</h2>
 						<div id="answers" />
@@ -776,7 +840,7 @@ export function writingView({
 				<div class="hint">
 					<Icon name="lock" />
 					<span id="hint">
-						Only you and your co-editors can see this draft.
+						Only you can see this draft.
 					</span>
 					<a
 						id="view-published"
@@ -799,10 +863,10 @@ export function writingView({
 					aria-labelledby="sync-panel-title"
 					hidden
 				>
-					<h2 id="sync-panel-title">Draft sync</h2>
+					<h2 id="sync-panel-title">Autosave</h2>
 					<output id="sync-caption" />
 					<label>
-						Sync after a pause
+						Back up after a pause
 						<select id="sync-delay">
 							<option value="1">1 second</option>
 							<option value="3">3 seconds</option>
@@ -811,12 +875,13 @@ export function writingView({
 						</select>
 					</label>
 					<p class="muted">
-						Drafts save locally after 0.5 seconds. While you’re typing, they
-						sync at least once a minute.
+						Your text is kept on this device after half a second. While you
+						type, it’s backed up at least once a minute. Only you can see it
+						until you save.
 					</p>
 					<button type="button" id="sync-now">
 						<Icon name="refresh-cw" />
-						Sync now
+						Back up now
 					</button>
 				</div>
 				<noscript>Enable JavaScript to edit this post.</noscript>

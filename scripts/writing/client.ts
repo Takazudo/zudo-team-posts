@@ -25,6 +25,8 @@ import {
 } from "./editor-settings.js";
 import { isDark, watchDark } from "./scheme.js";
 import { Autosave, type SyncRefusal, type SyncState } from "./sync.js";
+import { messages } from "./messages.js";
+import { menu, placeUnder } from "./popup.js";
 import { isNewDraft, newDraftId, recovery } from "./recovery.js";
 
 type Person = { id: string; name: string };
@@ -68,11 +70,11 @@ function writer(root: HTMLElement, viewer: string) {
 		answers = byId("answers");
 	const desk = byId("desk");
 	const panel = byId("editor-settings-panel");
-	const headerStatus = document.querySelector<HTMLButtonElement>(
-		"header [data-sync-status]",
-	);
+	const backups = [byId<HTMLButtonElement>("backup"), byId<HTMLButtonElement>("focus-sync")];
 	const syncPanel = byId("sync-panel");
-	const menu = byId("status-menu");
+	const saveButtons = [byId<HTMLButtonElement>("save"), byId<HTMLButtonElement>("quick")];
+	const publishButton = byId<HTMLButtonElement>("publish");
+	const toast = messages(byId("messages"));
 	let state: State = JSON.parse(root.dataset.initial ?? "{}");
 	const params = new URLSearchParams(location.search);
 	const requestedDraft = params.get("draft") ?? "";
@@ -94,6 +96,8 @@ function writer(root: HTMLElement, viewer: string) {
 	let composing = false,
 		mode = "",
 		busy = false,
+		saving = false,
+		updating = false,
 		uploading = 0,
 		vimOn: boolean | undefined;
 	title.value = state.fields.title;
@@ -166,7 +170,7 @@ function writer(root: HTMLElement, viewer: string) {
 		applyPreferences(editor, desk, preferences, "article", {
 			label: "Markdown body",
 			previousVim: vimOn,
-			vimSave: () => openCheckpoint(),
+			vimSave: () => void save(),
 			vimStatus: (value) => {
 				mode = value ?? "";
 				status();
@@ -205,7 +209,7 @@ function writer(root: HTMLElement, viewer: string) {
 		return [403, 404].includes(response.status) ? "denied" : "invalid";
 	}
 
-	// Working draft synchronization.
+	// Autosave.
 	const autosave = new Autosave(
 		{
 			read: fields,
@@ -224,6 +228,7 @@ function writer(root: HTMLElement, viewer: string) {
 						return { ok: false, reason: await refusal(response) };
 					const result = await response.json();
 					adoptId(result.id);
+					if (op.base !== undefined) state = { ...state, base: op.base };
 					return { ok: true, id: result.id, revision: result.revision };
 				} catch {
 					return { ok: false, reason: "network" };
@@ -261,7 +266,7 @@ function writer(root: HTMLElement, viewer: string) {
 			stale: () => refresh(true),
 			state: (value, detail) => showSync(value, detail),
 		},
-		{ id: state.id, revision: state.revision, fields: state.fields },
+		{ id: state.id, revision: state.revision, fields: state.fields, base: state.base },
 	);
 	function adoptId(id: string) {
 		if (state.id || !id) return;
@@ -277,38 +282,31 @@ function writer(root: HTMLElement, viewer: string) {
 		);
 		render();
 	}
-	const words: Record<SyncState, [string, string]> = {
-		synced: ["cloud", "Synced"],
-		saving: ["pending", "Saving…"],
-		local: ["pending", "Saved locally"],
-		syncing: ["refresh-cw", "Syncing…"],
-		offline: ["cloud-off", "Offline"],
-		error: ["cloud-off", "Sync error"],
+	const words: Record<SyncState, string> = {
+		synced: "Backed up. Only you can see this text until you save it",
+		saving: "Not backed up yet",
+		local: "Not backed up yet",
+		syncing: "Backing up…",
+		offline: "Offline",
+		error: "Not backed up",
 	};
+	let syncDetail = "";
 	let away = false;
 	function showSync(value: SyncState, detail: string) {
-		const word = words[value][1];
-		for (const node of document.querySelectorAll<HTMLElement>(
-			"[data-sync-status]",
-		)) {
+		syncDetail = detail;
+		const text = value === "synced" && !unsaved() ? "Everything is saved" : words[value];
+		for (const node of backups) {
 			node.dataset.state = value;
-			node.hidden = false;
+			node.toggleAttribute("data-unsaved", unsaved());
 			const label = node.querySelector("span");
-			if (label) label.textContent = word;
-			node.title = detail ? word + " · " + detail : word;
-			if (node instanceof HTMLButtonElement)
-				node.setAttribute("aria-label", "Draft sync · " + word);
+			if (label) label.textContent = text;
+			node.title = detail ? text + ". " + detail : text;
 		}
 		if (autosave.away) signedOut(byId("sync-caption"));
 		else
-			byId("sync-caption").textContent =
-				detail ||
-				(value === "synced"
-					? "All draft changes are synced."
-					: value === "syncing"
-						? "Sending your latest edits."
-						: "Your latest edits are on this device.");
+			byId("sync-caption").textContent = detail || text + (text.endsWith("…") ? "" : ".");
 		if (away || autosave.away) notify("");
+		if (away && !autosave.away) toast.close();
 		away = autosave.away;
 		byId<HTMLButtonElement>("sync-now").disabled = value === "synced";
 		if (value === "synced") delete root.dataset.unsynced;
@@ -364,20 +362,22 @@ function writer(root: HTMLElement, viewer: string) {
 			notify("");
 			return;
 		}
-		notify(
-			error instanceof Failure &&
-				["403", "unavailable", "404"].includes(error.code)
-				? "Access lost. Your changes are still here."
-				: error instanceof Failure && error.code === "codec"
-					? "Choose an 8-bit RGB or RGBA PNG."
-					: error instanceof Failure && error.code === "413"
-						? "Choose an image up to 5 MiB."
-						: error instanceof Failure &&
-								["invalid", "stale"].includes(error.code) &&
-								error.message !== "Request failed"
-							? error.message
-							: "Connection interrupted. Retry when ready.",
-		);
+		notify(explain(error));
+	}
+	const lost = (error: unknown) =>
+		error instanceof Failure && ["403", "unavailable", "404"].includes(error.code);
+	function explain(error: unknown) {
+		if (lost(error)) return "Access lost. Your changes are still here.";
+		if (error instanceof Failure) {
+			if (error.code === "codec") return "Choose an 8-bit RGB or RGBA PNG.";
+			if (error.code === "413") return "Choose an image up to 5 MiB.";
+			if (
+				["invalid", "stale", "setup", "unsaved", "checking", "stopped"].includes(error.code) &&
+				error.message !== "Request failed"
+			)
+				return error.message.replace(/^Not saved\. /, "");
+		}
+		return "Connection interrupted. Retry when ready.";
 	}
 	function apply(next: Fields) {
 		if (composing) return false;
@@ -453,6 +453,11 @@ function writer(root: HTMLElement, viewer: string) {
 		changed();
 		return true;
 	}
+	/** What to go on with once the member has combined the two texts. */
+	let afterReview: (() => void) | null = null;
+	dialog.addEventListener("close", () => {
+		afterReview = null;
+	});
 	function review(
 		known: Fields,
 		local: Fields,
@@ -463,12 +468,12 @@ function writer(root: HTMLElement, viewer: string) {
 	) {
 		autosave.halt("conflict");
 		show(
-			conflicts.length ? "Resolve concurrent edits" : "Review newer version",
+			conflicts.length ? "Both texts changed the same part" : "Review newer version",
 		);
 		answers.append(
 			element(
 				"p",
-				"Someone else changed this draft while you were editing. Choose a version for each conflict.",
+				"There is a newer version than the one you started from. Choose which text to keep. Your other changes stay as they are.",
 			),
 		);
 		const selected = new Set<string>();
@@ -477,8 +482,8 @@ function writer(root: HTMLElement, viewer: string) {
 				continue;
 			answers.append(element("h3", key));
 			for (const [name, value] of [
-				["Base", known[key]],
-				["Latest", remote.fields[key]],
+				["Before", known[key]],
+				["Newer version", remote.fields[key]],
 				["Yours", local[key]],
 			])
 				answers.append(element("strong", name), element("pre", value));
@@ -486,9 +491,9 @@ function writer(root: HTMLElement, viewer: string) {
 				const select = element("select");
 				select.setAttribute("aria-label", "Resolve " + key);
 				for (const [value, label] of [
-					["", "Choose a version"],
+					["", "Choose a text"],
 					["mine", "Keep mine"],
-					["remote", "Use latest"],
+					["remote", "Use the newer one"],
 				])
 					select.add(new Option(label, value));
 				select.onchange = () => {
@@ -506,22 +511,24 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 		answers.append(alertLine());
 		choice(
-			"Apply to my draft",
+			"Use this text",
 			() => {
 				if (selected.size !== conflicts.length) {
-					notify("Choose a version for each conflict.");
+					notify("Choose a text for each part.");
 					return;
 				}
+				const next = afterReview;
 				dialog.close();
 				if (!same(local, fields()) || !apply(merged)) {
-					notify("Draft changed. Sync again to compare.");
+					notify("The text changed meanwhile. Save again to compare.");
 					autosave.resume();
 					return;
 				}
 				autosave.adopt(state.revision, state.fields, rebaseTo);
 				autosave.resume();
-				notify("Combined with the latest draft.");
-				catchUp();
+				notify("Combined with the newer version.");
+				if (next) next();
+				else catchUp();
 			},
 			true,
 		);
@@ -549,8 +556,8 @@ function writer(root: HTMLElement, viewer: string) {
 					: autosave.halted === "denied"
 						? "Access lost. Your changes are still here."
 						: autosave.halted === "rejected" || autosave.halted === "stale"
-							? "Sync stopped. Use Sync now to try again."
-							: "Reconnect to continue. Your draft stays on this device.",
+							? "Backing up stopped. Open Autosave and try again."
+							: "Reconnect to continue. Your text stays on this device.",
 			);
 			return false;
 		}
@@ -569,177 +576,285 @@ function writer(root: HTMLElement, viewer: string) {
 		return true;
 	}
 
-	// Checkpoints.
-	function openCheckpoint() {
-		if (composing || busy || dialog.open || uploading) return;
+	// Save.
+	const empty = (text: Fields) => !text.title && !text.summary && !text.topic && !text.body;
+	const unsaved = () => {
+		const current = fields();
+		return state.headFields ? !same(current, state.headFields) : !empty(current);
+	};
+	/** The team doesn't have the newest version yet. */
+	const waiting = () => state.head > 0 && !same(state.headFields, state.publishedFields);
+	const readers =
+		root.dataset.public === undefined ? ["Your team", "sees"] : ["Your readers", "see"];
+	const audience = (adverb = "") => readers[0] + " " + (adverb && adverb + " ") + readers[1];
+	const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+	/** Sends the same request until its outcome is known, a few times. */
+	async function confirmed<T>(action: string, data: object): Promise<T> {
+		for (let tries = 0; ; tries++)
+			try {
+				return await request<T>(action, data);
+			} catch (error) {
+				const unknown =
+					!(error instanceof Failure) || error.code === "checking" || /^5\d\d$/.test(error.code);
+				if (!unknown || tries === 3) throw error;
+				await pause(1000 * 2 ** tries);
+			}
+	}
+	/** The key of a request stays the same while it asks for the same and its outcome isn't known. */
+	const last = { sent: "", key: "" };
+	function keyFor(...content: unknown[]) {
+		const sent = JSON.stringify(content);
+		if (sent !== last.sent) Object.assign(last, { sent, key: crypto.randomUUID() });
+		return last.key;
+	}
+	function askToSignIn(heading: string) {
+		notify("");
+		toast.show(heading, {
+			tone: "danger",
+			stay: 0,
+			text: autosave.detail,
+			actions: [
+				{
+					label: autosave.halted === "other" ? "Switch account" : "Sign in",
+					run: () => window.open("/account", "_blank", "noopener"),
+				},
+			],
+		});
+	}
+	const compare = () => void leaveFor("/?view=history&mode=changes&id=" + encodeURIComponent(state.id));
+	async function leaveFor(href: string) {
+		await autosave.capture();
+		location.assign(href);
+	}
+
+	async function save(name = "", note = "") {
+		if (busy || composing || uploading || dialog.open || !unsaved()) return;
 		if (!title.value.trim()) {
 			notify("Give the post a title first.");
 			title.focus();
 			return;
 		}
-		void autosave.flush();
-		show("Save checkpoint");
-		const form = element("form");
-		form.className = "checkpoint";
-		const name = element("input");
-		name.id = "checkpoint-name";
-		name.maxLength = 100;
-		name.required = true;
-		name.autocomplete = "off";
-		name.placeholder = "What changed?";
-		const notes = element("textarea");
-		notes.id = "checkpoint-notes";
-		notes.maxLength = 1200;
-		notes.rows = 3;
-		notes.placeholder = "Why did you make this change?";
-		const nameLabel = element("label", "Checkpoint name");
-		nameLabel.append(name);
-		const notesLabel = element("label", "Notes ");
-		notesLabel.append(element("span", "(optional)"), notes);
-		const submit = element("button", "Save checkpoint");
-		submit.type = "submit";
-		submit.className = "primary";
-		submit.disabled = true;
-		form.append(
-			element(
-				"p",
-				"Keep this version in the post history. Only you and your co-editors can see it.",
-			),
-			nameLabel,
-			notesLabel,
-			element("p", "This won’t change the published post."),
-			alertLine(),
-			submit,
-		);
-		answers.append(form);
-		name.oninput = () => {
-			submit.disabled = !name.value.trim();
-		};
-		notes.onkeydown = (event) => {
-			if (
-				event.key === "Enter" &&
-				(event.ctrlKey || event.metaKey) &&
-				!event.isComposing
-			) {
-				event.preventDefault();
-				form.requestSubmit();
+		busy = saving = true;
+		notify("");
+		render();
+		try {
+			for (let tries = 0; ; tries++) {
+				if (autosave.halted === "conflict") autosave.resume();
+				const kept = await autosave.capture();
+				if (kept && state.base === state.head) {
+					try {
+						const { version } = await confirmed<{ version: number }>("checkpoint", {
+							head: state.head,
+							revision: kept.revision,
+							name,
+							key: keyFor("save", state.head, kept.revision, name),
+						});
+						saved(version, kept.fields, name, note);
+						return;
+					} catch (error) {
+						if (!(error instanceof Failure) || error.code !== "stale" || tries > 3) throw error;
+					}
+				} else if (autosave.away) {
+					askToSignIn("Couldn’t save");
+					return;
+				} else if (!kept && autosave.halted !== "conflict") {
+					toast.show("Couldn’t save", {
+						tone: "danger",
+						stay: 0,
+						text:
+							autosave.halted === "denied"
+								? "Access lost. Your changes are still here."
+								: "Your text is kept on this device.",
+						actions: [{ label: "Try again", run: () => void save(name, note) }],
+					});
+					return;
+				}
+				// Somebody saved a newer version. Both texts are combined, and then it goes on.
+				const { head } = state;
+				if (!dialog.open && !(await refresh(true)) && !dialog.open)
+					throw new Failure("stale", "The text changed meanwhile. Save again.");
+				if (dialog.open) {
+					afterReview = () => void save(name, "Combined with a newer version. ");
+					return;
+				}
+				if (state.head !== head) note = "Combined with version " + state.head + ". ";
+				if (!unsaved()) {
+					toast.show("Now on version " + state.head, { tone: "info", text: "It has all of your text." });
+					return;
+				}
 			}
-		};
-		let key = crypto.randomUUID(),
-			sent = "";
-		form.onsubmit = async (event) => {
+		} catch (error) {
+			if (autosave.away) {
+				askToSignIn("Couldn’t save");
+				return;
+			}
+			const late = !(error instanceof Failure) || error.code === "checking";
+			toast.show(late ? "Not confirmed yet" : "Couldn’t save", {
+				tone: late ? "info" : "danger",
+				stay: 0,
+				text:
+					(late ? "The answer is late, so it isn’t clear whether this was saved." : explain(error)) +
+					(lost(error) ? "" : " Your text is still backed up."),
+				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
+			});
+		} finally {
+			busy = saving = false;
+			render();
+		}
+	}
+	function saved(version: number, text: Fields, name: string, note: string) {
+		state = { ...state, head: version, base: version, headFields: text };
+		autosave.base = version;
+		toast.show("Saved as version " + version, {
+			text:
+				note +
+				(state.published === null
+					? "Only you and your co-editors can see it."
+					: audience("still") + " version " + state.published + " until you update."),
+			actions: name ? [] : [{ label: "Add comment", run: () => openComment(version) }],
+		});
+	}
+
+	// The comment on a version. Without one, saves with a comment.
+	const commentForm = byId<HTMLFormElement>("comment-form");
+	const commentInput = commentForm.querySelector("input") as HTMLInputElement;
+	function openComment(version: number | null) {
+		const part = (selector: string) => commentForm.querySelector(selector) as HTMLElement;
+		part("[data-title]").textContent =
+			version === null ? "What changed?" : "Comment for version " + version;
+		part("small").textContent = version === null ? "Enter saves, also when it’s empty" : "";
+		part("button").textContent = version === null ? "Save" : "Add";
+		commentInput.value = "";
+		commentForm.hidden = false;
+		placeUnder(commentForm, saveButtons[view.maximized ? 1 : 0]);
+		commentInput.focus();
+		commentForm.onsubmit = async (event) => {
 			event.preventDefault();
-			if (busy || !name.value.trim()) return;
-			busy = true;
-			submit.disabled = true;
-			notify("");
+			const name = commentInput.value.trim();
+			closeComment();
+			if (version === null) return void save(name);
+			if (!name) return;
 			try {
-				if (!(await settled())) return;
-				const payload = JSON.stringify([
-					name.value,
-					notes.value,
-					state.head,
-					state.revision,
-				]);
-				if (payload !== sent) key = crypto.randomUUID();
-				sent = payload;
-				const result = await request<{ id: string; version: number }>(
-					"checkpoint",
-					{
-						head: state.head,
-						revision: state.revision,
-						name: name.value,
-						notes: notes.value,
-						key,
-					},
-				);
-				dialog.close();
-				await refresh(false);
-				notify(
-					"Checkpoint saved · " + name.value.trim() + " · v" + result.version,
-				);
-			} catch (failure) {
-				report(failure);
-			} finally {
-				busy = false;
-				submit.disabled = !name.value.trim();
+				await request("comment", { version, name, notes: "" });
+				toast.show("Comment added", { stay: 3000 });
+			} catch (error) {
+				report(error);
 			}
 		};
-		name.focus();
+	}
+	function closeComment() {
+		commentForm.hidden = true;
+		editor.focus();
+	}
+	commentForm.addEventListener("keydown", (event) => {
+		if (event.key !== "Escape" || event.isComposing) return;
+		event.preventDefault();
+		event.stopPropagation();
+		closeComment();
+	});
+	document.addEventListener("pointerdown", (event) => {
+		if (!commentForm.contains(event.target as Node)) commentForm.hidden = true;
+	});
+
+	/** Puts another text in the editor at once. There is no question first, but a way back. */
+	function replace(text: Fields, heading: string, note: string) {
+		const before = { text: fields(), base: state.base, unsaved: unsaved() };
+		const { head } = state;
+		if (!apply(text)) return;
+		// Nothing of the newer version is lost, because it isn't combined with this text.
+		if (before.base !== head) autosave.adopt(autosave.revision, autosave.acked, head);
+		autosave.resume();
+		render();
+		toast.show(heading, {
+			stay: 12_000,
+			text: note,
+			actions: before.unsaved
+				? [
+						{
+							label: "Undo",
+							run: () => {
+								if (!apply(before.text)) return;
+								changed();
+								if (before.base !== head) void rebase(state, before.base).catch(report);
+							},
+						},
+					]
+				: [],
+		});
+	}
+	function discard() {
+		if (state.headFields)
+			return replace(
+				state.headFields,
+				"Autosaved changes discarded",
+				"You are back on version " + state.head + ", the last one that was saved.",
+			);
+		show("Delete this draft?");
+		answers.append(element("p", "It was never saved, so nothing is left of it."));
+		choice(
+			"Delete draft",
+			async () => {
+				dialog.close();
+				autosave.dispose();
+				try {
+					if (state.id) await request("discard", {});
+				} catch (error) {
+					return report(error);
+				}
+				store.remove(post);
+				autosave.halt("denied");
+				location.assign("/?view=drafts");
+			},
+			true,
+		).focus();
 	}
 
 	// Publication.
-	function openPublish() {
-		if (composing || busy || dialog.open || uploading) return;
-		const current = fields();
+	async function publish() {
+		if (publishButton.getAttribute("aria-disabled") === "true" || busy || dialog.open) return;
 		const live = state.published !== null;
-		if (!current.title.trim()) {
-			notify("Give the post a title first.");
-			title.focus();
-			return;
+		busy = updating = true;
+		notify("");
+		render();
+		const heading = live ? "Couldn’t update" : "Couldn’t publish";
+		const failed = (text: string) =>
+			toast.show(heading, {
+				tone: "danger",
+				stay: 0,
+				text:
+					text + (state.published === null ? "" : " " + audience("still") + " version " + state.published + "."),
+				actions: [{ label: "Try again", run: () => void publish() }],
+			});
+		try {
+			const { head } = state;
+			if (!(await autosave.capture())) {
+				if (autosave.away) askToSignIn(heading);
+				else failed("Your text couldn’t be backed up.");
+				return;
+			}
+			await confirmed("publish", { head, key: keyFor("publish", head) });
+			last.sent = "";
+			state = { ...state, published: head, publishedFields: state.headFields };
+			toast.show(live ? "Post updated" : "Post published", {
+				text: audience("now") + " version " + head + ".",
+				actions: [
+					{
+						label: "View post",
+						run: () => void leaveFor("/?view=post&id=" + encodeURIComponent(state.id)),
+					},
+				],
+			});
+		} catch (error) {
+			if (autosave.away) askToSignIn(heading);
+			else if (error instanceof Failure && ["stale", "unsaved"].includes(error.code)) {
+				await refresh(true).catch(() => {});
+				if (!dialog.open) failed("There is a newer version. Look at it first.");
+			} else failed(explain(error));
+		} finally {
+			busy = updating = false;
+			render();
 		}
-		if (live && same(current, state.publishedFields)) {
-			notify("The team already has this version.");
-			return;
-		}
-		void autosave.flush();
-		show(live ? "Update team post?" : "Publish to the team?");
-		const peek = element("div");
-		peek.className = "peek";
-		peek.append(
-			element("strong", current.title),
-			element("p", current.summary),
-		);
-		answers.append(
-			peek,
-			element(
-				"p",
-				root.dataset.public === undefined
-					? live
-						? "Team members will see this draft. Existing comments stay with the post."
-						: "Team members will be able to read and comment on this post."
-					: "Public reading is on, so anyone can read this post and its images without signing in.",
-			),
-			element(
-				"p",
-				state.head && same(current, state.headFields)
-					? "Uses the latest checkpoint as the published version."
-					: "This will also create one checkpoint in the post history.",
-			),
-			alertLine(),
-		);
-		let key = crypto.randomUUID(),
-			sent = "";
-		const confirm = choice(
-			live ? "Update post" : "Publish post",
-			async () => {
-				if (busy) return;
-				busy = true;
-				confirm.disabled = true;
-				notify("");
-				try {
-					if (!(await settled())) return;
-					const payload = JSON.stringify([state.head, state.revision]);
-					if (payload !== sent) key = crypto.randomUUID();
-					sent = payload;
-					await request("publish", {
-						head: state.head,
-						revision: state.revision,
-						key,
-					});
-					dialog.close();
-					await refresh(false);
-					notify(live ? "Updated for team" : "Published to team");
-				} catch (failure) {
-					report(failure);
-				} finally {
-					busy = false;
-					confirm.disabled = false;
-				}
-			},
-			true,
-		);
-		confirm.focus();
 	}
 	function openWithdraw() {
 		if (busy || dialog.open || state.published === null) return;
@@ -788,79 +903,54 @@ function writer(root: HTMLElement, viewer: string) {
 		confirm.focus();
 	}
 
-	// Status menu, sync panel and in-place editor settings.
+	// Menus, the autosave panel and in-place editor settings.
 	const stateButton = byId<HTMLButtonElement>("state");
-	function toggleMenu(open = menu.hidden) {
-		menu.hidden = !open;
-		stateButton.setAttribute("aria-expanded", String(open));
-		if (open) {
-			const bounds = stateButton.getBoundingClientRect();
-			menu.style.top = bounds.bottom + 6 + "px";
-			menu.style.left =
-				Math.max(8, Math.min(bounds.left, innerWidth - menu.offsetWidth - 8)) +
-				"px";
-			menu.querySelector<HTMLElement>("[aria-checked=true]")?.focus();
-		}
-	}
-	stateButton.onclick = () => toggleMenu();
-	menu.addEventListener("click", (event) => {
-		const option = (event.target as Element).closest<HTMLElement>(
-			"[data-status-option]",
-		);
-		if (!option) return;
-		toggleMenu(false);
+	const statusMenu = byId("status-menu");
+	menu(stateButton, statusMenu, ({ dataset }) => {
 		const live = state.published !== null;
-		if (option.dataset.statusOption === "draft" && live) openWithdraw();
-		else if (option.dataset.statusOption === "published" && !live)
-			openPublish();
-		stateButton.focus();
-	});
-	menu.addEventListener("keydown", (event) => {
-		const items = [
-			...menu.querySelectorAll<HTMLElement>("button,a:not([hidden])"),
-		];
-		const at = items.indexOf(document.activeElement as HTMLElement);
-		if (event.key === "Escape") {
-			event.preventDefault();
-			event.stopPropagation();
-			toggleMenu(false);
-			stateButton.focus();
-		} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-			event.preventDefault();
-			items[
-				(at + (event.key === "ArrowDown" ? 1 : items.length - 1)) % items.length
-			]?.focus();
+		if (dataset.statusOption === "draft" && live) openWithdraw();
+		else if (dataset.statusOption === "published" && !live) {
+			if (state.head && !unsaved()) void publish();
+			else notify("Save first, then you can publish.");
 		}
 	});
+	const moreMenu = byId("more-menu");
+	menu(byId("more"), moreMenu, ({ dataset }) => {
+		if (busy || dialog.open) return;
+		if (dataset.more === "comment") openComment(null);
+		else if (dataset.more === "see") compare();
+		else if (dataset.more === "discard") discard();
+		else if (state.publishedFields)
+			replace(
+				state.publishedFields,
+				"Back to version " + state.published + ", the published one",
+				"Nothing changes for your team. Save to keep it.",
+			);
+	});
+	const opened = () => backups[view.maximized ? 1 : 0];
 	function toggleSync(open = syncPanel.hidden) {
 		syncPanel.hidden = !open;
-		headerStatus?.setAttribute("aria-expanded", String(open));
-		if (open && headerStatus) {
-			const bounds = headerStatus.getBoundingClientRect();
-			syncPanel.style.top = bounds.bottom + 8 + "px";
-			// On a phone the button is far from the right edge.
-			const room = innerWidth - syncPanel.offsetWidth - 8;
-			syncPanel.style.right =
-				Math.max(8, Math.min(innerWidth - bounds.right, room)) + "px";
+		for (const node of backups)
+			node.setAttribute("aria-expanded", String(open && node === opened()));
+		if (open) {
+			placeUnder(syncPanel, opened());
 			byId("sync-delay").focus();
 		}
 	}
-	headerStatus?.addEventListener("click", () => toggleSync());
+	for (const node of backups) node.addEventListener("click", () => toggleSync());
 	syncPanel.addEventListener("keydown", (event) => {
 		if (event.key === "Escape") {
 			event.stopPropagation();
 			toggleSync(false);
-			headerStatus?.focus();
+			opened().focus();
 		}
 	});
 	document.addEventListener("click", (event) => {
 		const target = event.target as Node;
-		if (!menu.hidden && !menu.contains(target) && !stateButton.contains(target))
-			toggleMenu(false);
 		if (
 			!syncPanel.hidden &&
 			!syncPanel.contains(target) &&
-			!headerStatus?.contains(target)
+			!backups.some((node) => node.contains(target))
 		)
 			toggleSync(false);
 	});
@@ -961,7 +1051,8 @@ function writer(root: HTMLElement, viewer: string) {
 	function render() {
 		const current = fields();
 		const live = state.published !== null;
-		const pending = live && !same(current, state.publishedFields);
+		const dirty = unsaved();
+		const behind = live && waiting();
 		stateButton.dataset.status = live ? "published" : "draft";
 		const tag = stateButton.querySelector(".status-tag");
 		if (tag) tag.textContent = live ? "Published" : "Draft";
@@ -973,19 +1064,25 @@ function writer(root: HTMLElement, viewer: string) {
 		focusStatus.textContent = live ? "Published" : "Draft";
 		focusStatus.dataset.status = live ? "published" : "draft";
 		byId("focus-title").textContent = current.title || "Untitled draft";
-		byId("pending-edits").hidden = !pending;
-		byId("focus-pending").hidden = !pending;
-		for (const option of menu.querySelectorAll<HTMLElement>(
+		const id = encodeURIComponent(state.id);
+		const compared = "/?view=history&id=" + id + (dirty ? "&mode=changes" : "&compare=published");
+		for (const name of ["pending-edits", "focus-pending"]) {
+			const label = byId(name);
+			label.hidden = !dirty && !behind;
+			label.dataset.kind = dirty ? "unsaved" : "unpublished";
+			label.textContent = dirty ? "Unsaved changes" : "Not updated yet";
+			label.title = dirty ? "See what changed since your last save" : "See what your team doesn’t have yet";
+		}
+		for (const option of statusMenu.querySelectorAll<HTMLElement>(
 			"[data-status-option]",
 		))
 			option.setAttribute(
 				"aria-checked",
 				String((option.dataset.statusOption === "published") === live),
 			);
-		const id = encodeURIComponent(state.id);
 		for (const [node, target] of [
 			["history", "/?view=history&id=" + id],
-			["pending-edits", "/?view=history&id=" + id + "&compare=published"],
+			["pending-edits", state.head ? compared : ""],
 			["compare-menu", "/?view=history&id=" + id + "&compare=published"],
 			["view-published", "/?view=post&id=" + id],
 			["view-published-menu", "/?view=post&id=" + id],
@@ -995,26 +1092,65 @@ function writer(root: HTMLElement, viewer: string) {
 			],
 			["back-to-editor", editorHref()],
 		] as const)
-			byId<HTMLAnchorElement>(node).href = target;
+			if (target) byId<HTMLAnchorElement>(node).href = target;
+			else byId(node).removeAttribute("href");
 		byId("history").hidden = !state.head;
 		byId("view-published").hidden = !live;
 		byId("view-published-menu").hidden = !live;
-		byId("compare-menu").hidden = !pending;
-		const publish = byId<HTMLButtonElement>("publish");
-		publish.textContent = live ? "Update" : "Publish";
-		publish.disabled = live && !pending;
-		publish.title = live
-			? pending
-				? "Publish your latest edits"
-				: "Already up to date"
-			: "Publish this draft to the team";
+		byId("compare-menu").hidden = !behind;
+		for (const button of saveButtons) {
+			button.setAttribute("aria-disabled", String(saving || !dirty));
+			button.setAttribute("aria-busy", String(saving));
+			button.title = saving ? "Saving" : dirty ? "Save a new version (Ctrl+S)" : "Everything is saved";
+		}
+		const ready = !dirty && !saving && !updating && waiting();
+		const verb = live ? "update" : "publish";
+		const label = publishButton.querySelector("span");
+		if (label) label.textContent = live ? "Update" : "Publish";
+		publishButton.setAttribute("aria-disabled", String(!ready));
+		publishButton.setAttribute("aria-busy", String(updating));
+		publishButton.title = updating
+			? live
+				? "Updating"
+				: "Publishing"
+			: ready
+				? "Show version " + state.head + " to " + readers[0].toLowerCase()
+				: dirty || saving || !state.head
+					? "Save first, then you can " + verb
+					: audience("already") + " this version";
+		const { head, published } = state;
+		const inLive = same(current, state.publishedFields);
+		for (const [name, off] of [
+			["comment", !dirty],
+			["see", !dirty || !head],
+			["discard", !dirty && head > 0],
+			["live", !live || inLive],
+		] as const)
+			moreMenu
+				.querySelector(`[data-more=${name}]`)
+				?.setAttribute("aria-disabled", String(off));
+		const discarding = moreMenu.querySelector("[data-more=discard]");
+		if (discarding) {
+			const [heading, note] = head
+				? ["Discard autosaved changes", "Throw away what you typed since version " + head + ", the last save."]
+				: ["Delete this draft", "It was never saved."];
+			(discarding.querySelector("strong") as HTMLElement).textContent = heading;
+			(discarding.querySelector("small") as HTMLElement).textContent = note;
+		}
 		byId("hint").textContent = !live
-			? state.coEditors.length
-				? "Only you and your co-editors can see this draft."
-				: "Only you can see this draft until you share or publish it."
-			: pending
-				? "Your team sees the last published version until you update."
-				: "Your team sees this version.";
+			? head
+				? dirty
+					? "Only you can see the unsaved changes."
+					: state.coEditors.length
+						? "Only you and your co-editors can see this draft."
+						: "Only you can see this draft until you share or publish it."
+				: "Only you can see this draft."
+			: dirty
+				? "Only you can see the unsaved changes. " + audience() + " version " + published + "."
+				: behind
+					? audience() + " version " + published + " until you update."
+					: audience() + " this version.";
+		showSync(autosave.status, syncDetail);
 		byId("mount").classList.toggle("empty", !current.body);
 		byId("count").textContent = characters(current.body);
 		status();
@@ -1099,8 +1235,16 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 		editor.focus();
 	};
-	for (const id of ["save", "quick"]) byId(id).onclick = () => openCheckpoint();
-	byId("publish").onclick = () => openPublish();
+	for (const button of saveButtons) button.onclick = () => void save();
+	publishButton.onclick = () => void publish();
+	for (const name of ["pending-edits", "history"])
+		byId(name).addEventListener("click", (event) => {
+			const { href } = byId<HTMLAnchorElement>(name);
+			const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
+			if (!href || button || metaKey || ctrlKey || shiftKey || altKey) return;
+			event.preventDefault();
+			void leaveFor(href);
+		});
 	document.addEventListener(
 		"keydown",
 		(event) => {
@@ -1112,7 +1256,9 @@ function writer(root: HTMLElement, viewer: string) {
 				(event.target === document.body || root.contains(event.target as Node))
 			) {
 				event.preventDefault();
-				if (!event.isComposing) openCheckpoint();
+				if (event.isComposing) return;
+				if (commentForm.hidden) void save();
+				else commentForm.requestSubmit();
 			}
 		},
 		true,
@@ -1369,7 +1515,7 @@ function writer(root: HTMLElement, viewer: string) {
 			if (same(stale.current, state.fields)) store.removeKey(stale.key);
 		const mine = copies.find((copy) => copy.tab === store.tab);
 		if (mine && restoreCopy(mine)) {
-			notify("Recovered unsynced edits from this device.");
+			notify("Recovered your text from this device.");
 			if (mine.scrollTop)
 				requestAnimationFrame(() => {
 					const node = scroller();
@@ -1386,7 +1532,7 @@ function writer(root: HTMLElement, viewer: string) {
 		show(
 			unfinished.length && !others.length
 				? "Recover unfinished post?"
-				: "Recover unsynced changes?",
+				: "Recover text from this device?",
 		);
 		for (const copy of offered) {
 			const item = element("div");
@@ -1404,7 +1550,7 @@ function writer(root: HTMLElement, viewer: string) {
 					return;
 				}
 				store.removeKey(copy.key);
-				if (restoreCopy(copy)) notify("Recovered. Syncing…");
+				if (restoreCopy(copy)) notify("Recovered.");
 			});
 			recoverButton.className = "primary";
 			choice("Discard", () => {
@@ -1427,8 +1573,26 @@ function writer(root: HTMLElement, viewer: string) {
 	configure();
 	render();
 	showSync(autosave.status, "");
+	const wanted = Number(params.get("restore"));
+	if (params.has("restore")) {
+		params.delete("restore");
+		history.replaceState(history.state, "", "/?" + params);
+	}
 	recover();
 	catchUp();
+	if (wanted && state.id && !dialog.open)
+		void request<Fields>("version", undefined, "&version=" + wanted)
+			.then((text) => replace(text, "Version " + wanted + " is in the editor", "Save to keep it."))
+			.catch(report);
+	else if (state.head && unsaved() && !dialog.open)
+		toast.show("Your unsaved changes are back", {
+			tone: "info",
+			stay: 12_000,
+			actions: [
+				{ label: "See changes", run: compare },
+				{ label: "Discard", run: discard },
+			],
+		});
 	if (!dialog.open && !state.id) title.focus({ preventScroll: true });
 	if (new URLSearchParams(location.search).get("view") === "settings")
 		openSettings(false);

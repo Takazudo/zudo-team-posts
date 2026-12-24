@@ -20,7 +20,6 @@ import {
 	searchHash,
 	writerHash,
 } from "./writerbundle.js";
-import { SyncStatus } from "./writer.js";
 
 type Content = Parameters<typeof page>[0];
 export type FrameOptions = {
@@ -156,7 +155,6 @@ export async function memberFrame(
 						zudo-team-posts
 					</a>
 					<SearchField action="/" view="feed" query={query} />
-					{view === "write" && <SyncStatus />}
 					<Bell unread={unread} />
 					<a href="/?view=assets" aria-label="Assets">
 						<Icon name="images" />
