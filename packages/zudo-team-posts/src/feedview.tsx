@@ -49,7 +49,7 @@ export function day(recorded: number, before = "") {
 		</time>
 	);
 }
-export const timestamp = (recorded: number) => day(recorded, "·  ");
+export const timestamp = (recorded: number) => day(recorded, "·\u00a0 ");
 export function Hero({
 	people,
 	total,
