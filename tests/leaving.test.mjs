@@ -509,7 +509,7 @@ test("a second click and an interrupted deletion both end well", async (t) => {
 		const response = await fetch(new URL("/account", s.url), { headers: { cookie } });
 		return response.text();
 	};
-	assert.match(await page(), /Your account is deleted[\s\S]*Your posts are deleted too[\s\S]*href="\/public"/);
+	assert.match(await page(), /<title>Your account is deleted · [\s\S]*Your posts are deleted too[\s\S]*href="\/public"/);
 	await s.run("UPDATE tp_public_site SET enabled=0");
 	assert.doesNotMatch(await page(), /href="\/public"/);
 });

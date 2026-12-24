@@ -67,6 +67,7 @@ import {
 	type AccountError,
 	type AccountProps,
 	accountSettings,
+	accountTitle,
 	codeScript,
 	colors,
 	errors,
@@ -345,10 +346,17 @@ async function renderAccount(
 				}
 			: null,
 	};
+	const title = accountTitle(props);
 	let response =
 		me && frame
-			? frame.render(accountSettings(props, me), { status })
-			: html(page((custom ?? teamViews.account)(props)), status);
+			? frame.render(accountSettings(props, me), { title, status })
+			: html(
+					page((custom ?? teamViews.account)(props), {
+						title,
+						origin: env.BETTER_AUTH_URL,
+					}),
+					status,
+				);
 	response = new Response(
 		(await response.text()).replace(
 			"</body>",
@@ -429,7 +437,11 @@ async function settings(
 		if (!left || url.search || (await identity(request, env)))
 			return renderAccount(views, request, env);
 		const open = await publicReading(env);
-		return html(page(AccountDeleted({ posts: left, open: !!open })));
+		return html(
+			page(AccountDeleted({ posts: left, open: !!open }), {
+				title: "Your account is deleted",
+			}),
+		);
 	}
 	if (request.method !== "POST") return reply(405);
 	if (

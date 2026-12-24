@@ -39,6 +39,7 @@ import { memberLifecycle, type PostFilter } from "./lifecycle.js";
 import { searchResults } from "./search.js";
 import { articleView } from "./view.js";
 import {
+	editedPost,
 	EditorSettings,
 	historyHref,
 	writingRequest,
@@ -167,7 +168,7 @@ async function notFound(
 	);
 	const frame = await refusalFrame();
 	return frame
-		? frame(inside, { status: 404 })
+		? frame(inside, { title: "Not available", status: 404 })
 		: problemPage(
 				undefined,
 				404,
@@ -336,16 +337,19 @@ export async function articlePage(
 		const shell: PendingFrame = async (inside, options) =>
 			(await frame).render(inside, { status: rejected?.status, ...options });
 		if (inbox) return await inboxRequest(request, env, me, shell);
-		if (view === "write")
-			return shell(
-				await writingView(
-					api,
-					lifecycle,
-					id,
-					me,
-					frame.then(({ open }) => open),
-				),
+		if (view === "write") {
+			const post = await editedPost(
+				api,
+				lifecycle,
+				id,
+				me,
+				frame.then(({ open }) => open),
 			);
+			const { title } = post.initial.fields;
+			return shell(writingView(post), {
+				title: id ? "Edit " + (title || "Untitled draft") : "New post",
+			});
+		}
 		if (view === "settings")
 			return shell(
 				<EditorSettings
@@ -355,8 +359,12 @@ export async function articlePage(
 							: ""
 					}
 				/>,
+				{ title: "Editor settings" },
 			);
-		if (view === "history") return shell(await historyView(request, env, me));
+		if (view === "history")
+			return shell(await historyView(request, env, me), {
+				title: "Post history",
+			});
 		if (view === "public") return await publicSettings(request, env, me, shell);
 		if (view === "sign-in")
 			return await signInSettings(request, env, me, shell);
@@ -485,6 +493,7 @@ export async function articlePage(
 						{list.next && <a href={link("cursor", list.next)}>Load more</a>}
 					</div>
 				</section>,
+				{ title: "My posts" },
 			);
 		}
 		if (view === "search")
@@ -502,6 +511,7 @@ export async function articlePage(
 						<button type="submit">Search</button>
 					</form>
 				</>,
+				{ title: "Search" },
 			);
 		if (view === "assets") {
 			const library = await media.list();
@@ -580,6 +590,7 @@ export async function articlePage(
 						))}
 					</div>
 				</>,
+				{ title: "Private images" },
 			);
 		}
 		if (view === "post") {
@@ -726,7 +737,10 @@ export async function articlePage(
 						</details>
 					)}
 				</>,
-				{ outline: outline.length > 0 },
+				{
+					title: p.title + (version ? ` (revision ${p.version})` : ""),
+					outline: outline.length > 0,
+				},
 			);
 		}
 		const kind = params.get("kind"),
@@ -804,7 +818,9 @@ export async function articlePage(
 					<StarredHeading params={params} />
 					<StarredEmpty />
 				</>,
+				{ title: "Starred" },
 			);
+		const title = searching ? `Results for “${q.trim()}”` : "";
 		const talk = await commentCounts(
 			env,
 			me.id,
@@ -909,11 +925,7 @@ export async function articlePage(
 							action="/"
 							params={params}
 							title={
-								searching
-									? `Results for “${q.trim()}”`
-									: profile || collection
-										? "Posts"
-										: "Team feed"
+								title || (profile || collection ? "Posts" : "Team feed")
 							}
 							clear={searching ? clearSearch("/", params) : undefined}
 						/>
@@ -988,6 +1000,9 @@ export async function articlePage(
 					</div>
 				</div>
 			</>,
+			{
+				title: starred ? "Starred" : ((profile ?? collection)?.name ?? title),
+			},
 		);
 	} catch (error) {
 		if (!(error instanceof ArticleError)) throw error;

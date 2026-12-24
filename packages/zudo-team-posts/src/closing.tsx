@@ -275,6 +275,7 @@ async function shutOut(
 				}
 			}
 		/>,
+		{ title: "This team is closed" },
 	).replace("</head>", typographyLink + "</head>");
 	const response = new Response(request.method === "HEAD" ? null : body, {
 		headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },

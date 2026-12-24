@@ -179,7 +179,7 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 	])
 		for (const [path, { status, text }] of Object.entries(await answers({ cookie }))) {
 			assert.equal(status, 200, path);
-			assert.match(text, /This team is closed/, path);
+			assert.match(text, /<title>This team is closed · /, path);
 			assert.match(text, expected, path);
 			assert.doesNotMatch(text, never, path);
 		}

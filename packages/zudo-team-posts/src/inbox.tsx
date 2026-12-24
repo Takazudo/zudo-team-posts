@@ -283,6 +283,7 @@ export async function inboxRequest(
 	me: Identity,
 	shell: (
 		inside: Parameters<typeof renderToString>[0],
+		options: { title: string },
 	) => Response | Promise<Response>,
 ) {
 	const url = new URL(request.url),
@@ -361,7 +362,9 @@ export async function inboxRequest(
 		return new Response(renderToString(panel), {
 			headers: { "Content-Type": "text/html; charset=utf-8" },
 		});
-	return shell(<div class="inbox-page">{panel}</div>);
+	return shell(<div class="inbox-page">{panel}</div>, {
+		title: "Notifications",
+	});
 }
 
 /** Handles the comment form: JSON for the composer, a redirect without JavaScript. */

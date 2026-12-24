@@ -269,6 +269,7 @@ export async function notificationSettings(
 					<CloseTeam numbers={numbers} site={siteName(env)} />
 				</div>
 			</>,
+			{ title: "Team settings" },
 		);
 	}
 	return shell(
@@ -423,5 +424,6 @@ export async function notificationSettings(
 					</div>
 				</form>
 		</div>,
+		{ title: "Slack notifications" },
 	);
 }

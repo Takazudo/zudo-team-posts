@@ -76,6 +76,7 @@ export function connectionList(
 				{!connections.length && <p>No active connections.</p>}
 			</section>
 		</div>,
+		{ title: "Connections" },
 	);
 }
 
@@ -124,5 +125,6 @@ export function connectionDetails(frame: Frame, c: ListedConnection) {
 				</form>
 			</section>
 		</div>,
+		{ title: "Manage connection" },
 	);
 }
