@@ -77,9 +77,11 @@ export function memberMedia(
 	async function remove(id: string) {
 		const member = await owner(true);
 		const result = await db
-			.prepare(`DELETE FROM tp_assets WHERE id=? AND owner=? AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')
- AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=?) AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=?)`)
-			.bind(id, member, member, id, id)
+			.prepare(`DELETE FROM tp_assets WHERE id=?1 AND owner=?2 AND EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role!='revoked')
+ AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=?1) AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=?1)
+ AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE instr(body,'asset:'||?1))
+ AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE instr(body,'asset:'||?1))`)
+			.bind(id, member)
 			.run();
 		if (!result.meta.changes) throw new ArticleError("in-use");
 		await bucket.delete("articles/" + id);

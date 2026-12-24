@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
+import { memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
 import { signedIn, visualFixture } from "./visual/fixture.mjs";
 
 // Page transitions of the reader, for members and guests: what stays, what
@@ -599,6 +600,20 @@ async function inside(role, width, colorScheme) {
 	await context.close();
 }
 
+/** Saves more versions, so that the list in History is long enough to scroll. */
+async function saveMore(id, times) {
+	const lifecycle = memberLifecycle(
+		await fixture.mf.getBindings(),
+		new Request(url, { method: "POST", headers: { cookie: cookies.admin, origin } }),
+	);
+	const key = () => crypto.randomUUID();
+	for (let i = 1; i <= times; i++) {
+		const { revision, head, fields } = await lifecycle.draft(id);
+		const next = { ...fields, summary: "Proof " + i };
+		const synced = await lifecycle.sync(id, { revision, fields: next, key: key(), base: head });
+		await lifecycle.checkpoint(id, { head, revision: synced.revision, key: key() });
+	}
+}
 /** Every other member page with controls around changing content. */
 async function views(role) {
 	// The history screen belongs to the admin, and is short enough to scroll.
@@ -628,12 +643,14 @@ async function views(role) {
 	const rail = page.locator(".tp > .rail");
 	const link = (name, root = main) => root.getByRole("link", { name });
 	if (role === "admin") {
+		await saveMore(posts.harbour, 4);
 		await visit(paths.history);
 		const timeline = page.locator("#timeline");
-		assert.equal(await parts(link("All saves", timeline)), "timeline");
+		assert.equal(await parts(timeline.locator(".chosen .add-comment")), "timeline");
+		assert.equal(await parts(link("Cancel", timeline)), "timeline");
 		const point = timeline.locator("a.point:not([aria-current])").last();
-		await point.scrollIntoViewIfNeeded();
 		const list = timeline.locator(".rail-scroll");
+		await point.scrollIntoViewIfNeeded();
 		const before = await list.evaluate((node) => node.scrollTop);
 		assert.ok(before > 0, "The list is scrolled");
 		assert.equal(await parts(point), "version", "Another version");
@@ -643,12 +660,8 @@ async function views(role) {
 			true,
 			"Focus stays on the chosen version",
 		);
-		assert.equal(
-			await parts(link("Restore as draft")),
-			"",
-			"Only a dialog opens",
-		);
 		await visit(paths.history);
+		assert.equal(await parts(link("Changes")), "version", "Another view of it");
 		assert.equal(await parts(link("Show full timeline")), "main");
 		// Opening the next version closes the one above it.
 		const row = timeline.locator("a.point").nth(1);
