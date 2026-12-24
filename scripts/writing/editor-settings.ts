@@ -56,6 +56,10 @@ export function position(editor: Editor) {
 	);
 }
 
+export const characters = (text: string) =>
+	text.length.toLocaleString("en-US") +
+	(text.length === 1 ? " character" : " characters");
+
 /** Personal settings > Editor: controls, live isolated sample and reversible reset. */
 export function editorSettings(
 	root: HTMLElement,
@@ -88,9 +92,7 @@ export function editorSettings(
 		const at = root.querySelector("[data-sample-position]");
 		const count = root.querySelector("[data-sample-count]");
 		if (at) at.textContent = (mode ? mode + " · " : "") + position(sample);
-		if (count)
-			count.textContent =
-				sample.getText().length.toLocaleString() + " characters";
+		if (count) count.textContent = characters(sample.getText());
 	};
 	const refresh = () => {
 		if (!sample || !frame) return;

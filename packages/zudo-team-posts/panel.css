@@ -3063,12 +3063,24 @@ html.writing-full {
 	font-size: 1.02rem;
 }
 .writer #paper {
-	padding: 21px clamp(18px, 2.6cqi, 34px) 3rem;
+	--above: 21px;
+	padding: var(--above) clamp(18px, 2.6cqi, 34px) 3rem;
 	line-height: 1.8;
 	font-size: 1.02rem;
 }
 .writer #paper:focus-visible {
 	outline-offset: -3px;
+}
+.writer #paper > .preview-problem {
+	position: sticky;
+	top: calc(-1 * var(--above));
+	z-index: 1;
+	margin: 0 0 14px;
+	border-inline-start: 3px solid var(--red);
+	background: var(--soft);
+	padding: 8px 12px;
+	font-size: 14px;
+	line-height: 1.55;
 }
 .writer #paper .preview-summary {
 	font-size: 1.045rem;
@@ -3199,6 +3211,7 @@ html.writing-full {
 		gap: 2px;
 	}
 	.writer #paper {
+		--above: 16px;
 		padding: 16px;
 	}
 	.writer .info,
@@ -3802,11 +3815,15 @@ html[data-zfb-transition] [data-arriving="2"] {
 .writer dialog p {
 	line-height: 1.55;
 }
-.writer dialog .checkpoint p:last-of-type:empty {
-	display: none;
-}
 .writer dialog [role="alert"] {
 	color: var(--red);
+}
+.writer dialog [role="alert"]:empty {
+	display: none;
+}
+.writer :is(output, [role="alert"]) a {
+	text-decoration: underline;
+	text-underline-offset: 3px;
 }
 .writer dialog .primary {
 	background: var(--key);

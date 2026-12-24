@@ -768,7 +768,7 @@ try {
 	assert.equal(await lastLine(), "**fold**");
 	await page.click("#italic");
 	assert.equal(await lastLine(), "***fold***");
-	assert.equal(await page.locator("#paper strong").last().textContent(), "fold");
+	await page.locator("#paper strong", { hasText: /^fold$/ }).waitFor();
 	await page.click("#list");
 	assert.equal(await lastLine(), "- ***fold***");
 	await page.locator("#paper li").last().waitFor();

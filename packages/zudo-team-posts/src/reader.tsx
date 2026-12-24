@@ -344,6 +344,7 @@ export async function articlePage(
 				lifecycle,
 				id,
 				me,
+				env,
 				frame.then(({ open }) => open),
 			);
 			const { title } = post.initial.fields;
