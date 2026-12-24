@@ -1,0 +1,11 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+	"files": {
+		"includes": ["**", "!**/*.svg", "!packages/zudo-team-posts/src/writerbundle.ts"]
+	},
+	"linter": {
+		"rules": {
+			"style": { "noDescendingSpecificity": "off" }
+		}
+	}
+}

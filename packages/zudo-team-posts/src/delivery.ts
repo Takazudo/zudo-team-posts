@@ -131,7 +131,7 @@ export function gitDeliveryStore(db: Db): DeliveryStore {
 		async claim(key, now, leaseMs, maxIntents) {
 			await expire(key, now);
 			const r = await repo(key);
-			if (!r || r.state !== "active" || r.lease_token) return null;
+			if (r?.state !== "active" || r.lease_token) return null;
 			const prefix: IntentRow[] = [];
 			for (const job of await outstanding(key)) {
 				if (job.state === "retry-wait" && job.retry_at !== null && job.retry_at <= now) {
