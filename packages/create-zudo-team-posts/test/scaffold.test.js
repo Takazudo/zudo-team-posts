@@ -34,6 +34,10 @@ test("no writes on help, version or invalid input", (t) => {
 	const dir = sandbox(t);
 	for (const option of ["--help", "--version"])
 		assert.equal(run(dir, option).status, 0);
+	const help = run(dir, "--help").stdout;
+	for (const option of ["yes", "package-manager", "no-install", "no-git", "help", "version"])
+		assert.match(help, new RegExp(`--${option} .*\\S{2,}`), option);
+	assert.match(help, /npm create zudo-team-posts@latest my-team/);
 	for (const args of [
 		[],
 		["a", "b"],
@@ -58,6 +62,53 @@ test("no writes on help, version or invalid input", (t) => {
 		assert.equal(run(dir, ...args).status, 1);
 		assert.deepEqual(readdirSync(dir), []);
 	}
+});
+test("a refusal names the value, the reason and what to do", (t) => {
+	const dir = sandbox(t);
+	for (const [args, ...expected] of [
+		[["../app"], /"\.\.\/app"/, /contains "\." or "\.\."/, /such as my-team/],
+		[["/tmp/app"], /"\/tmp\/app": it is an absolute path/, /such as my-team/],
+		[["team/node_modules"], /"node_modules" is a reserved name/],
+		[["my team"], /"my team": .*package name.*letters, digits/],
+		[["a", "b"], /got 2: "a", "b"/],
+		[[], /Name the project directory, for example: npm create/],
+		[["app", "--package-manager", "yarn"], /"yarn".*Choose npm or pnpm/],
+		[["app", "--bad"], /'--bad'.*--help/],
+	]) {
+		const result = run(dir, ...args);
+		assert.equal(result.status, 1);
+		for (const part of expected) assert.match(result.stderr, part);
+		assert.doesNotMatch(result.stderr, /\n\s+at /);
+	}
+	assert.deepEqual(readdirSync(dir), []);
+});
+test("an older Node is refused before anything is written", (t) => {
+	const dir = sandbox(t);
+	const old = (version, ...args) =>
+		spawnSync(
+			process.execPath,
+			[
+				"--import",
+				`data:text/javascript,Object.defineProperty(process,"versions",{value:{...process.versions,node:"${version}"}})`,
+				cli,
+				...args,
+			],
+			{ cwd: dir, encoding: "utf8", env: { PATH: dir }, timeout: 5000 },
+		);
+	for (const version of ["24.11.0", "26.14.9"]) {
+		const result = old(version, "app", "--yes", "--no-install", "--no-git");
+		assert.equal(result.status, 1);
+		assert.match(result.stderr, new RegExp(`Node ${version} is too old`));
+		assert.match(result.stderr, /26\.15\.0 or later.*nodejs\.org/);
+		assert.deepEqual(readdirSync(dir), []);
+	}
+	assert.equal(old("24.11.0", "--help").status, 0);
+	const flags = ["--yes", "--no-install", "--no-git"];
+	const newer = old("27.0.0", "app", ...flags);
+	assert.equal(newer.status, 0, newer.stderr);
+	assert.match(newer.stderr, /npm install -g pnpm/, "pnpm is not on this PATH");
+	writeFileSync(join(dir, "pnpm"), "", { mode: 0o755 });
+	assert.equal(run(dir, "second", ...flags).stderr, "");
 });
 test("offline creation, safe repeat and symlink ancestry", (t) => {
 	const dir = sandbox(t);
