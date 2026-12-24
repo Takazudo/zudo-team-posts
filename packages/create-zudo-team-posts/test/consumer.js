@@ -1,4 +1,5 @@
 import {
+	inventory,
 	packPair,
 	verifyBytes,
 	names,
@@ -130,7 +131,7 @@ try {
 	const pair = candidate
 		? JSON.parse(readFileSync(join(candidate, "manifest.json"))).packages
 		: packPair(root);
-	assert.equal(pair[0].files.length, 166);
+	assert.equal(pair[0].files.length, inventory[0].length);
 	for (const path of [
 		"dist/google.js",
 		"dist/google.d.ts",
