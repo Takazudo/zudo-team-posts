@@ -1,4 +1,4 @@
-// Browser coverage for views no other suite opens (docs/verification.md gaps):
+// Browser coverage for views no other suite opens:
 // profile, collection, assets and search, plus stars and collection editing,
 // on the Studio pals fixture. Asserts DOM, behaviour, focus and computed
 // layout; screenshots and visual baselines belong to the visual suite (#65).

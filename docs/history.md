@@ -1,60 +1,69 @@
 # Editing history and publication
 
-Migration 0008 separates three operations that earlier revisions combined in one save.
+Typing, saving and publishing are three separate operations.
 
-| Operation | Storage | Visible to |
+| Operation | What it records | Visible to |
 | --- | --- | --- |
-| Working draft | `tp_drafts` (one row per post) and the grouped autosave log `tp_saves` | Owner and active co-editors |
-| Checkpoint (Save) | A `tp_versions` row plus `tp_checkpoints` name, notes and kind | Owner and active co-editors; notes are never shown to readers |
-| Publish, Update, Move to draft | `tp_posts.published` pointer plus the `tp_publications` log | Team readers see only the published version |
+| Typing | The working draft of the post | Owner and active co-editors |
+| Save | A checkpoint: a new version with a name and optional notes | Owner and active co-editors. Notes are never shown to readers. |
+| Publish, Update, Move to draft | Which version the team reads | Team readers see only the published version |
 
 ## Working drafts
 
-The draft is a logical private branch shared by the owner and current co-editors. Each write carries the draft `revision` it was based on and a request key. A different revision is a conflict (409 `stale`) and the client reconciles non-overlapping edits before retrying. A repeated key with the same payload returns the original result without a second write, which covers lost acknowledgements. Unchanged content performs no write. Request keys are retained for one day.
+The owner and the current co-editors share one draft. Every write names the draft revision it was based on. If someone else wrote in the meantime, the write is refused as stale and the editor merges edits that don't overlap before it tries again. A write that is repeated after a lost answer counts once.
 
-Autosaves from the same person within five minutes collapse into one `tp_saves` entry. Every new version seals the open entries, so checkpoints group the autosaves before them and no keystroke produces a visible commit.
+Autosaves from the same person within five minutes become one entry in the history. No keystroke makes a version of its own.
 
-When a version is recorded outside the draft (REST, MCP or an older client), a clean draft follows it automatically. A draft with unsynchronised edits keeps its old `base`; checkpoint and publish refuse until the editor reconciles, so no edit is replaced silently.
+REST and MCP clients record versions outside the draft. A draft without edits follows such a version by itself. A draft with unsynchronized edits doesn't: saving and publishing are refused until the editor has merged it, so no edit is replaced silently.
 
 ## Checkpoints
 
-A checkpoint name has 1–100 characters and optional notes up to 1,200 characters. If the draft already equals the latest version, the name is attached to that version instead of recording a duplicate.
+A checkpoint has a name of 1–100 characters and optional notes of up to 1,200. If the draft equals the latest version, that version gets the name instead of a duplicate.
 
-Permission changes still append a version so that sharing uses the same base revision as content. The history timeline hides those rows because their content equals the previous version.
+Changing who may edit also adds a version, because sharing and content use the same revision number. The history hides those versions.
 
 ## Publication
 
-Publish and Update take the draft content. If the latest version already holds it, that version becomes the published one. Otherwise exactly one implicit checkpoint (`Published to team` or `Updated for team`) is recorded. Update is refused when the draft equals the published title, topic, summary and body.
+Publish and Update take the content of the draft. If the latest version already holds it, that version is published. Otherwise one checkpoint is recorded, named `Published to team` or `Updated for team`. Update is refused when nothing changed.
 
-Move to draft clears `published`. Team feeds, reading, stars, bookmarks and guest pages stop immediately. History, stars, collections and comments are kept.
+Move to draft takes the post out of feeds, reading, stars, bookmarks and guest pages at once. History, stars, collections and comments are kept.
 
-First publication is detected by `first_seq`, which is never cleared. Republishing therefore keeps the original feed position, sends no second Slack summary and does not recreate the AI companion. If public reading is on, guests can read it again.
+Publishing such a post again keeps its first position in the feed and sends no second Slack summary. If public reading is on, guests can read it again.
 
 ## Restore
 
-Restore replaces the working draft with a checkpoint or autosave. The current draft is first recorded as a sealed autosave, then the restored content becomes a new draft state marked as a restore. Existing versions are never rewritten, and the published article does not change until someone publishes.
+Restore puts a checkpoint or an autosave into the working draft. The current draft is kept as an autosave first. Versions are never rewritten, and readers see no change until someone publishes.
 
 ## Comments and notifications
 
-`tp_comments` holds member comments on published posts (1–3,000 characters, one per author and request key). A withdrawn post hides its thread without deleting it. Revoked members, guests and agent grants cannot list comments, counts or notifications; REST and MCP do not expose them.
+Members comment on published posts with 1–3,000 characters. Moving a post to draft hides its comments without deleting them. Revoked members, guests, REST and MCP clients can't read comments, their number or notifications.
 
-`tp_inbox` holds per-member notifications for comments, co-editor checkpoints and publication changes on posts a member owns or co-edits. The actor is never notified, a unique key prevents duplicates and autosaves never notify. Listing re-checks the current editing rights. Slack delivery is unchanged and separate.
+Members are notified about comments, co-editor checkpoints and publication changes on posts they own or co-edit. Nobody is notified about their own actions or about autosaves. Notifications about a post stop when the member may no longer edit it.
 
 ## Upgrade and rollback
 
 0008 is additive and keeps the checksums of 0001–0007. Existing posts need no data migration: a post without a draft reads its latest version, and existing versions appear in the history. The migration replaces the `tp_commit_revision` trigger; its reverse step restores the 0003 definition exactly and drops the new tables. Rolling back discards drafts, checkpoint names, comments and notifications, and a post moved to draft stays unpublished. Back up D1 before either direction and test the restore separately.
 
-## Cloudflare Artifacts
+## Git history in Cloudflare Artifacts
 
-Migration 0009 adds the capture side of optional Git history: versions become immutable, and posts opted in to Git history record a delivery intent with each content version. D1 remains the source of truth. See [Git checkpoint history](git-history-design.md). Its down step drops only the 0009 tables and triggers.
+A post's owner can have its versions copied to a private Git repository. [Setup](setup.md#optional-git-history) explains how a host turns this on. The database stays the source of truth, for these reasons:
 
-Artifacts (Git-compatible versioned storage with a Workers binding) was evaluated as the checkpoint history store. A feasibility Worker on the Wrangler 4.175 local simulator created a repository through `env.ARTIFACTS.create`, pushed commits with isomorphic-git over the returned remote and a scoped write token, and read them back with `log`, `readCommit` and `readFile`. Commit identifiers are content-addressed and immutable, parents form the expected chain, a second writer from the same base is rejected as a non-fast-forward push and a retried push of an already accepted commit succeeds.
+- Writing must not depend on another service being up. Copies wait in the database and are delivered in order later.
+- Permissions, publication and drafts change together with the content in one transaction. A second store would need repair whenever the two differ.
+- Artifacts limits operations, repository size and the number of repositories, and an active team can reach them. Installations that don't use it need no extra binding.
 
-D1 remains the history store for this release:
+**What becomes a commit.** One commit per version whose title, summary, topic or body changed, whether it was saved, published or written by a client. Autosaves, restores, renamed checkpoints, sharing changes and Move to draft make none.
 
-- Ordinary editing must not depend on a service that was only verified on the local simulator. No deployed repository, quota or failure mode was exercised.
-- Each checkpoint needs a token, a clone and a push from the Worker. The Free plan allows 1,000 operations per day, 32 MB per repository and 1,000 repositories per account, which a team with one repository per post can exhaust. Paid plans bill per operation.
-- Every installation would need an extra binding, a namespace, Wrangler 4.163 or later and Git on developer machines, which the generated host does not require today.
-- D1 already owns authorization, publication and synchronization in one transaction. A second store adds repair and divergence handling without changing what users see.
+**What is never copied.** Names, emails and member ids, roles, credentials, comments, notifications, stars, collections, drafts and the name of an AI author. Image files stay in private storage; a commit lists their ids and checksums. Commit authors use an address under the reserved `.invalid` domain. It is the same for one member within a post and can't be linked to their other posts.
 
-The D1 layout keeps every checkpoint as an immutable row with its parent version, actor and time, so an optional export or mirror to Artifacts can be added later without changing the product contract. Revisit when Artifacts limits and pricing are verified on a deployed account.
+**Who can read a repository.** Only the post's owner and current co-editors, signed in as people. A repository holds versions that were never published, so readers of the post, other administrators and AI clients are refused. Access tokens are read-only and last 15 minutes. **A clone made before someone lost access can't be recalled.**
+
+The same people can download any version as a ZIP with its images. The archive says so when an image file is missing or changed; it never leaves one out silently.
+
+**When delivery is uncertain.** A push without an answer is never simply sent again. The remote is read first, and only a push that is proven absent is repeated. If the remote holds anything unexpected, delivery stops and nothing is overwritten.
+
+**What is kept.** Pausing, moving a post to draft or revoking a member deletes no repository, and nothing here prunes one.
+
+Pushes run inside the Worker. A container would add a requirement and a standing cost for every host, and each push is only a few text files. Reconsider it only if a measured Worker limit blocks delivery.
+
+An image that only a working draft or an autosave uses can still be deleted on the Assets page. A restored autosave may then show a missing image. Images used by any version can't be deleted.
