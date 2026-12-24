@@ -348,7 +348,7 @@ test("OIDC admission derives the rehearsal and rejects altered controls", () => 
 				{
 					name: "foundation",
 					conclusion: "success",
-					steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+					steps: [{ name: "Require every job", conclusion: "success" }],
 				},
 			],
 		},

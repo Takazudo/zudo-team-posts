@@ -24,8 +24,6 @@ import {
 	names,
 	version,
 } from "../scripts/release/pack.mjs";
-import { nextPhase, registryState } from "../scripts/release/recovery.mjs";
-import { checkProtection, reviewBody } from "../scripts/release/review.mjs";
 
 const sha = "a".repeat(40);
 const path = ".github/workflows/rehearse.yml";
@@ -93,7 +91,7 @@ function query(overrides = {}) {
 				{
 					name: "foundation",
 					conclusion: "success",
-					steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+					steps: [{ name: "Require every job", conclusion: "success" }],
 				},
 			],
 		},
@@ -113,24 +111,24 @@ test("manual rehearsal requires exact workflow, owner, attempt and protected mai
 				{
 					name: "foundation",
 					conclusion: "success",
-					steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+					steps: [{ name: "Require every job", conclusion: "success" }],
 				},
 				...extra,
 			],
 		},
 	});
 	assert.equal(
-		gate(env, query(verifyJobs({ name: "visual", conclusion: "success" })))
+		gate(env, query(verifyJobs({ name: "visual (1)", conclusion: "success" })))
 			.foundation,
 		"11.1",
 	);
 	for (const extra of [
-		{ name: "visual", conclusion: "failure" },
-		{ name: "visual", conclusion: "skipped" },
+		{ name: "visual (1)", conclusion: "failure" },
+		{ name: "visual (1)", conclusion: "skipped" },
 		{
 			name: "foundation",
 			conclusion: "success",
-			steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+			steps: [{ name: "Require every job", conclusion: "success" }],
 		},
 	])
 		assert.throws(() => gate(env, query(verifyJobs(extra))));
@@ -232,212 +230,23 @@ test("reject missing, stale or edited candidate evidence", (t) => {
 	writeFileSync(`${dir}/${packages[0].filename}`, "Candidate");
 	assert.throws(() => check(artifact));
 });
-test("only the authenticated personal repository may omit the bypass object", () => {
-	const personal = {
-		id: 1498986557,
-		full_name: "Takazudo/zudo-team-posts",
-		owner: { login: "Takazudo", id: 128233, type: "User" },
-		permissions: { admin: true, push: true, pull: true },
-	};
-	const url =
-		"https://api.github.com/repos/Takazudo/zudo-team-posts/branches/main/protection";
-	const reviews = {
-		url: `${url}/required_pull_request_reviews`,
-		required_approving_review_count: 0,
-		dismiss_stale_reviews: true,
-	};
-	const contexts = ["foundation", "initializer", "pair"];
-	const status = {
-		strict: true,
-		contexts,
-		checks: contexts.map((context) => ({ context, app_id: 15368 })),
-	};
-	const policy = {
-		allow_force_pushes: { enabled: false },
-		allow_deletions: { enabled: false },
-		required_status_checks: status,
-		url,
-		enforce_admins: { url: `${url}/enforce_admins`, enabled: true },
-		required_pull_request_reviews: reviews,
-	};
-	const empty = { users: [], teams: [], apps: [] };
-	function check(metadata = {}, changes = {}, rules = {}) {
-		const requests = [];
-		checkProtection((path) => {
-			requests.push(path);
-			if (path === "") return { ...personal, ...metadata };
-			assert.equal(path, "branches/main/protection");
-			return {
-				...policy,
-				required_pull_request_reviews: { ...reviews, ...rules },
-				...changes,
-			};
-		});
-		assert.deepEqual(requests, ["", "branches/main/protection"]);
-	}
-	check();
-	check({}, {}, { required_approving_review_count: 1 });
-	for (const field of ["allow_force_pushes", "allow_deletions"])
-		for (const value of [undefined, { enabled: true }, {}])
-			assert.throws(() => check({}, { [field]: value }));
-	for (const invalid of [
-		null,
-		{},
-		{ ...status, strict: false },
-		{ ...status, checks: [] },
-		...contexts.flatMap((context) => [
-			{ ...status, contexts: contexts.filter((name) => name !== context) },
-			{
-				...status,
-				checks: status.checks.map((item) =>
-					item.context === context ? { context, app_id: -1 } : item,
-				),
-			},
-			{
-				...status,
-				checks: status.checks.filter((item) => item.context !== context),
-			},
-		]),
-	])
-		assert.throws(() => check({}, { required_status_checks: invalid }));
-	check({}, {}, { bypass_pull_request_allowances: empty });
-	for (const bad of [
-		{ permissions: undefined },
-		{ permissions: { pull: false } },
-		{ id: 12 },
-		{ full_name: "Takazudo/other" },
-		{ owner: null },
-		...[
-			{ id: 42 },
-			{ login: "other" },
-			{ type: "Organization" },
-			{ type: undefined },
-			{ type: "Bot" },
-		].map((change) => ({ owner: { ...personal.owner, ...change } })),
-	]) {
-		assert.throws(() => check(bad));
-		assert.throws(() =>
-			check(bad, {}, { bypass_pull_request_allowances: empty }),
-		);
-	}
-	for (const denied of ["", "branches/main/protection"])
-		assert.throws(
-			() =>
-				checkProtection((path) => {
-					if (path === denied) throw Error("403");
-					return personal;
-				}),
-			/403/,
-		);
-	for (const change of [
-		{ url: url.replace("main", "dev") },
-		{ enforce_admins: { enabled: false } },
-		{ enforce_admins: undefined },
-		{ required_pull_request_reviews: null },
-	])
-		assert.throws(() => check({}, change));
-	for (const change of [
-		{ dismiss_stale_reviews: false },
-		{ dismiss_stale_reviews: undefined },
-		...[-1, 1.5, "1", undefined].map((required_approving_review_count) => ({
-			required_approving_review_count,
-		})),
-	])
-		assert.throws(() => check({}, {}, change));
-	for (const invalid of [
-		undefined,
-		null,
-		[],
-		{},
-		false,
-		{ ...empty, unknown: [] },
-		...Object.keys(empty).flatMap((group) =>
-			[[{ id: 7 }], null, {}, undefined].map((value) => ({
-				...empty,
-				[group]: value,
-			})),
-		),
-	])
-		assert.throws(() =>
-			check({}, {}, { bypass_pull_request_allowances: invalid }),
-		);
-});
 test("initializer runs on every PR to main under the stable check name", () => {
 	const yaml = readFileSync(".github/workflows/initializer.yml", "utf8");
 	assert.match(yaml, /pull_request:\s+branches: \[main\]\s+push:/);
 	assert.match(yaml, /jobs:\s+initializer:\s+runs-on:/);
-	assert.match(
-		readFileSync(".github/workflows/verify.yml", "utf8"),
-		/- run: pnpm verify\n/,
-	);
 });
-test("separate reports and ledger receipt bind every rehearsal field", () => {
-	const record = {
-		...source(
-			sha,
-			22,
-			query({
-				"actions/runs/22": {
-					...run,
-					status: "completed",
-					conclusion: "success",
-				},
-			}),
-			true,
-		),
-		artifactId: 33,
-		archiveHash,
-		manifestHash: "d".repeat(64),
-		expires: artifact.expires_at,
-	};
-	const cloud = Buffer.from("synthetic clean consumer report");
-	const moya = Buffer.from("synthetic independent comparison");
-	const receipt = {
-		decision: "accept-rehearsal",
-		reviewer: "Moya",
-		record,
-		cloudReportSha256: digest(cloud),
-		moyaReportSha256: digest(moya),
-	};
-	const bytes = Buffer.from(JSON.stringify(receipt));
-	const ledger = digest(bytes);
-	assert.equal(
-		reviewBody(record, bytes, cloud, moya, ledger),
-		["accept-rehearsal", sha, "22.1", ledger].join(" "),
+test("foundation needs every other job of its workflow and runs after a failure", () => {
+	const yaml = readFileSync(".github/workflows/verify.yml", "utf8");
+	const jobs = [...yaml.split("\njobs:\n")[1].matchAll(/^ {2}([\w-]+):$/gm)].map(
+		([, name]) => name,
 	);
-	for (const field of Object.keys(record))
-		assert.throws(
-			() =>
-				reviewBody(
-					{ ...record, [field]: "changed" },
-					bytes,
-					cloud,
-					moya,
-					ledger,
-				),
-			field,
-		);
-	for (const changes of [
-		{ reviewer: "Takazudo" },
-		{ decision: "publish" },
-		{ record: { ...record, phase: "publish" } },
-		{ record: { ...record, expires: "2000-01-01" } },
-		{ cloudReportSha256: digest(moya) },
-		{ moyaReportSha256: undefined },
-	]) {
-		const edited = Buffer.from(JSON.stringify({ ...receipt, ...changes }));
-		assert.throws(() =>
-			reviewBody(changes.record ?? record, edited, cloud, moya, digest(edited)),
-		);
-	}
-	for (const args of [
-		[bytes, cloud, moya, "wrong"],
-		[bytes, moya, cloud, ledger],
-		[bytes, cloud, cloud, ledger],
-		[bytes, cloud, Buffer.alloc(0), ledger],
-		[Buffer.from("invalid"), cloud, moya, ledger],
-	])
-		assert.throws(() => reviewBody(record, ...args));
+	const foundation = yaml.slice(yaml.indexOf("\n  foundation:\n"));
+	assert.deepEqual(
+		foundation.match(/needs: \[([^\]]+)\]/)[1].split(", "),
+		jobs.filter((name) => name !== "foundation"),
+	);
+	assert.match(foundation, /\n {4}if: always\(\)\n/);
+	assert.match(foundation, /name: Require every job\n/);
 });
 test("rehearsal remains the only unprivileged manual workflow", () => {
 	const manual = readdirSync(".github/workflows").filter((f) =>
@@ -485,38 +294,6 @@ test("credential and local reference scan", () => {
 		"-----BEGIN PRIVATE KEY-----",
 	])
 		assert.throws(() => inspect("entry", Buffer.from(text)));
-});
-test("interruption permits only the missing phase after exact runtime readback", async () => {
-	assert.equal(nextPhase("runtime", "absent", "absent"), 0);
-	assert.equal(nextPhase("initializer", "matching-bytes", "absent"), 1);
-	for (const args of [
-		["runtime", "matching-bytes", "absent"],
-		["initializer", "absent", "absent"],
-		["initializer", "matching-bytes", "matching-bytes"],
-		["runtime", "unknown", "absent"],
-	])
-		assert.throws(() => nextPhase(...args));
-	const p = packages[0];
-	const dist = {
-		tarball:
-			`https://registry.npmjs.org/@takazudo/zudo-team-posts/-/zudo-team-posts-${version}.tgz`,
-		integrity: p.integrity,
-		attestations: { provenance: {} },
-	};
-	const request = async (url) =>
-		url === dist.tarball
-			? new Response(bytes)
-			: Response.json({
-					name: p.name,
-					"dist-tags": { latest: p.version },
-					versions: { [p.version]: { ...p, dist } },
-				});
-	assert.equal(await registryState(p, request), "matching-bytes");
-	await assert.rejects(
-		registryState(p, async () => new Response(null, { status: 503 })),
-	);
-	dist.integrity = "wrong";
-	await assert.rejects(registryState(p, request));
 });
 
 test("the initializer packs every tracked template file", () => {

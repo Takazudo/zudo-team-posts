@@ -76,8 +76,8 @@ export function source(sha, runId, request, completed, head = sha) {
 			positive(ci.run_attempt) +
 			"/jobs",
 	).jobs;
-	// verify.yml runs more than one job on push (foundation, visual); every
-	// job must pass and exactly one must be the foundation job.
+	// Every job of verify.yml must pass, and exactly one must be foundation,
+	// the job that needs all the others.
 	assert.ok(jobs.length > 0);
 	for (const j of jobs) assert.equal(j.conclusion, "success");
 	const found = jobs.filter((j) => j.name === "foundation");
@@ -85,7 +85,7 @@ export function source(sha, runId, request, completed, head = sha) {
 	const [job] = found;
 	assert.ok(
 		job.steps.some(
-			(s) => s.name === "Run pnpm verify" && s.conclusion === "success",
+			(s) => s.name === "Require every job" && s.conclusion === "success",
 		),
 	);
 	return {

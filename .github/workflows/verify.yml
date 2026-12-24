@@ -10,17 +10,16 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  foundation:
+  checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: pnpm install --frozen-lockfile
-      - run: google-chrome --version
-      - run: pnpm verify
+      - run: pnpm verify:checks
         env:
           PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
       # Synthetic data only: the public sites at 1440 and 390 px, light and dark.
@@ -31,30 +30,84 @@ jobs:
           path: dist/evidence/sites/
           if-no-files-found: warn
           retention-days: 14
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [writing, screens, motion]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # tests/browser.mjs compares the Worker with the stories.
+      - if: matrix.group == 'writing'
+        run: pnpm run catalog
+      - run: pnpm run "browser:$GROUP"
+        env:
+          GROUP: ${{ matrix.group }}
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
   # Screen-level visual regression, axe-core and keyboard checks (tests/visual).
   # Runs in the pinned Playwright image so captures match the committed
-  # baselines; the HTML gallery is uploaded on every run.
+  # baselines; each shard uploads its HTML gallery on every run.
   visual:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.58.2-noble@sha256:6446946a1d9fd62d9ae501312a2d76a43ee688542b21622056a372959b65d63d
       options: --ipc=host
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@v5
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: bash tests/visual/fonts.sh
       - run: pnpm visual
+        env:
+          VISUAL_SHARD: ${{ matrix.shard }}/3
       - if: ${{ !cancelled() }}
         run: pnpm gallery
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: visual-gallery-${{ github.run_attempt }}
+          name: visual-gallery-${{ matrix.shard }}-${{ github.run_attempt }}
           path: dist/visual/
           if-no-files-found: error
           retention-days: 14
+  # The required check. Every job above belongs in `needs`.
+  foundation:
+    needs: [checks, test, browser, visual]
+    # Without always() a failed job would skip this one, and GitHub accepts a
+    # skipped required check.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # scripts/release/gate.mjs looks for this step by name.
+      - name: Require every job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<<"$NEEDS"

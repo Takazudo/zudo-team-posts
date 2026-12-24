@@ -29,8 +29,8 @@ A pixel differs when any colour channel moves by more than 16 of 255. A capture 
 
 ## Changing baselines
 
-Baselines change only in a reviewed PR. Download the `visual-gallery-*` artifact of the failing run, open `index.html`, check every changed capture, then run `accept.mjs` with `--reviewed` (or `--update` in the container) and commit the PNGs in their own commit. The PR records who reviewed which screens. The reviewer must not be the author of the change.
+Baselines change only in a reviewed PR. CI runs three shards, each with its own `visual-gallery-<shard>-*` artifact. Download the one of the failing shard, open `index.html`, check every changed capture, then run `accept.mjs` with `--reviewed` (or `--update` in the container) and commit the PNGs in their own commit. The PR records who reviewed which screens. The reviewer must not be the author of the change.
 
 ## Why not the existing harnesses
 
-`tests/public-visual.mjs` and the rehearsal pairs prove parity between two builds for a few routes and keep no baselines. The zudo-sg catalog renders component stories, not routed screens with data. This suite reuses `scripts/local.mjs` and the Studio pals fixture and leaves those checks unchanged.
+The rehearsal pairs prove parity between two builds for a few routes and keep no baselines. The zudo-sg catalog renders component stories, not routed screens with data. This suite reuses `scripts/local.mjs` and the Studio pals fixture and leaves those checks unchanged.
