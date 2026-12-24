@@ -189,6 +189,9 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 	const signIn = await prompt.text();
 	assert.match(signIn, /<h1>Sign in<\/h1>/);
 	assert.match(signIn, /Sign in to review access for notes\./);
+	// Without a site pass only the plain stylesheet opens.
+	assert.match(signIn, /href="\/team\.css"/);
+	assert.doesNotMatch(signIn, /view=stylesheet/);
 	assert.doesNotMatch(signIn, /Allow selected|Site password|invitation code/);
 	const sent = await f.form(flow.path, {
 		action: "request",
@@ -614,7 +617,9 @@ test("a connection renews itself for 30 days and a stolen refresh token ends it"
 	const listing = async () =>
 		(await f.request("/connections", { cookie: f.joined })).text();
 	const until = new Date((await row(other)).ends).toISOString().slice(0, 10);
-	assert.ok((await listing()).includes("Expires: " + until));
+	assert.ok(
+		(await listing()).includes(`Expires: <time datetime="${until}`),
+	);
 	assert.ok((await listing()).includes(idOf(other)));
 	const kept = await open();
 	assert.ok(await row(other), "a new approval keeps renewable connections");

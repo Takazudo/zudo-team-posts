@@ -1,3 +1,22 @@
+# Unreleased
+
+Administrators confirm before they revoke access or give or take admin rights: the dialog says who it is about, what changes and what stays. A new "Revoked" list under Manage members restores access. The person returns as a member and signs in again; earlier sessions and connected apps stay ended. A custom `account` view gets the list as `revoked` on `/account?section=revoked` and restores with the action `restore`.
+
+A wrong address or a failed request shows a page that says what happened instead of an empty one. When the server fails, the page has a reference, and the Worker log has one line with the same reference, the route and the kind of error, without addresses, emails, codes or article text. API and MCP clients get the same answers as before.
+
+Browsers keep the app's scripts, stylesheets and font instead of loading them with every page. Their addresses change with their content, so a new version still shows at once. `/team.css` stays where it is, and hosts need no change.
+
+Pages open faster for signed-in members. A page waits for the database four to six times in a row, where the feed waited 24 times and a post 33 times.
+
+The package now lists its migrations: `import { migrations } from "@takazudo/zudo-team-posts/migrations"` gives each `id`, `up` and `down` file and `checksum` in order. A host that applies this list needs no edit when a later version adds a migration. A host with its own list keeps working and adds new entries by hand as before.
+
+Smaller changes to the settings pages:
+
+- Team settings shows Slack notifications only on the local test host, because nothing is delivered to Slack yet.
+- "Turn off public reading" is a plain button of normal width, and the links back to Team settings and Personal settings look the same.
+- Connections shows times like the rest of the app, such as "5m ago" or "Jan 23".
+- "Load automatically" is hidden when there is nothing more to load, and long choices in the editor settings are no longer cut off on phones.
+
 # 0.14.0
 
 Invitation emails are designed, written in English or Japanese, and shown exactly before they are sent.

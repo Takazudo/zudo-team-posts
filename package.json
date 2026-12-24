@@ -38,7 +38,7 @@
 	},
 	"scripts": {
 		"prepare": "node scripts/themes.mjs && node scripts/writer.mjs",
-		"build": "node scripts/themes.mjs && node scripts/writer.mjs && tsc -p packages/zudo-team-posts && node scripts/routes.mjs && pnpm --filter local-installation build",
+		"build": "node scripts/migrations.mjs && node scripts/themes.mjs && node scripts/writer.mjs && tsc -p packages/zudo-team-posts && node scripts/routes.mjs && pnpm --filter local-installation build",
 		"dev": "node scripts/local.mjs serve",
 		"dev:fixture": "node scripts/fixtures/cli.mjs serve",
 		"db:reset:local": "node scripts/fixtures/cli.mjs reset",
@@ -59,7 +59,7 @@
 		"browser": "pnpm browser:writing && pnpm browser:screens && pnpm browser:motion",
 		"browser:writing": "node tests/browser.mjs && node tests/writing.mjs && node tests/pictures-browser.mjs && node tests/history.mjs && node tests/comments.mjs",
 		"browser:screens": "node tests/site-gate-browser.mjs && node tests/mail-browser.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/theme-picker.mjs && node tests/notation-browser.mjs",
-		"browser:motion": "node tests/transitions.mjs && node tests/search-browser.mjs && node tests/git-history-browser.mjs",
+		"browser:motion": "node tests/transitions.mjs && node tests/search-browser.mjs && node tests/cached-assets-browser.mjs && node tests/git-history-browser.mjs",
 		"visual": "node tests/visual/run.mjs",
 		"visual:update": "node tests/visual/run.mjs --update",
 		"visual:container": "bash tests/visual/container.sh",

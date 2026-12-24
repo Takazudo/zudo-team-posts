@@ -1623,6 +1623,13 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 :is(.tp.account, .tp .account) .dialog-actions button:first-child {
 	border-color: var(--rule);
 }
+/* The reader's button rule is more specific than the padding above. */
+.tp[data-reader] .account .dialog-actions button {
+	padding: 8px 14px;
+}
+.tp[data-reader] .identity time {
+	font-size: inherit;
+}
 @media (max-width: 740px) {
 	:is(.tp.account, .tp .account) dialog {
 		padding: 16px 17px 19px;
@@ -1710,6 +1717,10 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	font-size: 13px;
 	white-space: nowrap;
 	color: var(--sub);
+}
+.tp[data-reader] .account :is(em, p) > time {
+	font: inherit;
+	color: inherit;
 }
 .tp[data-reader] .posts .line.push {
 	margin: 0 0 0 auto;
@@ -2061,7 +2072,7 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 }
 .tp .notifications h1 {
 	font-size: clamp(24px, 2vw, 32px);
-	margin: 18px 0 6px;
+	margin: 0 0 6px;
 }
 .tp .notifications h2 {
 	font-size: 18px;
@@ -2186,8 +2197,7 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	padding: 12px 0;
 	border-top: 1px solid var(--rule);
 }
-.tp .notifications .message a,
-.tp .notifications > a {
+.tp .notifications .message a {
 	color: var(--key);
 }
 @media (min-width: 1140px) {
@@ -2217,12 +2227,12 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	margin-block: 20px 0;
 	gap: 16px;
 }
-.tp .public-settings a {
+.tp .public-settings a:not(.back-link) {
 	color: var(--key);
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
-.tp .public-settings form .line button.primary {
+.tp .public-settings .box form .line > :first-child {
 	justify-content: center;
 	flex: none;
 	padding: 10px 16px;
@@ -3819,6 +3829,11 @@ html[data-zfb-transition] [data-arriving="2"] {
 	overflow: auto hidden;
 	scrollbar-width: none;
 }
+@media (max-width: 380px) {
+	.tp #members .pref-tabs {
+		gap: 16px;
+	}
+}
 .tp :is(.post-tabs, .pref-tabs, .member-nav)::-webkit-scrollbar {
 	display: none;
 }
@@ -4036,8 +4051,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 	line-height: 1.55;
 }
 .tp .pref-row select {
-	width: 161px;
-	flex: 0 0 161px;
+	width: 190px;
+	flex: none;
 	padding-right: 8px;
 }
 .tp .pref-row input.switch {
@@ -6183,7 +6198,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	color: var(--key);
 	text-decoration: underline;
 }
-.tp .personal .back-link {
+.tp .back-link {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;

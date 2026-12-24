@@ -41,11 +41,11 @@ Replace branding in app.css. For custom rendering, supply HostViews from binding
 1. Stop the Worker and back up `.local/state`.
 2. Pin the new runtime version. Read its changelog and the changes to its SQL and route source.
 3. Run `npm run routes:check`. It only compares. Update changed route files by hand.
-4. Register new numbered migration pairs in local.mjs in order. An applied migration must keep its original checksum.
+4. New migrations need no edit: local.mjs applies the list of the runtime package, `@takazudo/zudo-team-posts/migrations`. An applied migration must keep its original checksum.
 5. Run `npm run db:migrate:local` twice. The second run must change nothing.
 6. Repeat type checking, build and preview. If anything fails, restore the backup.
 
-`npm run db:rollback:local` is only for a disposable local preview, with the Worker stopped and a backup you have checked. It reverses 0013, 0012, 0011, 0010, 0009, 0008, 0007, 0006, 0005, 0003, 0002 and 0001 and erases everything: articles, drafts, history, comments, notifications, Git delivery records, connections, accounts, invitations, audit history and sessions. Never run the full rollback on hosted data.
+`npm run db:rollback:local` is only for a disposable local preview, with the Worker stopped and a backup you have checked. It reverses every migration and erases everything: articles, drafts, history, comments, notifications, Git delivery records, connections, accounts, invitations, audit history and sessions. Never run the full rollback on hosted data.
 
 ## Connect apps
 

@@ -1,8 +1,10 @@
 import {
+	inventory,
 	packPair,
 	verifyBytes,
 	names,
 } from "../../../scripts/release/pack.mjs";
+import { migrations } from "../../zudo-team-posts/src/migrations.ts";
 import { copyFileSync, cpSync, renameSync, appendFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -129,30 +131,22 @@ try {
 	const pair = candidate
 		? JSON.parse(readFileSync(join(candidate, "manifest.json"))).packages
 		: packPair(root);
-	assert.equal(pair[0].files.length, 166);
+	assert.equal(pair[0].files.length, inventory[0].length);
 	for (const path of [
 		"dist/google.js",
 		"dist/google.d.ts",
 		"dist/invitations.js",
 		"dist/invitations.d.ts",
-		"migrations/0007.sql",
-		"migrations/0007.down.sql",
+		"dist/migrations.js",
+		"dist/migrations.d.ts",
+		...migrations.flatMap(({ up, down }) => [
+			"migrations/" + up,
+			"migrations/" + down,
+		]),
 		"dist/lifecycle.js",
 		"dist/lifecycle.d.ts",
 		"dist/history.js",
 		"dist/history.d.ts",
-		"migrations/0008.sql",
-		"migrations/0008.down.sql",
-		"migrations/0009.sql",
-		"migrations/0009.down.sql",
-		"migrations/0010.sql",
-		"migrations/0010.down.sql",
-		"migrations/0011.sql",
-		"migrations/0011.down.sql",
-		"migrations/0012.sql",
-		"migrations/0012.down.sql",
-		"migrations/0013.sql",
-		"migrations/0013.down.sql",
 		"dist/mail.js",
 		"dist/mailview.js",
 		"themes.css",
@@ -231,7 +225,7 @@ try {
 		const guide = readFileSync(join(root, dest, "README.md"), "utf8");
 		assert.match(
 			guide,
-			/reverses 0013, 0012, 0011, 0010, 0009, 0008, 0007, 0006, 0005, 0003, 0002 and 0001/,
+			/It reverses every migration/,
 		);
 		assert.match(guide, /Never run the full rollback on hosted data/);
 		for (const path of ["node_modules", ".git"])
@@ -327,6 +321,7 @@ try {
 		`
  import {readFileSync} from "node:fs";
  import {worker,migrate} from "./local.mjs";
+ import {migrations} from "@takazudo/zudo-team-posts/migrations";
  import assert from "node:assert/strict";
  const mf=await worker();
  try{
@@ -375,7 +370,8 @@ try {
  assert.equal((await get("/account?image=private")).status,303);
 
  const ids=async()=> (await db.prepare("SELECT id FROM tp_migrations ORDER BY id").all()).results.map(x=>x.id);
- assert.deepEqual(await ids(),["0001","0002","0003","0005","0006","0007","0008","0009","0010","0011","0012","0013"]);
+ const listed=migrations.map(({id})=>id);
+ assert.deepEqual(await ids(),listed);
  const rows=async()=> (await db.prepare("SELECT * FROM tp_migrations ORDER BY id").all()).results;
  const installed=await rows();
  assert.equal(installed[2].checksum,"0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463");
@@ -384,50 +380,19 @@ try {
  const posts=()=>db.prepare("SELECT COUNT(*) AS n FROM tp_posts").first("n");
  await migrate(db);
  assert.equal(await posts(),1);
- const down13=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0013.down.sql")),"utf8");
- const remove13=()=>db.batch([...down13.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0013'")]);
- const down12=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0012.down.sql")),"utf8");
- const remove12=()=>db.batch([...down12.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0012'")]);
- const down11=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0011.down.sql")),"utf8");
- const remove11=()=>db.batch([...down11.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0011'")]);
- const down10=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0010.down.sql")),"utf8");
- const remove10=()=>db.batch([...down10.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0010'")]);
- const down9=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0009.down.sql")),"utf8");
- const remove9=()=>db.batch([...down9.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0009'")]);
- const down8=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0008.down.sql")),"utf8");
- const remove8=()=>db.batch([...down8.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0008'")]);
- const down7=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0007.down.sql")),"utf8");
- const remove7=()=>db.batch([...down7.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0007'")]);
- const down6=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0006.down.sql")),"utf8");
- const remove6=()=>db.batch([...down6.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0006'")]);
- const down5=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0005.down.sql")),"utf8");
- const remove5=()=>db.batch([...down5.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0005'")]);
- await remove13();
- await remove12();
- await remove11();
- await remove10();
- await remove9();
- await remove8();
- await remove7();
- await remove6();
- await remove5();
+ // Reverse the packaged steps after one id, newest first.
+ const removeAfter=async(id)=>{for(const step of migrations.filter(x=>x.id>id).reverse()){
+ const sql=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/"+step.down)),"utf8");
+ await db.batch([...sql.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id=?").bind(step.id)]);
+ }};
+ await removeAfter("0003");
  assert.deepEqual(await rows(),installed.slice(0,3));
  assert.equal((await get("/ready")).status,503);
  await migrate(db);
  assert.deepEqual(await rows(),installed);
  assert.equal(await posts(),1);
  assert.equal((await get("/ready")).status,204);
- await remove13();
- await remove12();
- await remove11();
- await remove10();
- await remove9();
- await remove8();
- await remove7();
- await remove6();
- await remove5();
- const reverse=readFileSync(new URL(import.meta.resolve("@takazudo/zudo-team-posts/migrations/0003.down.sql")),"utf8");
- await db.batch([...reverse.split("\\n-- next\\n").map(sql=>db.prepare(sql)),db.prepare("DELETE FROM tp_migrations WHERE id='0003'")]);
+ await removeAfter("0002");
  assert.deepEqual(await rows(),installed.slice(0,2));
  assert.equal((await get("/ready")).status,503);
  await migrate(db);
@@ -438,17 +403,17 @@ try {
  assert.match(await (await get("/",member)).text(),/Team feed/);
  await db.batch([db.prepare("CREATE TABLE upgrade_probe(id INTEGER PRIMARY KEY)"),db.prepare("INSERT INTO tp_migrations VALUES ('probe_v1','fixture')")]);
  await migrate(db);
- assert.deepEqual(await ids(),["0001","0002","0003","0005","0006","0007","0008","0009","0010","0011","0012","0013","probe_v1"]);
+ assert.deepEqual(await ids(),[...listed,"probe_v1"]);
  assert.equal((await get("/",member)).status,200);
  await assert.rejects(db.batch([db.prepare("INSERT INTO tp_migrations VALUES ('failed_probe','fixture')"),db.prepare("INSERT INTO missing VALUES (1)")]));
- assert.deepEqual(await ids(),["0001","0002","0003","0005","0006","0007","0008","0009","0010","0011","0012","0013","probe_v1"]);
+ assert.deepEqual(await ids(),[...listed,"probe_v1"]);
  await db.batch([db.prepare("DROP TABLE upgrade_probe"),db.prepare("DELETE FROM tp_migrations WHERE id='probe_v1'")]);
  await migrate(db,true);
  await migrate(db,true);
  assert.deepEqual(await ids(),[]);
  await migrate(db);
  await migrate(db);
- assert.deepEqual(await ids(),["0001","0002","0003","0005","0006","0007","0008","0009","0010","0011","0012","0013"]);
+ assert.deepEqual(await ids(),listed);
  assert.equal((await get("/",member)).status,303);
  const checksum=(await db.prepare("SELECT checksum FROM tp_migrations WHERE id='0002'").first()).checksum;
  await db.prepare("UPDATE tp_migrations SET checksum='tampered' WHERE id='0002'").run();

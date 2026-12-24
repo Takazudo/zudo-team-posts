@@ -200,7 +200,7 @@ try {
 
 	// A host that sets its own tokens keeps them under the default entry.
 	const branded = await open();
-	await branded.route("**/team.css", async (route) => {
+	await branded.route(/view=stylesheet/, async (route) => {
 		const response = await route.fetch();
 		await route.fulfill({
 			response,

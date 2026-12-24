@@ -18,7 +18,7 @@ test("one team setting decides whether every published post is public", async (t
 	);
 	const { integrity } = await import(runtime + "/dist/resources.js");
 	const { headScript } = await import(runtime + "/dist/theme.js");
-	const { navigationCode, navigationHash, searchHash } = await import(
+	const { navigationCode, navigationHash, paths, searchHash } = await import(
 		runtime + "/dist/writerbundle.js"
 	);
 	const mf = await host.worker(false);
@@ -205,7 +205,7 @@ test("one team setting decides whether every published post is public", async (t
 		assert.match(shown, /Synthetic Admin/);
 		assert.doesNotMatch(
 			shown
-				.replaceAll('href="/?view=typography"', "")
+				.replace(/<link rel="stylesheet"[^>]*>/g, "")
 				.replace('<a class="sign-in" href="/account">', "")
 				.replace(/<script src="\/\?view=navigation[^>]*>/g, "")
 				.split('<script id="reader:script" data-zfb-rerun>')[0],
@@ -226,6 +226,7 @@ test("one team setting decides whether every published post is public", async (t
 	assert.equal(await bundle.text(), navigationCode);
 	assert.match(bundle.headers.get("content-type"), /^text\/javascript/);
 	assert.equal(bundle.headers.get("cache-control"), "private, no-store");
+	assert.ok(html.includes(paths.navigation.replace("&", "&amp;")));
 	const found = async (query) =>
 		(await (await get("/public?" + query, 200)).text()).includes(path);
 	assert.ok(await found("q=studio+journal"));

@@ -261,8 +261,10 @@ async function collect(
 	lifecycle: ReturnType<typeof memberLifecycle>,
 	id: string,
 ) {
-	const state = await lifecycle.draft(id);
-	const entries = await lifecycle.timeline(id);
+	const [state, entries] = await Promise.all([
+		lifecycle.draft(id),
+		lifecycle.timeline(id),
+	]);
 	const versions = entries.filter((e) => e.kind === "checkpoint");
 	const saves = entries
 		.filter((e) => e.kind === "save")
@@ -537,9 +539,11 @@ export async function historyView(
 ) {
 	const params = new URL(request.url).searchParams;
 	const id = params.get("id") ?? "";
-	const lifecycle = memberLifecycle(env, request);
-	const { state, points, markers } = await collect(lifecycle, id);
-	const git = await gitHistoryState(env, me.id, id);
+	const lifecycle = memberLifecycle(env, request, me);
+	const [{ state, points, markers }, git] = await Promise.all([
+		collect(lifecycle, id),
+		gitHistoryState(env, me.id, id),
+	]);
 	const now = Math.floor(Date.now() / 1000);
 	const published = state.published;
 	const toPublished =

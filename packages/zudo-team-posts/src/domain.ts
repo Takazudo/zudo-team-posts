@@ -1,4 +1,9 @@
-import { identity, sameOrigin, type Bindings } from "./auth.js";
+import {
+	type Bindings,
+	type Identity,
+	sameOrigin,
+	viewer,
+} from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
 import { captureStatements } from "./githistory.js";
 import {
@@ -76,7 +81,12 @@ export interface Article {
 	starred: number;
 	saved: number;
 }
-type Principal = { member: string; client: string };
+type Principal = {
+	member: string;
+	client: string;
+	/** The same request already checked the membership. */
+	verified?: boolean;
+};
 type Permission = "read" | "draft" | "publish" | "personal";
 function deny(): never {
 	throw new ArticleError("unavailable");
@@ -144,7 +154,12 @@ async function digest(value: unknown) {
 		b.toString(16).padStart(2, "0"),
 	).join("");
 }
-export function memberArticles(env: Bindings, request: Request) {
+/** `known` is the member this page request already identified, see viewer(). */
+export function memberArticles(
+	env: Bindings,
+	request: Request,
+	known?: Identity,
+) {
 	return service(
 		env,
 		async (permission) => {
@@ -154,9 +169,9 @@ export function memberArticles(env: Bindings, request: Request) {
 					request.method !== "POST")
 			)
 				deny();
-			const me = await identity(request, env);
+			const me = await viewer(request, env, known);
 			if (!me) deny();
-			return { member: me.id, client: "" };
+			return { member: me.id, client: "", verified: me === known };
 		},
 		() => {
 			if (request.method !== "POST") deny();
@@ -191,7 +206,8 @@ function service(
 		db.prepare(query).bind(...params);
 	async function actor(permission: Permission) {
 		const principal = await resolve(permission);
-		if (!(await sql(active, principal.member).first())) deny();
+		if (!principal.verified && !(await sql(active, principal.member).first()))
+			deny();
 		return principal;
 	}
 	async function editable(id: string, { member, client }: Principal) {
@@ -560,51 +576,58 @@ function service(
 	}
 	/** A larger page with the bodies, and the topics of every match. */
 	async function search(filters: FeedQuery) {
-		await actor("personal");
-		const { member, items, next } = await list<Article>(
-			filters,
-			searchPageSize,
-			",v.body",
-		);
+		const { member } = await actor("personal");
 		const { where, params } = selection(
 			{ ...filters, topic: "", cursor: "" },
 			member,
 		);
-		const topics = (
-			await sql(
+		const [{ items, next }, topics] = await Promise.all([
+			list<Article>(filters, searchPageSize, ",v.body"),
+			sql(
 				"SELECT v.topic,count(*) n" +
 					tables +
 					where +
 					" GROUP BY v.topic ORDER BY n DESC,v.topic",
 				...params,
-			).all<Topics[number]>()
-		).results;
-		return { items, next, topics };
+			).all<Topics[number]>(),
+		]);
+		return { items, next, topics: topics.results };
 	}
 	async function profile(id: string) {
 		const { member } = await actor("personal");
-		const person = await sql(
-			"SELECT id,name,introduction,avatar,role,(SELECT count(*) FROM tp_posts WHERE owner=tp_members.id AND published IS NOT NULL AND client='') posts FROM tp_members JOIN user USING(id) WHERE role!='revoked' AND id=?",
-			id,
-		).first<{
-			id: string;
-			name: string;
-			introduction: string;
-			posts: number;
-			role: "member" | "admin";
-			avatar: string | null;
-		}>();
-		if (!person) deny();
-		const collections = (
-			await sql(
+		const [people, collections] = await db.batch([
+			sql(
+				"SELECT id,name,introduction,avatar,role,(SELECT count(*) FROM tp_posts WHERE owner=tp_members.id AND published IS NOT NULL AND client='') posts FROM tp_members JOIN user USING(id) WHERE role!='revoked' AND id=?",
+				id,
+			),
+			sql(
 				`SELECT c.id,c.name,c.shared,count(p.published) total FROM tp_collections c
  LEFT JOIN tp_bookmarks b ON b.collection=c.id LEFT JOIN tp_posts p ON p.id=b.post
  WHERE c.owner=? AND (c.shared=1 OR c.owner=?) GROUP BY c.id ORDER BY c.name,c.id`,
 				id,
 				member,
-			).all<{ id: string; name: string; shared: number; total: number }>()
-		).results;
-		return { ...person, collections };
+			),
+		]);
+		const person = people.results[0] as
+			| {
+					id: string;
+					name: string;
+					introduction: string;
+					posts: number;
+					role: "member" | "admin";
+					avatar: string | null;
+			  }
+			| undefined;
+		if (!person) deny();
+		return {
+			...person,
+			collections: collections.results as {
+				id: string;
+				name: string;
+				shared: number;
+				total: number;
+			}[],
+		};
 	}
 	async function collection(id: string) {
 		const { member } = await actor("personal");

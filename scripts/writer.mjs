@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { font } from "../packages/zudo-team-posts/src/inter.ts";
 
 const editorBundle = (entry) =>
 	build({
@@ -97,10 +98,22 @@ const digest = (text) =>
 	"sha256-" + createHash("sha256").update(text).digest("base64");
 const commentSource = withNotices(comment);
 const commentHash = digest(commentSource);
+// A new content gets a new address, so browsers may keep these files for good.
+const addressed = (path, content) =>
+	path +
+	"&v=" +
+	createHash("sha256").update(content).digest("hex").slice(0, 16);
+const commentPath = addressed(
+	"/?view=notifications&asset=comment",
+	commentSource,
+);
 const navigation = await build({
 	entryPoints: ["scripts/writing/navigation.ts"],
 	bundle: true,
-	define: { COMMENT_HASH: JSON.stringify(commentHash) },
+	define: {
+		COMMENT_HASH: JSON.stringify(commentHash),
+		COMMENT_PATH: JSON.stringify(commentPath),
+	},
 	metafile: true,
 	write: false,
 	format: "iife",
@@ -111,9 +124,25 @@ const navigation = await build({
 const source = withNotices(result);
 const hash = digest(source);
 const navigationSource = withNotices(navigation);
+const fontPath = addressed("/?view=font", Buffer.from(font, "base64"));
+const typography = `@font-face{font-family:Inter;font-weight:100 900;font-display:swap;src:url("${fontPath}") format("woff2")}`;
+const paths = {
+	comment: commentPath,
+	font: fontPath,
+	inbox: addressed("/?view=notifications&asset=inbox", inbox),
+	navigation: addressed("/?view=navigation", navigationSource),
+	preference: addressed("/?view=write&action=preference", preference),
+	search: addressed("/?view=navigation&asset=search", search),
+	typography: addressed("/?view=typography", typography),
+	writer: addressed("/?view=write&action=client", source),
+};
 writeFileSync(
 	"packages/zudo-team-posts/src/writerbundle.ts",
-	"export const pictureCode:string=" +
+	"export const paths=" +
+		JSON.stringify(paths) +
+		";\nexport const typographyCode:string=" +
+		JSON.stringify(typography) +
+		";\nexport const pictureCode:string=" +
 		JSON.stringify(picture).replaceAll("$" + "{", "\\u0024{") +
 		";\nexport const preferenceCode:string=" +
 		JSON.stringify(preference) +

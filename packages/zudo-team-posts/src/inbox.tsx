@@ -3,9 +3,11 @@ import { CommentItem, commentFailure, postComment, when } from "./comments.js";
 import { ArticleError, identifier } from "./content.js";
 import { Icon } from "./icons.js";
 import { memberLifecycle, type Notice } from "./lifecycle.js";
+import { report } from "./report.js";
 import { Portrait } from "./studio.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
-import { commentCode, inboxCode, inboxHash } from "./writerbundle.js";
+import { script } from "./assets.js";
+import { commentCode, inboxCode, inboxHash, paths } from "./writerbundle.js";
 
 const inboxPath = "/?view=notifications";
 const glyph = (d: string) => (
@@ -44,16 +46,21 @@ export function Bell({ unread }: { unread: number }) {
 				{glyph(bellPath)}
 				{unread > 0 && <span class="badge">{badge(unread)}</span>}
 			</a>
-			<script src={inboxPath + "&asset=inbox"} integrity={inboxHash} defer />
+			<script src={paths.inbox} integrity={inboxHash} defer />
 		</>
 	);
 }
 
 /** Unread count for the header. Any failure shows no badge rather than an error. */
-export async function unreadCount(env: Bindings, request: Request) {
+export async function unreadCount(
+	env: Bindings,
+	request: Request,
+	me: Identity,
+) {
 	try {
-		return await memberLifecycle(env, request).unread();
-	} catch {
+		return await memberLifecycle(env, request, me).unread();
+	} catch (error) {
+		if (!(error instanceof ArticleError)) report(request, error);
 		return 0;
 	}
 }
@@ -274,18 +281,20 @@ export async function inboxRequest(
 	request: Request,
 	env: Bindings,
 	me: Identity,
-	shell: (inside: Parameters<typeof renderToString>[0]) => Response,
+	shell: (
+		inside: Parameters<typeof renderToString>[0],
+	) => Response | Promise<Response>,
 ) {
 	const url = new URL(request.url),
 		params = url.searchParams;
-	const lifecycle = memberLifecycle(env, request);
+	const lifecycle = memberLifecycle(env, request, me);
 	const asset = params.get("asset");
 	if (request.method === "GET" && asset)
-		return asset === "inbox" || asset === "comment"
-			? new Response(asset === "inbox" ? inboxCode : commentCode, {
-					headers: { "Content-Type": "text/javascript; charset=utf-8" },
-				})
-			: new Response(null, { status: 404 });
+		return asset === "inbox"
+			? script(request, paths.inbox, inboxCode)
+			: asset === "comment"
+				? script(request, paths.comment, commentCode)
+				: new Response(null, { status: 404 });
 	const only = params.get("filter") === "unread";
 	if (request.method === "POST") {
 		const form = new URLSearchParams(await request.text());

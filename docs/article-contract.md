@@ -1,6 +1,10 @@
 # Article contract
 
-Apply migrations 0001, 0002, 0003, 0005, 0006, 0007, 0008, 0009, 0010, 0011, 0012 and 0013 in order. Keep each trigger intact when splitting on a line containing `-- next`. The reverse migration destroys article data and leaves R2 objects untouched. W1 leaves 0004 unused. A1 adds 0005 for connections. The runtime requires the registered up/down checksums of all ten migrations, the posts, connections and invitations tables and the six 0008 triggers, and the `tp_git_settings` row and seven triggers of 0009. Before 0005, or with a missing or mismatched ledger entry, `GET /ready` returns an empty private 503. After registration it returns 204 only when the existing identity, configuration and media checks pass. Keep empty deployments out of service until then. The generated initializer and isolated host both register 0006 to 0011 after 0005. Migration 0009 adds the optional Git history capture tables and makes saved versions immutable; see [Git history](history.md#git-history-in-cloudflare-artifacts). Migration 0008 adds working drafts, checkpoints, publication records, comments and notifications; see [editing history](history.md). The SHA-256 for 0005 is `9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62`. The SHA-256 of 0003.sql followed immediately by 0003.down.sql is `0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463`. No mail, Slack or other delivery runs during a save.
+Apply the migrations in the order of the list that `@takazudo/zudo-team-posts/migrations` exports. Each entry has `id`, `up`, `down` and `checksum`, the SHA-256 of the up file followed by the down file. Split a file only on a line containing `-- next`, so that each trigger stays whole.
+
+`GET /ready` answers 204 when every listed migration is registered with its checksum and the identity, configuration and media checks pass. Otherwise it answers an empty 503. Keep a deployment out of service until then.
+
+The down migrations destroy article data and leave the R2 objects. Migration 0008 adds drafts, checkpoints, comments and notifications; 0009 adds Git history capture and makes saved versions immutable. Both are explained in [editing history](history.md). Saving never sends mail, Slack messages or anything else.
 
 ## Member services
 

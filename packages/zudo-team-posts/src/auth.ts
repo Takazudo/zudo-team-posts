@@ -12,6 +12,8 @@ import {
 	maskedCode,
 	renderMail,
 } from "./mail.js";
+import { migrations } from "./migrations.js";
+import { report } from "./report.js";
 import { betterAuth } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -74,6 +76,10 @@ export function hasSecret(env: Bindings) {
 		env.BETTER_AUTH_SECRET.trim().length >= 32
 	);
 }
+// Every listed migration is in the ledger with its checksum. Additional rows are fine.
+const ledgerCurrent = `(SELECT count(*) FROM tp_migrations WHERE (id,checksum) IN (VALUES ${migrations
+	.map(({ id, checksum }) => `('${id}','${checksum}')`)
+	.join(",")}))=${migrations.length}`;
 export async function ready(request: Request, env: Bindings) {
 	if (
 		!sameOrigin(request, env) ||
@@ -86,23 +92,14 @@ export async function ready(request: Request, env: Bindings) {
 	const row =
 		await env.DB.prepare(`SELECT EXISTS(SELECT 1 FROM tp_installation WHERE singleton=1) enrolled,
  EXISTS(SELECT 1 FROM tp_members WHERE role='admin') hasAdmin
- WHERE EXISTS(SELECT 1 FROM tp_migrations WHERE id='0001' AND checksum='ea7d04fd4e7cf624cb7ac3e059b74834d3e460daccc3c6e0ce8968af52ed516c') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0002' AND checksum='f1b4ebf95c8571c486cb6290262c64b50c11d908c88b631c7fee1fba95b187b7') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0003' AND checksum='0a8483571420656b6cc7cf3f2b13f8f59e831e4a23c66168230bd9aefe16b463') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_posts') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0007' AND checksum='80822ae95406bd41e6c884db49a832b4161f844a18a3921240635ece0f03bf96') AND EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_invitations') AND
+ WHERE ${ledgerCurrent} AND
+ EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_posts') AND
+ EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_invitations') AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_invite_issue','tp_invite_join','tp_invite_cancel'))=3 AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0006' AND checksum='6fb1af09fdac80b859c7eba6874bf665504d108b641bfed0609abf868456763a') AND
  EXISTS(SELECT 1 FROM tp_public_site WHERE singleton=1) AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0008' AND checksum='a7850a75f37428372f2d04e8c842eb8e29ba09401f3c5b2f1e28c98426eb3ce3') AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_publish','tp_draft_open','tp_draft_edit','tp_checkpoint_notice','tp_publication_notice','tp_comment_post'))=6 AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0009' AND checksum='2c1c1ddda717221d15505b3d52817daec615cbdeb371f5eeb04727b38d47a9fd') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0010' AND checksum='30a7d0ca1ceb774350ba3236b379969f0289d5f6a9cb0e262f8dee1b9fee5c53') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0011' AND checksum='6b8b0d1215b3cf4e10d7ec1ad0d9181ede7920e1efec8dd0fafc8df2839aaed9') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0012' AND checksum='5f45cf732297525729c150821541849413e2aec4d77c6a4d17ede7be01d63f70') AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0013' AND checksum='987135dda28e2bdd44ed875d4e78f9fe8d7952d75b9aff3001d1740838449353') AND
  EXISTS(SELECT 1 FROM tp_git_settings WHERE singleton=1) AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_git_capture','tp_version_fixed','tp_version_kept','tp_intent_fixed','tp_intent_kept','tp_asset_hash_fixed','tp_asset_hash_drop'))=7 AND
- EXISTS(SELECT 1 FROM tp_migrations WHERE id='0005' AND checksum='9e511fc8f4a7b3203b7323e29100c727a562813aee73c6652886cc8ffdc25a62') AND
  EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_connections')`).first<{
 			enrolled: number;
 			hasAdmin: number;
@@ -130,6 +127,9 @@ export function authOptions(env: Bindings) {
 			disableSessionRefresh: true,
 			cookieCache: { enabled: false },
 		},
+		// Every request builds this anew, and the check reads the whole database
+		// schema. /ready already verifies it by the migration checksums.
+		advanced: { database: { validateSchema: false } },
 	};
 }
 export function auth(env: Bindings, verifiedEmail?: string) {
@@ -166,6 +166,17 @@ export async function identity(request: Request, env: Bindings) {
  WHERE m.id=? AND m.role IN ('admin','member')`)
 		.bind(result.user.id)
 		.first<Identity>();
+}
+/**
+ * The member behind a page that already asked who is signed in. Only a GET may
+ * reuse `known`, which must come from the same request; a write asks again.
+ */
+export async function viewer(
+	request: Request,
+	env: Bindings,
+	known?: Identity,
+) {
+	return known && request.method === "GET" ? known : identity(request, env);
 }
 const hash = async (value: string) =>
 	Array.from(
@@ -292,7 +303,8 @@ export async function issueCode(
 			if (!receipt.meta.changes) return "unknown";
 		}
 		return outcome;
-	} catch {
+	} catch (error) {
+		report("a sign-in or invitation email", error);
 		return "unknown";
 	}
 }

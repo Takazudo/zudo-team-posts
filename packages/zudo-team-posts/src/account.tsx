@@ -4,11 +4,17 @@ import {
 	type InvitationPage,
 } from "./invitations.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
-import { preferenceHash } from "./writerbundle.js";
+import { paths, preferenceHash } from "./writerbundle.js";
 import { StudioMark, Portrait } from "./studio.js";
 import { Icon } from "./icons.js";
 import type { Identity } from "./auth.js";
 import { invitationLife, lifetime, type MailLanguage } from "./mail.js";
+import {
+	MemberList,
+	RevokedList,
+	type RevokedRow,
+	revokedPath,
+} from "./members.js";
 import { type InvitationMails, MailChoice } from "./mailview.js";
 import { ThemeSettings } from "./theme.js";
 export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
@@ -26,7 +32,7 @@ export const brandHead =
 export function page(content: Parameters<typeof renderToString>[0]) {
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	const markup = renderToString(content).replace(
-		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend|email)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
+		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>zudo-team-posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
@@ -88,11 +94,13 @@ export type AccountSubmission =
 	| { action: "cancel"; id: string; expected: string }
 	| { action: "resend"; id: string; expected: string; language?: MailLanguage }
 	| { action: "invite"; email: string; language?: MailLanguage }
-	| { action: "admin" | "member" | "revoked"; id: string }
+	| { action: "admin" | "member" | "revoked" | "restore"; id: string }
 	| { action: "logout" };
 export interface AccountProps {
 	viewer: Readonly<Identity> | null;
 	members: readonly Readonly<MemberRow>[];
+	/** People whose access was revoked, on their own page for administrators. */
+	revoked?: readonly RevokedRow[];
 	back: string;
 	sent: boolean;
 	invitationAccepted?: boolean;
@@ -373,6 +381,7 @@ function SiteAccess() {
 export function accountSettings(
 	{
 		members,
+		revoked,
 		invitationAccepted,
 		invitationCancelled,
 		invitations,
@@ -440,7 +449,7 @@ export function accountSettings(
 			<script
 				defer
 				integrity={preferenceHash}
-				src="/?view=write&action=preference"
+				src={paths.preference}
 			/>
 			<section class="box" aria-label="Connections">
 				<div class="setting-row">
@@ -491,7 +500,7 @@ export function accountSettings(
 					<nav class="pref-tabs" aria-label="Manage members">
 						<a
 							href="/account#members"
-							aria-current={invitations ? undefined : "page"}
+							aria-current={invitations || revoked ? undefined : "page"}
 						>
 							<Icon name="users" />
 							Members
@@ -502,6 +511,13 @@ export function accountSettings(
 						>
 							<Icon name="mail" />
 							Invitations
+						</a>
+						<a
+							href={revokedPath + "#members"}
+							aria-current={revoked ? "page" : undefined}
+						>
+							<Icon name="lock" />
+							Revoked
 						</a>
 					</nav>
 					{invitationCancelled && (
@@ -514,32 +530,12 @@ export function accountSettings(
 					)}
 					{invitations ? (
 						<InvitationList {...invitations} mails={mails} />
+					) : revoked ? (
+						<RevokedList rows={revoked} />
 					) : members.length === 0 ? (
 						<p>Open Members to refresh the roster.</p>
 					) : (
-						<div class="box">
-							{members.map((m) => (
-								<form class="line" key={m.id} method="post" action="/account">
-									<div class="identity">
-										<strong>
-											{m.name} · {m.role}
-										</strong>
-										<em>{m.email}</em>
-									</div>
-									<input type="hidden" name="id" value={m.id} />
-									<button
-										type="submit"
-										name="action"
-										value={m.role === "admin" ? "member" : "admin"}
-									>
-										{m.role === "admin" ? "Make member" : "Make admin"}
-									</button>
-									<button type="submit" name="action" value="revoked">
-										Revoke access
-									</button>
-								</form>
-							))}
-						</div>
+						<MemberList members={members} me={me.id} />
 					)}
 				</section>
 			)}

@@ -1,3 +1,4 @@
+import { typographyLink } from "./assets.js";
 import { page } from "./account.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { ThemeButton, ThemeDialog } from "./theme.js";
@@ -20,6 +21,7 @@ import {
 	publicReading,
 	released,
 } from "./publication.js";
+import { failed } from "./report.js";
 import { integrity, script } from "./resources.js";
 import {
 	searchPageSize,
@@ -28,7 +30,7 @@ import {
 	type Topics,
 } from "./query.js";
 import { SearchField, SearchPanel, searchResults } from "./search.js";
-import { type Frame, problemPage } from "./shell.js";
+import { BackLink, type PendingFrame, problemPage } from "./shell.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
 import { articleView } from "./view.js";
 import { navigationHash, searchHash } from "./writerbundle.js";
@@ -41,7 +43,7 @@ export async function publicSettings(
 	request: Request,
 	env: Bindings,
 	me: Identity,
-	shell: Frame,
+	shell: PendingFrame,
 ) {
 	if (me.role !== "admin") return new Response(null, { status: 403 });
 	const error = (status: number) =>
@@ -72,7 +74,7 @@ export async function publicSettings(
 	const count = site.posts + (site.posts === 1 ? " post" : " posts");
 	return shell(
 		<div class="notifications public-settings">
-			<a href="/?view=team">Team settings</a>
+			<BackLink href="/?view=team" label="Team settings" />
 			<h1>Public reading</h1>
 			<section class="box">
 				<h2>{site.enabled ? "Public" : "Members only"}</h2>
@@ -104,7 +106,7 @@ export async function publicSettings(
 					<div class="line">
 						<button
 							type="submit"
-							class="primary"
+							class={site.enabled ? "outlined" : "primary"}
 							name="action"
 							value={site.enabled ? "disable" : "enable"}
 						>
@@ -316,7 +318,7 @@ function guestShell(
 		.replace(
 			"</head>",
 			() =>
-				'<link rel="stylesheet" href="/?view=typography">' +
+				typographyLink +
 				transitions +
 				"</head>",
 		)
@@ -328,38 +330,10 @@ function guestShell(
 				"</script></body>",
 		);
 }
-// Private sites, private articles and wrong addresses must look the same here.
-const notFound = () =>
-	page(
-		<div class="tp account">
-			<main>
-				<h1>Not found</h1>
-				<p>This page doesn’t exist, or you need to sign in to see it.</p>
-				<form class="fields" action="/account">
-					<button type="submit" class="primary">
-						Sign in
-					</button>
-				</form>
-			</main>
-		</div>,
-	).replace(
-		"</head>",
-		() => '<link rel="stylesheet" href="/?view=typography"></head>',
-	);
 export async function guest(request: Request, env: Bindings) {
 	const head = request.method === "HEAD";
 	const fail = (status = 404) =>
-		status === 404 && request.headers.get("accept")?.includes("text/html")
-			? new Response(head ? null : notFound(), {
-					status,
-					headers: {
-						...headers,
-						"Content-Security-Policy":
-							"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
-						"Content-Type": "text/html; charset=utf-8",
-					},
-				})
-			: new Response(null, { status, headers });
+		new Response(null, { status, headers });
 	if (!head && request.method !== "GET") return fail(405);
 	if (!sameOrigin(new Request(request.url), env)) return fail(403);
 	const render = async (...view: Parameters<typeof guestShell>) =>
@@ -542,7 +516,7 @@ export async function guest(request: Request, env: Bindings) {
 		return new Response(head ? null : object.body, {
 			headers: { ...headers, "Content-Type": "image/png" },
 		});
-	} catch {
-		return fail(503);
+	} catch (error) {
+		return failed(request, error, fail(503));
 	}
 }

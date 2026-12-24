@@ -1,3 +1,4 @@
+import { report } from "./report.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { StudioMark } from "./studio.js";
 import {
@@ -167,20 +168,23 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 		(!manage || choice?.get("confirm") !== manage || choice.size !== 1)
 	)
 		return invalid();
-	const rows = (
-		await db
+	const [{ results: rows }, render] = await Promise.all([
+		db
 			.prepare(
 				"SELECT id,client,scopes,resource,coalesce(ends,expires) AS expires,last_used FROM tp_connections WHERE member=? AND coalesce(ends,expires)>? ORDER BY 5 DESC",
 			)
 			.bind(member.id, Date.now())
-			.all<Connection>()
-	).results;
+			.all<Connection>(),
+		// Access can be revoked even while the frame's own data cannot be read.
+		memberFrame(request, env, member, "account").then(
+			(frame) => frame.render,
+			(error) => {
+				report(request, error);
+				return plainFrame;
+			},
+		),
+	]);
 	const current = rows.find((c) => c.id === manage);
-	// Access can be revoked even while the frame's own data cannot be read.
-	const render = await memberFrame(request, env, member, "account").then(
-		(frame) => frame.render,
-		() => plainFrame,
-	);
 	if (manage && !current)
 		return framed(
 			problemPage(
