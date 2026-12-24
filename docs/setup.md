@@ -134,6 +134,7 @@ The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `Ac
 - Without an `account` view, a member's `/account` has the same header and navigation as the other pages, and so does `/connections`. A custom `account` view is the whole page: the package adds no frame around it and allows it no scripts besides the theme script and the one that fills in an emailed code. Sign-in, codes and the app consent page have no navigation.
 - Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests. Offer only the `methods` that are on, but always the code form, because invitations need it. `step` is `reset` when the page should set a new password, also for a signed-in member, whose `hasPassword` says whether there is one. After a wrong password the target is `#email`, after an unsuitable new one `#new-password`.
 - For administrators `people` lists everyone with access, whichever list is shown. It is empty on a 409 response. `roleChanged` is one sentence to show after a role changed. The only administrator needs a form with the action `transfer` to hand over the role.
+- `leaving` holds the member's address and the numbers of posts and drafts for a form with the action `leave`, which deletes the account. Show the address and let the member type it. The feedback target is `#delete-account`.
 
 Submit same-origin, URL-encoded forms with an `action` field. Successful writes redirect with HTTP 303. Validation errors return 400, membership conflicts 409 and delivery failures 503. The public request action always returns the same redirect.
 
@@ -152,6 +153,7 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
 | transfer | Admin only. Supply the id of a member. They become administrator and the sender becomes a member, both or neither. |
 | restore | Admin only. Supply the id of someone whose access was revoked. They return as a member and sign in again. |
+| leave | Deletes the account of the signed-in member. Supply their own `id`, the `email` they typed and `posts`, `keep` or `delete`. A wrong address returns 400, the only administrator gets 403. Afterwards the browser is signed out and `/account` says so. |
 | logout | No other fields. Returns to sign-in. |
 
 ### Themes
@@ -239,7 +241,9 @@ An installation can copy the versions people save to private Git repositories in
 
 `npm run routes:check` accepts either home route and, when present, requires `pages/git.tsx` to match `gitRouteSource`.
 
-Then a post's owner turns Git history on, pauses or resumes it from the post's History page. The page shows each version's status, and it shows the owner a banner when delivery stops. Pausing keeps the repository. Nothing in zudo-team-posts deletes a repository.
+Then a post's owner turns Git history on, pauses or resumes it from the post's History page. The page shows each version's status, and it shows the owner a banner when delivery stops. Pausing keeps the repository.
+
+When a member deletes their account, the repositories of posts that go, and of kept posts without a co-editor, are deleted too, after somebody next saves or opens a history. Keep the Artifacts binding until then. Copies that people downloaded or cloned stay with them.
 
 ## Optional guest reader
 
@@ -260,3 +264,11 @@ Migration 0007 (combined up/down SHA-256 `80822ae95406bd41e6c884db49a832b4161f84
 Migration 0013 (combined up/down SHA-256 `987135dda28e2bdd44ed875d4e78f9fe8d7952d75b9aff3001d1740838449353`) adds the language, subject, text and HTML of the sent email to `tp_invitations`, and records the sending time directly so that invitations can work for longer than other codes. Existing invitations keep their end time and have no email to view. Its down migration discards the stored emails and keeps the invitations.
 
 Migration 0014 (combined up/down SHA-256 `76f0f4822672f84ddabb60ce86b4da1c85391870f39fa83660b3d5a947432626`) adds the sign-in methods and the recent password attempts. Its down migration forgets the choice of methods. Passwords stay stored, and work again when it is reapplied.
+
+### Deleted accounts
+
+Members delete their own account at the end of Personal settings. Nobody can undo it, and administrators can't do it for somebody else. Kept posts and comments show "Former member", which nobody can choose as a display name. What people wrote inside a post or comment is not changed, so a name in the text stays.
+
+Backups are not touched: D1 Time Travel and exports made before still hold the deleted person's data until they expire or you delete them. After restoring an older copy of the database, delete the account again.
+
+Migration 0015 (combined up/down SHA-256 `872b4870936557660eba2891bfa01aa70f7a251262eb0137b02ee698b162ca53`) is required. It lets a deletion, and nothing else, remove stored versions. Its down migration keeps deleted accounts deleted, but shows them as "Former member" under Revoked.

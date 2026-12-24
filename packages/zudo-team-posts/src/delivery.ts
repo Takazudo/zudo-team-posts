@@ -18,6 +18,7 @@ import {
 	isRetryableClass,
 	issueToken,
 	repositoryPresence,
+	requestRepositoryDeletion,
 	nextDeliveryState,
 	type ReconciliationVerdict,
 	runDeliverySlice,
@@ -27,6 +28,7 @@ import {
 } from "@takazudo/zudo-artifacts-store";
 import type { Bindings, Identity } from "./auth.js";
 import { ARTICLE_PATH, renderArticle, requeueGitDelivery } from "./githistory.js";
+import { report } from "./report.js";
 import { siteGate, withMember } from "./server.js";
 
 export interface GitHistoryBindings extends Bindings {
@@ -498,13 +500,52 @@ export interface DeliveryOptions {
 }
 
 /**
+ * Asks for the deletion of the repositories of deleted posts. A push that
+ * started before the deletion may create its repository again, so each one
+ * stays listed and is asked for again until such a push has ended.
+ */
+async function deleteRepositories(env: GitHistoryBindings) {
+	if (!env.ARTIFACTS) return;
+	const { results } = await env.DB.prepare(
+		"SELECT name,queued<unixepoch()-3600 settled FROM tp_trash WHERE kind='repository' ORDER BY tried,queued LIMIT 4",
+	).all<{ name: string; settled: number }>();
+	for (const { name, settled } of results) {
+		// Noted first, so that one that fails does not hold up the others.
+		await env.DB.prepare(
+			"UPDATE tp_trash SET tried=unixepoch() WHERE kind='repository' AND name=?",
+		)
+			.bind(name)
+			.run();
+		const [key = "", generation] = name.split("/");
+		try {
+			await requestRepositoryDeletion(
+				env.ARTIFACTS,
+				repositoryName(key, Number(generation)),
+			);
+		} catch (error) {
+			report("a deleted Git repository", error);
+			continue;
+		}
+		if (settled)
+			await env.DB.prepare(
+				"DELETE FROM tp_trash WHERE kind='repository' AND name=?",
+			)
+				.bind(name)
+				.run();
+	}
+}
+
+/**
  * Runs one bounded delivery slice. Hosts call it from `waitUntil` after a
  * request, or from a scheduled handler; editing never waits for it.
  */
-export function deliverGitHistory(
+export async function deliverGitHistory(
 	env: GitHistoryBindings,
 	options: DeliveryOptions = {},
 ): Promise<DeliverySliceReport> {
+	await deleteRepositories(env).catch((error) =>
+		report("deleted Git repositories", error),
+	);
 	return runDeliverySlice({
 		store: gitDeliveryStore(env.DB),
 		transport: createSmartHttpTransport({
@@ -621,8 +662,8 @@ function gitHistoryMember(request: Request, env: GitHistoryBindings) {
 interface WaitUntil {
 	waitUntil(promise: Promise<unknown>): void;
 }
-const OUTSTANDING =
-	"SELECT 1 FROM tp_git_intents WHERE state IN ('queued','retry-wait','unknown','leased','dispatched') LIMIT 1";
+const OUTSTANDING = `SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR
+ EXISTS(SELECT 1 FROM tp_git_intents WHERE state IN ('queued','retry-wait','unknown','leased','dispatched'))`;
 
 /**
  * Starts one delivery slice after the response, never before it: after a

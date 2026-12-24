@@ -3,6 +3,7 @@ import { failed, report } from "./report.js";
 import { googleStart, googleStatus } from "./google.js";
 import {
 	canReturn,
+	othersReturn,
 	hasPassword,
 	passwordSignIn,
 	resetPassword,
@@ -11,6 +12,16 @@ import {
 } from "./signin.js";
 import { invitationPath, invitations } from "./invitations.js";
 import { administrators, roleNotice, roster } from "./administration.js";
+import {
+	AccountDeleted,
+	justLeft,
+	leave,
+	leaving,
+	type PostsChoice,
+	postsChoice,
+} from "./leaving.js";
+import { publicReading } from "./publication.js";
+import { reservedName } from "./studio.js";
 import { type RevokedRow, revokedPath } from "./members.js";
 import { memberFrame, pagePolicy, settingsViews } from "./shell.js";
 import { isKept, script, styleAsset, typographyLink } from "./assets.js";
@@ -201,6 +212,23 @@ function invitationNotice(url: URL, maxAge: number, state = "accepted") {
 	const secure = url.protocol === "https:" ? "; Secure" : "";
 	return `tp-invitation=${state}; Path=/account; Max-Age=${maxAge}; HttpOnly; SameSite=Strict${secure}`;
 }
+const leftCookie = (url: URL, posts: string, maxAge: number) =>
+	`tp-left=${posts}; Path=/account; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${url.protocol === "https:" ? "; Secure" : ""}`;
+/** Signs the browser out and leads to the page about the deleted account. */
+async function farewell(request: Request, env: Bindings, posts: string) {
+	const response = redirect(
+		"/account",
+		await auth(env).api.signOut({
+			headers: request.headers,
+			asResponse: true,
+		}),
+	);
+	response.headers.append(
+		"Set-Cookie",
+		leftCookie(new URL(request.url), posts, 60),
+	);
+	return response;
+}
 async function renderAccount(
 	views: Partial<TeamViews>,
 	request: Request,
@@ -239,7 +267,7 @@ async function renderAccount(
 		request.method === "GET" && url.searchParams.get("section") === "revoked";
 	const changed =
 		request.method === "GET" ? url.searchParams.get("changed") : null;
-	const [list, people, admins, revoked, mails, google, password, frame] = await Promise.all([
+	const [list, people, admins, revoked, mails, google, password, facts, frame] = await Promise.all([
 		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
 		// A refused invitation does not show whose address it was.
 		admin && status < 409 ? roster(env) : [],
@@ -247,7 +275,7 @@ async function renderAccount(
 		admin && former
 			? env.DB.prepare(
 					`SELECT id,name,email,(SELECT max(recorded) FROM tp_audit WHERE subject=tp_members.id AND event='revoked') AS revoked
- FROM tp_members JOIN user USING(id) WHERE role='revoked' ORDER BY revoked DESC,name,id`,
+ FROM tp_members JOIN user USING(id) WHERE role='revoked' AND deleted IS NULL ORDER BY revoked DESC,name,id`,
 				)
 					.all<RevokedRow>()
 					.then(({ results }) => results)
@@ -255,6 +283,7 @@ async function renderAccount(
 		admin ? invitationMails(request, env, admin) : undefined,
 		methods.google ? googleStatus(env, me) : undefined,
 		me && methods.password ? hasPassword(env, me.id) : undefined,
+		me && status < 409 ? leaving(env, me.id) : undefined,
 		me && !custom && step !== "reset"
 			? memberFrame(request, env, me, "account").catch((error) => {
 					report(request, error);
@@ -285,6 +314,7 @@ async function renderAccount(
 					})),
 		people,
 		roleChanged: me ? roleNotice(me, changed, people, admins) : undefined,
+		leaving: facts,
 		revoked,
 		back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
 		siteGate: siteGateEnabled(env),
@@ -304,6 +334,8 @@ async function renderAccount(
 								? "#new-password"
 								: error === "password" || error === "limited"
 									? "#email"
+							: error === "leave" || error === "leaveAdmin"
+								? "#delete-account"
 							: error === "profile"
 								? "#profile"
 								: "#members",
@@ -388,7 +420,13 @@ async function settings(
 				: reply(400);
 		});
 	if (request.method === "GET") {
-		return renderAccount(views, request, env);
+		const left = /(?:^|;\s*)tp-left=(keep|delete|none)(?:;|$)/.exec(
+			request.headers.get("Cookie") ?? "",
+		)?.[1] as PostsChoice | "none" | undefined;
+		if (!left || url.search || (await identity(request, env)))
+			return renderAccount(views, request, env);
+		const open = await publicReading(env);
+		return html(page(AccountDeleted({ posts: left, open: !!open })));
 	}
 	if (request.method !== "POST") return reply(405);
 	if (
@@ -511,10 +549,20 @@ async function settings(
 				.first());
 		if (done) return redirect("/account?changed=" + me.id);
 	}
+	if (action === "leave" && sameOrigin(request, env)) {
+		// A second click arrives after the first one ended the session.
+		const posts = postsChoice(get("posts"));
+		if (
+			posts &&
+			!(await identity(request, env)) &&
+			(await justLeft(env, get("id")))
+		)
+			return farewell(request, env, posts);
+	}
 	return withMember(
 		request,
 		env,
-		action === "profile" || action === "theme" ? "member" : "admin",
+		["profile", "theme", "leave"].includes(action) ? "member" : "admin",
 		async (me) => {
 			const db = env.DB;
 			if (action === "profile") {
@@ -523,6 +571,7 @@ async function settings(
 					avatar = get("avatar");
 				if (
 					!name ||
+					reservedName(name) ||
 					name.length > 80 ||
 					intro.length > 400 ||
 					(avatar && !Object.hasOwn(colors, avatar))
@@ -540,6 +589,33 @@ async function settings(
 						)
 						.bind(intro, avatar || null, me.id),
 				]);
+			} else if (action === "leave") {
+				const posts = postsChoice(get("posts"));
+				// The dialog names one person; another tab may have signed in someone else.
+				if (!posts || get("id") !== me.id)
+					return renderAccount(views, request, env, "leave", 400);
+				if (!(await othersReturn(env, me)))
+					return renderAccount(views, request, env, "heirs", 409);
+				const facts = await leaving(env, me.id);
+				const problem = await leave(
+					env,
+					me.id,
+					get("email").toLowerCase(),
+					posts,
+				);
+				if (problem)
+					return renderAccount(
+						views,
+						request,
+						env,
+						problem === "lastAdmin" ? "leaveAdmin" : "leave",
+						problem === "lastAdmin" ? 403 : 400,
+					);
+				return farewell(
+					request,
+					env,
+					facts?.published || facts?.sharedDrafts ? posts : "none",
+				);
 			} else if (action === "theme") {
 				const theme = themeValue(get("theme"), get("mode"));
 				if (!theme) return reply(400);
@@ -624,9 +700,15 @@ async function settings(
 					return renderAccount(views, request, env, "changed", 409);
 				return redirect("/account?changed=" + me.id);
 			} else if (["member", "admin", "revoked", "restore"].includes(action)) {
+				if (
+					action === "member" &&
+					get("id") === me.id &&
+					!(await othersReturn(env, me))
+				)
+					return renderAccount(views, request, env, "heirs", 409);
 				try {
 					const change = await db
-						.prepare(`UPDATE tp_members SET role=?1,changed_by=?2 WHERE id=?3 AND (role='revoked')=?4
+						.prepare(`UPDATE tp_members SET role=?1,changed_by=?2 WHERE id=?3 AND deleted IS NULL AND (role='revoked')=?4
  AND EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role='admin')`)
 						.bind(
 							action === "restore" ? "member" : action,

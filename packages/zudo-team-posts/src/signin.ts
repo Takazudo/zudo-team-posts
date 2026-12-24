@@ -64,6 +64,22 @@ export async function canReturn(env: Bindings, member: string) {
 	return !row || !!row.connected || googleOwns(row.email);
 }
 
+/**
+ * Whether one of the other administrators could sign in again when `me` gives
+ * the role up. True when there is no other, which the database refuses itself.
+ */
+export async function othersReturn(env: Bindings, me: Identity) {
+	if (me.role !== "admin") return true;
+	const { results } = await env.DB.prepare(
+		"SELECT id FROM tp_members WHERE role='admin' AND id!=?",
+	)
+		.bind(me.id)
+		.all<{ id: string }>();
+	if (!results.length) return true;
+	for (const { id } of results) if (await canReturn(env, id)) return true;
+	return false;
+}
+
 export type MethodsProblem = "none" | "locked";
 /** Saves the choice, unless it would leave nobody or not this administrator a way in. */
 export async function saveMethods(

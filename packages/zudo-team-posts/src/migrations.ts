@@ -70,4 +70,8 @@ export const migrations: readonly Migration[] = [
 		"0014",
 		"76f0f4822672f84ddabb60ce86b4da1c85391870f39fa83660b3d5a947432626",
 	),
+	step(
+		"0015",
+		"872b4870936557660eba2891bfa01aa70f7a251262eb0137b02ee698b162ca53",
+	),
 ];

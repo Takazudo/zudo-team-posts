@@ -6430,7 +6430,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	align-items: center;
 	gap: 14px 18px;
 }
-.tp .setting-row > :is(div, span:not(.portrait)) {
+.tp .setting-row > :is(div:not(.row-buttons), span:not(.portrait)) {
 	flex: 1;
 }
 .tp .setting-row + .setting-row {
@@ -7137,5 +7137,93 @@ html.searching {
 @media (max-width: 520px) {
 	.tp .notifications.team-settings .box .line > button {
 		justify-self: start;
+	}
+}
+
+/* Deleting an account or the team. */
+.tp {
+	--danger-line: color-mix(in srgb, var(--red) 55%, var(--base));
+}
+.tp[data-reader] .account .delete-box > .danger-button,
+:is(.tp.account, .tp .account, .tp .team-settings) .danger-button {
+	flex: none;
+	min-height: 38px;
+	padding: 7px 14px;
+	border: 1px solid var(--danger-line);
+	color: var(--red);
+	font-size: 14px;
+	font-weight: 550;
+}
+:is(.tp.account, .tp .account, .tp .team-settings) .danger-button:hover {
+	background: color-mix(in srgb, var(--red) 10%, var(--base));
+	color: var(--red);
+}
+:is(.tp.account, .tp .account) .danger-fill {
+	background: var(--red);
+	border-color: var(--red);
+	color: var(--on-fill);
+}
+:is(.tp.account, .tp .account) .danger-fill:hover {
+	background: color-mix(in srgb, var(--red), var(--heading) 18%);
+	color: var(--on-fill);
+}
+/* Filled only once the text is typed. */
+:is(.tp.account, .tp .account) .ask:has(.type input:invalid) .danger-fill {
+	background: transparent;
+	border-color: var(--danger-line);
+	color: var(--red);
+}
+.tp .box.delete-box {
+	margin-top: 44px;
+	border-color: var(--danger-line);
+}
+.tp .row-buttons {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+.tp .delete-box .row-buttons > button {
+	min-height: 38px;
+	padding: 7px 14px;
+}
+.tp.account main .row-buttons a {
+	color: var(--text);
+	text-decoration: none;
+}
+.ask .what {
+	display: grid;
+	gap: 12px;
+	margin: 0;
+	padding-left: 14px;
+	border-left: 2px solid var(--rule);
+}
+.ask .what dt {
+	font-size: 14.5px;
+	font-weight: 600;
+}
+.ask .what dd {
+	margin: 0;
+	font-size: 14px;
+	color: var(--sub);
+}
+.ask .type code {
+	padding: 1px 5px;
+	background: var(--soft);
+	color: var(--heading);
+	font: inherit;
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+.tp .closed h1 {
+	margin: 0 0 10px;
+}
+.tp .closed .row-buttons {
+	margin-top: 22px;
+}
+@media (max-width: 740px) {
+	.tp .delete-box.setting-row {
+		flex-direction: column;
+		align-items: start;
 	}
 }

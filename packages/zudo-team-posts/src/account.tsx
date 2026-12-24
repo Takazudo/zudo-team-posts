@@ -28,6 +28,7 @@ import {
 	SignInRows,
 } from "./signinview.js";
 import type { SignInMethods } from "./signin.js";
+import { DeleteAccount, type Leaving } from "./leaving.js";
 export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 	email: string;
 };
@@ -43,7 +44,7 @@ export const brandHead =
 export function page(content: Parameters<typeof renderToString>[0]) {
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	const markup = renderToString(content).replace(
-		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
+		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown|leave)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>zudo-team-posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
@@ -85,8 +86,14 @@ export const errors = {
 	changed:
 		"Membership has changed. Review the current list before trying again.",
 	heir: "They could not sign in again as the only administrator. Ask them to connect Google in Personal settings first.",
+	heirs:
+		"Nothing changed, because no other administrator could sign in again. Ask one of them to connect Google in Personal settings first.",
 	profile:
-		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
+		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image. “Former member” is reserved.",
+	leave:
+		"Your account was not deleted. Type your own email address exactly as shown.",
+	leaveAdmin:
+		"Your account was not deleted, because you are the only administrator. Hand the team to someone else first.",
 	language: "Choose English or Japanese for the email.",
 	invite: "Enter a valid email address of up to 254 characters.",
 	suppressed:
@@ -118,6 +125,8 @@ export type AccountSubmission =
 	| { action: "admin" | "member" | "revoked" | "restore"; id: string }
 	/** Hands the role of the signed-in administrator to the member `id`. */
 	| { action: "transfer"; id: string }
+	/** Deletes the account of the signed-in member `id`, who types `email` for it. */
+	| { action: "leave"; id: string; email: string; posts: "keep" | "delete" }
 	| { action: "logout" };
 export interface AccountProps {
 	viewer: Readonly<Identity> | null;
@@ -126,6 +135,8 @@ export interface AccountProps {
 	people?: readonly RosterRow[];
 	/** One sentence about the role change that led here. */
 	roleChanged?: string;
+	/** What deleting the account of the signed-in member would affect. */
+	leaving?: Leaving;
 	/** People whose access was revoked, on their own page for administrators. */
 	revoked?: readonly RevokedRow[];
 	back: string;
@@ -150,7 +161,8 @@ export interface AccountProps {
 	feedback: {
 		code: AccountError;
 		message: string;
-		target: "#code" | "#email" | "#new-password" | "#profile" | "#members";
+		target: "#code" | "#email" | "#new-password"
+			| "#delete-account" | "#profile" | "#members";
 	} | null;
 }
 export interface TeamViews {
@@ -426,6 +438,7 @@ export function accountSettings(
 		members,
 		people = [],
 		roleChanged,
+		leaving,
 		revoked,
 		invitationAccepted,
 		invitationCancelled,
@@ -573,6 +586,7 @@ export function accountSettings(
 			)}
 			{me.role === "admin" && <HandOver people={people} me={me.id} />}
 			{siteGate && <SiteAccess />}
+			{leaving && <DeleteAccount facts={leaving} people={people} me={me.id} />}
 		</div>
 	);
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
+import { repositoryPresence } from "@takazudo/zudo-artifacts-store";
 import { deliveryStoreConformance } from "@takazudo/zudo-artifacts-store/testing";
 import { convertV4MiniflareOptions, Miniflare } from "miniflare";
 import {
@@ -433,6 +434,32 @@ for (const kind of ["drop-response", "truncate-response"])
 		assert.equal(remote.pushCount(repoKey(id)), pushes, "no second push");
 		assert.deepEqual(commits(id).map((c) => c.text.match(/\n\n([^\n]+)/)[1]), ["First", "Second"]);
 	});
+
+test("the repositories of a deleted account's posts are deleted", async (t) => {
+	const { mf, db, env, admin, mina, coeditor, request, slice, optIn, commits, repoKey } = await setup(t);
+	const member = memberLifecycle(env, request(mina));
+	const { id } = await member.sync(undefined, { revision: 0, fields: fields("Mine"), key: key() });
+	await optIn(id);
+	await saved(member, id, "Delivered");
+	await slice();
+	assert.equal(commits(id).length, 1);
+	const left = await post(mf, { action: "leave", id: coeditor, email: "mina@example.test", posts: "delete" }, mina);
+	assert.equal(left.status, 303);
+	const presence = () => repositoryPresence(env.ARTIFACTS, repoKey(id));
+	assert.equal(await presence(), "present");
+	const listed = () => db.prepare("SELECT count(*) n FROM tp_trash").first("n");
+	assert.equal(await listed(), 1);
+	const waits = [];
+	const opened = await fetch(new URL("/?view=write", request(admin).url), { headers: { cookie: admin } });
+	afterGitWrites(request(admin), opened, env, { waitUntil: (work) => waits.push(work) }, { fetch: slice.fetch });
+	assert.equal(waits.length, 1);
+	await waits[0];
+	assert.equal(await presence(), "absent");
+	assert.equal(await listed(), 1, "a push under way may still create it again");
+	await db.prepare("UPDATE tp_trash SET queued=queued-3601").run();
+	await slice();
+	assert.equal(await listed(), 0);
+});
 
 test("fault server-error: an unapplied push is proven absent before it is resent", async (t) => {
 	const { kit, db, remote, slice, optIn, commits, repoKey } = await setup(t);

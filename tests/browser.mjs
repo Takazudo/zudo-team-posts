@@ -144,9 +144,10 @@ try {
 	await signIn.keyboard.press("Tab");
 	await signIn.keyboard.press("Enter");
 	await signIn.waitForSelector("#code:focus");
-	const alone = actual.getByRole("button", { name: "Transfer admin" });
+	const roster = actual.locator("#members");
+	const alone = roster.getByRole("button", { name: "Transfer admin" });
 	assert.ok(await alone.isDisabled(), "nobody to hand over to");
-	await actual.getByText(/Invite someone first/).waitFor();
+	await roster.getByText(/Invite someone first/).waitFor();
 	for (const [kind, label, field] of [
 		["profile", "Edit profile", "Display name"],
 		["invite", "Invite member", "Email address"],
@@ -323,7 +324,7 @@ try {
 	await actual.getByRole("button", { name: /^Make admin/ }).waitFor();
 	await row.getByText("Member", { exact: true }).waitFor();
 	// Handing over works by keyboard, starts on the first choice and returns the focus.
-	const transfer = actual.getByRole("button", { name: "Transfer admin" });
+	const transfer = roster.getByRole("button", { name: "Transfer admin" });
 	await transfer.focus();
 	await actual.keyboard.press("Enter");
 	const handover = actual.getByRole("dialog", { name: "Transfer admin" });
@@ -344,7 +345,25 @@ try {
 	await handover.getByRole("button", { name: "Transfer admin" }).click();
 	await actual.waitForURL(/changed=/);
 	await actual.getByText(/is now the administrator\. You are a member\./).waitFor();
-	assert.equal(await actual.locator("#members").count(), 0);
+	assert.equal(await roster.count(), 0);
+	// Deleting the account by keyboard: starts on the safe button, needs the address.
+	const remove = actual.getByRole("button", { name: "Delete account" });
+	await remove.focus();
+	await actual.keyboard.press("Enter");
+	const farewell = actual.getByRole("dialog", { name: "Delete your account?" });
+	const keep = farewell.getByRole("button", { name: "Keep my account" });
+	assert.ok(await keep.evaluate((el) => el === document.activeElement));
+	await actual.keyboard.press("Enter");
+	assert.ok(await remove.evaluate((el) => el === document.activeElement));
+	await actual.keyboard.press("Enter");
+	const typed = farewell.getByLabel(/Type .* to confirm/);
+	await typed.fill("somebody@example.test");
+	await actual.keyboard.press("Enter");
+	assert.ok(await farewell.isVisible(), "a wrong address is not sent");
+	await typed.fill("Admin@Example.test");
+	await actual.keyboard.press("Enter");
+	await actual.getByRole("heading", { name: "Your account is deleted" }).waitFor();
+	await actual.goto(new URL("/account", url).href);
 	console.log("Account forms and two-context revocation passed");
 	await story.goto(base + "/session-panel-Long.html");
 	await story.setViewportSize({ width: 360, height: 800 });
