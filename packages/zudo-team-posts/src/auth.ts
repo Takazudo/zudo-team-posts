@@ -375,12 +375,20 @@ export async function issueCode(
 				: !response.ok && handoff === "rejected"
 					? "failed"
 					: "unknown";
-		// The page never tells a guest, so the log has to.
-		if (outcome !== "accepted" && !issuer)
+		if (outcome !== "accepted" && !issuer) {
+			// The page never tells a guest, so the log has to.
 			report(
 				"a sign-in email",
 				Error("The mail service answered " + response.status),
 			);
+			// Nobody has this code, so it must not hold the next one back for long.
+			if (outcome === "failed")
+				await env.DB.prepare(
+					"UPDATE tp_codes SET expires=unixepoch()+60 WHERE digest=?",
+				)
+					.bind(digest)
+					.run();
+		}
 		// New generations already start unknown. Never retry an ambiguous send.
 		if (outcome === "unknown") return outcome;
 		// A late provider reply belongs only to the code we actually sent.

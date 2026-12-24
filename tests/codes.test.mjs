@@ -195,35 +195,41 @@ test("a mail that takes longer than the answer still goes out", async (t) => {
 	assert.equal(lines.length, 1);
 });
 
-test("after three unused codes in an hour only one works at a time", async (t) => {
-	const mf = await worker();
+async function mailbox(t, mail) {
+	const mf = await worker(false, mail);
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
 	await seed(mf, "Kit Vale");
 	await db.prepare("UPDATE tp_sign_in SET password=1").run();
-	const pass = (seconds) =>
-		db
-			.prepare("UPDATE tp_codes SET expires=expires-?")
-			.bind(seconds)
-			.run();
-	/** Asks for a code and tells whether one was sent. */
-	const ask = async (action = "request") => {
-		const before = mf.messages.length;
-		const response = await post(mf, { action, email: "admin@example.test" });
-		assert.equal(response.status, 303);
-		return mf.messages.length > before;
+	return {
+		pass: (seconds) =>
+			db
+				.prepare("UPDATE tp_codes SET expires=expires-?")
+				.bind(seconds)
+				.run(),
+		/** Asks for a code and tells whether the mail service got one. */
+		ask: async (action = "request") => {
+			const before = mf.messages.length;
+			const response = await post(mf, { action, email: "admin@example.test" });
+			assert.equal(response.status, 303);
+			return mf.messages.length > before;
+		},
+		newest: () => mf.messages.at(-1).code,
+		use: async (code) =>
+			(await post(mf, { action: "verify", code })).status === 303,
 	};
-	const use = async (code) =>
-		(await post(mf, { action: "verify", code })).status === 303;
+}
 
+test("after three unused codes in an hour only one works at a time", async (t) => {
+	const { pass, ask, newest, use } = await mailbox(t);
 	assert.ok(await ask());
 	assert.ok(!(await ask()), "one a minute");
 	await pass(60);
 	assert.ok(await ask("reset-request"));
 	await pass(60);
 	assert.ok(await ask());
-	const third = mf.messages.at(-1).code;
+	const third = newest();
 	await pass(60);
 	assert.ok(!(await ask()), "the third still works");
 	await pass(839);
@@ -233,7 +239,7 @@ test("after three unused codes in an hour only one works at a time", async (t) =
 	assert.ok(await ask(), "nobody is locked out");
 	await pass(60);
 	assert.ok(!(await ask()));
-	assert.ok(await use(mf.messages.at(-1).code));
+	assert.ok(await use(newest()));
 	assert.ok(await ask(), "a used code does not count");
 	await pass(3600);
 	for (let left = 3; left; left--) {
@@ -241,6 +247,25 @@ test("after three unused codes in an hour only one works at a time", async (t) =
 		await pass(60);
 	}
 	assert.ok(!(await ask()));
+});
+
+test("a code that was never sent holds the next one back for a minute at most", async (t) => {
+	let refused = false;
+	const { pass, ask, newest, use } = await mailbox(t, () =>
+		refused
+			? new Response(null, {
+					status: 503,
+					headers: { "X-Team-Posts-Handoff": "rejected" },
+				})
+			: 204,
+	);
+	refused = true;
+	for (let left = 3; left; left--) assert.ok(await ask());
+	assert.ok(!(await ask()), "the mail service gets no flood either");
+	await pass(60);
+	refused = false;
+	assert.ok(await ask());
+	assert.ok(await use(newest()));
 });
 
 test("a sign-in deletes the codes and sessions that ended over a day ago", async (t) => {
