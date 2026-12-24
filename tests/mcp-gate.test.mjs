@@ -470,50 +470,6 @@ test("the MCP flow opens no REST grant, enrollment or malformed request", async 
 	);
 });
 
-test("the authorization page offers the sign-in methods of the site", async (t) => {
-	const f = await start(t);
-	const flow = authorization(f.origin);
-	const password = "correct horse battery";
-	const methods = (values) =>
-		f.db.prepare(`UPDATE tp_sign_in SET ${values}`).run();
-	await methods("password=1,code=0");
-	await f.db.prepare("UPDATE tp_codes SET expires=0").run();
-	await f.form(
-		"/account",
-		{ action: "reset-request", email: "admin@example.test" },
-		f.pass,
-	);
-	const { code } = f.mf.messages.at(-1);
-	const attempt = (value) =>
-		f.form(flow.path, {
-			action: "password",
-			email: "admin@example.test",
-			password: value,
-		});
-	const page = await (await f.request(flow.path, { headers: html })).text();
-	assert.match(page, /name="password"/);
-	assert.doesNotMatch(page, /Email me a code/);
-	// Codes are off, and a password is set only behind the site password.
-	for (const action of ["request", "verify", "reset", "reset-request"])
-		assert.equal((await f.form(flow.path, { action, code })).status, 401);
-	assert.equal(
-		(await f.form("/account", { action: "reset", code, password }, f.pass))
-			.status,
-		303,
-	);
-	assert.equal((await attempt("wrong")).status, 401);
-	const signedIn = await attempt(password);
-	assert.equal(signedIn.status, 303);
-	assert.equal(signedIn.headers.get("location"), flow.path);
-	const consent = await f.request(flow.path, {
-		cookie: f.cookieOf(signedIn),
-		headers: html,
-	});
-	assert.match(await consent.text(), /Allow selected/);
-	await methods("password=0,code=1");
-	assert.equal((await attempt(password)).status, 401);
-});
-
 test("a connection renews itself for 30 days and a stolen refresh token ends it", async (t) => {
 	const f = await start(t);
 	const day = 86400000;
@@ -661,9 +617,7 @@ test("a connection renews itself for 30 days and a stolen refresh token ends it"
 	const listing = async () =>
 		(await f.request("/connections", { cookie: f.joined })).text();
 	const until = new Date((await row(other)).ends).toISOString().slice(0, 10);
-	assert.ok(
-		(await listing()).includes(`Expires: <time datetime="${until}`),
-	);
+	assert.ok((await listing()).includes(`Expires: <time datetime="${until}`));
 	assert.ok((await listing()).includes(idOf(other)));
 	const kept = await open();
 	assert.ok(await row(other), "a new approval keeps renewable connections");
@@ -731,6 +685,50 @@ test("a connection renews itself for 30 days and a stolen refresh token ends it"
 });
 
 if (!generated) {
+	test("the authorization page offers the sign-in methods of the site", async (t) => {
+		const f = await start(t);
+		const flow = authorization(f.origin);
+		const password = "correct horse battery";
+		const methods = (values) =>
+			f.db.prepare(`UPDATE tp_sign_in SET ${values}`).run();
+		await methods("password=1,code=0");
+		await f.db.prepare("UPDATE tp_codes SET expires=0").run();
+		await f.form(
+			"/account",
+			{ action: "reset-request", email: "admin@example.test" },
+			f.pass,
+		);
+		const { code } = f.mf.messages.at(-1);
+		const attempt = (value) =>
+			f.form(flow.path, {
+				action: "password",
+				email: "admin@example.test",
+				password: value,
+			});
+		const page = await (await f.request(flow.path, { headers: html })).text();
+		assert.match(page, /name="password"/);
+		assert.doesNotMatch(page, /Email me a code/);
+		// Codes are off, and a password is set only behind the site password.
+		for (const action of ["request", "verify", "reset", "reset-request"])
+			assert.equal((await f.form(flow.path, { action, code })).status, 401);
+		assert.equal(
+			(await f.form("/account", { action: "reset", code, password }, f.pass))
+				.status,
+			303,
+		);
+		assert.equal((await attempt("wrong")).status, 401);
+		const signedIn = await attempt(password);
+		assert.equal(signedIn.status, 303);
+		assert.equal(signedIn.headers.get("location"), flow.path);
+		const consent = await f.request(flow.path, {
+			cookie: f.cookieOf(signedIn),
+			headers: html,
+		});
+		assert.match(await consent.text(), /Allow selected/);
+		await methods("password=0,code=1");
+		assert.equal((await attempt(password)).status, 401);
+	});
+
 	test("sign-in posts in the MCP flow are rate limited and a broken gate stays closed", async (t) => {
 		const f = await start(t, { limit: 2 });
 		const { path } = authorization(f.origin);

@@ -191,8 +191,7 @@ export function SignIn({
 				)}
 				<details class="have-code">
 					<summary>
-						<span>{code ? "I have a code" : "I have an invitation code"}</span>
-						<span>Back to sign-in</span>
+						{code ? "I have a code" : "I have an invitation code"}
 					</summary>
 					<CodeForm {...form} />
 				</details>

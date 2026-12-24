@@ -142,12 +142,7 @@ export interface AccountProps {
 	feedback: {
 		code: AccountError;
 		message: string;
-		target:
-			| "#code"
-			| "#email"
-			| "#new-password"
-			| "#profile"
-			| "#members";
+		target: "#code" | "#email" | "#new-password" | "#profile" | "#members";
 	} | null;
 }
 export interface TeamViews {
@@ -346,18 +341,14 @@ export function connectionSignIn(props: {
 						</>
 					)}
 					{!entering && methods.password && <PasswordForm action={action} />}
-					{!entering && methods.password && methods.code && <p class="or">or</p>}
+					{!entering && methods.password && methods.code && (
+						<p class="or">or</p>
+					)}
 					{!entering && methods.code && (
 						<>
-							<EmailCodeForm
-								action={action}
-								secondary={methods.password}
-							/>
+							<EmailCodeForm action={action} secondary={methods.password} />
 							<details class="have-code">
-								<summary>
-									<span>I have a code</span>
-									<span>Back to sign-in</span>
-								</summary>
+								<summary>I have a code</summary>
 								<CodeForm action={action} />
 							</details>
 						</>
@@ -502,11 +493,7 @@ export function accountSettings(
 					/>
 				</label>
 			</section>
-			<script
-				defer
-				integrity={preferenceHash}
-				src={paths.preference}
-			/>
+			<script defer integrity={preferenceHash} src={paths.preference} />
 			<section class="box" aria-label="Connections">
 				<div class="setting-row">
 					<div>
@@ -587,7 +574,10 @@ function account(props: AccountProps) {
 		feedback,
 	} = props;
 	return (
-		<div class="tp account" data-screen={me && step !== "reset" ? "personal" : "signin"}>
+		<div
+			class="tp account"
+			data-screen={me && step !== "reset" ? "personal" : "signin"}
+		>
 			<header>
 				<a href="/">
 					<StudioMark />

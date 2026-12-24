@@ -1537,22 +1537,8 @@ html[data-theme-pack]
 	text-decoration: underline;
 	cursor: pointer;
 }
-/* The code form takes the place of the other ways to sign in. */
-.tp.account .sign-in:has(> .have-code[open]) > :not(.have-code) {
-	display: none;
-}
-.tp.account .sign-in .have-code[open] {
-	display: flex;
-	flex-direction: column;
-	padding-top: 0;
-	border-top: 0;
-}
 .tp.account .sign-in .have-code[open] summary {
 	margin-bottom: 18px;
-}
-.tp.account .sign-in .have-code[open] summary > :first-child,
-.tp.account .sign-in .have-code:not([open]) summary > :last-child {
-	display: none;
 }
 .tp #sign-in > output {
 	display: block;

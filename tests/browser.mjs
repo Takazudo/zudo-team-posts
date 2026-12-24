@@ -128,12 +128,10 @@ try {
 			fullPage: true,
 		});
 	};
+	const codeField = signIn.getByLabel("Sign-in or invitation code");
+	assert.equal(await codeField.isVisible(), false);
 	await signIn.getByText("I have a code").click();
-	assert.equal(
-		await signIn.getByRole("button", { name: "Email me a code" }).count(),
-		0,
-		"the code form replaces the other ways to sign in",
-	);
+	assert.equal(await codeField.isVisible(), true);
 	await signIn
 		.getByLabel("Sign-in or invitation code")
 		.fill("invalid-synthetic-code");
