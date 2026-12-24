@@ -3145,7 +3145,7 @@ html.writing-full {
 }
 :is(.tp.account, .tp .account) .inv-item {
 	display: grid;
-	grid-template-columns: minmax(0, 1.35fr) minmax(8em, 1fr) auto;
+	grid-template-columns: minmax(0, 1.35fr) minmax(8em, 1fr) 15em;
 	align-items: center;
 	gap: 10px;
 	padding: 14px 0;
@@ -6192,10 +6192,10 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-size: 14px;
 	color: var(--key);
 }
-.tp .personal.account .box :is(ul, .line:last-child) {
+.tp .personal.account .box :is(ul, .line:last-child:not(.dialog-actions)) {
 	margin-bottom: 0;
 }
-.tp .personal.account .box .line:last-child {
+.tp .personal.account .box .line:last-child:not(.dialog-actions) {
 	padding-bottom: 0;
 }
 .tp .personal.account .box > .line:first-child {
@@ -6569,5 +6569,147 @@ html.searching {
 @media (prefers-reduced-motion: reduce) {
 	.search-panel .hits {
 		transition: none;
+	}
+}
+
+/* The invitation email inside its dialogs. The frame is as tall as the mail at
+   each width, so only the dialog scrolls while its actions stay in view. */
+:is(.tp.account, .tp .account) dialog.mail-dialog {
+	--pad: 26px;
+	width: min(720px, 94vw);
+	padding-bottom: 0;
+	scroll-padding-bottom: 84px;
+}
+:is(.tp.account, .tp .account) dialog.mail-dialog .dialog-actions {
+	position: sticky;
+	bottom: 0;
+	margin: 20px calc(-1 * var(--pad)) 0;
+	padding: 13px var(--pad);
+	border-top: 1px solid var(--rule);
+	background: var(--base);
+}
+:is(.tp.account, .tp .account) dialog.mail-dialog .dialog-actions button {
+	padding: 8px 14px;
+}
+.mail-dialog .mail-language {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 22px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.mail-dialog .mail-language legend {
+	padding: 0;
+	font-size: 14.48px;
+	line-height: 21.72px;
+	font-weight: 600;
+}
+:is(.tp.account, .tp .account) .fields .mail-language label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 40px;
+	font-weight: 400;
+	cursor: pointer;
+}
+:is(.tp.account, .tp .account) .fields .mail-language input {
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	padding: 0;
+	accent-color: var(--key);
+	cursor: pointer;
+}
+.mail-dialog .mail-choice {
+	display: grid;
+	gap: 10px;
+}
+.mail-dialog h3 {
+	margin: 0;
+	font-size: 14.48px;
+	line-height: 21.72px;
+	letter-spacing: normal;
+}
+.mail-dialog time {
+	font-size: inherit;
+}
+.mail-dialog .mail-choice .mail-view {
+	display: none;
+}
+.mail-dialog form:has([value="en"]:checked) [data-language="en"],
+.mail-dialog form:has([value="ja"]:checked) [data-language="ja"] {
+	display: block;
+}
+.mail-dialog .mail-view {
+	min-width: 0;
+	border: 1px solid var(--edge);
+	container-type: inline-size;
+	overflow-wrap: anywhere;
+}
+:is(.tp.account, .tp .account) .mail-view .mail-subject {
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--rule);
+}
+.mail-view .mail-subject span {
+	margin-right: 8px;
+	color: var(--sub);
+}
+.mail-view iframe {
+	display: block;
+	width: 100%;
+	height: calc(780px + var(--gate, 0px));
+	border: 0;
+	/* The mail's own canvas, which is light in every theme. */
+	background: #e8ebea;
+}
+.mail-view[data-gate] {
+	--gate: 100px;
+}
+@container (max-width: 600px) {
+	.mail-view iframe {
+		height: calc(860px + 1.25 * var(--gate, 0px));
+	}
+}
+@container (max-width: 480px) {
+	.mail-view iframe {
+		height: calc(920px + 1.4 * var(--gate, 0px));
+	}
+}
+@container (max-width: 400px) {
+	.mail-view iframe {
+		height: calc(970px + 1.6 * var(--gate, 0px));
+	}
+}
+@container (max-width: 340px) {
+	.mail-view iframe {
+		height: calc(1060px + 1.8 * var(--gate, 0px));
+	}
+}
+.mail-view summary {
+	padding: 10px 14px;
+	cursor: pointer;
+	font-size: 14px;
+}
+.mail-view summary:focus-visible {
+	outline-offset: -3px;
+}
+.mail-view pre {
+	margin: 0;
+	padding: 0 14px 14px;
+	background: none;
+	white-space: pre-wrap;
+	font-size: 13px;
+	line-height: 1.6;
+}
+@media (max-width: 740px) {
+	:is(.tp.account, .tp .account) dialog.mail-dialog {
+		--pad: 17px;
+		width: calc(100vw - 12px);
+		max-width: none;
+	}
+	/* The mail needs the room more than the dialog needs its margin. */
+	.mail-dialog .mail-view {
+		margin-inline: calc(6px - var(--pad));
 	}
 }

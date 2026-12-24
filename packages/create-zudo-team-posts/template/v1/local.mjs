@@ -132,7 +132,10 @@ export async function worker(displayCodes = false, clients) {
 					const message = await request.json();
 					if (
 						message.origin !== "http://127.0.0.1:" + port ||
-						!message.email.endsWith("@example.test")
+						!message.email.endsWith("@example.test") ||
+						!["subject", "text", "html"].every(
+							(key) => typeof message[key] === "string" && message[key],
+						)
 					)
 						return new Response(null, { status: 400 });
 					messages.push(message);
@@ -182,7 +185,7 @@ export async function worker(displayCodes = false, clients) {
 	throw Error("Local fixture could not bind a loopback port");
 }
 export async function migrate(db, down = false) {
-	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012"];
+	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013"];
 	const statements = [];
 	await db
 		.prepare(

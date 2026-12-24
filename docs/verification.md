@@ -51,6 +51,7 @@ Roles: **Adm** admin · **Mem** member · **Inv** invited (pending code) · **Re
 | Bootstrap enrollment, email code sign-in | ✓ | ✓ | – | – | – | – | ✓ | SSR, form POST | success, error, denied | foundation "packaged auth, concurrent enrollment", browser.mjs account forms |
 | Mail failure / suppression notices | ✓ | ◐ | – | – | – | – | – | SSR | error | foundation "mail failures and suppression" |
 | Invitations: issue, resend, cancel, expiry, races | ✓ | ✓ denied | ✓ | – | – | – | ✓ | form POST, SSR | all | invitations.test (9 tests), browser.mjs two-context |
+| Code emails in English and Japanese, preview equals sent, stored copy, emailed link | ✓ | ✓ denied | ✓ | – | – | – | ✓ denied | mail, SSR, form POST | success, denied, gate on and off | mail.test, mail-browser.mjs, `invite` and `sent-email` screens in tests/visual |
 | Role change, demotion, last-admin guard | ✓ | ✓ | – | ✓ | – | – | – | form POST | success, denied | foundation "membership changes", invitations "demotion fences the issuer" |
 | Revocation drops sessions immediately | ✓ | – | – | ✓ | – | ◐ | – | SSR, REST | denied | foundation, browser.mjs "two-context revocation", autosave/writing revocation, protocol revoked grants |
 | Google sign-in (invite-only, PKCE) | ◐ | ✓ | ✓ | ◐ | – | – | ✓ | OAuth, SSR | success, missing config | google.test (simulated provider via Miniflare `outboundService`) |

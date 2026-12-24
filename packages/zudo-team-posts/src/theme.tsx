@@ -31,21 +31,26 @@ export const headScript: string = String.raw`(() => {
 		if (mode === "light" || mode === "dark") root.dataset.colorMode = mode;
 	} catch {}
 })();`;
-let policy: Promise<string> | undefined;
-function headScriptSource() {
-	policy ??= crypto.subtle
-		.digest("SHA-256", new TextEncoder().encode(headScript))
-		.then(
-			(hash) =>
-				"'sha256-" +
-				btoa(String.fromCharCode(...new Uint8Array(hash))) +
-				"'",
-		);
-	return policy;
+const sources = new Map<string, Promise<string>>();
+/** The policy source that allows exactly this inline script. */
+export function scriptSource(code: string) {
+	let source = sources.get(code);
+	if (!source) {
+		source = crypto.subtle
+			.digest("SHA-256", new TextEncoder().encode(code))
+			.then(
+				(hash) =>
+					"'sha256-" + btoa(String.fromCharCode(...new Uint8Array(hash))) + "'",
+			);
+		sources.set(code, source);
+	}
+	return source;
 }
 
+// A sandboxed document is an email. It must stay exactly as it was made.
 const isPage = (response: Response) =>
-	response.headers.get("Content-Type")?.startsWith("text/html");
+	response.headers.get("Content-Type")?.startsWith("text/html") &&
+	!response.headers.get("Content-Security-Policy")?.includes("; sandbox");
 async function edit(response: Response, change: (html: string) => string) {
 	return response.body
 		? new Response(change(await response.text()), response)
@@ -69,23 +74,27 @@ export async function accountTheme(response: Response, value: string | null) {
 /** Adds the script for this browser's own theme, and allows it in the policy. */
 export async function browserTheme(response: Response) {
 	if (!isPage(response)) return response;
-	const source = await headScriptSource();
+	const source = await scriptSource(headScript);
 	const result = await edit(response, (html) =>
 		html.replace(
 			'<link rel="stylesheet" href="/team.css">',
 			(link) => `<script>${headScript}</script>${link}`,
 		),
 	);
-	const rules = result.headers.get("Content-Security-Policy");
-	if (!rules) return result;
-	const themed = new Response(result.body, result);
-	themed.headers.set(
+	return allowScript(result, source);
+}
+/** Adds one script source to a page's policy. */
+export function allowScript(page: Response, source: string) {
+	const rules = page.headers.get("Content-Security-Policy");
+	if (!rules) return page;
+	const allowed = new Response(page.body, page);
+	allowed.headers.set(
 		"Content-Security-Policy",
 		rules.includes("script-src ")
 			? rules.replace("script-src ", () => `script-src ${source} `)
 			: `${rules}; script-src ${source}`,
 	);
-	return themed;
+	return allowed;
 }
 
 /** Shown by the reader script, which also applies and saves each choice. */

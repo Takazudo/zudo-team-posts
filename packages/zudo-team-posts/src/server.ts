@@ -41,6 +41,7 @@ import {
 	type AccountError,
 	type AccountProps,
 	accountSettings,
+	codeScript,
 	colors,
 	errors,
 	home,
@@ -52,6 +53,7 @@ import {
 import {
 	auth,
 	type Bindings,
+	codeMail,
 	type Identity,
 	identity,
 	issueCode,
@@ -60,7 +62,15 @@ import {
 	sameOrigin,
 	validEmail,
 } from "./auth.js";
-import { accountTheme, browserTheme, themeValue } from "./theme.js";
+import { invitationLanguage, maskedCode, requestLanguage } from "./mail.js";
+import { invitationMails, mailDocument } from "./mailview.js";
+import {
+	accountTheme,
+	allowScript,
+	browserTheme,
+	scriptSource,
+	themeValue,
+} from "./theme.js";
 export type { Bindings, Identity };
 export type {
 	AccountError,
@@ -209,6 +219,10 @@ async function renderAccount(
 		siteGate: siteGateEnabled(env),
 		sent: !me && !error && url.searchParams.has("sent"),
 		invitations: list,
+		mails:
+			me?.role === "admin"
+				? await invitationMails(request, env, me)
+				: undefined,
 		invitationCancelled: me?.role === "admin" && notice === "cancelled",
 		invitationAccepted: me?.role === "admin" && notice === "accepted",
 		feedback: error
@@ -232,11 +246,25 @@ async function renderAccount(
 		me && frame
 			? frame.render(accountSettings(props, me), { status })
 			: html(page((custom ?? teamViews.account)(props)), status);
+	response = new Response(
+		(await response.text()).replace(
+			"</body>",
+			() => `<script>${codeScript}</script></body>`,
+		),
+		response,
+	);
 	for (const [name, value] of Object.entries(headers))
 		if (!response.headers.has(name)) response.headers.set(name, value);
 	response = await accountTheme(response, me?.theme ?? null);
 	if (me && !custom && !frame)
 		response.headers.set("Content-Security-Policy", pagePolicy(preferenceHash));
+	response = allowScript(response, await scriptSource(codeScript));
+	// Only administrators have mails to look at.
+	if (me?.role === "admin")
+		response.headers.set(
+			"Content-Security-Policy",
+			response.headers.get("Content-Security-Policy") + "; frame-src 'self'",
+		);
 	// Chromium applies form-action to the external redirect after the POST.
 	if (googleEnabled(env))
 		response.headers.set(
@@ -273,6 +301,24 @@ async function settings(
 			);
 		});
 	}
+	const mail = url.searchParams.get("mail");
+	if (request.method === "GET" && mail !== null)
+		return withMember(request, env, "admin", async (me) => {
+			if (/^[a-f0-9]{32}$/.test(mail)) {
+				const sent = await env.DB.prepare(
+					"SELECT mail_html FROM tp_invitations WHERE id=? AND issued>unixepoch()-2592000",
+				)
+					.bind(mail)
+					.first<{ mail_html: string | null }>();
+				return sent?.mail_html ? mailDocument(sent.mail_html) : reply(404);
+			}
+			const language = invitationLanguage(mail);
+			return language
+				? mailDocument(
+						codeMail(env, "invite", language, maskedCode, me.name).html,
+					)
+				: reply(400);
+		});
 	if (request.method === "GET") {
 		return renderAccount(views, request, env);
 	}
@@ -291,7 +337,7 @@ async function settings(
 		return googleStart(request, env, action === "connect-google", back);
 	if (action === "request") {
 		// Public responses must be identical for every issuance outcome.
-		await issueCode(env, get("email").toLowerCase());
+		await issueCode(env, get("email").toLowerCase(), requestLanguage(request));
 		return redirect("/account?sent=1&back=" + encodeURIComponent(back));
 	}
 	if (action === "verify") {
@@ -381,10 +427,14 @@ async function settings(
 				if (!email && action === "resend") return stale();
 				if (!email || !validEmail(email))
 					return renderAccount(views, request, env, "invite", 400);
+				const language = invitationLanguage(get("language"));
+				if (!language)
+					return renderAccount(views, request, env, "language", 400);
 				const outcome = await issueCode(
 					env,
 					email,
-					me.id,
+					language,
+					me,
 					action === "resend" ? id : undefined,
 					expected,
 				);

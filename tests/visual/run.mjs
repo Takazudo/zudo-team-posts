@@ -177,6 +177,30 @@ async function applyState(page, { state, query, layout }) {
 		if (await menu.isVisible()) await menu.click();
 		await page.locator("nav summary", { hasText: "New collection" }).click();
 	}
+	if (state === "invite" || state === "sent-email") {
+		// Invitations keep real times, which must not show in a baseline.
+		await page.evaluate(() => {
+			for (const time of document.querySelectorAll("time"))
+				time.textContent = "12:00";
+		});
+		await page
+			.getByRole("button", {
+				name:
+					state === "invite"
+						? "Invite member"
+						: "View email to aki@example.test",
+			})
+			.click();
+		const dialog = page.getByRole("dialog");
+		await dialog.waitFor();
+		if (state === "invite") await dialog.getByLabel("日本語").check();
+		// The frame loads when it is first shown.
+		await page
+			.frameLocator("dialog[open] .mail-view iframe:visible")
+			.locator("h1")
+			.waitFor();
+		await page.waitForLoadState("networkidle");
+	}
 	if (state === "theme") {
 		await page.getByRole("button", { name: "Appearance", exact: true }).click();
 		await page.getByRole("dialog", { name: "Appearance" }).waitFor();
@@ -256,7 +280,8 @@ async function keyboard(page, screen) {
 	if (!steps.length) problems.push("Tab reaches no control");
 	for (const s of steps) {
 		if (!s.visible) problems.push(`hidden focus target ${s.name}`);
-		else if (!s.focusVisible || !s.ring)
+		// Focus inside a frame is drawn by the page in it, here the browser's own ring.
+		else if (!s.name.startsWith("iframe") && (!s.focusVisible || !s.ring))
 			problems.push(`no focus ring on ${s.name}`);
 	}
 	report.keyboard.push({ screen: screen.id, steps, problems });
@@ -298,6 +323,17 @@ try {
 				screen.theme + ":system",
 			);
 		const page = await context.newPage();
+		// The mail names the site, and the fixture's port changes.
+		await page.route("**/account?mail=*", async (route) => {
+			const response = await route.fetch();
+			const body = await response.text();
+			await route.fulfill({
+				response,
+				body: body
+					.replaceAll(fixture.url.origin, "https://team.example.test")
+					.replaceAll(fixture.url.host, "team.example.test"),
+			});
+		});
 		await page.clock.setFixedTime(new Date((frozen + 86400) * 1000));
 		const errors = [];
 		page.on("pageerror", (e) => errors.push(e.message));

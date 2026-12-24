@@ -121,8 +121,11 @@ Review the transport change and its private binding before connecting the app.
 - Set sender and recipient to different approved lowercase test addresses.
   The mail Worker accepts only POST JSON at `https://mail.internal/code`
   over the MAIL Worker binding, with the configured origin, exact recipient
-  and a 32-character lowercase hexadecimal code. That URL is internal to the
-  service call. Do not register DNS for it.
+  and a 32-character lowercase hexadecimal code. It sends the subject, text and
+  HTML from the app unchanged, and a plain message when an app before 0.14.0
+  posts none. Bodies over 64 KiB and any other fields are refused. Deploy it
+  before the app. That URL is internal to the service call. Do not register DNS
+  for it.
 - Both Workers disable workers.dev and preview URLs. Only the app declares a
   domain. Check actual routing, aliases, previews, private R2 access, D1 identity
   and callers of MAIL independently before authorizing any deployment.

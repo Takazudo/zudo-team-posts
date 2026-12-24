@@ -248,9 +248,33 @@ if (disabled) {
 		{ code: "short" },
 		{ email: "other@example.test" },
 		{ cc: "other@example.test" },
+		{ subject: "Only a subject" },
 	])
 		assert.equal((await send(bad, fake)).status, 400);
 	assert.equal(calls.length, 0);
+	const mail = {
+		subject: "Invitation",
+		text: "Code " + payload.code,
+		html: "<p>" + payload.code + "</p>",
+	};
+	for (const bad of [
+		{ subject: "" },
+		{ subject: "Two\r\nBcc: other@example.test" },
+		{ subject: "x".repeat(201) },
+		{ text: "No code" },
+		{ html: "" },
+		{ html: payload.code + "x".repeat(65536) },
+	])
+		assert.equal((await send({ ...mail, ...bad }, fake)).status, 400);
+	assert.equal(calls.length, 0);
+	assert.equal((await send(mail, fake)).status, 204);
+	assert.deepEqual(calls.pop(), {
+		from: fixture.sender,
+		to: fixture.recipient,
+		...mail,
+	});
+	assert.equal((await send({}, fake)).status, 204);
+	assert.match(calls.pop().text, /^Enter 1{32} at /);
 	let attempts = 0;
 	const lost = await send(
 		{},
@@ -394,7 +418,7 @@ try {
 	const installed = await rows();
 	assert.deepEqual(
 		installed.map((row) => row.id),
-		["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012"],
+		["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013"],
 	);
 	assert.equal(
 		installed[2].checksum,

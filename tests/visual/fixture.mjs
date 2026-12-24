@@ -62,6 +62,12 @@ export async function visualFixture() {
 	const db = await mf.getD1Database("DB");
 	const url = new URL(await mf.ready);
 	await normalizeClock(db);
+	// Invitations keep real times, so fix their order and let all be resent.
+	await db
+		.prepare(
+			"UPDATE tp_invitations SET issued=unixepoch()-120*(SELECT count(*) FROM tp_invitations o WHERE o.email<=tp_invitations.email)",
+		)
+		.run();
 	// The gate screens submit the form many times a minute; the rate limit
 	// itself is covered by tests/site-gate.test.mjs.
 	const gate = await worker(false, undefined, [], undefined, {
@@ -105,7 +111,7 @@ export async function visualFixture() {
 			assets: "/?view=assets",
 			connections: "/connections",
 			connection: "/connections?manage=fixture-mcp",
-			invitations: "/account?section=invitations#members",
+			invitations: "/account?section=invitations",
 			profile: `/?view=profile&id=${ids.member}`,
 			collection: `/?view=collection&id=${collection}`,
 			starred: "/?view=starred",

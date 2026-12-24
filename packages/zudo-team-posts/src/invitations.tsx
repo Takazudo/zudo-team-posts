@@ -1,5 +1,7 @@
 import type { Bindings } from "./auth.js";
 import { Icon } from "./icons.js";
+import { invitationLife, lifetime, type MailLanguage } from "./mail.js";
+import { type InvitationMails, MailChoice, MailView } from "./mailview.js";
 
 const labels = {
 	pending: "Pending",
@@ -18,6 +20,10 @@ interface Invitation {
 	handoff: "unknown" | "failed" | "accepted";
 	retry: number;
 	pending: number;
+	/** The email as it was sent, with dots for the code. Older rows have none. */
+	language: MailLanguage | null;
+	subject: string | null;
+	text: string | null;
 }
 const limit = 20;
 export async function invitations(db: Bindings["DB"], url: URL, admin: string) {
@@ -28,6 +34,7 @@ export async function invitations(db: Bindings["DB"], url: URL, admin: string) {
 	const { results } = await db
 		.prepare(`WITH recent AS (
  SELECT i.id,i.email,u.name AS issuerName,i.issued,i.handoff,i.issued+60>unixepoch() AS retry,
+ i.language,i.mail_subject AS subject,i.mail_text AS text,
  coalesce(i.accepted,i.cancelled,i.expires) AS changed,
  CASE WHEN i.accepted IS NOT NULL THEN 'accepted' WHEN i.cancelled IS NOT NULL THEN 'cancelled'
  WHEN i.expires<=unixepoch() THEN 'expired' ELSE 'pending' END AS status
@@ -55,7 +62,76 @@ function time(seconds: number) {
 		</time>
 	);
 }
-function control(row: Invitation, action: "cancel" | "resend") {
+function handoff(row: Invitation) {
+	return row.handoff === "accepted"
+		? "Provider accepted"
+		: row.handoff === "failed"
+			? "Mail handoff failed"
+			: "Mail handoff unconfirmed";
+}
+const outcome = {
+	accepted:
+		"The mail service accepted this email. That does not confirm that it arrived.",
+	failed: "The mail service rejected this email, so it was not sent.",
+	unknown: "The mail service did not confirm this email. It may have arrived.",
+};
+function sent(row: Invitation, siteGate?: boolean) {
+	const { language, subject, text } = row;
+	if (!language || !subject || !text) return null;
+	const id = "email-" + row.id;
+	const close = { "data-invoke": id, "data-operation": "close" };
+	return (
+		<>
+			<button
+				type="button"
+				aria-label={"View email to " + row.email}
+				aria-haspopup="dialog"
+				aria-controls={id}
+				data-invoke={id}
+				data-operation="show-modal"
+			>
+				View email
+			</button>
+			<dialog id={id} class="mail-dialog" aria-labelledby={id + "-title"}>
+				<div class="line">
+					<h2 id={id + "-title"}>Invitation email</h2>
+					<button
+						type="button"
+						class="push dismiss"
+						aria-label="Close"
+						{...close}
+					>
+						×
+					</button>
+				</div>
+				<div class="fields">
+					<p>
+						To <strong>{row.email}</strong> · {time(row.issued)} UTC
+					</p>
+					<p>{outcome[row.handoff]}</p>
+					<MailView
+						mail={{ subject, text }}
+						language={language}
+						source={row.id}
+						title={"Email to " + row.email}
+						siteGate={siteGate}
+					/>
+					<p>The dots stand for the one-time code, which is not stored.</p>
+				</div>
+				<div class="line dialog-actions">
+					<button type="button" {...close}>
+						Close
+					</button>
+				</div>
+			</dialog>
+		</>
+	);
+}
+function control(
+	row: Invitation,
+	action: "cancel" | "resend",
+	mails?: InvitationMails,
+) {
 	const cancel = action === "cancel";
 	const title = cancel
 		? "Cancel invitation"
@@ -76,7 +152,11 @@ function control(row: Invitation, action: "cancel" | "resend") {
 			>
 				{cancel ? "Cancel" : row.status === "pending" ? "Resend" : title}
 			</button>
-			<dialog id={id} aria-labelledby={id + "-title"}>
+			<dialog
+				id={id}
+				class={mails && "mail-dialog"}
+				aria-labelledby={id + "-title"}
+			>
 				<form method="post" action="/account">
 					<input type="hidden" name="id" value={row.id} />
 					<input type="hidden" name="expected" value={row.status} />
@@ -96,11 +176,19 @@ function control(row: Invitation, action: "cancel" | "resend") {
 						<p>
 							{cancel
 								? "This code will stop working immediately."
-								: "A new member code will replace any previous invitation and expire in 15 minutes."}
+								: "A new code will replace the previous one and work for " +
+									lifetime(invitationLife) +
+									"."}
 						</p>
+						{mails && (
+							<MailChoice
+								{...mails}
+								language={row.language ?? mails.language}
+							/>
+						)}
 					</div>
 					<div class="line dialog-actions">
-						<button type="button" {...close} autofocus>
+						<button type="button" {...close} autofocus={!mails}>
 							{cancel ? "Keep invitation" : "Cancel"}
 						</button>
 						<button class="primary" type="submit" name="action" value={action}>
@@ -113,7 +201,13 @@ function control(row: Invitation, action: "cancel" | "resend") {
 	);
 }
 export const invitationPath = "/account?section=invitations";
-export function InvitationList({ rows, status, more, page }: InvitationPage) {
+export function InvitationList({
+	rows,
+	status,
+	more,
+	page,
+	mails,
+}: InvitationPage & { mails?: InvitationMails }) {
 	const link = (n: number) =>
 		invitationPath + "&status=" + status + "&page=" + n + "#members";
 	const count = rows[0]?.pending;
@@ -151,13 +245,7 @@ export function InvitationList({ rows, status, more, page }: InvitationPage) {
 								<p>
 									{row.issuerName ?? "Administrator"} · {time(row.issued)}
 								</p>
-								<p>
-									{row.handoff === "accepted"
-										? "Provider accepted"
-										: row.handoff === "failed"
-											? "Mail handoff failed"
-											: "Mail handoff unconfirmed"}
-								</p>
+								<p>{handoff(row)}</p>
 								{!!row.retry && row.status !== "accepted" && (
 									<p>Can resend at {time(row.issued + 60)}</p>
 								)}
@@ -173,9 +261,10 @@ export function InvitationList({ rows, status, more, page }: InvitationPage) {
 								</p>
 							</div>
 							<div class="inv-actions">
+								{sent(row, mails?.siteGate)}
 								{!row.retry &&
 									row.status !== "accepted" &&
-									control(row, "resend")}
+									control(row, "resend", mails)}
 								{row.status === "pending" && control(row, "cancel")}
 							</div>
 						</li>
@@ -203,9 +292,10 @@ export function InvitationList({ rows, status, more, page }: InvitationPage) {
 				</div>
 			)}
 			<p class="inv-note">
-				Times are UTC. Codes expire after 15 minutes. Accepted means the person
-				joined. Mail provider acceptance does not confirm receipt. Only the
-				latest invitation per address from the past 30 days is shown.
+				Times are UTC. A code works for {lifetime(invitationLife)}. Accepted
+				means the person joined. Mail provider acceptance does not confirm
+				receipt. Only the latest invitation per address from the past 30 days is
+				shown.
 			</p>
 		</div>
 	);

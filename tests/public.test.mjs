@@ -70,6 +70,10 @@ test("one team setting decides whether every published post is public", async (t
 			{ publish, id, expected, key: crypto.randomUUID() },
 		);
 	await db.batch([
+		...readFileSync(runtime + "/migrations/0013.down.sql", "utf8")
+			.split("\n-- next\n")
+			.map((sql) => db.prepare(sql)),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0013'"),
 		...readFileSync(runtime + "/migrations/0010.down.sql", "utf8")
 			.split("\n-- next\n")
 			.map((sql) => db.prepare(sql)),
