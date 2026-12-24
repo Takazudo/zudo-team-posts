@@ -119,34 +119,32 @@ async function capture(browser, mf) {
 	});
 	const page = await context.newPage();
 	page.setDefaultTimeout(6000);
-	// The email preview names its host, and the two installations differ in the port.
-	await page.route(/\/account\?mail=/, async (route) => {
-		const response = await route.fetch();
-		const body = await response.text();
-		await route.fulfill({
-			response,
-			body: body.replaceAll(new URL(url).host, "team.example.test"),
-		});
-	});
+	// The email preview is a separate document that names its host, so both
+	// languages are compared as text. In the captures its frame keeps its place
+	// and its background, whether or not it has loaded.
+	const mails = await Promise.all(
+		["en", "ja"].map(async (language) => {
+			const mail = await fetch(new URL("/account?mail=" + language, url), {
+				headers: { cookie },
+			});
+			assert.equal(mail.status, 200);
+			const html = await mail.text();
+			assert.match(html, /^<!doctype html><html lang="(?:en|ja)">/);
+			return html.replaceAll(new URL(url).host, "team.example.test");
+		}),
+	);
+	await page.route(/\/account\?mail=/, (route) =>
+		route.fulfill({
+			contentType: "text/html",
+			body: "<!doctype html><style>html{background:#e8ebea}</style>",
+		}),
+	);
 	const frames = [];
 	async function snap(nativeSelect) {
 		await page.evaluate(() => document.fonts.ready);
 		await page.evaluate(() =>
 			Promise.all([...document.images].map((i) => i.decode())),
 		);
-		// A lazy email preview loads and paints only once its dialog is open.
-		for (const preview of await page.locator("iframe:visible").all()) {
-			const heading = preview.contentFrame().locator("h1");
-			const painted = () =>
-				heading.evaluate(
-					() =>
-						performance.getEntriesByName("first-contentful-paint").length > 0,
-				);
-			for (let i = 0; !(await painted()); i++) {
-				assert.ok(i < 100, "The email preview did not paint");
-				await page.waitForTimeout(50);
-			}
-		}
 		assert.ok(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth <= innerWidth,
@@ -270,7 +268,7 @@ async function capture(browser, mf) {
 			await page.getByLabel("Display name").inputValue(),
 			"Synthetic reader",
 		);
-		return frames;
+		return { frames, mails };
 	} finally {
 		await context.close();
 	}
@@ -301,18 +299,19 @@ export async function compareHosts(app) {
 		const host = await import(pathToFileURL(join(app, "local.mjs")));
 		const actual = await host.worker(false, [client]);
 		try {
-			const frames = await capture(browser, actual);
-			assert.equal(frames.length, expected.length);
+			const { frames, mails } = await capture(browser, actual);
+			assert.deepEqual(mails, expected.mails);
+			assert.equal(frames.length, expected.frames.length);
 			const comparator = await browser.newPage();
 			for (const [index, frame] of frames.entries()) {
 				const dir = join(cwd, "dist/evidence");
 				mkdirSync(dir, { recursive: true });
 				writeFileSync(
 					join(dir, "reference-" + index + ".png"),
-					expected[index].png,
+					expected.frames[index].png,
 				);
 				writeFileSync(join(dir, "generated-" + index + ".png"), frame.png);
-				if (await matches(comparator, frame, expected[index])) continue;
+				if (await matches(comparator, frame, expected.frames[index])) continue;
 				assert.fail("Frame " + index + " differs");
 			}
 			console.log(frames.length, "matching browser captures");
