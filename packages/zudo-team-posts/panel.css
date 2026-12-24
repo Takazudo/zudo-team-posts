@@ -2203,6 +2203,9 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	gap: 24px;
 	align-items: start;
 }
+.tp .notifications form[hidden] {
+	display: none;
+}
 .tp .notifications .controls label.line:not(:first-child) {
 	display: grid;
 	gap: 8px;

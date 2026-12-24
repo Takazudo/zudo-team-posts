@@ -54,6 +54,11 @@ async function check(name, text) {
 				await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
 				"no sideways scrolling",
 			);
+			assert.equal(
+				await page.locator("#copy").evaluate((form) => getComputedStyle(form).display),
+				"none",
+				"the form without fields takes no room",
+			);
 			const gaps = await page.evaluate(() =>
 				[...document.querySelectorAll("main h2:has(~ .box)")].map((heading) => {
 					let box = heading;

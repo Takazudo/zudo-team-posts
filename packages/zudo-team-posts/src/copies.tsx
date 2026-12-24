@@ -55,6 +55,7 @@ export function CopiesBox({ status, ready }: { status: Copies; ready: boolean })
 	return (
 		<>
 			<h2>Saved versions</h2>
+			<form id="copy" method="post" action="/?view=team" hidden />
 			<section class="box" id="copies">
 				<div class="line">
 					<div>
@@ -80,7 +81,6 @@ export function CopiesBox({ status, ready }: { status: Copies; ready: boolean })
 						</button>
 					)}
 				</div>
-				<form id="copy" method="post" action="/?view=team" hidden />
 			</section>
 		</>
 	);
