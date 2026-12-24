@@ -37,10 +37,12 @@ const tables = {
 	tp_codes: "gone",
 	tp_collections: "gone",
 	tp_comments: "id",
+	tp_commits: "none",
 	tp_companions: "id",
 	tp_connections: "gone",
 	tp_draft_requests: "gone",
 	tp_drafts: "id",
+	tp_editor_changes: "id",
 	tp_editors: "gone",
 	tp_erasing: "none",
 	tp_git_intents: "none",
@@ -59,6 +61,7 @@ const tables = {
 	tp_public_site: "none",
 	tp_publications: "id",
 	tp_references: "none",
+	tp_repositories: "none",
 	tp_requests: "gone",
 	tp_saves: "id",
 	tp_sharing: "id",
@@ -161,12 +164,14 @@ async function setup(t) {
 	posts.shared = await write(undefined, "Together", "First lines");
 	await save(posts.shared);
 	const mine = memberArticles(env, request("member"));
-	const { version } = await mine.editors(posts.shared);
-	await mine.share(posts.shared, ids.editor, true, version);
+	const { sharing } = await mine.editors(posts.shared);
+	await mine.share(posts.shared, ids.editor, true, sharing);
+	// As it was noted before migration 0017.
+	await run("INSERT INTO tp_sharing VALUES(?,1,?,?,1)", posts.shared, me, ids.editor);
 	// Somebody else's post that uses one of my pictures.
 	const kits = memberArticles(env, request("admin"));
 	const harbour = await kits.editors(posts.harbour);
-	await kits.share(posts.harbour, me, true, harbour.version);
+	await kits.share(posts.harbour, me, true, harbour.sharing);
 	await write(posts.harbour, "A fold through the harbour", `![Lent](asset:${pictures.lent})`);
 	await save(posts.harbour);
 	await write(posts.harbour, "A fold through the harbour", `![New](asset:${pictures.autosaved})`);
@@ -186,6 +191,16 @@ async function setup(t) {
 			repository,
 			1,
 			me,
+		);
+		// The app copies posts on its own; `retry` keeps it away from these two.
+		await run(
+			`INSERT INTO tp_repositories(post,repository_key,generation,copied,head,checked,retry) VALUES(?,?,2,1,'${"a".repeat(40)}',1,9e15)`,
+			id,
+			repository,
+		);
+		await run(
+			`INSERT INTO tp_commits VALUES(?,1,'${"a".repeat(40)}','${"0".repeat(64)}','Add','[]',1)`,
+			id,
 		);
 		await run(
 			`INSERT INTO tp_git_intents(operation_id,post,version,repository_key,generation,sequence,ownership_scope,aggregate_id,
@@ -275,7 +290,7 @@ for (const choice of ["keep", "delete"])
 		const page = await s.read("/account", "member");
 		assert.match(page, /Your 3 published posts and 1 shared draft</);
 		assert.match(page, /1 is shared with co-editors, who lose it too/);
-		assert.match(page, /sign-in, 2 drafts, stars[^<]*Git copies of posts nobody else edits/);
+		assert.match(page, /sign-in, 2 drafts, stars, collections and connected apps\./);
 
 		const response = await s.goodbye({ posts: choice });
 		assert.equal(response.status, 303);
@@ -322,15 +337,47 @@ for (const choice of ["keep", "delete"])
 			files,
 		);
 		const repositories = (
-			await db.prepare("SELECT name FROM tp_trash ORDER BY name").all()
+			await db
+				.prepare(
+					"SELECT name FROM tp_trash WHERE substr(name,1,35) IN ('" +
+						["0", "1"].map((x) => "tp-" + x.repeat(32)).join("','") +
+						"') ORDER BY name",
+				)
+				.all()
 		).results.map((row) => row.name);
 		const zeros = "tp-" + "0".repeat(32),
 			ones = "tp-" + "1".repeat(32);
 		assert.deepEqual(repositories, [
 			zeros + "/0",
 			zeros + "/1",
-			...(kept ? [] : [ones + "/0", ones + "/1"]),
+			zeros + "/2",
+			...(kept ? [] : [ones + "/0", ones + "/1", ones + "/2"]),
 		]);
+		assert.equal(
+			await db
+				.prepare(
+					"SELECT count(*) n FROM tp_repositories JOIN tp_trash ON name=repository_key||'/'||generation",
+				)
+				.first("n"),
+			0,
+			"no repository in use is deleted",
+		);
+		const copies =
+			"SELECT repository_key,generation,copied,tp_repositories.head FROM tp_repositories JOIN tp_posts ON id=post WHERE owner=? ORDER BY repository_key LIMIT 2";
+		assert.deepEqual(
+			(await db.prepare(copies).bind(me).all()).results,
+			kept
+				? [
+						{ repository_key: zeros, generation: 3, copied: 0, head: null },
+						{ repository_key: ones, generation: 2, copied: 1, head: "a".repeat(40) },
+					]
+				: [],
+			"what stays of a shortened post goes to a new repository",
+		);
+		assert.equal(
+			await db.prepare("SELECT count(*) n FROM tp_commits WHERE message='Add'").first("n"),
+			kept ? 1 : 0,
+		);
 
 		// Nobody can use what the member had or sent.
 		assert.equal((await s.get("/", "member")).status, 200);

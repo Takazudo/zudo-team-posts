@@ -20,7 +20,7 @@ REST and MCP clients record versions outside the draft. A draft without edits fo
 
 A checkpoint has a name of 1–100 characters and optional notes of up to 1,200. If the draft equals the latest version, that version gets the name instead of a duplicate.
 
-Changing who may edit also adds a version, because sharing and content use the same revision number. The history hides those versions.
+Changing who may edit adds no version. Before migration 0017 it did, and the history hides those versions.
 
 ## Publication
 
@@ -46,24 +46,30 @@ Members are notified about comments, co-editor checkpoints and publication chang
 
 ## Git history in Cloudflare Artifacts
 
-A post's owner can have its versions copied to a private Git repository. [Setup](setup.md#optional-git-history) explains how a host turns this on. The database stays the source of truth, for these reasons:
+Every saved version is copied to a private Git repository, one per post. [Setup](setup.md#saved-versions-in-git) explains what a host needs. The database is still the source of truth: a copy that is late or wrong never affects writing, and is made again from the database.
 
-- Writing must not depend on another service being up. Copies wait in the database and are delivered in order later.
-- Permissions, publication and drafts change together with the content in one transaction. A second store would need repair whenever the two differ.
-- Artifacts limits operations, repository size and the number of repositories, and an active team can reach them. Installations that don't use it need no extra binding.
+**What becomes a commit.** One commit per version, whether it was saved, published or written by a client. Versions with the same text share a commit. Autosaves, restores and Move to draft make none.
 
-**What becomes a commit.** One commit per version whose title, summary, topic or body changed, whether it was saved, published or written by a client. Autosaves, restores, renamed checkpoints, sharing changes and Move to draft make none.
+**What a commit holds.** `article.md` has the title, summary and topic as JSON strings between two `---` lines, followed by the text. `.zudo-artifacts/assets.json` lists the images with their checksums; the image files stay in private storage. The message is the name and notes of the checkpoint, or `Update "Title"` without a name. These lines at its end make it possible to rebuild the versions from Git:
 
-**What is never copied.** Names, emails and member ids, roles, credentials, comments, notifications, stars, collections, drafts and the name of an AI author. Image files stay in private storage; a commit lists their ids and checksums. Commit authors use an address under the reserved `.invalid` domain. It is the same for one member within a post and can't be linked to their other posts.
+| Line | Meaning |
+| --- | --- |
+| `Team-Posts-Version` | Number of the version |
+| `Team-Posts-Kind` | `save` for people, `agent` for clients |
+| `Team-Posts-Message: auto` | Nobody wrote the first line of the message |
+| `Team-Posts-Final-Newline: added` | The text had no line break at its end, and the file got one |
+| `Team-Posts-Lost-Image` | Id of an image whose file storage no longer has |
+
+**What is never copied.** Names, emails and member ids, roles, credentials, comments, notifications, stars, collections, drafts and the name of an AI author. Commit authors use an address under the reserved `.invalid` domain. It is the same for one member within a post and can't be linked to their other posts.
 
 **Who can read a repository.** Only the post's owner and current co-editors, signed in as people. A repository holds versions that were never published, so readers of the post, other administrators and AI clients are refused. Access tokens are read-only and last 15 minutes. **A clone made before someone lost access can't be recalled.**
 
-The same people can download any version as a ZIP with its images. The archive says so when an image file is missing or changed; it never leaves one out silently.
+The same people can download any copied version as a ZIP with its images. The archive says so when an image file is missing or changed; it never leaves one out silently.
 
-**When delivery is uncertain.** A push without an answer is never simply sent again. The remote is read first, and only a push that is proven absent is repeated. If the remote holds anything unexpected, delivery stops and nothing is overwritten.
+**When a push gets no answer.** The database notes the commit before it is sent, and the same version always gives the same commit. Sending it again is therefore safe: a commit that did arrive is found and not added twice.
 
-**What is kept.** Pausing, moving a post to draft or revoking a member deletes no repository, and nothing here prunes one. When a member deletes their account, the repositories of deleted posts and of posts nobody else edits are deleted with it.
+**When a repository holds something unexpected**, because somebody else wrote to it or the database was restored to an earlier point, nothing is overwritten. The post gets a new repository with all its versions, and the old one stays as it is.
 
-Pushes run inside the Worker. A container would add a requirement and a standing cost for every host, and each push is only a few text files. Reconsider it only if a measured Worker limit blocks delivery.
+**What is kept.** Moving a post to draft or revoking a member deletes no repository. When a member deletes their account, the repositories of deleted posts and of posts nobody else edits are deleted with it.
 
 An image that only a working draft or an autosave uses can still be deleted on the Assets page. A restored autosave may then show a missing image. Images used by any version can't be deleted.

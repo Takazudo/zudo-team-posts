@@ -40,17 +40,12 @@ function prepare(action) {
 			["ready", "ready"],
 			["account", "account"],
 		]) {
-			const page = readFileSync("pages/" + file + ".tsx", "utf8");
-			// The home route may be the documented Git history variant.
-			const accepted = [routeSource(key)];
-			if (key === "home") accepted.push(routeSource(key, { gitHistory: true }));
-			if (!accepted.includes(page))
+			if (readFileSync("pages/" + file + ".tsx", "utf8") !== routeSource(key))
 				throw Error(
 					"Review route changes for " + file + ".tsx. No files changed.",
 				);
 		}
-		const git = lstatSync("pages/git.tsx", { throwIfNoEntry: false });
-		if (git && readFileSync("pages/git.tsx", "utf8") !== gitRouteSource)
+		if (readFileSync("pages/git.tsx", "utf8") !== gitRouteSource)
 			throw Error("Review route changes for git.tsx. No files changed.");
 	} else if (action === "setup") {
 		const old = lstatSync(".dev.vars", { throwIfNoEntry: false });
@@ -84,12 +79,20 @@ export async function worker(displayCodes = false, clients) {
 		? {
 				DB: "d1",
 				MEDIA: "r2",
+				ARTIFACTS: "artifacts",
+				ARTIFACTS_NAMESPACE: "text",
 				SITE_ASSETS: "assets",
 				SITE_GATE: "text",
 				SITE_PASSWORD: "secret",
 				SITE_GATE_LIMIT: "rate-limit",
 			}
-		: { DB: "d1", MEDIA: "r2", ASSETS: "assets" };
+		: {
+				DB: "d1",
+				MEDIA: "r2",
+				ARTIFACTS: "artifacts",
+				ARTIFACTS_NAMESPACE: "text",
+				ASSETS: "assets",
+			};
 	if (Object.keys(config.env).some((key) => !Object.hasOwn(expected, key)))
 		throw Error("Unexpected local fixture binding");
 	const info = lstatSync(".dev.vars");
@@ -116,6 +119,7 @@ export async function worker(displayCodes = false, clients) {
 				BETTER_AUTH_URL: "http://127.0.0.1:" + port,
 				BETTER_AUTH_SECRET: secret,
 				BOOTSTRAP_EMAIL: "admin@example.test",
+				ARTIFACTS_NAMESPACE: config.env.ARTIFACTS_NAMESPACE.value,
 				...(gate
 					? {
 							SITE_GATE: "password",
@@ -154,6 +158,10 @@ export async function worker(displayCodes = false, clients) {
 			})),
 			d1Databases: ["DB"],
 			r2Buckets: ["MEDIA"],
+			// Repositories in .local/state, made by the Git on this computer.
+			artifacts: {
+				ARTIFACTS: { namespace: config.env.ARTIFACTS.namespace },
+			},
 			...(gate
 				? {
 						ratelimits: {
@@ -179,7 +187,8 @@ export async function worker(displayCodes = false, clients) {
 			await mf.ready;
 			return mf;
 		} catch (error) {
-			await mf.dispose();
+			// Fails with the same error when the start failed.
+			await mf.dispose().catch(() => {});
 			if (error?.code !== "ERR_ADDRESS_IN_USE" || attempt === 7) throw error;
 		}
 	}

@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 import {
+	gitRouteSource,
 	protocolSource,
 	routeSource,
 } from "../../packages/zudo-team-posts/dist/routes.js";
@@ -43,8 +44,17 @@ const target = validate(
 const disabled = target.mailMode === "disabled";
 mkdirSync(".local", { recursive: true, mode: 0o700 });
 const root = mkdtempSync(".local/isolated-");
-const { app, mail, origin, database, bucket, bootstrap, sender, recipient } =
-	target;
+const {
+	app,
+	mail,
+	origin,
+	database,
+	bucket,
+	artifacts,
+	bootstrap,
+	sender,
+	recipient,
+} = target;
 for (const [kind, values] of Object.entries({
 	mail: disabled
 		? { mail, disabled }
@@ -55,6 +65,7 @@ for (const [kind, values] of Object.entries({
 		origin,
 		database,
 		bucket,
+		artifacts,
 		bootstrap,
 		disabled,
 		googleSignIn: target.googleSignIn,
@@ -119,6 +130,7 @@ for (const [kind, values] of Object.entries({
 				`${cwd}/pages/${route === "home" ? "index" : route}.tsx`,
 				routeSource(route),
 			);
+		writeFileSync(`${cwd}/pages/git.tsx`, gitRouteSource);
 		run(
 			"zfb",
 			"css",

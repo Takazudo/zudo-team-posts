@@ -28,7 +28,7 @@ Keep these under version control: the package manifest and lockfile, pnpm-worksp
 Never commit these:
 
 - `.dev.vars` holds BETTER_AUTH_SECRET, which `setup:local` creates. Changing it signs everyone out.
-- `.local/state` holds the local database and images.
+- `.local/state` holds the local database, images and Git repositories.
 
 ## Change the look and the pages
 
@@ -45,7 +45,7 @@ Replace branding in app.css. For custom rendering, supply HostViews from binding
 5. Run `npm run db:migrate:local` twice. The second run must change nothing.
 6. Repeat type checking, build and preview. If anything fails, restore the backup.
 
-`npm run db:rollback:local` is only for a disposable local preview, with the Worker stopped and a backup you have checked. It reverses every migration and erases everything: articles, drafts, history, comments, notifications, Git delivery records, connections, accounts, invitations, audit history and sessions. Never run the full rollback on hosted data.
+`npm run db:rollback:local` is only for a disposable local preview, with the Worker stopped and a backup you have checked. It reverses every migration and erases everything: articles, drafts, history, comments, notifications, records of the Git copies, connections, accounts, invitations, audit history and sessions. Never run the full rollback on hosted data.
 
 ## Connect apps
 
@@ -59,7 +59,7 @@ Register each integration separately. See the [protocol guide](https://github.co
 
 ## Put it online
 
-No deployment script is included, and DB, MEDIA and ASSETS here are local placeholders. Follow the [Cloudflare setup](https://github.com/Takazudo/zudo-team-posts/blob/main/docs/cloudflare.md). Staging and production each need their own database, storage, address, signing secret, first administrator and private MAIL service. Never copy local configuration, cookies or data to them.
+No deployment script is included, and DB, MEDIA, ARTIFACTS and ASSETS here are local placeholders. Follow the [Cloudflare setup](https://github.com/Takazudo/zudo-team-posts/blob/main/docs/cloudflare.md). Staging and production each need their own database, storage, Artifacts namespace, address, signing secret, first administrator and private MAIL service. Never copy local configuration, cookies or data to them.
 
 ## Public reading
 

@@ -575,7 +575,7 @@ try {
 	await synced(page);
 	await agent.save(
 		{ body: "X\nA\nbody\nZ", title: "Agent title" },
-		{ id: shared.id, key: "agent", expected: 2, publish: false },
+		{ id: shared.id, key: "agent", expected: 1, publish: false },
 	);
 	await page.click("#save");
 	await page.fill("#checkpoint-name", "After agent");

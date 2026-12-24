@@ -1,8 +1,10 @@
 import {getCloudflareContext} from "@takazudo/zfb-adapter-cloudflare"
 import type {PageContext} from "@takazudo/zfb/content"
-import {handle,type Bindings} from "@takazudo/zudo-team-posts/server"
+import {handle} from "@takazudo/zudo-team-posts/server"
+import {afterGitWrites,type GitHistoryBindings} from "@takazudo/zudo-team-posts/delivery"
 
 export const prerender = false;
-export default function Page(_: unknown,{request}:PageContext){
- return handle(request,getCloudflareContext<Bindings>().env,"home")
+export default async function Page(_: unknown,{request}:PageContext){
+ const {env,ctx}=getCloudflareContext<GitHistoryBindings>()
+ return afterGitWrites(request,await handle(request,env,"home"),env,ctx)
 }

@@ -4,7 +4,7 @@ Apply the migrations in the order of the list that `@takazudo/zudo-team-posts/mi
 
 `GET /ready` answers 204 when every listed migration is registered with its checksum and the identity, configuration and media checks pass. Otherwise it answers an empty 503. Keep a deployment out of service until then.
 
-The down migrations destroy article data and leave the R2 objects. Migration 0008 adds drafts, checkpoints, comments and notifications; 0009 adds Git history capture and makes saved versions immutable. Both are explained in [editing history](history.md). Saving never sends mail, Slack messages or anything else.
+The down migrations destroy article data and leave the R2 objects. Migration 0008 adds drafts, checkpoints, comments and notifications; 0009 makes saved versions immutable; 0017 adds the Git copies of every version. They are explained in [editing history](history.md). Saving never sends mail, Slack messages or anything else.
 
 ## Member services
 

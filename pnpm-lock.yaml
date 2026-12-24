@@ -231,8 +231,8 @@ importers:
         specifier: 10.1.0
         version: 10.1.0(@takazudo/zfb@10.1.0)
       '@takazudo/zudo-artifacts-store':
-        specifier: 0.1.1
-        version: 0.1.1
+        specifier: 0.2.0
+        version: 0.2.0
       '@takazudo/zudo-doc':
         specifier: 19.2.0
         version: 19.2.0(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb-md-wasm@10.1.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@types/node@26.6.12)(diff@9.0.0)(zod@4.6.6)
@@ -296,8 +296,8 @@ importers:
         specifier: 10.1.0
         version: 10.1.0
       '@takazudo/zudo-artifacts-store':
-        specifier: ^0.1.0
-        version: 0.1.1
+        specifier: 0.2.0
+        version: 0.2.0
       better-auth:
         specifier: 1.7.31
         version: 1.7.31
@@ -1377,8 +1377,8 @@ packages:
     engines: {node: '>=24.0.0', pnpm: '>=10.0.0'}
     hasBin: true
 
-  '@takazudo/zudo-artifacts-store@0.1.1':
-    resolution: {integrity: sha512-Jj87zYa/as6LBv0NjDW1g8U3Q/qanG4oM0vTmImz0UdEXmIc1Ya2iS9gQtp0UnbF+wPE+JvdwokYgiNPoQtkGw==}
+  '@takazudo/zudo-artifacts-store@0.2.0':
+    resolution: {integrity: sha512-LfChupZ3AbGWIGTUoyy5b0DdOVgfBvFYC0713BMUBqPWpDuIK7hIKhunmntRDTGYNTLelEl/UkspodsnZi56fg==}
     engines: {node: '>=22.12.0'}
 
   '@takazudo/zudo-doc@19.2.0':
@@ -3198,7 +3198,7 @@ snapshots:
       '@takazudo/zfb-linux-x64-gnu': 10.1.0
       '@takazudo/zfb-win32-x64-msvc': 10.1.0
 
-  '@takazudo/zudo-artifacts-store@0.1.1': {}
+  '@takazudo/zudo-artifacts-store@0.2.0': {}
 
   '@takazudo/zudo-doc@19.2.0(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb-md-wasm@10.1.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@types/node@26.6.12)(diff@9.0.0)(zod@4.6.6)':
     dependencies:

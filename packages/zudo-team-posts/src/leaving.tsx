@@ -9,6 +9,7 @@ import {
 	stuck,
 } from "./administration.js";
 import type { Bindings } from "./auth.js";
+import { startAgain } from "./githistory.js";
 import { report } from "./report.js";
 import { formerMember, StudioMark } from "./studio.js";
 
@@ -23,8 +24,6 @@ export interface Leaving {
 	shared: number;
 	/** Drafts nobody else can open. They always go. */
 	drafts: number;
-	/** Git copies that only this member could open. They always go. */
-	copies: number;
 }
 /** Whether somebody else can edit the post `p`. */
 const coEdited = `EXISTS(SELECT 1 FROM tp_editors e JOIN tp_members m ON m.id=e.member
@@ -37,8 +36,8 @@ export async function leaving(
 		`SELECT u.email,EXISTS(SELECT 1 FROM tp_trash WHERE kind='picture') trash,
  count(CASE WHEN live THEN 1 END) published,
  count(CASE WHEN co AND NOT live THEN 1 END) sharedDrafts,count(CASE WHEN co THEN 1 END) shared,
- count(CASE WHEN NOT co AND NOT live THEN 1 END) drafts,count(CASE WHEN NOT co AND git THEN 1 END) copies
- FROM user u LEFT JOIN (SELECT p.owner,p.published IS NOT NULL live,EXISTS(SELECT 1 FROM tp_git_repos WHERE post=p.id) git,${coEdited} co FROM tp_posts p WHERE p.owner=?1) p ON p.owner=u.id
+ count(CASE WHEN NOT co AND NOT live THEN 1 END) drafts
+ FROM user u LEFT JOIN (SELECT p.owner,p.published IS NOT NULL live,${coEdited} co FROM tp_posts p WHERE p.owner=?1) p ON p.owner=u.id
  WHERE u.id=?1 GROUP BY u.id`,
 	)
 		.bind(member)
@@ -62,7 +61,8 @@ const touched = "(SELECT post FROM tp_erasing)";
 const mine = "(SELECT email FROM user WHERE id=?1)";
 /** Lists every generation of the Git repositories of the posts that a deletion touches. */
 export const repositoriesToTrash = `WITH RECURSIVE every(key,generation) AS (
- SELECT repository_key,generation FROM tp_git_repos WHERE post IN ${touched}
+ SELECT repository_key,max(generation) FROM (SELECT post,repository_key,generation FROM tp_repositories
+  UNION ALL SELECT post,repository_key,generation FROM tp_git_repos) WHERE post IN ${touched} GROUP BY repository_key
  UNION ALL SELECT key,generation-1 FROM every WHERE generation>0)
  INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'repository',key||'/'||generation FROM every`;
 /**
@@ -87,10 +87,15 @@ const steps = [
 	"DELETE FROM tp_collections WHERE owner=?1",
 	`DELETE FROM tp_editors WHERE member=?1 OR post IN ${gone}`,
 	`DELETE FROM tp_sharing WHERE post IN ${gone}`,
+	`DELETE FROM tp_editor_changes WHERE post IN ${gone}`,
 	repositoriesToTrash,
-	`DELETE FROM tp_git_tokens WHERE member=?1 OR repository_key IN (SELECT repository_key FROM tp_git_repos WHERE post IN ${touched})`,
+	`DELETE FROM tp_git_tokens WHERE member=?1 OR repository_key IN (SELECT repository_key FROM tp_repositories WHERE post IN ${touched})`,
 	`DELETE FROM tp_git_intents WHERE post IN ${touched}`,
 	`DELETE FROM tp_git_repos WHERE post IN ${touched}`,
+	`DELETE FROM tp_commits WHERE post IN ${touched}`,
+	`DELETE FROM tp_repositories WHERE post IN ${gone}`,
+	// What stays of a shortened post goes to a new repository. A push that still runs loses its lease.
+	`UPDATE tp_repositories SET ${startAgain},lease=NULL,leased=NULL WHERE post IN ${touched}`,
 	`DELETE FROM tp_versions WHERE seq IN (${versions})`,
 	`UPDATE tp_posts SET head=published WHERE id IN (SELECT post FROM tp_erasing WHERE whole=0)`,
 	`DELETE FROM tp_posts WHERE id IN ${gone}`,
@@ -227,7 +232,7 @@ export function TypeToConfirm({
 	);
 }
 function LeaveDialog({ me, facts }: { me: string; facts: Leaving }) {
-	const { published, sharedDrafts, shared, drafts, copies, email } = facts;
+	const { published, sharedDrafts, shared, drafts, email } = facts;
 	const posts = [
 		published && count(published, "published post"),
 		sharedDrafts && count(sharedDrafts, "shared draft"),
@@ -277,7 +282,7 @@ function LeaveDialog({ me, facts }: { me: string; facts: Leaving }) {
 							<dd>
 								Your name, email, sign-in,{" "}
 								{!!drafts && count(drafts, "draft") + ", "}stars, collections
-								{copies ? ", connected apps and the Git copies of posts nobody else edits." : " and connected apps."}
+								and connected apps.
 							</dd>
 						</div>
 						<div>
