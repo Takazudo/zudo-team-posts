@@ -184,8 +184,7 @@ export function agentArticles(env: Bindings, resolve: ResolveGrant) {
 		async (permission) => {
 			const grant = await resolve();
 			if (
-				!grant ||
-				!grant.client ||
+				!grant?.client ||
 				!(grant.expiresAt > Date.now()) ||
 				permission === "personal" ||
 				!grant.scopes.includes(permission)
