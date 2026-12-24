@@ -221,9 +221,14 @@ try {
 		mina.getByRole("button", { name: "Save to 夜の校正 proofs" }),
 	);
 	// The message has the focus and is not hidden under the header.
-	const message = mina.locator("#reader\\:saved");
-	assert.equal(await message.innerText(), "Saved to “夜の校正 proofs”.");
-	assert.ok(await message.evaluate((node) => node === document.activeElement));
+	const told = async (message) => {
+		// Browsers go to the fragment of an address with their first frame.
+		await mina.waitForFunction(
+			() => document.activeElement?.id === "reader:saved",
+		);
+		assert.equal(await mina.locator(":focus").innerText(), message);
+	};
+	await told("Saved to “夜の校正 proofs”.");
 	const clear = () =>
 		mina.evaluate(
 			() =>
@@ -244,7 +249,7 @@ try {
 			.locator("details:has(#save) form", { hasText: "夜の校正 proofs" })
 			.getByRole("button", { name: "Remove" }),
 	);
-	assert.equal(await message.innerText(), "Removed from “夜の校正 proofs”.");
+	await told("Removed from “夜の校正 proofs”.");
 	await mina.goto(`${origin}/?view=collection&id=${privateId}`);
 	assert.match(await text(mina), /No posts found\./);
 
@@ -255,7 +260,7 @@ try {
 	await inside.locator("summary").click();
 	await inside.getByLabel("Collection name").fill("Reading for the train");
 	await submit(mina, inside.getByRole("button", { name: "Create" }));
-	assert.equal(await message.innerText(), "Saved to “Reading for the train”.");
+	await told("Saved to “Reading for the train”.");
 	assert.ok(await clear());
 	await mina
 		.getByRole("heading", { level: 1, name: "A fold through the harbour" })

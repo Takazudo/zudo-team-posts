@@ -651,7 +651,9 @@ export async function articlePage(
 			}));
 			const changed = collections.find((c) => c.id === params.get("save"));
 			const shown = !!state?.shown;
-			const discussion = !version && !!state?.live;
+			// An editor also reads the versions of a post that is not published.
+			const live = !!state?.live;
+			const discussion = !version && live;
 			const thread = discussion ? comments : [];
 			const { content, outline } = articleView(p.body);
 			return shell(
@@ -663,8 +665,11 @@ export async function articlePage(
 								Back
 							</a>
 							{!!history.length && (
-								<span class="status-tag" data-status="published">
-									Published
+								<span
+									class="status-tag"
+									data-status={live ? "published" : "draft"}
+								>
+									{live ? "Published" : "Draft"}
 								</span>
 							)}
 							<div class="push line">
@@ -680,8 +685,8 @@ export async function articlePage(
 										Edit
 									</a>
 								)}
-								{star(p)}
-								{bookmark(p)}
+								{live && star(p)}
+								{live && bookmark(p)}
 							</div>
 						</div>
 						<p class="line audience">
@@ -736,39 +741,41 @@ export async function articlePage(
 							</a>
 						)}
 					</OutlineRail>
-					<details open={params.has("save")}>
-						<summary id="save">Save to collection</summary>
-						{changed && (
-							<output id="reader:saved" class="done-note" tabindex={-1}>
-								{changed.holds ? "Saved to" : "Removed from"} “{changed.name}”.
-							</output>
-						)}
-						{collections.map((c) => (
-							<form method="post" class="keeper" data-holds={String(c.holds)}>
-								<input type="hidden" name="id" value={id} />
-								<input type="hidden" name="collection" value={c.id} />
-								<Icon name={c.shared ? "folder" : "folder-lock"} />
-								<bdi>{c.name}</bdi>
-								{c.holds && (
-									<span class="held">
-										<Icon name="accepted" />
-										Saved
-									</span>
-								)}
-								<button
-									type="submit"
-									name="action"
-									value={c.holds ? "remove" : "save"}
-									aria-label={
-										(c.holds ? "Remove from " : "Save to ") + c.name
-									}
-								>
-									{c.holds ? "Remove" : "Save"}
-								</button>
-							</form>
-						))}
-						{creation("post")}
-					</details>
+					{live && (
+						<details open={params.has("save")}>
+							<summary id="save">Save to collection</summary>
+							{changed && (
+								<output id="reader:saved" class="done-note" tabindex={-1}>
+									{changed.holds ? "Saved to" : "Removed from"} “{changed.name}”.
+								</output>
+							)}
+							{collections.map((c) => (
+								<form method="post" class="keeper" data-holds={String(c.holds)}>
+									<input type="hidden" name="id" value={id} />
+									<input type="hidden" name="collection" value={c.id} />
+									<Icon name={c.shared ? "folder" : "folder-lock"} />
+									<bdi>{c.name}</bdi>
+									{c.holds && (
+										<span class="held">
+											<Icon name="accepted" />
+											Saved
+										</span>
+									)}
+									<button
+										type="submit"
+										name="action"
+										value={c.holds ? "remove" : "save"}
+										aria-label={
+											(c.holds ? "Remove from " : "Save to ") + c.name
+										}
+									>
+										{c.holds ? "Remove" : "Save"}
+									</button>
+								</form>
+							))}
+							{creation("post")}
+						</details>
+					)}
 					{!!history.length && (
 						<details>
 							<summary>History</summary>

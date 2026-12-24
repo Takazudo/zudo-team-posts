@@ -278,4 +278,17 @@ test("a collection made inside a post holds it", async () => {
 	});
 	assert.equal(gone.status, 404);
 	assert.equal(await count(), before);
+	// Its author reads the versions, without the buttons that would be refused.
+	const version = main(
+		await read(
+			"/?view=post&id=" + posts.samples + "&revision=1",
+			cookies.member,
+		),
+	);
+	assert.match(version, /<span class="status-tag" data-status="draft">Draft</);
+	assert.doesNotMatch(
+		version,
+		/Save to collection|value="(create|save|remove|star|unstar)"/,
+	);
+	assert.match(main(await read(page, cookies.editor)), /value="unstar"|value="star"/);
 });
