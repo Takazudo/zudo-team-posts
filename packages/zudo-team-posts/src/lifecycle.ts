@@ -1,4 +1,9 @@
-import { identity, sameOrigin, type Bindings } from "./auth.js";
+import {
+	type Bindings,
+	type Identity,
+	sameOrigin,
+	viewer,
+} from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
 import { captureStatements } from "./githistory.js";
 
@@ -151,14 +156,18 @@ function count(value: unknown) {
  * Member-only editing lifecycle: shared working drafts, checkpoints, publication,
  * comments and notifications. Agents never reach these surfaces.
  */
-export function memberLifecycle(env: Bindings, request: Request) {
+export function memberLifecycle(
+	env: Bindings,
+	request: Request,
+	known?: Identity,
+) {
 	const db = env.DB;
 	const sql = (query: string, ...params: unknown[]) =>
 		db.prepare(query).bind(...params);
 	async function me(write = false) {
 		if (!sameOrigin(request, env) || (write && request.method !== "POST"))
 			deny();
-		const who = await identity(request, env);
+		const who = await viewer(request, env, known);
 		if (!who) deny();
 		return who.id;
 	}

@@ -5,7 +5,7 @@ import type { Heading } from "./content.js";
 import { Icon } from "./icons.js";
 import { FeedToolbar, type Person, Portrait, StudioMark } from "./studio.js";
 import { outlineText } from "./view.js";
-import { navigationHash } from "./writerbundle.js";
+import { navigationHash, paths } from "./writerbundle.js";
 
 type Children = Parameters<typeof FeedToolbar>[0]["children"];
 type Outline = Heading[];
@@ -16,7 +16,9 @@ type Outline = Heading[];
  */
 export const transitions =
 	'<link rel="expect" href="#reader:script" blocking="render">' +
-	'<meta name="zfb-view-transitions-enabled" content="true"><meta name="zfb-view-transitions-fallback" content="swap"><script src="/?view=navigation" integrity="' +
+	'<meta name="zfb-view-transitions-enabled" content="true"><meta name="zfb-view-transitions-fallback" content="swap"><script src="' +
+	paths.navigation.replace("&", "&amp;") +
+	'" integrity="' +
 	navigationHash +
 	'" defer data-zfb-transition-persist="tp-navigation"></script>';
 export function timestamp(recorded: number) {

@@ -5,7 +5,7 @@ import { timestamp } from "./feedview.js";
 import { Icon } from "./icons.js";
 import { flatten } from "./inbox.js";
 import { fold, searchWords, type Topics } from "./query.js";
-import { searchHash } from "./writerbundle.js";
+import { paths, searchHash } from "./writerbundle.js";
 
 const mostTopics = 8;
 
@@ -233,7 +233,7 @@ export function SearchField({
 				/>
 			</form>
 			<script
-				src="/?view=navigation&asset=search"
+				src={paths.search}
 				integrity={searchHash}
 				defer
 			/>

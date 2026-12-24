@@ -1,3 +1,13 @@
+# Unreleased
+
+A wrong address or a failed request shows a page that says what happened instead of an empty one. When the server fails, the page has a reference, and the Worker log has one line with the same reference, the route and the kind of error, without addresses, emails, codes or article text. API and MCP clients get the same answers as before.
+
+Browsers keep the app's scripts, stylesheets and font instead of loading them with every page. Their addresses change with their content, so a new version still shows at once. `/team.css` stays where it is, and hosts need no change.
+
+Pages open faster for signed-in members. A page waits for the database four to six times in a row, where the feed waited 24 times and a post 33 times.
+
+The package now lists its migrations: `import { migrations } from "@takazudo/zudo-team-posts/migrations"` gives each `id`, `up` and `down` file and `checksum` in order. A host that applies this list needs no edit when a later version adds a migration. A host with its own list keeps working and adds new entries by hand as before.
+
 # 0.14.0
 
 Invitation emails are designed, written in English or Japanese, and shown exactly before they are sent.

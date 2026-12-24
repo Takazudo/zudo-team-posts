@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { migrate, worker } from "../scripts/local.mjs";
+import { paths } from "../packages/zudo-team-posts/dist/writerbundle.js";
 
 const password = "synthetic gate passphrase";
 const html = { Accept: "text/html,application/xhtml+xml" };
@@ -249,6 +250,60 @@ test("rotation and another environment invalidate existing passes", async (t) =>
 		(await request(same.origin, "/", { cookie: local, headers: html })).status,
 		303,
 	);
+});
+
+test("fixed files are kept by the browser under the access rules of their address", async (t) => {
+	const kept = "private, max-age=31536000, immutable";
+	const { mf, origin } = await start(t, { password });
+	const gate = await enter(origin);
+	const post = (fields) =>
+		request(origin, "/account", {
+			method: "POST",
+			cookie: gate,
+			headers: { Origin: origin },
+			body: new URLSearchParams(fields),
+		});
+	await post({ action: "request", email: "admin@example.test" });
+	const session = await post({
+		action: "verify",
+		code: mf.messages.at(-1).code,
+	});
+	const member = `${gate}; ${session.headers.get("set-cookie").split(";")[0]}`;
+	const open = ["font", "navigation", "search", "typography"];
+	for (const [name, path] of Object.entries(paths)) {
+		const locked = await request(origin, path);
+		assert.equal(locked.status, 401, name);
+		closed(locked);
+		const guest = await request(origin, path, { cookie: gate });
+		assert.equal(guest.status, open.includes(name) ? 200 : 401, name);
+		if (!open.includes(name)) closed(guest);
+		const own = await request(origin, path, { cookie: member });
+		assert.equal(own.headers.get("cache-control"), kept, name);
+		assert.equal(own.headers.get("vary"), null, name);
+		const content = await own.text();
+		for (const old of [path.replace(/v=.*/, "v=old"), path.split("&v=")[0]]) {
+			const current = await request(origin, old, { cookie: member });
+			assert.equal(current.headers.get("cache-control"), "private, no-store");
+			assert.equal(await current.text(), content, old);
+		}
+	}
+	const link = async (init) =>
+		/<link rel="stylesheet" href="([^"]*(?:stylesheet|team\.css)[^"]*)"/
+			.exec(await (await request(origin, "/account", init)).text())[1]
+			.replace("&amp;", "&");
+	const style = await link({ cookie: gate, headers: html });
+	assert.match(style, /^\/\?view=stylesheet&v=[a-f0-9]{16}$/);
+	assert.equal((await request(origin, style)).status, 401);
+	const sheet = await request(origin, style, { cookie: gate });
+	assert.equal(sheet.headers.get("cache-control"), kept);
+	assert.equal(
+		await sheet.text(),
+		await (await request(origin, "/team.css")).text(),
+	);
+	// The password form is outside, so it names the file that opens without a pass.
+	assert.equal(await link({ headers: html }), "/team.css");
+	const page = await request(origin, "/", { cookie: member, headers: html });
+	closed(page);
 });
 
 test("the password grants entry only, never member or protocol rights", async (t) => {

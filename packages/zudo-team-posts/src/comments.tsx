@@ -3,14 +3,13 @@ import { Elements } from "./blocks.js";
 import {
 	commentBlocks,
 	commentLimit,
-	commentScript,
 	commentView,
 } from "./commentmarkup.js";
 import { ArticleError } from "./content.js";
 import { Icon } from "./icons.js";
 import { memberLifecycle, type Comment } from "./lifecycle.js";
 import { Portrait } from "./studio.js";
-import { commentHash } from "./writerbundle.js";
+import { commentHash, paths } from "./writerbundle.js";
 
 export function when(recorded: number) {
 	const date = new Date(recorded * 1000);
@@ -157,7 +156,7 @@ export function CommentSection({
 				</div>
 			</form>
 			<script
-				src={commentScript}
+				src={paths.comment}
 				integrity={commentHash}
 				defer
 				data-zfb-rerun=""

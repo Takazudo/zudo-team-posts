@@ -13,8 +13,7 @@ The runtime package (`packages/zudo-team-posts`), its initializer (`packages/cre
 
 ## Things that are easy to get wrong
 
-- A released migration file never changes, because installations compare its checksum. Add a new numbered up and down pair. `0004` was never used; leave the gap.
-- `git grep` the number of the newest migration to find every place that lists it.
+- A released migration file never changes, because installations compare its checksum. Add a new numbered up and down pair and its entry in `packages/zudo-team-posts/src/migrations.ts`, the only list. `0004` was never used; leave the gap.
 - A new `tests/*.test.mjs` runs by itself. A new browser suite must be added to a `browser:*` script in `package.json`.
 - Every job in `verify.yml` belongs in the `needs` of `foundation`, which is the required check.
 - `foundation`, `initializer` and `pair` are names that branch protection and the release scripts look for.

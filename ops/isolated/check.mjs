@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { fixture, validate, firstInstall } from "./target.mjs";
+import { migrations } from "../../packages/zudo-team-posts/src/migrations.ts";
 import { plan, ledger } from "./ledger.mjs";
 
 const disabled = process.argv[3] === "--fixture-qa";
@@ -418,7 +419,7 @@ try {
 	const installed = await rows();
 	assert.deepEqual(
 		installed.map((row) => row.id),
-		["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013"],
+		migrations.map(({ id }) => id),
 	);
 	assert.equal(
 		installed[2].checksum,

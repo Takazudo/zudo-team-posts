@@ -18,6 +18,7 @@
 		".": "./dist/index.js",
 		"./server": "./dist/server.js",
 		"./routes": "./dist/routes.js",
+		"./migrations": "./dist/migrations.js",
 		"./migrations/*": "./migrations/*",
 		"./panel.css": "./panel.css",
 		"./team-fonts/*": "./team-fonts/*",

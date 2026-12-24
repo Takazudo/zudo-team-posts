@@ -292,7 +292,7 @@ async function released() {
 			if (route.request().resourceType() !== "fetch") return route.continue();
 			const response = await route.fetch();
 			const body = (await response.text()).replace(
-				/(asset=comment" integrity="sha256-)[^"]+/,
+				/(asset=comment[^"]*" integrity="sha256-)[^"]+/,
 				"$1newer",
 			);
 			await route.fulfill({ response, body });

@@ -1,7 +1,10 @@
+import { readable } from "./failure.js";
+import { failed, report } from "./report.js";
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { invitationPath, invitations } from "./invitations.js";
 import { memberFrame, pagePolicy } from "./shell.js";
-import { navigationCode, preferenceHash, searchCode } from "./writerbundle.js";
+import { isKept, script, styleAsset, typographyLink } from "./assets.js";
+import { navigationCode, paths, preferenceHash, searchCode } from "./writerbundle.js";
 
 export {
 	FakeNotifications,
@@ -61,6 +64,7 @@ import {
 	redeem,
 	sameOrigin,
 	validEmail,
+	viewer,
 } from "./auth.js";
 import { invitationLanguage, maskedCode, requestLanguage } from "./mail.js";
 import { invitationMails, mailDocument } from "./mailview.js";
@@ -96,7 +100,7 @@ const html = (body: string, status = 200) =>
 	new Response(
 		body.replace(
 			"</head>",
-			'<link rel="stylesheet" href="/?view=typography"></head>',
+			typographyLink + "</head>",
 		),
 		{
 			status,
@@ -128,9 +132,18 @@ export async function withMember(
 	required: "member" | "admin",
 	load: (member: Identity) => Promise<Response>,
 ) {
+	return asMember(request, env, required, load);
+}
+async function asMember(
+	request: Request,
+	env: Bindings,
+	required: "member" | "admin",
+	load: (member: Identity) => Promise<Response>,
+	known?: Identity,
+) {
 	try {
 		if (!sameOrigin(request, env)) return reply(403);
-		const me = await identity(request, env);
+		const me = await viewer(request, env, known);
 		if (!me) {
 			if (
 				request.method === "GET" &&
@@ -150,12 +163,13 @@ export async function withMember(
 		const result = new Response(response.body, response);
 		const policy = response.headers.get("Content-Security-Policy");
 		for (const [name, value] of Object.entries(headers))
-			result.headers.set(name, value);
+			if (!isKept(response) || !["Cache-Control", "Vary"].includes(name))
+				result.headers.set(name, value);
 		// A page in the member frame brings the policy for its own scripts.
 		if (policy) result.headers.set("Content-Security-Policy", policy);
 		return result;
-	} catch {
-		return reply(503);
+	} catch (error) {
+		return failed(request, error, reply(503));
 	}
 }
 export function withoutBody(response: Response) {
@@ -182,21 +196,6 @@ async function renderAccount(
 ) {
 	const url = new URL(request.url);
 	const me = error === "code" ? null : await identity(request, env);
-	const list =
-		me?.role === "admin" &&
-		request.method === "GET" &&
-		url.searchParams.get("section") === "invitations"
-			? await invitations(env.DB, url, me.id)
-			: undefined;
-	const members =
-		me?.role === "admin" && !list && status < 409
-			? (
-					await env.DB.prepare(
-						"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
-					).all<MemberRow>()
-				).results
-			: [];
-
 	const custom =
 		views.account && views.account !== teamViews.account
 			? views.account
@@ -206,11 +205,33 @@ async function renderAccount(
 		/(?:^|;\s*)tp-invitation=(accepted|cancelled)(?:;|$)/.exec(
 			request.headers.get("Cookie") ?? "",
 		)?.[1];
+	const admin = me?.role === "admin" ? me : undefined;
+	const listing =
+		request.method === "GET" &&
+		url.searchParams.get("section") === "invitations";
+	const [list, members, mails, google, frame] = await Promise.all([
+		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
+		admin && !listing && status < 409
+			? env.DB.prepare(
+					"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
+				)
+					.all<MemberRow>()
+					.then(({ results }) => results)
+			: [],
+		admin ? invitationMails(request, env, admin) : undefined,
+		googleEnabled(env) ? googleStatus(env, me) : undefined,
+		me && !custom
+			? memberFrame(request, env, me, "account").catch((error) => {
+					report(request, error);
+					return undefined;
+				})
+			: undefined,
+	]);
 	const props: AccountProps = {
 		viewer: me,
-		...(googleEnabled(env)
+		...(google
 			? {
-					google: await googleStatus(env, me),
+					google,
 					googleError: url.searchParams.get("google") === "failed",
 				}
 			: {}),
@@ -219,10 +240,7 @@ async function renderAccount(
 		siteGate: siteGateEnabled(env),
 		sent: !me && !error && url.searchParams.has("sent"),
 		invitations: list,
-		mails:
-			me?.role === "admin"
-				? await invitationMails(request, env, me)
-				: undefined,
+		mails,
 		invitationCancelled: me?.role === "admin" && notice === "cancelled",
 		invitationAccepted: me?.role === "admin" && notice === "accepted",
 		feedback: error
@@ -238,10 +256,6 @@ async function renderAccount(
 				}
 			: null,
 	};
-	const frame =
-		me && !custom
-			? await memberFrame(request, env, me, "account").catch(() => undefined)
-			: undefined;
 	let response =
 		me && frame
 			? frame.render(accountSettings(props, me), { status })
@@ -474,7 +488,7 @@ export async function handle(
 	views: Partial<TeamViews> = teamViews,
 ): Promise<Response> {
 	return siteGate(request, env, async () =>
-		browserTheme(await route_(request, env, route, views)),
+		browserTheme(await route_(request, env, route, views), env),
 	);
 }
 async function route_(
@@ -488,6 +502,14 @@ async function route_(
 		return withoutBody(
 			await route_(new Request(request, { method: "GET" }), env, route, views),
 		);
+	return readable(request, await answer(request, env, route, views));
+}
+async function answer(
+	request: Request,
+	env: Bindings,
+	route: "home" | "ready" | "account",
+	views: Partial<TeamViews>,
+): Promise<Response> {
 	try {
 		if (route === "ready") {
 			if (request.method !== "GET") return reply(405);
@@ -498,9 +520,11 @@ async function route_(
 		if (route !== "home") return reply(404);
 		const url = new URL(request.url);
 		let view = url.searchParams.get("view");
+		let known: Identity | undefined;
 		const feedHome = !views.home || views.home === teamViews.home;
 		if (view === null && request.method === "GET" && feedHome) {
-			if (await identity(request, env)) {
+			known = (await identity(request, env)) ?? undefined;
+			if (known) {
 				view = "feed";
 				url.searchParams.set("view", view);
 				request = new Request(url, request);
@@ -517,28 +541,26 @@ async function route_(
 			}
 		}
 		if ((view === "typography" || view === "font") && request.method === "GET")
-			return typeAsset(view);
+			return typeAsset(request, view);
+		if (view === "stylesheet" && request.method === "GET")
+			return await styleAsset(request, env);
 		// The same fixed bundle for members and guests; it holds no team data.
 		if (view === "navigation" && request.method === "GET")
-			return new Response(
-				url.searchParams.get("asset") === "search"
-					? searchCode
-					: navigationCode,
-				{
-					headers: {
-						...headers,
-						"Content-Type": "text/javascript; charset=utf-8",
-					},
-				},
-			);
+			return url.searchParams.get("asset") === "search"
+				? script(request, paths.search, searchCode)
+				: script(request, paths.navigation, navigationCode);
 		if (view !== null) {
 			if (!["GET", "POST"].includes(request.method)) return reply(405);
 			const required =
 				view === "public" || view === "team" || view === "slack"
 					? "admin"
 					: "member";
-			return await withMember(request, env, required, (me) =>
-				articlePage(request, env, me),
+			return await asMember(
+				request,
+				env,
+				required,
+				(me) => articlePage(request, env, me),
+				known,
 			);
 		}
 		if (request.method !== "GET") return reply(405);
@@ -549,8 +571,8 @@ async function route_(
 					: documentHtml(me.name),
 			),
 		);
-	} catch {
-		return reply(503);
+	} catch (error) {
+		return failed(request, error, reply(503));
 	}
 }
 

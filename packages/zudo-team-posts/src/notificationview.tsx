@@ -1,7 +1,7 @@
 import type { Bindings, Identity } from "./auth.js";
 import { Icon } from "./icons.js";
 import { channels, notificationPreview, type Policy } from "./notifications.js";
-import { type Frame, problemPage } from "./shell.js";
+import { type PendingFrame, problemPage } from "./shell.js";
 import { StudioMark } from "./studio.js";
 
 function SlackMark() {
@@ -40,7 +40,7 @@ export async function notificationSettings(
 	env: Bindings,
 	me: Identity,
 	team: boolean,
-	shell: Frame,
+	shell: PendingFrame,
 ) {
 	const reject = (status: number, message?: string) =>
 		problemPage(

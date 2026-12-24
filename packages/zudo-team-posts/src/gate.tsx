@@ -1,3 +1,4 @@
+import { isKept } from "./assets.js";
 import { page } from "./account.js";
 import { StudioMark } from "./studio.js";
 
@@ -258,6 +259,7 @@ async function login(request: Request, env: SiteGateBindings, url: URL) {
 	});
 }
 function privatize(response: Response) {
+	if (isKept(response)) return response;
 	const result = new Response(response.body, response);
 	result.headers.set("Cache-Control", "private, no-store");
 	const vary = (result.headers.get("Vary") ?? "")

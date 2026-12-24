@@ -1,4 +1,9 @@
-import { type Bindings, identity, sameOrigin } from "./auth.js";
+import {
+	type Bindings,
+	type Identity,
+	sameOrigin,
+	viewer,
+} from "./auth.js";
 import { ArticleError, check, identifier } from "./content.js";
 import { sha256Hex } from "./githistory.js";
 import { cleanImage, type ImageDecoder } from "./images.js";
@@ -11,13 +16,14 @@ export function memberMedia(
 	env: Bindings,
 	request: Request,
 	decoder?: ImageDecoder,
+	known?: Identity,
 ) {
 	const db = env.DB,
 		bucket = env.MEDIA as unknown as Bucket;
 	async function owner(write = false) {
 		if (!sameOrigin(request, env) || (write && request.method !== "POST"))
 			throw new ArticleError("unavailable");
-		const me = await identity(request, env);
+		const me = await viewer(request, env, known);
 		if (!me) throw new ArticleError("unavailable");
 		return me.id;
 	}
