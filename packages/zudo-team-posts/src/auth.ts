@@ -13,6 +13,7 @@ import {
 	renderMail,
 } from "./mail.js";
 import { migrations } from "./migrations.js";
+import { report } from "./report.js";
 import { betterAuth } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -302,7 +303,8 @@ export async function issueCode(
 			if (!receipt.meta.changes) return "unknown";
 		}
 		return outcome;
-	} catch {
+	} catch (error) {
+		report("a sign-in or invitation email", error);
 		return "unknown";
 	}
 }

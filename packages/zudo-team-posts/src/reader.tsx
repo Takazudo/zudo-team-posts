@@ -17,6 +17,7 @@ import { font } from "./inter.js";
 import { memberMedia } from "./media.js";
 import { notificationSettings } from "./notificationview.js";
 import { released } from "./publication.js";
+import { report } from "./report.js";
 import { publicSettings } from "./publicview.js";
 import {
 	creation,
@@ -197,7 +198,12 @@ export async function articlePage(
 	};
 	// A refusal still answers when the frame itself cannot be read.
 	const refusalFrame = async () =>
-		(await framed().catch(() => undefined))?.render;
+		(
+			await framed().catch((error) => {
+				if (!(error instanceof ArticleError)) report(request, error);
+				return undefined;
+			})
+		)?.render;
 	try {
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);

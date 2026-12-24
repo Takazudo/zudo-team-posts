@@ -3,6 +3,7 @@ import { CommentItem, commentFailure, postComment, when } from "./comments.js";
 import { ArticleError, identifier } from "./content.js";
 import { Icon } from "./icons.js";
 import { memberLifecycle, type Notice } from "./lifecycle.js";
+import { report } from "./report.js";
 import { Portrait } from "./studio.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { commentCode, inboxCode, inboxHash } from "./writerbundle.js";
@@ -57,7 +58,8 @@ export async function unreadCount(
 ) {
 	try {
 		return await memberLifecycle(env, request, me).unread();
-	} catch {
+	} catch (error) {
+		if (!(error instanceof ArticleError)) report(request, error);
 		return 0;
 	}
 }

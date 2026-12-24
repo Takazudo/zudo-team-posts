@@ -1,5 +1,10 @@
 import { betterAuth, getAuthStateVerificationIdentifier } from "better-auth";
-import { createAuthEndpoint, getSessionFromCtx } from "better-auth/api";
+import {
+	APIError,
+	createAuthEndpoint,
+	getSessionFromCtx,
+} from "better-auth/api";
+import { report } from "./report.js";
 import { setSessionCookie } from "better-auth/cookies";
 import { generateState, parseState } from "better-auth/oauth2";
 import { google, verifyGoogleIdToken } from "better-auth/social-providers";
@@ -49,6 +54,15 @@ function redirect(location: string, source?: Response) {
 		response.headers.append("Set-Cookie", value);
 	return response;
 }
+/** An answer the flow expects, unlike a failing database or provider. */
+class Refused extends Error {}
+function refused(request: Request, error: unknown) {
+	const expected =
+		error instanceof Refused ||
+		(error instanceof APIError && error.statusCode < 500);
+	if (!expected) report(request, error);
+	return redirect(failure);
+}
 type Start = { connect: boolean; back: string };
 // Keep the generic social sign-in and sign-up endpoints unmounted. The existing
 // code redemption flow alone owns invitations, bootstrap and account creation.
@@ -77,7 +91,7 @@ async function flow(request: Request, env: Configured, start?: Start) {
 							(await googleStatus(env, member)) === "connected"
 						: !!session
 				)
-					throw Error("Invalid action");
+					throw new Refused("Invalid action");
 				const nonce = crypto.randomUUID();
 				const { state, codeVerifier } = await generateState(ctx, {
 					idTokenNonce: nonce,
@@ -98,14 +112,14 @@ async function flow(request: Request, env: Configured, start?: Start) {
 			const params = new URL(request.url).searchParams;
 			const state = params.get("state");
 			if (!state || params.getAll("state").length !== 1)
-				throw Error("Missing state");
+				throw new Refused("Missing state");
 			// Better Auth checks the embedded state expiry; honor the database
 			// deadline independently, including an operator-shortened lifetime.
 			const record = await ctx.context.internalAdapter.findVerificationValue(
 				getAuthStateVerificationIdentifier(state),
 			);
 			if (!record || !(new Date(record.expiresAt).getTime() > Date.now()))
-				throw Error("Expired authorization");
+				throw new Refused("Expired authorization");
 			const data = await parseState({ ...ctx, query: { state } });
 			const code = params.get("code");
 			if (
@@ -116,7 +130,7 @@ async function flow(request: Request, env: Configured, start?: Start) {
 				typeof data.teamBack !== "string" ||
 				data.teamGoogle !== (session?.session.id ?? null)
 			)
-				throw Error("Invalid callback");
+				throw new Refused("Invalid callback");
 			const tokens = await provider.validateAuthorizationCode({
 				code,
 				codeVerifier: data.codeVerifier,
@@ -139,11 +153,11 @@ async function flow(request: Request, env: Configured, start?: Start) {
 				claims.sub.length > 255 ||
 				(claims.azp !== undefined && claims.azp !== env.GOOGLE_CLIENT_ID)
 			)
-				throw Error("Identity rejected");
+				throw new Refused("Identity rejected");
 			const email = claims.email.toLowerCase();
 			if (session) {
 				// A single conditional D1 write prevents competing links in either direction.
-				if (!member || session.user.id !== member.id) throw Error("No member");
+				if (!member || session.user.id !== member.id) throw new Refused("No member");
 				const result =
 					await env.DB.prepare(`INSERT INTO account(id,userId,providerId,accountId,createdAt,updatedAt)
     SELECT ?1,u.id,'google',?2,datetime('now'),datetime('now')
@@ -158,18 +172,18 @@ async function flow(request: Request, env: Configured, start?: Start) {
 							session.session.id,
 						)
 						.run();
-				if (result.meta.changes !== 1) throw Error("Cannot connect");
+				if (result.meta.changes !== 1) throw new Refused("Cannot connect");
 			} else {
 				const link =
 					await env.DB.prepare(`SELECT u.id FROM user u JOIN tp_members m USING(id) JOIN account a ON a.userId=u.id
     WHERE a.providerId='google' AND a.accountId=? AND u.email=? AND u.emailVerified=1 AND m.role IN ('admin','member')`)
 						.bind(claims.sub, email)
 						.first<{ id: string }>();
-				if (!link) throw Error("No connection");
+				if (!link) throw new Refused("No connection");
 				const adapter = ctx.context.internalAdapter;
 				const user = (await adapter.findUserByEmail(email))?.user;
 				if (!user?.emailVerified || user.id !== link.id)
-					throw Error("No identity");
+					throw new Refused("No identity");
 				await setSessionCookie(ctx, {
 					session: await adapter.createSession(user.id),
 					user,
@@ -206,8 +220,8 @@ export async function googleStart(
 	if (!googleEnabled(env)) return new Response(null, { status: 404, headers });
 	try {
 		return await flow(request, env, { connect, back });
-	} catch {
-		return redirect(failure);
+	} catch (error) {
+		return refused(request, error);
 	}
 }
 export async function googleCallback(request: Request, env: Bindings) {
@@ -216,7 +230,7 @@ export async function googleCallback(request: Request, env: Bindings) {
 		return new Response(null, { status: 403, headers });
 	try {
 		return await flow(request, env);
-	} catch {
-		return redirect(failure);
+	} catch (error) {
+		return refused(request, error);
 	}
 }

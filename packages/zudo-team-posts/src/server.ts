@@ -1,3 +1,5 @@
+import { readable } from "./failure.js";
+import { failed, report } from "./report.js";
 import { googleEnabled, googleStart, googleStatus } from "./google.js";
 import { invitationPath, invitations } from "./invitations.js";
 import { memberFrame, pagePolicy } from "./shell.js";
@@ -164,8 +166,8 @@ async function asMember(
 		// A page in the member frame brings the policy for its own scripts.
 		if (policy) result.headers.set("Content-Security-Policy", policy);
 		return result;
-	} catch {
-		return reply(503);
+	} catch (error) {
+		return failed(request, error, reply(503));
 	}
 }
 export function withoutBody(response: Response) {
@@ -217,7 +219,10 @@ async function renderAccount(
 		admin ? invitationMails(request, env, admin) : undefined,
 		googleEnabled(env) ? googleStatus(env, me) : undefined,
 		me && !custom
-			? memberFrame(request, env, me, "account").catch(() => undefined)
+			? memberFrame(request, env, me, "account").catch((error) => {
+					report(request, error);
+					return undefined;
+				})
 			: undefined,
 	]);
 	const props: AccountProps = {
@@ -495,6 +500,14 @@ async function route_(
 		return withoutBody(
 			await route_(new Request(request, { method: "GET" }), env, route, views),
 		);
+	return readable(request, await answer(request, env, route, views));
+}
+async function answer(
+	request: Request,
+	env: Bindings,
+	route: "home" | "ready" | "account",
+	views: Partial<TeamViews>,
+): Promise<Response> {
 	try {
 		if (route === "ready") {
 			if (request.method !== "GET") return reply(405);
@@ -562,8 +575,8 @@ async function route_(
 					: documentHtml(me.name),
 			),
 		);
-	} catch {
-		return reply(503);
+	} catch (error) {
+		return failed(request, error, reply(503));
 	}
 }
 

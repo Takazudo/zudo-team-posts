@@ -1,3 +1,4 @@
+import { report } from "./report.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { StudioMark } from "./studio.js";
 import {
@@ -177,7 +178,10 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 		// Access can be revoked even while the frame's own data cannot be read.
 		memberFrame(request, env, member, "account").then(
 			(frame) => frame.render,
-			() => plainFrame,
+			(error) => {
+				report(request, error);
+				return plainFrame;
+			},
 		),
 	]);
 	const current = rows.find((c) => c.id === manage);

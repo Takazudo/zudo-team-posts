@@ -2,6 +2,8 @@ import { googleCallback } from "./google.js";
 import { guest } from "./publicview.js";
 import { authoringGuide, bodyNotation, instructions } from "./guide.js";
 import { limits } from "./notation.js";
+import { readable } from "./failure.js";
+import { failed, report } from "./report.js";
 import { validRegistry, type Client } from "./registry.js";
 import { type Bindings, identity } from "./auth.js";
 import { accountTheme, browserTheme } from "./theme.js";
@@ -490,7 +492,13 @@ async function themed(
 	if (!response.headers.get("Content-Type")?.startsWith("text/html"))
 		return response;
 	// A public page does not depend on the theme, so a failed lookup means none.
-	const me = await identity(request, env).catch(() => null);
+	const me =
+		response.status < 500
+			? await identity(request, env).catch((e) => {
+					report(request, e);
+					return null;
+				})
+			: null;
 	return browserTheme(await accountTheme(response, me?.theme ?? null));
 }
 async function protocol(
@@ -513,18 +521,26 @@ async function protocol(
 			headers: response.headers,
 		});
 	}
+	return readable(request, await answer(request, env, clients, access));
+}
+async function answer(
+	request: Request,
+	env: Bindings,
+	clients: readonly Client[] | undefined,
+	access: SiteAccess,
+): Promise<Response> {
 	try {
 		const path = new URL(request.url).pathname;
 		if (path === "/api/auth/callback/google")
 			return await googleCallback(request, env);
 		if (path === "/public" || path.startsWith("/public/"))
-			return guest(request, env);
+			return await guest(request, env);
 		// The catch-all route reaches here for paths no zudo-team-posts route claims.
 		if (!protocolRoute.test(path)) return await staticAsset(request, env);
 		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");
 		if (!validRegistry(registry)) return error(503, "unavailable");
 		return await route(request, env, registry, access);
-	} catch {
-		return error(503, "unavailable");
+	} catch (e) {
+		return failed(request, e, error(503, "unavailable"));
 	}
 }
