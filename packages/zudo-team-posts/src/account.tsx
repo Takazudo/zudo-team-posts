@@ -23,6 +23,7 @@ import {
 } from "./members.js";
 import { type InvitationMails, MailChoice } from "./mailview.js";
 import { ThemeSettings } from "./theme.js";
+import type { Times } from "./time.js";
 import {
 	CodeForm,
 	EmailCodeForm,
@@ -186,6 +187,8 @@ export interface AccountProps {
 	invitations?: InvitationPage;
 	/** For administrators: the invitation email in each language, as it would be sent now. */
 	mails?: InvitationMails;
+	/** Writes times in the zone of the reader. */
+	times: Times;
 	/** The ways to sign in that are on. Offer only these. */
 	methods?: SignInMethods;
 	/** "code" asks for an emailed code, "reset" sets a password, also when signed in. */
@@ -486,6 +489,7 @@ export function accountSettings(
 		invitationCancelled,
 		invitations,
 		mails,
+		times,
 		methods,
 		hasPassword,
 		setup,
@@ -619,9 +623,9 @@ export function accountSettings(
 						</output>
 					)}
 					{invitations ? (
-						<InvitationList {...invitations} mails={mails} />
+						<InvitationList {...invitations} mails={mails} times={times} />
 					) : revoked ? (
-						<RevokedList rows={revoked} />
+						<RevokedList rows={revoked} times={times} />
 					) : members.length === 0 ? (
 						<p>Open Members to refresh the roster.</p>
 					) : (

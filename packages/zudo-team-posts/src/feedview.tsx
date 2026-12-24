@@ -21,35 +21,6 @@ export const transitions =
 	'" integrity="' +
 	navigationHash +
 	'" defer data-zfb-transition-persist="tp-navigation"></script>';
-/** A time in short form, such as "5m ago", "in 5m" or "Mar 14". */
-export function day(recorded: number, before = "") {
-	const date = new Date(recorded * 1000);
-	const minutes = Math.trunc((Date.now() - date.getTime()) / 60000);
-	const size = Math.abs(minutes);
-	const near = size < 60 ? size + "m" : Math.floor(size / 60) + "h";
-	const label =
-		minutes === 0
-			? "Just now"
-			: size < 1440
-				? minutes < 0
-					? "in " + near
-					: near + " ago"
-				: date.toLocaleDateString("en-US", {
-							month: "short",
-							day: "numeric",
-							timeZone: "UTC",
-							year:
-								date.getUTCFullYear() === new Date().getUTCFullYear()
-									? undefined
-									: "numeric",
-						});
-	return (
-		<time datetime={date.toISOString()} title={date.toUTCString()}>
-			{before + label}
-		</time>
-	);
-}
-export const timestamp = (recorded: number) => day(recorded, "·\u00a0 ");
 export function Hero({
 	people,
 	total,

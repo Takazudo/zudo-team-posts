@@ -6,6 +6,7 @@ import { Icon } from "./icons.js";
 import { channels, notificationPreview, type Policy } from "./notifications.js";
 import { BackLink, type PendingFrame, problemPage } from "./shell.js";
 import { StudioMark } from "./studio.js";
+import { readerTimes } from "./time.js";
 
 function SlackMark() {
 	return (
@@ -416,10 +417,7 @@ export async function notificationSettings(
 										{row.status === "pending" && row.retry_at !== null && (
 											<em>
 												Next retry ·{" "}
-												{new Date(row.retry_at * 1000)
-													.toISOString()
-													.replace("T", " ")
-													.replace(".000Z", " UTC")}
+												{readerTimes(request).stamp(row.retry_at)}
 											</em>
 										)}
 										{historyStatus(row.status) === "unknown" && (

@@ -11,7 +11,6 @@ import {
 	Hero,
 	OutlineDisclosure,
 	OutlineRail,
-	timestamp,
 	transitions,
 } from "./feedview.js";
 import { SiteFooter } from "./footer.js";
@@ -33,6 +32,7 @@ import {
 import { SearchField, SearchPanel, searchResults } from "./search.js";
 import { BackLink, type PendingFrame, problemPage } from "./shell.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
+import { readerTimes } from "./time.js";
 import { articleView } from "./view.js";
 import { navigationHash, searchHash } from "./writerbundle.js";
 
@@ -356,7 +356,8 @@ export async function guest(request: Request, env: Bindings) {
 		});
 	try {
 		const { pathname: path, searchParams: params } = new URL(request.url),
-			{ DB: db, BETTER_AUTH_URL: origin } = env;
+			{ DB: db, BETTER_AUTH_URL: origin } = env,
+			times = readerTimes(request);
 		if (path === "/public") {
 			if (!(await publicReading(env))) return fail();
 			const panel = params.has("panel");
@@ -374,6 +375,7 @@ export async function guest(request: Request, env: Bindings) {
 					topic: params.get("topic") ?? "",
 					href: article,
 					credit,
+					times,
 				});
 				return new Response(head ? null : found.body, {
 					headers: { ...headers, ...Object.fromEntries(found.headers) },
@@ -421,7 +423,7 @@ export async function guest(request: Request, env: Bindings) {
 								<article>
 									<div class="line">
 										{credit(p)}
-										{timestamp(p.recorded)}
+										{times.timestamp(p.recorded)}
 									</div>
 									<h3>
 										<a href={article(p.id)}>{p.title}</a>
@@ -487,7 +489,7 @@ export async function guest(request: Request, env: Bindings) {
 						</p>
 						<h1>{post.title}</h1>
 						<div class="line article-byline">
-							{credit(post)} {timestamp(post.recorded)}
+							{credit(post)} {times.timestamp(post.recorded)}
 						</div>
 						<OutlineDisclosure outline={outline} />
 						<p class="intro">{post.summary}</p>

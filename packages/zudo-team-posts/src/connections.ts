@@ -30,6 +30,7 @@ import {
 } from "./registry.js";
 import { requestLanguage } from "./mail.js";
 import { memberFrame, plainFrame, problemPage } from "./shell.js";
+import { readerTimes } from "./time.js";
 const resources = ["/api/mcp", "/api/v1"];
 const offlineAccess = "offline_access";
 const tokenLife = 900000;
@@ -202,7 +203,9 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 				{ href: "/connections", label: "Back to connections" },
 			),
 		);
-	if (current && !post) return framed(connectionDetails(render, current));
+	const times = readerTimes(request);
+	if (current && !post)
+		return framed(connectionDetails(render, times, current));
 	if (current) {
 		const result = await db
 			.prepare("DELETE FROM tp_connections WHERE id=? AND member=?")
@@ -214,6 +217,7 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 		connectionList(
 			render,
 			member,
+			times,
 			rows.filter((c) => c !== current),
 			{
 				focus: post ? null : params.get("focus"),

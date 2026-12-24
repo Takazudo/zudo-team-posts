@@ -47,7 +47,7 @@ test("every screen has its own title", async () => {
 		[paths.articleJa]: "海と川を刷り分ける",
 		[paths.editor]: "Edit A fold through the harbour",
 		[paths.editorNew]: "New post",
-		[paths.history]: "Post history",
+		[paths.history]: "History of A fold through the harbour",
 		[paths.drafts]: "My posts",
 		[paths.notifications]: "Notifications",
 		[paths.account]: "Personal settings",

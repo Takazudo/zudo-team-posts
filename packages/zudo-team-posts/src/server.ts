@@ -24,6 +24,7 @@ import { publicReading } from "./publication.js";
 import { reservedName } from "./studio.js";
 import { type RevokedRow, revokedPath } from "./members.js";
 import { memberFrame, pagePolicy, settingsViews } from "./shell.js";
+import { readerTimes } from "./time.js";
 import { isKept, script, styleAsset, typographyLink } from "./assets.js";
 import { navigationCode, paths, preferenceHash, searchCode } from "./writerbundle.js";
 
@@ -324,6 +325,7 @@ async function renderAccount(
 		sent: (!me || step === "reset") && !error && url.searchParams.has("sent"),
 		invitations: list,
 		mails,
+		times: readerTimes(request),
 		invitationCancelled: me?.role === "admin" && notice === "cancelled",
 		invitationAccepted: me?.role === "admin" && notice === "accepted",
 		feedback: error
@@ -807,7 +809,7 @@ async function answer(
 			} else {
 				// Visitors get the public feed here once an admin turns it on.
 				const open = await guest(
-					new Request(new URL("/public" + url.search, url)),
+					new Request(new URL("/public" + url.search, url), request),
 					env,
 				);
 				if (open.status !== 404) {

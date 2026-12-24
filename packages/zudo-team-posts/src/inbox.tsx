@@ -1,10 +1,11 @@
 import type { Bindings, Identity } from "./auth.js";
-import { CommentItem, commentFailure, postComment, when } from "./comments.js";
+import { CommentItem, commentFailure, postComment } from "./comments.js";
 import { ArticleError, identifier } from "./content.js";
 import { Icon } from "./icons.js";
 import { memberLifecycle, type Notice } from "./lifecycle.js";
 import { report } from "./report.js";
 import { Portrait } from "./studio.js";
+import { readerTimes, type Times } from "./time.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { script } from "./assets.js";
 import { commentCode, inboxCode, inboxHash, paths } from "./writerbundle.js";
@@ -139,6 +140,7 @@ function InboxPanel({
 	only,
 	next,
 	extra,
+	times,
 	failed,
 }: {
 	items: Notice[];
@@ -146,6 +148,7 @@ function InboxPanel({
 	only: boolean;
 	next: string | null;
 	extra: Map<number, Detail>;
+	times: Times;
 	failed?: boolean;
 }) {
 	const filter = (unreadOnly: boolean) =>
@@ -223,7 +226,7 @@ function InboxPanel({
 									<bdi>{n.title || "Untitled post"}</bdi>
 								</strong>
 								{excerpt && <span class="excerpt">{excerpt}</span>}
-								{when(n.recorded)}
+								{times.ago(n.recorded)}
 							</a>
 							{!n.seen && (
 								<form method="post" action={inboxPath}>
@@ -355,6 +358,7 @@ export async function inboxRequest(
 			only={only}
 			next={list.next}
 			extra={await details(env, me.id, list.items)}
+			times={readerTimes(request)}
 			failed={params.has("missing")}
 		/>
 	);
@@ -385,7 +389,9 @@ export async function commentRequest(
 			return json({
 				id: result.id,
 				count: result.count,
-				html: renderToString(<CommentItem c={result.comment} />),
+				html: renderToString(
+					<CommentItem c={result.comment} times={readerTimes(request)} />,
+				),
 			});
 		return new Response(null, {
 			status: 303,

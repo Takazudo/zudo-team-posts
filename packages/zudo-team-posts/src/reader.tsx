@@ -12,7 +12,6 @@ import {
 	OutlineRail,
 	StarredEmpty,
 	StarredHeading,
-	timestamp,
 } from "./feedview.js";
 import { Icon } from "./icons.js";
 import { fixed } from "./assets.js";
@@ -35,6 +34,7 @@ import { signInSettings } from "./signinsettings.js";
 import { commentRequest, inboxRequest } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
+import { readerTimes } from "./time.js";
 import { memberLifecycle, type PostFilter } from "./lifecycle.js";
 import { searchResults } from "./search.js";
 import { articleView } from "./view.js";
@@ -188,7 +188,8 @@ export async function articlePage(
 		id = params.get("id") ?? "";
 	const api = memberArticles(env, request, me),
 		media = memberMedia(env, request, undefined, me),
-		lifecycle = memberLifecycle(env, request, me);
+		lifecycle = memberLifecycle(env, request, me),
+		times = readerTimes(request);
 	const link = (key: string, value: string) => {
 		const q = new URLSearchParams(params);
 		q.delete("cursor");
@@ -362,9 +363,13 @@ export async function articlePage(
 				{ title: "Editor settings" },
 			);
 		if (view === "history")
-			return shell(await historyView(request, env, me), {
-				title: "Post history",
-			});
+			return await historyView(
+				request,
+				env,
+				me,
+				shell,
+				frame.then(({ open }) => open),
+			);
 		if (view === "public") return await publicSettings(request, env, me, shell);
 		if (view === "sign-in")
 			return await signInSettings(request, env, me, shell);
@@ -420,7 +425,7 @@ export async function articlePage(
 												<span>
 													{d.owner === me.id ? "Your post" : "Shared with you"}
 												</span>
-												{timestamp(d.updated)}
+												{times.timestamp(d.updated)}
 												{d.topic && (
 													<span class="managed-topic">{d.topic}</span>
 												)}
@@ -656,7 +661,7 @@ export async function articlePage(
 						</p>
 						<h1>{p.title}</h1>
 						<div class="line article-byline">
-							{credit(p)} {timestamp(p.recorded)}
+							{credit(p)} {times.timestamp(p.recorded)}
 							{discussion && (
 								<a class="commentlink push" href="#comments">
 									<Icon name="message-square" />
@@ -679,6 +684,7 @@ export async function articlePage(
 								post={id}
 								comments={thread}
 								me={me}
+								times={times}
 								draft={rejected?.draft}
 								problem={rejected?.problem}
 							/>
@@ -766,6 +772,7 @@ export async function articlePage(
 				topic: filters.topic,
 				href: (post) => href("post", post),
 				credit: (p) => credit(p, "none"),
+				times,
 				counts: (p) => (
 					<span class="push line">
 						<span class="count">
@@ -946,7 +953,7 @@ export async function articlePage(
 								<article>
 									<div class="line">
 										{credit(p)}
-										{timestamp(p.recorded)}
+										{times.timestamp(p.recorded)}
 									</div>
 									<h3>
 										<a href={href("post", p.id)}>{p.title}</a>
