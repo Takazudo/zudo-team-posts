@@ -657,11 +657,13 @@ async function views(role) {
 		return context.close();
 	}
 	await visit(paths.feed);
-	assert.equal(await parts(link("Starred", rail)), "team");
-	assert.equal(await parts(link("Team feed", rail)), "team");
-	const footer = main.locator("footer");
+	assert.equal(await parts(link("Starred", rail)), "main");
+	const footer = page.getByRole("contentinfo");
 	await footer.scrollIntoViewIfNeeded();
-	assert.equal(await parts(link("Starred", footer)), "team");
+	assert.equal(await parts(link("Team feed", footer)), "main");
+	assert.equal(await page.evaluate(() => scrollY), 0, "Starts at the top");
+	await footer.scrollIntoViewIfNeeded();
+	assert.equal(await parts(link("Starred", footer)), "main");
 	assert.equal(await page.evaluate(() => scrollY), 0, "Starts at the top");
 	assert.equal(await parts(link("My posts", rail)), "main");
 	assert.equal(await parts(link(/^Drafts/)), "drafts");

@@ -14,6 +14,7 @@ import {
 	timestamp,
 	transitions,
 } from "./feedview.js";
+import { SiteFooter } from "./footer.js";
 import { Icon } from "./icons.js";
 import {
 	currentPublication,
@@ -309,10 +310,8 @@ function guestShell(
 			</button>
 			<main id="content">
 				{content}
-				<footer>
-					<a href="/public">Team feed</a>
-				</footer>
 			</main>
+			<SiteFooter />
 		</div>,
 	)
 		.replace(

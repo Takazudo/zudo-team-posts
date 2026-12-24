@@ -267,7 +267,7 @@ try {
 
 	// Stars: Sora starts with none; star by keyboard, list, unstar by pointer.
 	await sora.goto(origin + "/?view=starred");
-	assert.match(await text(sora), /No posts found\./);
+	assert.match(await text(sora), /No starred posts yet/);
 	await sora.goto(origin + "/?view=feed");
 	const starButton = sora
 		.locator("article", { hasText: "海と川を刷り分ける" })
@@ -301,7 +301,7 @@ try {
 			.locator("button.reaction"),
 	);
 	assert.match(sora.url(), /view=starred/);
-	assert.match(await text(sora), /No posts found\./);
+	assert.match(await text(sora), /No starred posts yet/);
 	// Denied: starring an unpublished draft.
 	const draftStar = await sora.request.post(`${origin}/?view=feed`, {
 		headers: { origin },

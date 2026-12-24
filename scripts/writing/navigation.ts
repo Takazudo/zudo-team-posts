@@ -224,7 +224,7 @@ document.addEventListener("zfb:before-swap", (event) => {
 		navigationType !== "traverse" &&
 		!to.hash &&
 		kept(sourceElement) &&
-		// A link below the changed part, as in the footer, starts at its top.
+		// A link below the changed part starts at its top.
 		parts.every(
 			(part) => !part.old || place < part.old.getBoundingClientRect().bottom,
 		)

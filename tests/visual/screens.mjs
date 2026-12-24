@@ -244,6 +244,19 @@ export const screens = [
 	{ id: "profile", role: "admin", path: "profile", widths: sideWidths },
 	{ id: "collection", role: "member", path: "collection", widths: sideWidths },
 	{ id: "starred", role: "member", path: "starred", widths: sideWidths },
+	{
+		id: "starred-empty",
+		role: "editor",
+		path: "starred",
+		widths: sideWidths,
+	},
+	{
+		id: "blueprint-starred",
+		role: "member",
+		path: "starred",
+		widths: [390, 1440],
+		theme: "blueprint",
+	},
 	{ id: "guest-list", role: "guest", path: "guestList", widths: sideWidths },
 	{
 		id: "guest-article",

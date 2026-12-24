@@ -574,6 +574,16 @@ function service(
 		const { items, next } = await list(filters, 10);
 		return { items, next };
 	}
+	/** How many posts the member's Starred page has without its filters. */
+	async function starredTotal() {
+		const { member } = await actor("personal");
+		const { where, params } = selection({ starred: true }, member);
+		const row = await sql(
+			"SELECT count(*) total" + tables + where,
+			...params,
+		).first<{ total: number }>();
+		return row?.total ?? 0;
+	}
 	/** A larger page with the bodies, and the topics of every match. */
 	async function search(filters: FeedQuery) {
 		const { member } = await actor("personal");
@@ -720,6 +730,7 @@ function service(
 		restore,
 		share,
 		feed,
+		starredTotal,
 		search,
 		profile,
 		collection,
