@@ -57,7 +57,7 @@ export function position(editor: Editor) {
 }
 
 export const characters = (text: string) =>
-	text.length.toLocaleString() +
+	text.length.toLocaleString("en-US") +
 	(text.length === 1 ? " character" : " characters");
 
 /** Personal settings > Editor: controls, live isolated sample and reversible reset. */

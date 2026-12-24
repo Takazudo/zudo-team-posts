@@ -203,6 +203,13 @@ try {
 		});
 	assert.match(await shown(), /High water at nine\.$/);
 	await phone.tap("#write");
+	// The page notices the hidden preview with its next frame.
+	await phone.evaluate(
+		() =>
+			new Promise((resolve) =>
+				requestAnimationFrame(() => setTimeout(resolve)),
+			),
+	);
 	await phone.keyboard.press(docEnd);
 	await phone.keyboard.insertText(" And at ten.");
 	assert.match(await shown(), /High water at nine\. And at ten\.$/);
