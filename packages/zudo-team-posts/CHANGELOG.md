@@ -1,4 +1,4 @@
-# Unreleased
+# 0.16.0
 
 Administrators choose how members sign in, and the sign-in page is easier to read.
 

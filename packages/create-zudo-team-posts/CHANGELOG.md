@@ -1,3 +1,7 @@
+# 0.16.0
+
+Generate a private app pinned to runtime 0.16.0, whose administrators choose Google, passwords and email codes for signing in, and migration 0014. The template is otherwise unchanged. An existing app needs a new build, and the 0014 entry if its `local.mjs` still has its own list of migrations.
+
 # 0.15.0
 
 Generate a private app pinned to runtime 0.15.0.
