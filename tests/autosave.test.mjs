@@ -317,7 +317,8 @@ test("typing neither puts off a waiting retry nor sends one for each key", async
 	const type = async (seconds) => {
 		const before = h.sends().length;
 		for (let i = 0; i < seconds * 10; i++) {
-			h.edit((words += "x"));
+			words += "x";
+			h.edit(words);
 			t.mock.timers.tick(100);
 			await settle();
 		}
