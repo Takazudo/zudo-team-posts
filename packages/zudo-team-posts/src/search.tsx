@@ -132,7 +132,7 @@ export function searchResults<Post extends Found>({
 		0,
 	);
 	const listed = topics
-		.filter((item) => item.topic)
+		.filter((item) => item.topic.trim())
 		.filter((item, index) => index < mostTopics || item.topic === topic);
 	if (topic && !listed.some((item) => item.topic === topic))
 		listed.push({ topic, n: 0 });
@@ -167,16 +167,20 @@ export function searchResults<Post extends Found>({
 										<Marked text={post.title} words={words} />
 									</a>
 								</h3>
-								<p>
-									<Marked text={post.summary} words={words} />
-								</p>
+								{post.summary.trim() && (
+									<p>
+										<Marked text={post.summary} words={words} />
+									</p>
+								)}
 								{quote && (
 									<p class="excerpt">
 										<Marked text={quote} words={words} />
 									</p>
 								)}
 								<div class="line metrics">
-									{post.topic && <span class="topic">{post.topic}</span>}
+									{post.topic.trim() && (
+										<span class="topic">{post.topic}</span>
+									)}
 									{counts?.(post)}
 								</div>
 							</li>

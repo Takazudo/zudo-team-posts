@@ -218,9 +218,22 @@ try {
 	assert.equal(await save.getAttribute("open"), "");
 	await submit(
 		mina,
-		save
-			.locator("form", { hasText: "夜の校正 proofs" })
-			.getByRole("button", { name: "Save" }),
+		mina.getByRole("button", { name: "Save to 夜の校正 proofs" }),
+	);
+	// The message has the focus and is not hidden under the header.
+	const message = mina.locator("#reader\\:saved");
+	assert.equal(await message.innerText(), "Saved to “夜の校正 proofs”.");
+	assert.ok(await message.evaluate((node) => node === document.activeElement));
+	const clear = () =>
+		mina.evaluate(
+			() =>
+				document.querySelector("#save").getBoundingClientRect().top >=
+				document.querySelector("header").getBoundingClientRect().bottom,
+		);
+	assert.ok(await clear());
+	assert.equal(
+		await mina.getByRole("button", { name: "Save to 夜の校正 proofs" }).count(),
+		0,
 	);
 	await mina.goto(`${origin}/?view=collection&id=${privateId}`);
 	assert.match(await text(mina), /A fold through the harbour/);
@@ -231,16 +244,63 @@ try {
 			.locator("details:has(#save) form", { hasText: "夜の校正 proofs" })
 			.getByRole("button", { name: "Remove" }),
 	);
+	assert.equal(await message.innerText(), "Removed from “夜の校正 proofs”.");
 	await mina.goto(`${origin}/?view=collection&id=${privateId}`);
 	assert.match(await text(mina), /No posts found\./);
 
-	// Validation error: an over-long collection name.
+	// A collection made inside a post holds it, and the post stays open.
+	await mina.setViewportSize({ width: 390, height: 800 });
+	await mina.goto(`${origin}/?view=post&id=${fixture.posts.harbour}&save=1`);
+	const inside = mina.locator("details:has(#save) details");
+	await inside.locator("summary").click();
+	await inside.getByLabel("Collection name").fill("Reading for the train");
+	await submit(mina, inside.getByRole("button", { name: "Create" }));
+	assert.equal(await message.innerText(), "Saved to “Reading for the train”.");
+	assert.ok(await clear());
+	await mina
+		.getByRole("heading", { level: 1, name: "A fold through the harbour" })
+		.waitFor();
+	await mina.setViewportSize({ width: 1280, height: 900 });
+
+	// The menu follows from one collection to the next without a full load.
+	const marked = mina.locator('.rail a[aria-current="page"]');
+	await mina.goto(origin + "/?view=feed");
+	await mina.evaluate(() => {
+		window.kept = true;
+	});
+	for (const name of ["Reading for the train", "夜の校正 proofs"]) {
+		await mina.locator(".rail").getByRole("link", { name }).click();
+		await mina.getByRole("heading", { level: 1, name }).waitFor();
+		assert.match(await marked.innerText(), new RegExp("^" + name));
+		assert.equal(await marked.count(), 1);
+	}
+	assert.equal(await mina.evaluate(() => window.kept), true);
+
+	// A topic is named above its posts, and one click leads back to all of them.
+	await mina.goto(origin + "/?view=feed");
+	await mina
+		.locator("main .posts")
+		.getByRole("link", { name: "Design", exact: true })
+		.click();
+	await mina
+		.getByRole("heading", { level: 1, name: "Topic “Design”" })
+		.waitFor();
+	assert.doesNotMatch(await text(mina), /海と川を刷り分ける/);
+	await mina.getByRole("link", { name: "Clear topic" }).click();
+	await mina.getByRole("heading", { name: "Team feed" }).waitFor();
+	assert.match(await text(mina), /海と川を刷り分ける/);
+
+	// Validation error: an over-long collection name, which the field itself stops.
 	await mina.goto(`${origin}/?view=profile&id=${fixture.ids.member}`);
 	await mina.locator("main .collection-heading summary").click();
-	await mina
+	const typed = mina
 		.locator("main .collection-heading")
-		.getByLabel("Collection name")
-		.fill("x".repeat(81));
+		.getByLabel("Collection name");
+	await typed.fill("x".repeat(81));
+	assert.equal(await typed.inputValue(), "x".repeat(80));
+	await typed.evaluate((field) => {
+		field.value = "x".repeat(81);
+	});
 	const [refused] = await Promise.all([
 		mina.waitForResponse((r) => r.request().method() === "POST"),
 		mina
@@ -252,6 +312,15 @@ try {
 	await mina
 		.getByText("Enter a collection name (80 characters maximum)")
 		.waitFor();
+	// The typed name is still there to be shortened.
+	const again = mina.locator("main").getByLabel("Collection name");
+	assert.equal(await again.inputValue(), "x".repeat(81));
+	await again.fill("Shorter");
+	await submit(
+		mina,
+		mina.locator("main").getByRole("button", { name: "Create" }),
+	);
+	await mina.getByRole("heading", { level: 1, name: "Shorter" }).waitFor();
 
 	// Denied: bookmarking into someone else's collection.
 	const foreign = await kit.request.post(`${origin}/?view=feed`, {

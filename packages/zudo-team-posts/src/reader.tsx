@@ -3,11 +3,11 @@ import type { Bindings, Identity } from "./auth.js";
 import { Elements } from "./blocks.js";
 import { type Article, ArticleError, memberArticles } from "./domain.js";
 import {
-	clearSearch,
 	FeedControls,
 	FeedFilters,
 	feedQuery,
 	Hero,
+	narrowed,
 	OutlineDisclosure,
 	OutlineRail,
 	StarredEmpty,
@@ -28,6 +28,7 @@ import {
 	memberFrame,
 	type PendingFrame,
 	problemPage,
+	refusedCollection,
 	settingsViews,
 } from "./shell.js";
 import { signInSettings } from "./signinsettings.js";
@@ -52,7 +53,10 @@ function bookmark(p: Omit<Article, "body">) {
 	return (
 		<a
 			href={href("post", p.id) + "&save=1#save"}
-			aria-label={"Save to collection · " + p.title}
+			aria-label={
+				(p.saved ? "Saved in a collection · " : "Save to collection · ") +
+				p.title
+			}
 			data-saved={String(!!p.saved)}
 		>
 			<Icon name="bookmark" />
@@ -249,13 +253,40 @@ export async function articlePage(
 				target = get("id"),
 				shared = get("visibility") !== "private";
 			let location = "/" + url.search;
+			// Back to the open collections of the post, which say what changed.
+			const keep = (collection: string) => {
+				const back = new URLSearchParams(params);
+				back.set("save", collection);
+				location = "/?" + back + "#reader:saved";
+			};
 			switch (action) {
-				case "create":
-					location = href(
-						"collection",
-						await api.organize({ action, name: get("name"), shared }),
-					);
+				case "create": {
+					const name = get("name");
+					try {
+						const made = await api.organize({
+							action,
+							name,
+							shared,
+							post: view === "post" ? id : undefined,
+						});
+						if (view === "post") keep(made);
+						else location = href("collection", made);
+					} catch (error) {
+						if (!(error instanceof ArticleError) || error.code !== "invalid")
+							throw error;
+						return (await framed()).render(
+							refusedCollection(
+								error.message,
+								{ name, shared },
+								view === "post"
+									? { href: href("post", id), label: "Back to the post" }
+									: toFeed,
+							),
+							{ title: "New collection", status: 400 },
+						);
+					}
 					break;
+				}
 				case "visibility":
 					await api.organize({ action, collection: target, shared });
 					break;
@@ -275,6 +306,7 @@ export async function articlePage(
 						collection: get("collection"),
 						add: action === "save",
 					});
+					if (view === "post") keep(get("collection"));
 					break;
 				case "clear":
 					await media.clear(target);
@@ -604,14 +636,20 @@ export async function articlePage(
 				api.read(id, version ? Number(version) : undefined),
 				env.DB.prepare(
 					`SELECT EXISTS(SELECT 1 FROM ${released} WHERE p.id=?1 AND (?2 IS NULL OR v.version=?2)) shown,
- EXISTS(SELECT 1 FROM tp_posts WHERE id=?1 AND published IS NOT NULL) live`,
+ EXISTS(SELECT 1 FROM tp_posts WHERE id=?1 AND published IS NOT NULL) live,
+ (SELECT json_group_array(c.id) FROM tp_bookmarks b JOIN tp_collections c ON c.id=b.collection WHERE b.post=?1 AND c.owner=?3) holders`,
 				)
-					.bind(id, version ? Number(version) : null)
-					.first<{ shown: number; live: number }>(),
+					.bind(id, version ? Number(version) : null, me.id)
+					.first<{ shown: number; live: number; holders: string }>(),
 				api.history(id),
 				version ? [] : lifecycle.comments(id),
 			]);
-			const { collections } = await frame;
+			const holders = new Set<string>(JSON.parse(state?.holders ?? "[]"));
+			const collections = (await frame).collections.map((c) => ({
+				...c,
+				holds: holders.has(c.id),
+			}));
+			const changed = collections.find((c) => c.id === params.get("save"));
 			const shown = !!state?.shown;
 			const discussion = !version && !!state?.live;
 			const thread = discussion ? comments : [];
@@ -647,7 +685,7 @@ export async function articlePage(
 							</div>
 						</div>
 						<p class="line audience">
-							<span class="topic">{p.topic}</span>{" "}
+							{p.topic.trim() && <span class="topic">{p.topic}</span>}{" "}
 							{shown ? (
 								<a href={"/public/articles/" + id}>
 									Public{version ? " · Revision " + p.version : ""}
@@ -673,7 +711,7 @@ export async function articlePage(
 							)}
 						</div>
 						<OutlineDisclosure outline={outline} />
-						<p class="intro">{p.summary}</p>
+						{p.summary.trim() && <p class="intro">{p.summary}</p>}
 					</div>
 					<div class="article-body">
 						<Elements of={content} />
@@ -700,20 +738,36 @@ export async function articlePage(
 					</OutlineRail>
 					<details open={params.has("save")}>
 						<summary id="save">Save to collection</summary>
+						{changed && (
+							<output id="reader:saved" class="done-note" tabindex={-1}>
+								{changed.holds ? "Saved to" : "Removed from"} “{changed.name}”.
+							</output>
+						)}
 						{collections.map((c) => (
-							<form method="post">
+							<form method="post" class="keeper" data-holds={String(c.holds)}>
 								<input type="hidden" name="id" value={id} />
 								<input type="hidden" name="collection" value={c.id} />
-								{c.name}
-								<button type="submit" name="action" value="save">
-									Save
-								</button>
-								<button type="submit" name="action" value="remove">
-									Remove
+								<Icon name={c.shared ? "folder" : "folder-lock"} />
+								<bdi>{c.name}</bdi>
+								{c.holds && (
+									<span class="held">
+										<Icon name="accepted" />
+										Saved
+									</span>
+								)}
+								<button
+									type="submit"
+									name="action"
+									value={c.holds ? "remove" : "save"}
+									aria-label={
+										(c.holds ? "Remove from " : "Save to ") + c.name
+									}
+								>
+									{c.holds ? "Remove" : "Save"}
 								</button>
 							</form>
 						))}
-						{creation()}
+						{creation("post")}
 					</details>
 					{!!history.length && (
 						<details>
@@ -791,13 +845,15 @@ export async function articlePage(
 		}
 		const one = view === "profile" || view === "collection";
 		const starred = view === "starred";
-		const searching = view === "feed" && !!q.trim();
+		const title = narrowed(params);
+		// A search or a topic of the team feed has the page to itself.
+		const alone = !!title && !one && !starred;
 		// A missing profile or collection refuses the page, whatever its feed says.
 		const [profile, collection, total, team, feed] = await Promise.all([
 			view === "profile" ? api.profile(id) : null,
 			view === "collection" ? api.collection(id) : null,
 			starred ? api.starredTotal() : 0,
-			one || starred
+			one || starred || alone
 				? null
 				: env.DB.prepare(`SELECT u.name,m.id,m.avatar,count(*) OVER() total,
    (SELECT COUNT(DISTINCT p.companion) FROM tp_posts p JOIN tp_members a ON a.id=p.owner WHERE a.role!='revoked' AND p.published IS NOT NULL) agents
@@ -827,7 +883,6 @@ export async function articlePage(
 				</>,
 				{ title: "Starred" },
 			);
-		const title = searching ? `Results for “${q.trim()}”` : "";
 		const talk = await commentCounts(
 			env,
 			me.id,
@@ -878,7 +933,7 @@ export async function articlePage(
 							<h2>
 								Collections <small>{visible(profile.collections).length}</small>
 							</h2>
-							{own && <div class="push">{creation()}</div>}
+							{own && <div class="push">{creation("profile")}</div>}
 						</div>
 						<div class="cards" data-collections="">
 							{visible(profile.collections).map((c) => (
@@ -907,7 +962,7 @@ export async function articlePage(
 						<h1>{collection.name}</h1>
 						{collection.owner === me.id && visibility(id, collection.shared)}
 					</>
-				) : searching || starred ? null : (
+				) : alone || starred ? null : (
 					<Hero
 						people={(team ?? []).map((person) => ({
 							...person,
@@ -923,7 +978,7 @@ export async function articlePage(
 					data-outlet={
 						profile || collection ? undefined : starred ? "starred" : "team"
 					}
-					data-query={searching ? "view q" : "view"}
+					data-query={alone ? "view q topic" : "view"}
 				>
 					{starred ? (
 						<StarredHeading params={params} total={total} />
@@ -931,10 +986,8 @@ export async function articlePage(
 						<FeedControls
 							action="/"
 							params={params}
-							title={
-								title || (profile || collection ? "Posts" : "Team feed")
-							}
-							clear={searching ? clearSearch("/", params) : undefined}
+							title={profile || collection ? "Posts" : "Team feed"}
+							main={alone}
 						/>
 					)}
 					{!profile && <FeedFilters action="/" params={params} />}
@@ -958,11 +1011,13 @@ export async function articlePage(
 									<h3>
 										<a href={href("post", p.id)}>{p.title}</a>
 									</h3>
-									<p>{p.summary}</p>
+									{p.summary.trim() && <p>{p.summary}</p>}
 									<div class="line metrics">
-										<a class="topic" href={link("topic", p.topic)}>
-											{p.topic}
-										</a>
+										{p.topic.trim() && (
+											<a class="topic" href={link("topic", p.topic)}>
+												{p.topic}
+											</a>
+										)}
 										<div class="push line">
 											<a
 												class="reaction"

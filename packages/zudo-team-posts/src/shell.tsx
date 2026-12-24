@@ -48,29 +48,74 @@ export function pagePolicy(...scripts: string[]) {
 	);
 }
 
-export function creation() {
+/** The form of a new collection. Without `action` it goes to the page it is on. */
+function CollectionForm({
+	id,
+	action,
+	name,
+	shared = true,
+}: {
+	id: string;
+	action?: string;
+	name?: string;
+	shared?: boolean;
+}) {
+	return (
+		<form method="post" action={action} class="collection-form">
+			<div>
+				<input
+					required
+					maxlength={80}
+					name="name"
+					value={name}
+					placeholder="Collection name"
+					aria-label="Collection name"
+					aria-describedby={id}
+				/>
+				<small id={id}>Up to 80 characters</small>
+			</div>
+			<select name="visibility" aria-label="Visibility">
+				<option value="public">Public · team only</option>
+				<option value="private" selected={!shared}>
+					Private
+				</option>
+			</select>
+			<button type="submit" class="primary" name="action" value="create">
+				Create
+			</button>
+		</form>
+	);
+}
+/** "New collection" with its form. `post` puts the open post into it. */
+export function creation(place: "menu" | "profile" | "post") {
 	return (
 		<details>
 			<summary class="new-collection">
 				<Icon name="plus" />
 				New collection
 			</summary>
-			<form method="post" action="/?view=feed" class="collection-form">
-				<input
-					required
-					name="name"
-					placeholder="Collection name"
-					aria-label="Collection name"
-				/>
-				<select name="visibility" aria-label="Visibility">
-					<option value="public">Public · team only</option>
-					<option value="private">Private</option>
-				</select>
-				<button type="submit" class="primary" name="action" value="create">
-					Create
-				</button>
-			</form>
+			<CollectionForm
+				id={"collection-name:" + place}
+				action={place === "post" ? undefined : "/?view=feed"}
+			/>
 		</details>
+	);
+}
+/** A refused collection, with what was typed. */
+export function refusedCollection(
+	problem: string,
+	{ name, shared }: { name: string; shared: boolean },
+	link: { href: string; label: string },
+) {
+	return (
+		<section aria-labelledby="problem">
+			<BackLink {...link} />
+			<h1 id="problem">New collection</h1>
+			<p role="alert" tabindex={-1} autofocus>
+				{problem}
+			</p>
+			<CollectionForm id="collection-name" name={name} shared={shared} />
+		</section>
 	);
 }
 
@@ -104,7 +149,9 @@ export async function memberFrame(
 	const current = (...views: string[]) =>
 		views.includes(view) ? "page" : undefined;
 	const profile = "/?view=profile&id=" + encodeURIComponent(me.id);
-	const query = new URL(request.url).searchParams.get("q") ?? "";
+	const { searchParams } = new URL(request.url);
+	const query = searchParams.get("q") ?? "";
+	const shown = view === "collection" ? searchParams.get("id") : null;
 	const screen = settingsViews.has(view)
 		? "settings"
 		: view === "post"
@@ -249,13 +296,16 @@ export async function memberFrame(
 						<hr />
 						<strong>Collections</strong>
 						{collections.map((c) => (
-							<a href={"/?view=collection&id=" + encodeURIComponent(c.id)}>
+							<a
+								href={"/?view=collection&id=" + encodeURIComponent(c.id)}
+								aria-current={c.id === shown ? "page" : undefined}
+							>
 								<Icon name={c.shared ? "folder" : "folder-lock"} />
 								{c.name}
 								<span class="push">{c.total}</span>
 							</a>
 						))}
-						{creation()}
+						{creation("menu")}
 						{view === "write" && (
 							<>
 								<a class="writer-profile" href={profile}>
