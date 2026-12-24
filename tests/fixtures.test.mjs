@@ -190,7 +190,10 @@ test("Studio pals fixture covers every role and lifecycle state and seeds once",
 		await all(
 			"SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE '\\_%' ESCAPE '\\' AND name NOT LIKE 'sqlite_%'",
 		)
-	).map((r) => r.name);
+	)
+		.map((r) => r.name)
+		// The copies in Git go on in the background, whatever the fixture does.
+		.filter((name) => !["tp_repositories", "tp_commits", "tp_asset_hashes"].includes(name));
 	const snapshot = async () =>
 		Object.fromEntries(
 			await Promise.all(
