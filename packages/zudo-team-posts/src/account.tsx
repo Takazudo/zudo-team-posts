@@ -9,6 +9,7 @@ import { StudioMark, Portrait } from "./studio.js";
 import { Icon } from "./icons.js";
 import type { Identity } from "./auth.js";
 import { invitationLife, lifetime, type MailLanguage } from "./mail.js";
+import { HandOver, type RosterRow } from "./administration.js";
 import {
 	MemberList,
 	RevokedList,
@@ -42,7 +43,7 @@ export const brandHead =
 export function page(content: Parameters<typeof renderToString>[0]) {
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	const markup = renderToString(content).replace(
-		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
+		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>zudo-team-posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
@@ -83,6 +84,7 @@ export const errors = {
 		"Keep at least one administrator. Make another member an administrator before changing this role or revoking access.",
 	changed:
 		"Membership has changed. Review the current list before trying again.",
+	heir: "They could not sign in again as the only administrator. Ask them to connect Google in Personal settings first.",
 	profile:
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
 	language: "Choose English or Japanese for the email.",
@@ -114,10 +116,16 @@ export type AccountSubmission =
 	| { action: "resend"; id: string; expected: string; language?: MailLanguage }
 	| { action: "invite"; email: string; language?: MailLanguage }
 	| { action: "admin" | "member" | "revoked" | "restore"; id: string }
+	/** Hands the role of the signed-in administrator to the member `id`. */
+	| { action: "transfer"; id: string }
 	| { action: "logout" };
 export interface AccountProps {
 	viewer: Readonly<Identity> | null;
 	members: readonly Readonly<MemberRow>[];
+	/** For administrators: everyone with access, whichever list is shown. Empty after a conflict. */
+	people?: readonly RosterRow[];
+	/** One sentence about the role change that led here. */
+	roleChanged?: string;
 	/** People whose access was revoked, on their own page for administrators. */
 	revoked?: readonly RevokedRow[];
 	back: string;
@@ -416,6 +424,8 @@ function SiteAccess() {
 export function accountSettings(
 	{
 		members,
+		people = [],
+		roleChanged,
 		revoked,
 		invitationAccepted,
 		invitationCancelled,
@@ -438,6 +448,9 @@ export function accountSettings(
 				googleError={googleError}
 				feedback={feedback}
 			/>
+			{roleChanged && me.role !== "admin" && (
+				<output class="done-note">{roleChanged}</output>
+			)}
 			<div class="prefs-heading">
 				<h1>Personal settings</h1>
 				<form method="post" action="/account">
@@ -538,6 +551,7 @@ export function accountSettings(
 							Revoked
 						</a>
 					</nav>
+					{roleChanged && <output class="done-note">{roleChanged}</output>}
 					{invitationCancelled && (
 						<output>Invitation cancelled. The code no longer works.</output>
 					)}
@@ -553,10 +567,11 @@ export function accountSettings(
 					) : members.length === 0 ? (
 						<p>Open Members to refresh the roster.</p>
 					) : (
-						<MemberList members={members} me={me.id} />
+						<MemberList people={people} me={me.id} />
 					)}
 				</section>
 			)}
+			{me.role === "admin" && <HandOver people={people} me={me.id} />}
 			{siteGate && <SiteAccess />}
 		</div>
 	);

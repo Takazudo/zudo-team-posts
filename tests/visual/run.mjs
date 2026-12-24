@@ -207,6 +207,13 @@ async function applyState(page, { state, query, layout }) {
 			.click();
 		await page.getByRole("dialog", { name: "Revoke access?" }).waitFor();
 	}
+	if (state === "transfer") {
+		await page
+			.getByRole("button", { name: "Transfer admin" })
+			.first()
+			.click();
+		await page.getByRole("dialog", { name: "Transfer admin" }).waitFor();
+	}
 	if (state === "revoked")
 		// The access is revoked while the fixture is built, at the real time.
 		await page.locator("#members time").evaluate((time) => {

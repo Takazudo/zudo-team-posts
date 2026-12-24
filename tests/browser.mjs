@@ -144,14 +144,9 @@ try {
 	await signIn.keyboard.press("Tab");
 	await signIn.keyboard.press("Enter");
 	await signIn.waitForSelector("#code:focus");
-	await actual.getByRole("button", { name: /^Make member/ }).click();
-	const demote = actual.getByRole("dialog", { name: "Remove admin rights?" });
-	await demote.getByText("This is your own account.").waitFor();
-	await demote.getByRole("button", { name: "Keep admin rights" }).click();
-	await demote.waitFor({ state: "hidden" });
-	await actual.getByRole("button", { name: /^Make member/ }).click();
-	await demote.getByRole("button", { name: "Remove admin rights" }).click();
-	await feedback(actual, "last-admin", /Make another member an administrator/);
+	const alone = actual.getByRole("button", { name: "Transfer admin" });
+	assert.ok(await alone.isDisabled(), "nobody to hand over to");
+	await actual.getByText(/Invite someone first/).waitFor();
 	for (const [kind, label, field] of [
 		["profile", "Edit profile", "Display name"],
 		["invite", "Invite member", "Email address"],
@@ -326,7 +321,30 @@ try {
 		.getByRole("button", { name: "Restore access" })
 		.click();
 	await actual.getByRole("button", { name: /^Make admin/ }).waitFor();
-	await row.getByText(/· member$/).waitFor();
+	await row.getByText("Member", { exact: true }).waitFor();
+	// Handing over works by keyboard, starts on the first choice and returns the focus.
+	const transfer = actual.getByRole("button", { name: "Transfer admin" });
+	await transfer.focus();
+	await actual.keyboard.press("Enter");
+	const handover = actual.getByRole("dialog", { name: "Transfer admin" });
+	await handover.waitFor();
+	assert.ok(
+		await handover
+			.getByRole("radio")
+			.first()
+			.evaluate((el) => el === document.activeElement && !el.checked),
+	);
+	await actual.keyboard.press("Escape");
+	assert.ok(await transfer.evaluate((el) => el === document.activeElement));
+	await actual.keyboard.press("Enter");
+	// A second Enter must not hand the role to whoever is listed first.
+	await actual.keyboard.press("Enter");
+	assert.ok(await handover.isVisible());
+	await actual.keyboard.press("Space");
+	await handover.getByRole("button", { name: "Transfer admin" }).click();
+	await actual.waitForURL(/changed=/);
+	await actual.getByText(/is now the administrator\. You are a member\./).waitFor();
+	assert.equal(await actual.locator("#members").count(), 0);
 	console.log("Account forms and two-context revocation passed");
 	await story.goto(base + "/session-panel-Long.html");
 	await story.setViewportSize({ width: 360, height: 800 });

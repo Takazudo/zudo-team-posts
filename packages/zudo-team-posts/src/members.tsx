@@ -1,4 +1,10 @@
 import type { MemberRow } from "./account.js";
+import {
+	HandOverButton,
+	nobody,
+	type RosterRow,
+	stuck,
+} from "./administration.js";
 import { day } from "./feedview.js";
 
 export const revokedPath = "/account?section=revoked";
@@ -16,6 +22,7 @@ const changes: Record<
 		title: "Make administrator",
 		effects: [
 			"Administrators can invite and remove members, change roles and decide whether visitors can read the posts.",
+			"You stay an administrator too.",
 		],
 		keep: "Cancel",
 	},
@@ -52,11 +59,9 @@ const changes: Record<
 function Confirm({
 	member,
 	change,
-	self,
 }: {
 	member: Pick<MemberRow, "id" | "name" | "email"> & { role?: string };
 	change: Change;
-	self?: boolean;
 }) {
 	const { label, title, effects, keep } = changes[change];
 	const id = change + "-" + member.id;
@@ -92,7 +97,6 @@ function Confirm({
 							<strong>{member.name}</strong>
 							<em>{member.email}</em>
 						</div>
-						{self && <p>This is your own account.</p>}
 						{effects.map((effect) => (
 							<p>{effect}</p>
 						))}
@@ -114,28 +118,41 @@ function Confirm({
 	);
 }
 export function MemberList({
-	members,
+	people,
 	me,
 }: {
-	members: readonly Readonly<MemberRow>[];
+	people: readonly RosterRow[];
 	me: string;
 }) {
+	const party = { people, me };
 	return (
 		<div class="box">
-			{members.map((m) => (
-				<div class="line" key={m.id}>
+			{people.map((m) => (
+				<div class="line member-row" key={m.id}>
 					<div class="identity">
 						<strong>
-							{m.name} · {m.role}
+							{m.name}
+							{m.id === me && <span class="you"> (you)</span>}{" "}
+							<span class="role-tag" data-role={m.role}>
+								{m.role === "admin" ? "Admin" : "Member"}
+							</span>
 						</strong>
-						<em>{m.email}</em>
+						<em>
+							{m.email}
+							{m.id === me && stuck(party) && <> · {nobody}</>}
+						</em>
 					</div>
-					<Confirm
-						member={m}
-						change={m.role === "admin" ? "member" : "admin"}
-						self={m.id === me}
-					/>
-					<Confirm member={m} change="revoked" self={m.id === me} />
+					{m.id === me ? (
+						<HandOverButton {...party} />
+					) : (
+						<>
+							<Confirm
+								member={m}
+								change={m.role === "admin" ? "member" : "admin"}
+							/>
+							<Confirm member={m} change="revoked" />
+						</>
+					)}
 				</div>
 			))}
 		</div>
@@ -145,7 +162,7 @@ export function RevokedList({ rows }: { rows: readonly RevokedRow[] }) {
 	return rows.length ? (
 		<div class="box">
 			{rows.map((row) => (
-				<div class="line" key={row.id}>
+				<div class="line member-row" key={row.id}>
 					<div class="identity">
 						<strong>{row.name}</strong>
 						<em>
