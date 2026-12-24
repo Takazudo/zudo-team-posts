@@ -22,15 +22,22 @@ const checksum = (id) =>
 		.update(readFileSync(migrationDir + id + ".down.sql", "utf8"))
 		.digest("hex");
 
-async function setup(t, until = "0012") {
+const steps = (db, file) =>
+	readFileSync(migrationDir + file, "utf8")
+		.split("\n-- next\n")
+		.map((q) => db.prepare(q));
+
+async function setup(t, until = "0013") {
 	const mf = await worker();
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db, false, until);
-	// Signing in reads the member's theme, so an older schema borrows that
-	// column for the seeding; the upgrade test drops it again before migrating.
+	// Signing in reads the member's theme and inviting stores the email, so an
+	// older schema borrows both for the seeding; the upgrade test drops them again.
 	if (until < "0011")
-		await db.prepare(readFileSync(migrationDir + "0011.sql", "utf8")).run();
+		await db.batch(
+			["0011.sql", "0013.sql"].flatMap((file) => steps(db, file)),
+		);
 	const env = await mf.getBindings(),
 		url = await mf.ready;
 	const admin = await seed(mf, "Kit Vale");
@@ -76,7 +83,7 @@ async function setup(t, until = "0012") {
 	};
 }
 
-test("migrations 0008 to 0012 keep earlier checksums and register everywhere", () => {
+test("migrations 0008 to 0013 keep earlier checksums and register everywhere", () => {
 	const auth = readFileSync("packages/zudo-team-posts/src/auth.ts", "utf8");
 	for (const id of [
 		"0001",
@@ -90,6 +97,7 @@ test("migrations 0008 to 0012 keep earlier checksums and register everywhere", (
 		"0010",
 		"0011",
 		"0012",
+		"0013",
 	])
 		assert.ok(auth.includes(checksum(id)), "readiness pins " + id);
 	for (const file of [
@@ -100,7 +108,7 @@ test("migrations 0008 to 0012 keep earlier checksums and register everywhere", (
 	])
 		assert.match(
 			readFileSync(file, "utf8"),
-			/"0007", "0008", "0009", "0010", "0011", "0012"/,
+			/"0007", "0008", "0009", "0010", "0011", "0012", "0013"/,
 			file,
 		);
 });
@@ -565,7 +573,9 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 		)
 		.bind(ids.owner, id)
 		.run();
-	await db.prepare(readFileSync(migrationDir + "0011.down.sql", "utf8")).run();
+	await db.batch(
+		["0013.down.sql", "0011.down.sql"].flatMap((file) => steps(db, file)),
+	);
 	await migrate(db);
 	const kit = as(cookies.admin);
 	const state = await kit.draft(id);

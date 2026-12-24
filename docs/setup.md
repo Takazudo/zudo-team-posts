@@ -88,7 +88,7 @@ The browser entry exports TeamPanel. Use `/server` for request handling, `/route
 
 Register the literal `routeSource("account")` wrapper alongside home and ready. Use `withMember(request, env, "member" | "admin", async identity => response)` from `@takazudo/zudo-team-posts/server` **before** private reads, rendering or object access. `Identity` supplies id, current role, name, introduction and optional avatar key. Admin includes member access. Check resource ownership in each domain query and repeat permissions inside mutations. The example has no generic Better Auth endpoint or sign-up route.
 
-Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0012 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
+Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) through 0013 with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
 
 For an isolated installation, M1 supplies the following additional Worker bindings through the host. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
 
@@ -97,11 +97,31 @@ For an isolated installation, M1 supplies the following additional Worker bindin
 | BETTER_AUTH_URL | Exact canonical HTTPS origin without trailing slash. Serve forms and private pages there. Only the local 127.0.0.1 origin permits HTTP. |
 | BETTER_AUTH_SECRET | Private random signing secret of at least 32 characters, unique and stable per installation. Rotation signs everyone out. |
 | BOOTSTRAP_EMAIL | Intended first administrator's verified mailbox. Remove after enrollment. The installation record prevents a second bootstrap. |
-| MAIL | Private service binding accepting POST at `https://mail.internal/code` with JSON fields `email`, `code` and `origin`. Return 2xx on acceptance. Deliver the code to that mailbox only, with the canonical /account address. Do not log the payload. |
+| MAIL | Private service binding accepting POST at `https://mail.internal/code` with JSON fields `email`, `code`, `origin`, `subject`, `text` and `html`. Send the subject, text and HTML to that mailbox unchanged, because administrators see exactly this mail in the app. Return 2xx on acceptance. Do not log the payload. See [Code emails](#code-emails). |
 
-Verify the sender, mailbox delivery, TLS, secure cookies and sign-out in the isolated environment before rollout. Codes expire after 15 minutes, with a one-minute resend interval while pending. Retry sign-in after a missed bootstrap message. An administrator must resend a missed invitation. Use isolated resources and enforce delivery quotas.
+Verify the sender, mailbox delivery, TLS, secure cookies and sign-out in the isolated environment before rollout. Sign-in and first-administrator codes expire after 15 minutes, invitations after 7 days, with a one-minute resend interval while pending. Retry sign-in after a missed bootstrap message. An administrator must resend a missed invitation. Use isolated resources and enforce delivery quotas.
 
 Production identifiers, credentials, publication rights, license and release approvals remain operator decisions. Follow the [zudo-doc release sequence](https://github.com/zudolab/zudo-doc/blob/a005fa70308a6393b8d6d7c6091d0e2a368c8726/RELEASE.md) with runtime verification before initializer publication.
+
+### Code emails
+
+The runtime writes every code email itself, in English or Japanese, as plain text and HTML. An invitation names the inviting administrator and the site, explains what to do and, with the [site password gate](#optional-site-password-gate) on, that the site asks for a shared password first. The mail never contains that password. The inviting administrator picks the language. Sign-in and first-administrator emails follow the browser's `Accept-Language` header, and are in English unless it ranks Japanese higher.
+
+The MAIL service posts these fields and nothing else:
+
+| Field | Value |
+| --- | --- |
+| email | The one recipient |
+| code | 32 lowercase hexadecimal characters |
+| origin | The exact `BETTER_AUTH_URL` |
+| subject | One line of at most 200 characters |
+| text, html | The complete mail. Both contain the code. |
+
+A mail Worker checks them, bounds the body to 64 KiB, refuses any other set of fields and sends `subject`, `text` and `html` as they are. `ops/isolated/mail/worker.js` is a reviewed example. Versions before 0.14.0 posted only `email`, `code` and `origin`. Keep accepting those three with a plain message, so the app or the mail Worker can be rolled back alone. **Update the mail Worker before the app:** an older one refuses the new fields, and nobody gets a code.
+
+The button links to `/account#code=<code>`. A browser does not send the part after `#`, so the code stays out of server logs. A small script on `/account` puts it in the field with `id="code"`, removes it from the address and moves the focus to the button whose value is `verify`. It never submits, so a link scanner cannot use the code up. Without scripts, or when the site password comes first, the person enters the code from the mail.
+
+The invite and resend dialogs show the email before it is sent, and each invitation keeps a copy of the one that was sent, both with dots in place of the code. The code itself is never stored or shown. `GET /account?mail=en`, `?mail=ja` and `?mail=<invitation id>` answer administrators with that HTML, sandboxed by its own policy.
 
 ### Optional Google sign-in
 
@@ -118,8 +138,8 @@ Only `openid` and `email` are requested. Sign-in checks both the previously conn
 The server accepts `handle(request, env, route, views)`. Import `TeamViews`, `AccountProps`, `AccountSubmission` and `Identity` as types from `@takazudo/zudo-team-posts/server`. Supply either or both renderers in `Partial<TeamViews>`. Each returns a synchronous zudo-react node. The server wraps it in the private HTML document and owns authentication, POST handling, redirects and response headers.
 
 - Without a `home` view, `/` is the team feed. A custom `home({ viewer, accountHref })` replaces it and runs only for an active member. Link to `accountHref` for account settings.
-- `account({ viewer, members, invitations, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for the roster. Use `/account?section=invitations#members` for invitation status. A future `/personal/edit` alias should redirect to the profile anchor.
-- Without an `account` view, a member's `/account` has the same header and navigation as the other pages, and so does `/connections`. A custom `account` view is the whole page: the package adds no frame around it and allows it no scripts besides the theme script. Sign-in, codes and the app consent page have no navigation.
+- `account({ viewer, members, invitations, mails, back, sent, feedback })` renders sign-in when `viewer` is null. Only an active admin receives roster rows with id, name, role and email. Use `/account?image=<id>` for an existing avatar. Mark profile and membership sections with `id="profile"` and `id="members"`. Keep `/account` as the canonical GET and POST target. Link directly to `/account#profile` for editing and `/account#members` for the roster. Use `/account?section=invitations#members` for invitation status. For administrators `mails` holds the starting language and, for each language, the subject and text of the invitation as it would be sent now; show its HTML with `<iframe sandbox="" src="/account?mail=ja">`. A future `/personal/edit` alias should redirect to the profile anchor.
+- Without an `account` view, a member's `/account` has the same header and navigation as the other pages, and so does `/connections`. A custom `account` view is the whole page: the package adds no frame around it and allows it no scripts besides the theme script and the one that fills in an emailed code. Sign-in, codes and the app consent page have no navigation.
 - Pass the sanitized `back` through the request and verification forms. Show a generic delivery notice for `sent`. On error, use the supplied message and target, focus an alert summary using `tabindex="-1" autofocus`, and link back to the relevant form. The code input needs `id="code"`. Do not echo codes or show membership hints to guests.
 
 Submit same-origin, URL-encoded forms with an `action` field. Successful writes redirect with HTTP 303. Validation errors return 400, membership conflicts 409 and delivery failures 503. The public request action always returns the same redirect.
@@ -131,8 +151,8 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 | connect-google | Signed-in member only, when `google` is available and not connected |
 | verify | code and optional back. All invalid, expired or consumed codes receive the same feedback. |
 | profile | name trimmed to 1–80 characters, intro up to 400, avatar empty or pine, blue or plum. Applies only to the viewer. |
-| invite | Admin only. One valid email up to 254 characters. New accounts enter as members. |
-| resend, cancel | Admin only. Confirm the opaque invitation id and expected status. A stale generation or an expired cancellation returns 409. |
+| invite | Admin only. One valid email up to 254 characters and optional `language`, `en` (default) or `ja`. New accounts enter as members. |
+| resend, cancel | Admin only. Confirm the opaque invitation id and expected status. Resend takes the same optional `language`. A stale generation or an expired cancellation returns 409. |
 | admin, member, revoked | Admin only. Supply the target id. Promotion is separate from profile editing and invitation. |
 | logout | No other fields. Returns to sign-in. |
 
@@ -225,7 +245,7 @@ Then a post's owner turns Git history on, pauses or resumes it from the post's H
 
 ## Optional guest reader
 
-Apply the complete [migration sequence](article-contract.md) through 0012 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.
+Apply the complete [migration sequence](article-contract.md) through 0013 and verify /ready before serving traffic. Preserve the runtime routes plugin and its matching protocol.tsx wrapper in every host. Forward the original request and bindings to handleProtocol. Keep prerender disabled. The only guest reader paths are `/public`, `/public/articles/[slug]` and `/public/images/[slug]/[asset]`. Match both GET and HEAD. Leave the signed-in home, account, private asset and agent routes under their existing guards.
 
 Use the canonical origin and primary D1 reads for every request. Bypass host, CDN and service-worker caches on these paths, including redirects and errors. Preserve private, no-store and CSP headers. Never map an R2 bucket to a public origin or publish static copies. Each image URL requires public reading to be on and an exact reference from the published version. Do not rewrite an unavailable URL to another article.
 
@@ -233,6 +253,10 @@ An administrator opens Team settings → Public reading, confirms that anyone ca
 
 ### Admin invitation lifecycle
 
-From Manage members, open Invitations to filter the latest invitation per address. Pending codes expire after 15 minutes. Resend issues a new code and invalidates every other outstanding invitation for the address. Cancel removes outstanding codes immediately. Wait 60 seconds between sends, including after cancellation or a failed handoff. An uncertain handoff may still result in a usable code. Check the current status before explicitly resending. The service never retries automatically. Provider acceptance does not confirm inbox delivery. Only redemption and enrollment mark an invitation Accepted. New users enter as members.
+Choose the email language in the dialog and check the email under it before sending. The next invitation starts with the language used last.
+
+From Manage members, open Invitations to filter the latest invitation per address. Invitation codes expire after 7 days. **View email** shows the mail as it was sent. Resend issues a new code and invalidates every other outstanding invitation for the address. Cancel removes outstanding codes immediately. Wait 60 seconds between sends, including after cancellation or a failed handoff. An uncertain handoff may still result in a usable code. Check the current status before explicitly resending. The service never retries automatically. Provider acceptance does not confirm inbox delivery. Only redemption and enrollment mark an invitation Accepted. New users enter as members.
 
 Migration 0007 (combined up/down SHA-256 `80822ae95406bd41e6c884db49a832b4161f844a18a3921240635ece0f03bf96`) projects existing invitation codes into one row per recipient. Historic handoff is unknown. Overlapping old codes keep their own deadlines until one is redeemed or the group is replaced or cancelled. Status rows disappear after 30 days from issuance and are pruned on the next invitation. The separate authentication ledger and membership audit are unchanged. Stop writers before reversing 0007. Its down migration discards status and handoff metadata, preserves live codes and cannot restore deleted codes. Reapplying starts historical handoff at unknown again. Do not restore an older database snapshot over current cancellation state.
+
+Migration 0013 (combined up/down SHA-256 `987135dda28e2bdd44ed875d4e78f9fe8d7952d75b9aff3001d1740838449353`) adds the language, subject, text and HTML of the sent email to `tp_invitations`, and records the sending time directly so that invitations can work for longer than other codes. Existing invitations keep their end time and have no email to view. Its down migration discards the stored emails and keeps the invitations.

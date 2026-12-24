@@ -8,6 +8,8 @@ import { preferenceHash } from "./writerbundle.js";
 import { StudioMark, Portrait } from "./studio.js";
 import { Icon } from "./icons.js";
 import type { Identity } from "./auth.js";
+import { invitationLife, lifetime, type MailLanguage } from "./mail.js";
+import { type InvitationMails, MailChoice } from "./mailview.js";
 import { ThemeSettings } from "./theme.js";
 export type MemberRow = Pick<Identity, "id" | "role" | "name"> & {
 	email: string;
@@ -24,7 +26,7 @@ export const brandHead =
 export function page(content: Parameters<typeof renderToString>[0]) {
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	const markup = renderToString(content).replace(
-		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
+		/(<button [^>]*?)data-invoke="(profile-dialog|invite-dialog|(?:cancel|resend|email)-[a-f0-9]{32})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>zudo-team-posts</title>${brandHead}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
@@ -61,6 +63,7 @@ export const errors = {
 		"Membership has changed. Review the current list before trying again.",
 	profile:
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
+	language: "Choose English or Japanese for the email.",
 	invite: "Enter a valid email address of up to 254 characters.",
 	suppressed:
 		"No new invitation was submitted. Check Members and Invitations. For a pending invitation, wait one minute and use Resend.",
@@ -82,8 +85,9 @@ export type AccountSubmission =
 			intro: string;
 			avatar: keyof typeof colors | "";
 	  }
-	| { action: "cancel" | "resend"; id: string; expected: string }
-	| { action: "invite"; email: string }
+	| { action: "cancel"; id: string; expected: string }
+	| { action: "resend"; id: string; expected: string; language?: MailLanguage }
+	| { action: "invite"; email: string; language?: MailLanguage }
 	| { action: "admin" | "member" | "revoked"; id: string }
 	| { action: "logout" };
 export interface AccountProps {
@@ -94,6 +98,8 @@ export interface AccountProps {
 	invitationAccepted?: boolean;
 	invitationCancelled?: boolean;
 	invitations?: InvitationPage;
+	/** For administrators: the invitation email in each language, as it would be sent now. */
+	mails?: InvitationMails;
 	google?: "available" | "connected";
 	googleError?: boolean;
 	/** True when the shared site password gate is active. */
@@ -111,7 +117,29 @@ export interface TeamViews {
 	}): Parameters<typeof renderToString>[0];
 	account(props: AccountProps): Parameters<typeof renderToString>[0];
 }
-function editor(kind: "profile" | "invite", me: Identity) {
+/**
+ * An emailed link carries the code after the "#". This puts it in the field and
+ * takes it out of the address. It never submits, so opening the link alone
+ * cannot use the code up. The response policy pins exactly these bytes.
+ */
+export const codeScript: string = String.raw`(() => {
+	const fill = () => {
+		if (!location.hash.startsWith("#code=")) return;
+		const code = location.hash.slice(6);
+		history.replaceState(history.state, "", location.pathname + location.search);
+		const field = document.getElementById("code");
+		if (!field || !/^[a-f0-9]{32}$/.test(code)) return;
+		field.value = code;
+		field.form.querySelector('[value="verify"]')?.focus();
+	};
+	addEventListener("hashchange", fill);
+	fill();
+})();`;
+function editor(
+	kind: "profile" | "invite",
+	me: Identity,
+	mails?: InvitationMails,
+) {
 	const profile = kind === "profile";
 	const id = kind + "-dialog";
 	const open = { "data-invoke": id, "data-operation": "show-modal" };
@@ -128,7 +156,11 @@ function editor(kind: "profile" | "invite", me: Identity) {
 				<Icon name={profile ? "pencil" : "plus"} />
 				{profile ? "Edit profile" : "Invite member"}
 			</button>
-			<dialog id={id} aria-labelledby={id + "-title"}>
+			<dialog
+				id={id}
+				class={mails && "mail-dialog"}
+				aria-labelledby={id + "-title"}
+			>
 				<form method="post" action="/account">
 					<div class="line">
 						<h2 id={id + "-title"}>
@@ -204,7 +236,11 @@ function editor(kind: "profile" | "invite", me: Identity) {
 										<option>Member</option>
 									</select>
 								</label>
-								<p>Codes expire in 15 minutes. Change roles after joining.</p>
+								{mails && <MailChoice {...mails} />}
+								<p>
+									The code works for {lifetime(invitationLife)}. Change roles
+									after joining.
+								</p>
 							</>
 						)}
 					</div>
@@ -340,6 +376,7 @@ export function accountSettings(
 		invitationAccepted,
 		invitationCancelled,
 		invitations,
+		mails,
 		google,
 		googleError,
 		siteGate,
@@ -449,7 +486,7 @@ export function accountSettings(
 							<Icon name="settings" />
 							Team settings
 						</a>
-						{editor("invite", me)}
+						{editor("invite", me, mails)}
 					</div>
 					<nav class="pref-tabs" aria-label="Manage members">
 						<a
@@ -476,7 +513,7 @@ export function accountSettings(
 						</output>
 					)}
 					{invitations ? (
-						<InvitationList {...invitations} />
+						<InvitationList {...invitations} mails={mails} />
 					) : members.length === 0 ? (
 						<p>Open Members to refresh the roster.</p>
 					) : (

@@ -20,6 +20,7 @@ import {
 	descriptions,
 	permissions,
 } from "./registry.js";
+import { requestLanguage } from "./mail.js";
 import { memberFrame, plainFrame, problemPage } from "./shell.js";
 const resources = ["/api/mcp", "/api/v1"];
 const offlineAccess = "offline_access";
@@ -253,7 +254,15 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 		// Only an eligible address reaches the mail service. Anyone can post here,
 		// so hold every answer long enough that its timing does not name members.
 		await Promise.all([
-			issueCode(env, fields?.get("email")?.trim().toLowerCase() ?? ""),
+			issueCode(
+				env,
+				fields?.get("email")?.trim().toLowerCase() ?? "",
+				requestLanguage(request),
+				undefined,
+				undefined,
+				undefined,
+				true,
+			),
 			new Promise((done) => setTimeout(done, codeRequestFloor)),
 		]);
 		return redirect(back + "&sent=1");

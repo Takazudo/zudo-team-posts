@@ -102,9 +102,7 @@ try {
 					]);
 				assert.deepEqual(layout, [
 					width,
-					colorScheme === "dark"
-						? "rgb(36, 38, 41)"
-						: "rgb(242, 243, 242)",
+					colorScheme === "dark" ? "rgb(36, 38, 41)" : "rgb(242, 243, 242)",
 					true,
 				]);
 				await page.screenshot({
@@ -158,9 +156,7 @@ try {
 						await dialog
 							.getByLabel(field)
 							.evaluate((el) => getComputedStyle(el, "::placeholder").color),
-						colorScheme === "dark"
-							? "rgb(173, 178, 184)"
-							: "rgb(86, 97, 104)",
+						colorScheme === "dark" ? "rgb(173, 178, 184)" : "rgb(86, 97, 104)",
 					);
 				}
 				assert.ok(
@@ -170,9 +166,19 @@ try {
 				);
 				assert.ok(
 					await dialog.evaluate(
-						(el) =>
+						// The invite dialog shows the email, so it is wider.
+						(el, invite) =>
 							el.scrollWidth === el.clientWidth &&
-							el.offsetWidth === Math.round(Math.min(460, innerWidth * 0.94)),
+							el.offsetWidth ===
+								Math.round(
+									invite
+										? Math.min(
+												720,
+												innerWidth > 740 ? innerWidth * 0.94 : innerWidth - 12,
+											)
+										: Math.min(460, innerWidth * 0.94),
+								),
+						kind === "invite",
 					),
 				);
 				await actual.screenshot({

@@ -24,16 +24,16 @@ async function fixture(t, mail) {
 	const invite = () => send("invite", { email: " Min@Example.test " });
 	const latest = () =>
 		sql("SELECT * FROM tp_invitations WHERE email='min@example.test'").first();
-	const down = () =>
-		db.batch([
-			...readFileSync(
-				"packages/zudo-team-posts/migrations/0007.down.sql",
-				"utf8",
-			)
-				.split("\n-- next\n")
-				.map((q) => sql(q)),
-			sql("DELETE FROM tp_migrations WHERE id='0007'"),
-		]);
+	const reverse = (id) => [
+		...readFileSync(
+			"packages/zudo-team-posts/migrations/" + id + ".down.sql",
+			"utf8",
+		)
+			.split("\n-- next\n")
+			.map((q) => sql(q)),
+		sql("DELETE FROM tp_migrations WHERE id='" + id + "'"),
+	];
+	const down = () => db.batch([...reverse("0013"), ...reverse("0007")]);
 	return { mf, admin, email, db, send, get, sql, invite, latest, down };
 }
 test("generation changes only once and cancellation cannot enroll or revive on rollback", async (t) => {
@@ -268,7 +268,10 @@ test("demotion fences the issuer, other admins can replace unusable codes", asyn
 	assert.equal((await send("resend", { id })).status, 403);
 	assert.equal((await send("cancel", { id })).status, 403);
 	assert.equal((await send("verify", { code }, "")).status, 400);
+	const refused = /the sender is no longer an administrator/;
+	assert.match(await get(other), refused);
 	assert.equal((await send("resend", { id }, other)).status, 303);
+	assert.doesNotMatch(await get(other), refused);
 	assert.equal((await latest()).issuer, second);
 	assert.equal((await send("verify", { code }, "")).status, 400);
 	assert.equal(

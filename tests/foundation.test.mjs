@@ -1,5 +1,6 @@
 import "./invitations.test.mjs";
 import "./google.test.mjs";
+import "./mail.test.mjs";
 import "./images.test.mjs";
 import "./public.test.mjs";
 import "./publication-v1.test.mjs";

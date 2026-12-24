@@ -88,7 +88,13 @@ export async function worker(
 					const message = await request.json();
 					if (
 						message.origin !== "http://127.0.0.1:" + port ||
-						!message.email.endsWith("@example.test")
+						!message.email.endsWith("@example.test") ||
+						// The mail Worker contract: a ready-made mail that holds the code.
+						!["subject", "text", "html"].every(
+							(key) => typeof message[key] === "string" && message[key],
+						) ||
+						!message.text.includes(message.code) ||
+						!message.html.includes(message.code)
 					)
 						return new Response(null, { status: 400 });
 					messages.push(message);
@@ -132,10 +138,8 @@ export async function worker(
 	}
 	throw Error("Local fixture could not bind a loopback port");
 }
-export async function migrate(db, down = false, until = "0012") {
-	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012"].filter(
-		(id) => id <= until,
-	);
+export async function migrate(db, down = false, until = "0013") {
+	const ids = ["0001", "0002", "0003", "0005", "0006", "0007", "0008", "0009", "0010", "0011", "0012", "0013"].filter((id) => id <= until);
 	const statements = [];
 	await db
 		.prepare(
