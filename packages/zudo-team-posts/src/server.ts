@@ -81,6 +81,7 @@ import {
 	auth,
 	type Bindings,
 	codeMail,
+	guestCode,
 	type Identity,
 	identity,
 	issueCode,
@@ -473,9 +474,8 @@ async function settings(
 		return googleStart(request, env, action === "connect-google", back);
 	const methods = await signInMethods(env);
 	if (action === "request") {
-		// Public responses must be identical for every issuance outcome.
 		if (methods.code)
-			await issueCode(
+			await guestCode(
 				env,
 				get("email").toLowerCase(),
 				requestLanguage(request),
@@ -519,35 +519,31 @@ async function settings(
 		}
 		if (action === "reset-request") {
 			const me = await identity(request, env);
-			// Signed in, the code only ever goes to the member's own address.
-			const email = me
-				? (
-						await env.DB.prepare("SELECT email FROM user WHERE id=?")
-							.bind(me.id)
-							.first<{ email: string }>()
-					)?.email
-				: get("email").toLowerCase();
-			const outcome = await issueCode(
-				env,
-				email ?? "",
-				requestLanguage(request),
-				undefined,
-				undefined,
-				undefined,
-				false,
-				true,
-			);
-			// Guests always get the same answer. A member may know what happened.
-			if (me && outcome !== "accepted")
-				return renderAccount(
-					views,
-					request,
-					env,
-					"passwordMail",
-					outcome === "suppressed" ? 409 : 503,
-					back,
-					"reset",
-				);
+			const language = requestLanguage(request);
+			if (!me)
+				await guestCode(env, get("email").toLowerCase(), language, {
+					reset: true,
+				});
+			else {
+				// Signed in, the code only ever goes to the member's own address,
+				// and the member may know what happened.
+				const own = await env.DB.prepare("SELECT email FROM user WHERE id=?")
+					.bind(me.id)
+					.first<{ email: string }>();
+				const outcome = await issueCode(env, own?.email ?? "", language, {
+					reset: true,
+				});
+				if (outcome !== "accepted")
+					return renderAccount(
+						views,
+						request,
+						env,
+						"passwordMail",
+						outcome === "suppressed" ? 409 : 503,
+						back,
+						"reset",
+					);
+			}
 			return redirect(
 				"/account" + resetQuery + "&back=" + encodeURIComponent(back),
 			);
@@ -693,14 +689,11 @@ async function settings(
 				const language = invitationLanguage(get("language"));
 				if (!language)
 					return renderAccount(views, request, env, "language", 400);
-				const outcome = await issueCode(
-					env,
-					email,
-					language,
-					me,
-					action === "resend" ? id : undefined,
+				const outcome = await issueCode(env, email, language, {
+					issuer: me,
+					generation: action === "resend" ? id : undefined,
 					expected,
-				);
+				});
 				if (outcome === "failed")
 					return renderAccount(views, request, env, "rejected", 503);
 				if (outcome === "unknown")

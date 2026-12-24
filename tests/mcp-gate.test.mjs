@@ -197,15 +197,11 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 		action: "request",
 		email: "admin@example.test",
 	});
-	const started = performance.now();
+	// codes.test.mjs checks how long the answers take.
 	const unknown = await f.form(flow.path, {
 		action: "request",
 		email: "nobody@example.test",
 	});
-	assert.ok(
-		performance.now() - started > 1900,
-		"an unknown address is not answered faster than a mail handoff",
-	);
 	for (const response of [sent, unknown]) {
 		assert.equal(response.status, 303);
 		assert.equal(response.headers.get("location"), flow.path + "&sent=1");
