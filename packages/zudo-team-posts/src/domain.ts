@@ -5,6 +5,7 @@ import {
 	viewer,
 } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
+import { type SavingOptions, settle, submit } from "./saving.js";
 import {
 	searchPageSize,
 	searchTerm,
@@ -158,6 +159,7 @@ export function memberArticles(
 	env: Bindings,
 	request: Request,
 	known?: Identity,
+	saving?: SavingOptions,
 ) {
 	return service(
 		env,
@@ -175,9 +177,10 @@ export function memberArticles(
 		() => {
 			if (request.method !== "POST") deny();
 		},
+		saving,
 	);
 }
-export function agentArticles(env: Bindings, resolve: ResolveGrant) {
+export function agentArticles(env: Bindings, resolve: ResolveGrant, saving?: SavingOptions) {
 	const api = service(
 		env,
 		async (permission) => {
@@ -192,6 +195,7 @@ export function agentArticles(env: Bindings, resolve: ResolveGrant) {
 			return grant;
 		},
 		deny,
+		saving,
 	);
 	return { feed: api.feed, read: api.read, save: api.save };
 }
@@ -199,6 +203,7 @@ function service(
 	env: Bindings,
 	resolve: (permission: Permission) => Promise<Principal>,
 	write: () => void,
+	saving?: SavingOptions,
 ) {
 	const db = env.DB;
 	const sql = (query: string, ...params: unknown[]) =>
@@ -258,60 +263,58 @@ function service(
 			if (row.digest !== fingerprint) throw new ArticleError("replay");
 			return { id: row.post, version: row.version };
 		}
-		const prior = await replay();
-		if (prior) return prior;
-		const post = id ?? newId(),
-			version = expected + 1;
-		const batch = id
-			? []
-			: [
-					sql(
-						"INSERT INTO tp_posts(id,owner,client,agent) VALUES(?,?,?,?)",
-						post,
-						member,
-						client,
-						agent,
-					),
-				];
-		batch.push(
-			sql(
-				"INSERT INTO tp_requests VALUES(?,?,?,?,?,?)",
+		async function attempt() {
+			const prior = await replay();
+			if (prior) return prior;
+			// The same request may have stopped halfway, or somebody else is saving.
+			const interrupted = await sql(
+				"SELECT post FROM tp_pending WHERE post=?1 OR (member=?2 AND client=?3 AND request_key=?4)",
+				id ?? "",
 				member,
 				client,
 				key,
-				fingerprint,
-				post,
-				version,
-			),
-			sql(
-				"INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live) VALUES(?,?,?,?,?,?,?,?,?)",
-				post,
-				version,
-				member,
-				title,
-				summary,
-				topic,
-				body,
-				assets,
-				Number(publish),
-			),
-		);
-		try {
-			await db.batch(batch);
-		} catch (error) {
-			const other = await replay();
-			if (other) return other;
-			const message = String(error);
-			if (
-				/stale revision|UNIQUE constraint failed: tp_versions/.test(
-					message,
-				)
-			)
-				throw new ArticleError("stale");
-			if (/invalid asset|unavailable/.test(message)) deny();
-			throw error;
+			).all<{ post: string }>();
+			for (const { post } of interrupted.results) await settle(env, post, saving);
+			if (interrupted.results.length) {
+				const done = await replay();
+				if (done) return done;
+			}
+			return submit(
+				env,
+				{
+					post: id ?? newId(),
+					...(id ? {} : { create: { agent } }),
+					kind: client ? "agent" : "save",
+					member,
+					client,
+					key,
+					fingerprint,
+					head: expected,
+					fields: { title, summary, topic, body },
+					assets,
+					live: publish,
+					name: "",
+					notes: "",
+					revision: null,
+				},
+				saving,
+			);
 		}
-		return { id: post, version };
+		for (let tries = 1; ; tries++)
+			try {
+				return await attempt();
+			} catch (error) {
+				if (error instanceof ArticleError) throw error;
+				const message = String(error);
+				// Another Save was accepted between the look and the write.
+				if (/UNIQUE constraint failed: tp_pending/.test(message) && tries < 3) continue;
+				const other = await replay();
+				if (other) return other;
+				if (/stale revision|UNIQUE constraint failed/.test(message))
+					throw new ArticleError("stale");
+				if (/invalid asset|unavailable/.test(message)) deny();
+				throw error;
+			}
 	}
 	async function read(id: string, revision?: number) {
 		const principal = await actor("read");
@@ -409,18 +412,6 @@ function service(
 				actor: string;
 			}>()
 		).results;
-	}
-	async function restore(
-		id: string,
-		revision: number,
-		expected: number,
-		key: string,
-	) {
-		const { title, summary, body, topic } = await read(id, revision);
-		return save(
-			{ title, summary, body, topic },
-			{ id, expected, key, publish: false },
-		);
 	}
 	async function share(
 		id: string,
@@ -717,7 +708,6 @@ function service(
 		drafts,
 		editors,
 		history,
-		restore,
 		share,
 		feed,
 		starredTotal,

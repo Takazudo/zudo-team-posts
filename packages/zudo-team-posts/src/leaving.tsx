@@ -77,8 +77,9 @@ const steps = [
 	`UPDATE tp_public_log SET revision=NULL WHERE revision IN (${versions})`,
 	`DELETE FROM tp_requests WHERE owner=?1 OR post IN ${gone}`,
 	`DELETE FROM tp_draft_requests WHERE member=?1 OR post IN ${touched}`,
-	`DELETE FROM tp_drafts WHERE post IN ${touched}`,
+	`DELETE FROM tp_drafts WHERE member=?1 OR post IN ${touched}`,
 	`DELETE FROM tp_saves WHERE post IN ${touched}`,
+	`DELETE FROM tp_pending WHERE post IN ${touched}`,
 	`DELETE FROM tp_publications WHERE post IN ${gone}`,
 	`DELETE FROM tp_comments WHERE post IN ${gone}`,
 	`DELETE FROM tp_inbox WHERE member=?1 OR post IN ${gone}`,
@@ -104,6 +105,7 @@ const steps = [
  AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=tp_assets.id)
  AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=tp_assets.id)
  AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE instr(body,'asset:'||tp_assets.id))
+ AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE instr(body,'asset:'||tp_assets.id))
  AND NOT EXISTS(SELECT 1 FROM tp_saves WHERE instr(body,'asset:'||tp_assets.id))`,
 	"DELETE FROM tp_assets WHERE owner=?1 AND id IN (SELECT name FROM tp_trash WHERE kind='picture')",
 	// The owner chose these two, and only the owner ever saw them.

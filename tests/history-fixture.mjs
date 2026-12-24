@@ -1,5 +1,5 @@
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
-import { memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
+import { memberArticles, memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
 
 const key = () => crypto.randomUUID();
 export const bodies = {
@@ -22,7 +22,7 @@ const fields = (body, summary = "Moving the crease one square east.") => ({
 	body,
 });
 
-/** Synthetic members and a post with checkpoints, a publication and autosaves. */
+/** Synthetic members and a post with versions, a publication and unsaved changes. */
 export async function historyFixture(extra = {}) {
 	const mf = await worker(false, undefined, [], undefined, undefined, extra);
 	const db = await mf.getD1Database("DB");
@@ -63,6 +63,7 @@ export async function historyFixture(extra = {}) {
 			revision: state.revision,
 			fields: fields(body, summary),
 			key: key(),
+			...(state.base === state.head ? {} : { base: state.head }),
 		});
 		return who.draft(id);
 	};
@@ -82,11 +83,7 @@ export async function historyFixture(extra = {}) {
 		key: key(),
 	});
 	await save(kit, "Add the first map proof");
-	// As before migration 0017, when a new co-editor made a version. History leaves it out.
-	await db
-		.prepare("INSERT INTO tp_sharing VALUES(?,1,?,?,1)")
-		.bind(id, ids.owner, ids.coeditor)
-		.run();
+	await memberArticles(env, request(admin)).share(id, ids.coeditor, true, 0);
 	await edit(mina, bodies.second, "Testing a folded harbour map.");
 	await save(
 		mina,
@@ -94,12 +91,8 @@ export async function historyFixture(extra = {}) {
 		"The crease still hides the ferry stop.",
 	);
 	await edit(kit, bodies.published);
-	let state = await kit.draft(id);
-	await kit.publish(id, {
-		head: state.head,
-		revision: state.revision,
-		key: key(),
-	});
+	await save(kit, "");
+	await kit.publish(id, { head: 3, key: key() });
 	await edit(kit, bodies.east);
 	await save(
 		kit,
@@ -114,10 +107,10 @@ export async function historyFixture(extra = {}) {
 		now = Math.floor(Date.now() / 1000);
 	const plan = [
 		[1, now - 3 * day + 3600],
-		[3, now - day - 3600 * 5],
-		[4, now - day - 3600 * 2],
-		[5, now - 3600 * 3],
-		[6, now - 3600 * 2],
+		[2, now - day - 3600 * 5],
+		[3, now - day - 3600 * 2],
+		[4, now - 3600 * 3],
+		[5, now - 3600 * 2],
 	];
 	for (const [version, at] of plan)
 		await db
@@ -128,30 +121,7 @@ export async function historyFixture(extra = {}) {
 		.prepare("UPDATE tp_publications SET recorded=? WHERE post=?")
 		.bind(now - day - 3600 * 2, id)
 		.run();
-	const saves = (
-		await db
-			.prepare("SELECT id FROM tp_saves WHERE post=? ORDER BY id")
-			.bind(id)
-			.all()
-	).results.map((r) => r.id);
-	const saveTimes = [
-		now - 3 * day + 1800,
-		now - day - 3600 * 6,
-		now - day - 3600 * 3,
-		now - 3600 * 4,
-		now - 3600 * 2.5,
-		now - 600,
-	];
-	for (const [i, sid] of saves.entries())
-		await db
-			.prepare("UPDATE tp_saves SET recorded=?,started=? WHERE id=?")
-			.bind(
-				saveTimes[Math.min(i, saveTimes.length - 1)],
-				saveTimes[Math.min(i, saveTimes.length - 1)],
-				sid,
-			)
-			.run();
-	state = await kit.draft(id);
+	const state = await kit.draft(id);
 	return {
 		mf,
 		db,

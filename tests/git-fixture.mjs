@@ -98,22 +98,57 @@ export async function setup(t, { until } = {}) {
 		}
 		return out.reverse();
 	};
-	/** Saves a new version of a post, or of a new one, and returns its id. */
-	const save = async (id, content, name = "", who = kit) => {
-		const revision = id ? (await who.draft(id)).revision : 0;
-		const synced = await who.sync(id, {
-			revision,
-			fields: typeof content === "string" ? fields(content) : content,
-			key: key(),
-		});
-		const { head } = await who.draft(synced.id);
-		await who.checkpoint(synced.id, {
-			head,
-			revision: synced.revision,
-			name,
-			key: key(),
-		});
-		return synced.id;
+	/**
+	 * Adds a version as the releases before 0.19 did: to the database only. Copying
+	 * to Git is for those. Returns the id of the post.
+	 */
+	const save = async (id, content, name = "", member = owner) => {
+		const text = typeof content === "string" ? fields(content) : content;
+		const post = id ?? key();
+		if (!id) await run("INSERT INTO tp_posts(id,owner,client) VALUES(?,?,'')", post, member);
+		await run("UPDATE tp_repositories SET switched=0 WHERE post=?", post);
+		const assets = [...text.body.matchAll(/asset:([\w-]+)/g)].map(([, asset]) => asset);
+		await run(
+			`INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live)
+ SELECT ?1,head+1,?2,?3,?4,?5,?6,?7,0 FROM tp_posts WHERE id=?1`,
+			post,
+			member,
+			text.title,
+			text.summary,
+			text.topic,
+			text.body,
+			JSON.stringify(assets),
+		);
+		if (name)
+			await run(
+				"INSERT INTO tp_checkpoints(revision,name,notes,kind) SELECT max(seq),?,'','named' FROM tp_versions WHERE post=?",
+				name,
+				post,
+			);
+		return post;
+	};
+	/** The editing API of a member, saving to the in-memory remote. */
+	const as = (cookie = admin, options = {}) =>
+		memberLifecycle(env, request(cookie), undefined, { now: () => clock, fetch: git, ...options });
+	/** Stores the member's draft, as the editor does. */
+	const type = async (id, content, who = as()) => {
+		const text = typeof content === "string" ? fields(content) : content;
+		if (!id) return who.sync(undefined, { revision: 0, fields: text, key: key() });
+		const { revision, head } = await who.draft(id);
+		return who.sync(id, { revision, fields: text, key: key(), ...(revision ? {} : { base: head }) });
+	};
+	/** Presses Save. `input` sent again is the same request. */
+	const press = async (id, name = "", who = as()) => {
+		const { head, revision } = await who.draft(id);
+		const input = { head, revision, name, key: key() };
+		const send = (by = who) => by.checkpoint(id, input);
+		return { send };
+	};
+	/** Types and saves, which makes a commit. Returns the id of the post. */
+	const commit = async (id, content, name = "", who = as()) => {
+		const { id: post } = await type(id, content, who);
+		await (await press(post, name, who)).send();
+		return post;
 	};
 	return {
 		mf,
@@ -136,6 +171,11 @@ export async function setup(t, { until } = {}) {
 		repository,
 		commits,
 		save,
+		as,
+		type,
+		press,
+		commit,
 		share,
+		wait: (ms) => (clock += ms),
 	};
 }

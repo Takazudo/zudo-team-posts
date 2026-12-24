@@ -82,7 +82,7 @@ async function check(name, text) {
 try {
 	// 1. Opening the page starts the copying, and it ends without anybody doing something.
 	const { page, context } = await open("/?view=team");
-	const done = /Every saved version is copied and checked \(6\)/;
+	const done = /Every saved version is in Git and checked \(5\)/;
 	for (let i = 0; i < 40; i++) {
 		if (done.test(await page.locator("#copies").innerText())) break;
 		await page.waitForTimeout(250);

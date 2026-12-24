@@ -133,7 +133,8 @@ test("no text of a post or a search can leave its place in the head", async () =
 		key: crypto.randomUUID(),
 	});
 	const { head, revision } = await api.draft(id);
-	await api.publish(id, { head, revision, key: crypto.randomUUID() });
+	const { version } = await api.checkpoint(id, { head, revision, key: crypto.randomUUID() });
+	await api.publish(id, { head: version, key: crypto.randomUUID() });
 	const guest = await read("/public/articles/" + id);
 	const tags = preview(guest);
 	assert.equal(title(guest), `${safe} · ${site}`);

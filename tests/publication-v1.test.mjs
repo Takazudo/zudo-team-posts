@@ -66,32 +66,18 @@ test("publishing a saved checkpoint and publishing directly both reach public re
 			fields,
 			key: crypto.randomUUID(),
 		});
-		if (named) {
-			assert.equal(
-				(
-					await api.checkpoint(id, {
-						head: 0,
-						revision: 1,
-						name: "Named checkpoint",
-						key: crypto.randomUUID(),
-					})
-				).version,
-				1,
-			);
-		}
+		const save = async (head, name) =>
+			(await api.checkpoint(id, { head, revision: head + 1, name, key: crypto.randomUUID() })).version;
+		assert.equal(await save(0, named ? "Named version" : ""), 1);
 		const key = crypto.randomUUID();
-		const input = { head: named ? 1 : 0, revision: 1, key };
+		const input = { head: 1, key };
 		assert.deepEqual(await api.publish(id, input), { id, version: 1 });
 		assert.deepEqual(await api.publish(id, input), { id, version: 1 });
 		const snapshot = await db
 			.prepare("SELECT seq,live FROM tp_versions WHERE post=? AND version=1")
 			.bind(id)
 			.first();
-		assert.equal(
-			snapshot.live,
-			named ? 0 : 1,
-			"History created during checkpoint stays immutable",
-		);
+		assert.equal(snapshot.live, 0, "publishing doesn't change the version");
 		const publicList = await (await fetch(origin + "/public")).text();
 		assert.match(publicList, new RegExp(title));
 
@@ -101,7 +87,8 @@ test("publishing a saved checkpoint and publishing directly both reach public re
 			fields: { ...fields, summary: "Changed later" },
 			key: crypto.randomUUID(),
 		});
-		const update = { head: 1, revision: 2, key: crypto.randomUUID() };
+		assert.equal(await save(1), 2);
+		const update = { head: 2, key: crypto.randomUUID() };
 		assert.equal((await api.publish(id, update)).version, 2);
 		assert.match(
 			await (await fetch(origin + "/public")).text(),
@@ -121,7 +108,6 @@ test("publishing a saved checkpoint and publishing directly both reach public re
 		);
 		const republication = await api.publish(id, {
 			head: 2,
-			revision: 2,
 			key: crypto.randomUUID(),
 		});
 		assert.equal(republication.version, 2);
@@ -150,12 +136,12 @@ test("publishing a saved checkpoint and publishing directly both reach public re
 		name: "Held",
 		key: crypto.randomUUID(),
 	});
-	await api.publish(held, { head: 1, revision: 1, key: crypto.randomUUID() });
+	await api.publish(held, { head: 1, key: crypto.randomUUID() });
 	await api.withdraw(held, { published: 1 });
 	const idleSink = new FakeNotifications([]);
 	assert.equal(await simulateNext(env, idleSink), "suppressed");
 	assert.equal(idleSink.messages.length, 0);
-	await api.publish(held, { head: 1, revision: 1, key: crypto.randomUUID() });
+	await api.publish(held, { head: 1, key: crypto.randomUUID() });
 	assert.equal(await simulateNext(env, idleSink), "idle");
 	assert.equal(idleSink.messages.length, 0);
 });
