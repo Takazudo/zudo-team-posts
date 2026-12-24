@@ -81,7 +81,7 @@ export async function exerciseReading(mf, context, cookie) {
 		.filter({ hasText: "Team icon" })
 		.getByText("Not used")
 		.waitFor();
-	assert.equal(await page.getByText("No private images yet.").count(), 0);
+	assert.equal(await page.getByText("No images yet.").count(), 0);
 	// Missing and hidden views share a not-found page inside the reader shell (#74).
 	const missing = await page.goto(url.href + "?view=collection&id=missing");
 	assert.equal(missing.status(), 404);
