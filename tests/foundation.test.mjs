@@ -1,32 +1,8 @@
-import "./invitations.test.mjs";
-import "./google.test.mjs";
-import "./mail.test.mjs";
-import "./images.test.mjs";
-import "./public.test.mjs";
-import "./publication-v1.test.mjs";
-import "./notifications.test.mjs";
-import "./articles.test.mjs";
-import "./notation.test.mjs";
-import "./site-gate.test.mjs";
-import "./mcp-gate.test.mjs";
-import "./matrix.test.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { worker, migrate, seed, post } from "../scripts/local.mjs";
 import { fakeDelivery } from "../examples/local/bindings.ts";
 import { handle } from "../packages/zudo-team-posts/dist/server.js";
-import "./protocol.test.mjs";
-import "./lifecycle.test.mjs";
-import "./history.test.mjs";
-import "./comments.test.mjs";
-import "./preferences.test.mjs";
-import "./theme.test.mjs";
-import "./frame.test.mjs";
-import "./search.test.mjs";
-import "./autosave.test.mjs";
-import "./git-capture.test.mjs";
-import "./git-delivery.test.mjs";
-import "./page-queries.test.mjs";
 
 test("anonymous requests never perform a member lookup", async () => {
 	const queries = [];
