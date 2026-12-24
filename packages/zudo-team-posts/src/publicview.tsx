@@ -32,6 +32,7 @@ import {
 } from "./query.js";
 import { SearchField, SearchPanel, searchResults } from "./search.js";
 import { BackLink, type PendingFrame, problemPage } from "./shell.js";
+import { memberPage } from "./signinview.js";
 import { Byline, PostList, StudioMark } from "./studio.js";
 import { readerTimes } from "./time.js";
 import { articleView } from "./view.js";
@@ -226,16 +227,26 @@ async function publicFeed(
 		next: rows.length > size ? rows[size - 1].id : null,
 	};
 }
-/** The members' shell without account, writing, reaction or settings links. */
+/**
+ * The members' shell without account, writing, reaction or settings links.
+ * `url` is the address of the page. Signing in leads back to it.
+ */
 function guestShell(
 	content: Content,
 	{
 		screen,
+		url,
 		outline = false,
 		q = "",
 		...head
-	}: Head & { screen: string; outline?: boolean; q?: string },
+	}: Head & {
+		screen: string;
+		url: URL;
+		outline?: boolean;
+		q?: string;
+	},
 ) {
+	const signIn = "/account?back=" + encodeURIComponent(memberPage(url));
 	return page(
 		<div
 			class="tp"
@@ -263,7 +274,7 @@ function guestShell(
 				</a>
 				<SearchField action="/public" query={q} />
 				<ThemeButton />
-				<a class="sign-in" href="/account">
+				<a class="sign-in" href={signIn}>
 					<Icon name="user-round" />
 					Sign in
 				</a>
@@ -315,7 +326,7 @@ function guestShell(
 			<main id="content">
 				{content}
 			</main>
-			<SiteFooter />
+			<SiteFooter signIn={signIn} />
 		</div>,
 		head,
 	)
@@ -356,7 +367,8 @@ export async function guest(request: Request, env: Bindings) {
 			},
 		});
 	try {
-		const { pathname: path, searchParams: params } = new URL(request.url),
+		const url = new URL(request.url),
+			{ pathname: path, searchParams: params } = url,
 			{ DB: db, BETTER_AUTH_URL: origin } = env,
 			times = readerTimes(request);
 		if (path === "/public") {
@@ -400,14 +412,14 @@ export async function guest(request: Request, env: Bindings) {
 			return render(
 				<>
 					{!title && (
-					<Hero
-						people={Array.from({ length: Math.min(people, 5) }, () => ({
-							id: "",
-							name: "",
-						}))}
-						total={people}
-						agents={team?.agents ?? 0}
-					/>
+						<Hero
+							people={Array.from({ length: Math.min(people, 5) }, () => ({
+								id: "",
+								name: "",
+							}))}
+							total={people}
+							agents={team?.agents ?? 0}
+						/>
 					)}
 					<FeedControls
 						action="/public"
@@ -458,6 +470,7 @@ export async function guest(request: Request, env: Bindings) {
 				</>,
 				{
 					screen: "feed",
+					url,
 					q,
 					title,
 					origin,
@@ -504,6 +517,7 @@ export async function guest(request: Request, env: Bindings) {
 				</>,
 				{
 					screen: "article",
+					url,
 					outline: outline.length > 0,
 					title: post.title,
 					origin,

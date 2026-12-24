@@ -449,7 +449,7 @@ function LeaveDialog({ me, facts }: { me: string; facts: Leaving }) {
 		</dialog>
 	);
 }
-/** The last section of Personal settings. `people` is filled for administrators. */
+/** The last section of Your account. `people` is filled for administrators. */
 export function DeleteAccount({
 	facts,
 	...party

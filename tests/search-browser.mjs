@@ -348,8 +348,10 @@ const tests = {
 		await page.locator("dialog[open]").waitFor({ state: "detached" });
 		assert.equal(await panel(page).isVisible(), true);
 		// Following a header link leaves the search behind.
-		await page.getByRole("link", { name: "Assets", exact: true }).click();
-		await page.getByRole("heading", { name: "Private images" }).waitFor();
+		await page.getByRole("link", { name: "Images", exact: true }).click();
+		await page
+			.getByRole("heading", { name: "Images and AI companions" })
+			.waitFor();
 		assert.equal(await panel(page).isVisible(), false);
 		await page.goBack();
 		await page.getByRole("heading", { name: "My posts" }).waitFor();
@@ -458,7 +460,7 @@ const tests = {
 			await panel(page).getByRole("button", { name: "Close search" }).tap();
 			assert.equal(await panel(page).isVisible(), false);
 			assert.equal(await field(page).isVisible(), false);
-			assert.equal(await focused(page), "Search");
+			assert.equal(await focused(page), "Search posts");
 			if (!who)
 				assert.equal(
 					await page.locator("[data-order-hits] option").count(),
@@ -471,8 +473,8 @@ const tests = {
 			viewport: { width: 390, height: 780 },
 			javaScriptEnabled: false,
 		});
-		await plain.getByRole("link", { name: "Search" }).click();
-		await plain.getByRole("heading", { name: "Search" }).waitFor();
+		await plain.getByRole("link", { name: "Search posts" }).click();
+		await plain.getByRole("heading", { name: "Search posts" }).waitFor();
 	},
 
 	async "failures"() {

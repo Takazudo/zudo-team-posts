@@ -66,9 +66,18 @@ test("a browser gets a page for every refusal, other clients the answer as it wa
 		assert.doesNotMatch(plain.headers.get("content-type") ?? "", /html/, name);
 		assert.doesNotMatch(await plain.text(), /</, name);
 	}
-	// A private article and an address that never existed look the same.
-	const text = async (path) => (await ask(path, { headers: browser })).text();
-	assert.equal(await text("/nope"), await text("/public/articles/missing"));
+	// A private article and an address that never existed look the same. Only
+	// the button to sign in repeats the address that was asked for.
+	const text = async (path, back) => {
+		const html = await (await ask(path, { headers: browser })).text();
+		const field = `name="back" value="${back}"`;
+		assert.equal(html.split(field).length, 2, path);
+		return html.replace(field, "");
+	};
+	assert.equal(
+		await text("/nope", "/?view=feed"),
+		await text("/public/articles/missing", "/?view=post&amp;id=missing"),
+	);
 	// Protocol clients keep their answer even when they accept HTML.
 	const api = await ask("/api/v1/nope", { headers: browser });
 	assert.deepEqual(

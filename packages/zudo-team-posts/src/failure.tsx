@@ -2,6 +2,7 @@ import { typographyLink } from "./assets.js";
 import { page } from "./account.js";
 import { references, report } from "./report.js";
 import { pagePolicy } from "./shell.js";
+import { memberPage } from "./signinview.js";
 
 const reasons: Record<number, [title: string, message: string]> = {
 	400: [
@@ -73,6 +74,13 @@ export function readable(request: Request, response: Response) {
 					)}
 					{(status === 401 || status === 404) && (
 						<form class="fields" action="/account">
+							<input
+								type="hidden"
+								name="back"
+								value={
+									status === 401 ? url.pathname + url.search : memberPage(url)
+								}
+							/>
 							<button type="submit" class="primary">
 								Sign in
 							</button>

@@ -24,7 +24,7 @@ function Heading({ title, back }: { title: string; back?: boolean }) {
 		<>
 			<BackLink
 				href={back ? path : "/account"}
-				label={back ? "Connections" : "Personal settings"}
+				label={back ? "Connected apps" : "Your account"}
 			/>
 			<h1>{title}</h1>
 		</>
@@ -45,13 +45,13 @@ export function connectionList(
 					Access revoked for {revoked}.
 				</output>
 			)}
-			<Heading title="Connections" />
+			<Heading title="Connected apps" />
 			<p>Signed in as {me.name}</p>
 			<p>
 				Each connection gives one app access on your behalf. Manage a connection
 				to review or revoke its permissions.
 			</p>
-			<section class="box" aria-label="Connected agents">
+			<section class="box" aria-label="Connected apps">
 				{connections.map((c) => {
 					const access = c.scopes.split(" ").join(", ");
 					return (
@@ -80,7 +80,7 @@ export function connectionList(
 				{!connections.length && <p>No active connections.</p>}
 			</section>
 		</div>,
-		{ title: "Connections" },
+		{ title: "Connected apps" },
 	);
 }
 

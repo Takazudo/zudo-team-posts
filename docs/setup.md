@@ -108,16 +108,16 @@ The invite and resend dialogs show the email before it is sent, and each invitat
 An administrator opens **Team settings → Sign-in** and turns Google, passwords and email codes on or off for the whole site. The sign-in page offers only what is on. New and upgraded installations start with Google (once it has credentials) and email codes on, and passwords off. Nobody is signed out by a change.
 
 - Keep the email-code service whatever you choose. The first administrator, invitations and new passwords always need it.
-- **Passwords** have 12 to 128 characters. Members set or change their own with a code from their email, on the sign-in page or in Personal settings. That signs them out everywhere else. Nobody else can see or set a password. After 10 wrong tries from one network, that network waits 15 minutes for that account.
+- **Passwords** have 12 to 128 characters. Members set or change their own with a code from their email, on the sign-in page or under Your account. That signs them out everywhere else. Nobody else can see or set a password. After 10 wrong tries from one network, that network waits 15 minutes for that account.
 - At least one method that works stays on, and an administrator can choose Google alone only after connecting their own account. If Google is the only method and its credentials are removed, email codes work again until they are back.
-- With email codes off, someone who accepts an invitation lands in Personal settings to connect Google or set a password.
+- With email codes off, someone who accepts an invitation lands on Your account to connect Google or set a password.
 
 ### Optional Google sign-in
 
 Google signs in existing members only. The first administrator and invited people enroll with an emailed code first. After that:
 
 - A Gmail or Google Workspace account with the member's team address signs in right away, with **Sign in with Google**.
-- For any other address, Google does not vouch for who owns it today. The member signs in another way first and chooses **Personal settings → Connect Google**.
+- For any other address, Google does not vouch for who owns it today. The member signs in another way first and chooses **Your account → Connect Google**.
 
 A public reader does not become a member by signing in with Google.
 
@@ -162,7 +162,7 @@ Submit same-origin, URL-encoded forms with an `action` field. Successful writes 
 
 ### Themes
 
-The built-in look is zudo-doc's Graphite. The Graphite entry adds no colors of its own, so a host that sets `--zd-*` tokens keeps its look under it. The Appearance button in the header opens a panel at the side with zudo-doc's themes and a light, dark or system color mode. A visitor's choice stays in that browser's localStorage. A member's choice is saved on the account and follows them to every device. Without scripting, members change it under Personal settings. Nothing about it appears in an address. The page styled by the site password gate always uses the built-in look.
+The built-in look is zudo-doc's Graphite. The Graphite entry adds no colors of its own, so a host that sets `--zd-*` tokens keeps its look under it. The Appearance button in the header opens a panel at the side with zudo-doc's themes and a light, dark or system color mode. A visitor's choice stays in that browser's localStorage. A member's choice is saved on the account and follows them to every device. Without scripting, members change it under Your account. Nothing about it appears in an address. The page styled by the site password gate always uses the built-in look.
 
 A theme brings its colors, its heading and text fonts and, for 21 of the 33, a background pattern or gradient. The pattern shows between the boxes; posts, forms, tables and dialogs stay on a plain surface. It is left out in print and with forced colors. Graphite has none of this.
 
@@ -297,7 +297,7 @@ Migration 0014 (combined up/down SHA-256 `76f0f4822672f84ddabb60ce86b4da1c853918
 
 ### Deleted accounts
 
-Members delete their own account at the end of Personal settings. Nobody can undo it, and administrators can't do it for somebody else. Kept posts and comments show "Former member", which nobody can choose as a display name. What people wrote inside a post or comment is not changed, so a name in the text stays.
+Members delete their own account at the end of Your account. Nobody can undo it, and administrators can't do it for somebody else. Kept posts and comments show "Former member", which nobody can choose as a display name. What people wrote inside a post or comment is not changed, so a name in the text stays.
 
 Administrators can edit, unpublish or delete the published posts that stay. "Edit" on such a post makes the administrator a co-editor for good, who sees its history and unpublished changes, also those of other co-editors. "Move to draft" in the editor unpublishes it. An unpublished post is open only to its co-editors. If the only one loses access, restore that member to get to the post; if they delete their account, the post goes too. Drafts that a deleted member shared stay with their co-editors, and administrators can't open them.
 

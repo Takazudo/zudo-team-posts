@@ -57,13 +57,15 @@ function arrange(next: Document) {
 	}
 }
 
+// Signing in leads back to the open page, so this address changes with it.
+const signIn = "a.sign-in";
 function signature(root: Element) {
 	return Array.from(
 		root.querySelectorAll("a,img,form,input,button,strong,hr"),
 		(node) =>
 			[
 				node.tagName,
-				node.getAttribute("href"),
+				node.matches(signIn) ? "" : node.getAttribute("href"),
 				node.getAttribute("src"),
 				node.getAttribute("action"),
 				node.getAttribute("name"),
@@ -154,6 +156,8 @@ document.addEventListener("zfb:before-swap", (event) => {
 			const current = link.getAttribute("aria-current");
 			if (current === null) links[index]?.removeAttribute("aria-current");
 			else links[index]?.setAttribute("aria-current", current);
+			if (link.matches(signIn))
+				links[index]?.setAttribute("href", link.getAttribute("href") ?? "");
 		});
 		const fields = old.querySelectorAll("input");
 		fresh.querySelectorAll("input").forEach((input, index) => {

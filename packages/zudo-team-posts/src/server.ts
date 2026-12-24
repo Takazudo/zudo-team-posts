@@ -155,7 +155,9 @@ function safeReturn(value: string) {
 	)
 		return "/";
 	const path = new URL(value, "https://return.invalid");
-	return path.pathname.startsWith("//") ? "/" : path.pathname + path.search;
+	return path.pathname.startsWith("//")
+		? "/"
+		: path.pathname + path.search + path.hash;
 }
 export async function withMember(
 	request: Request,
@@ -324,7 +326,16 @@ async function renderAccount(
 		reopened: me?.role === "admin" && url.searchParams.has("reopened"),
 		leaving: facts,
 		revoked,
-		back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
+		back:
+			returnPath ??
+			safeReturn(
+				url.searchParams.get("back") ??
+					(listing
+						? invitationPath + "#members"
+						: former
+							? revokedPath + "#members"
+							: "/"),
+			),
 		siteGate: siteGateEnabled(env),
 		sent: (!me || step === "reset") && !error && url.searchParams.has("sent"),
 		invitations: list,

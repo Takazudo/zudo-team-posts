@@ -233,7 +233,10 @@ async function capture(browser, mf) {
 				await page.getByRole("link", { name: "Cancel" }).click();
 				await page.waitForSelector("a[autofocus]:focus");
 				await snap();
-				await page.getByRole("link", { name: "Personal settings" }).click();
+				await page
+					.getByRole("main")
+					.getByRole("link", { name: "Your account" })
+					.click();
 				for (const [label, field] of [
 					["Edit profile", "Display name"],
 					["Invite member", "Email address"],

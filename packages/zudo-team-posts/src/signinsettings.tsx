@@ -14,7 +14,7 @@ const names: readonly SignInMethod[] = ["google", "password", "code"];
 const problems: Record<MethodsProblem, string> = {
 	none: "Keep at least one way to sign in that works.",
 	locked:
-		"You could not sign in again yourself. Connect Google in Personal settings first, or keep another way on.",
+		"You could not sign in again yourself. Connect Google under “Your account” first, or keep another way on.",
 };
 
 /** Team settings → Sign-in: which methods the whole site offers. */
@@ -85,7 +85,7 @@ export async function signInSettings(
 		google: {
 			label: "Google",
 			about: ready
-				? `Members with a Gmail or Google Workspace address can use it right away. Others connect it in Personal settings first. ${of(counts?.google)} connected.`
+				? `Members with a Gmail or Google Workspace address can use it right away. Others connect it on their account page first. ${of(counts?.google)} connected.`
 				: "Not available yet: this installation has no Google credentials. The setup guide says how to add them.",
 		},
 		password: {
