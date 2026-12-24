@@ -24,17 +24,19 @@ export async function copies({ DB: db }: Bindings): Promise<Copies> {
 	};
 }
 /**
- * Tries posts with a problem again now. A post whose copies can't be read back
- * as they were gets a new repository; the old one stays as it is.
+ * Tries posts with a problem again now. A post gets a new repository when its copies aren't what was
+ * saved, or when several tries in a row could not finish. The old repository stays as it is.
  */
 export async function copyAgain({ DB: db }: Bindings) {
-	const broken = `SELECT post FROM tp_repositories WHERE target IS NULL AND coalesce(leased,0)<=?1
- AND (problem='mismatch' OR (problem IS NOT NULL AND checked<copied))`;
+	const broken = `SELECT post FROM tp_repositories WHERE coalesce(leased,0)<=?1 AND (problem='mismatch'
+ OR (problem IS NOT NULL AND attempts>=3 AND (target IS NOT NULL OR checked<copied)))`;
 	const now = Date.now();
 	await db.batch([
 		db.prepare(`DELETE FROM tp_commits WHERE post IN (${broken})`).bind(now),
 		db
-			.prepare(`UPDATE tp_repositories SET ${startAgain} WHERE post IN (${broken})`)
+			.prepare(
+				`UPDATE tp_repositories SET ${startAgain},lease=NULL,leased=NULL WHERE post IN (${broken})`,
+			)
 			.bind(now),
 		db.prepare("UPDATE tp_repositories SET retry=NULL WHERE retry IS NOT NULL"),
 	]);

@@ -337,6 +337,65 @@ test("a copy that differs from the saved text is reported, and made again on req
 	assert.deepEqual((await s.stored(id)).map((c) => c.verified), [1, 0, 1]);
 });
 
+test("Try again keeps a good copy that could not be read once", async (t) => {
+	const s = await setup(t);
+	const id = await s.save(undefined, "One", "One");
+	await s.copy();
+	const before = await s.state(id);
+	await s.run(
+		"UPDATE tp_repositories SET checked=0,problem='transient',attempts=1,retry=? WHERE post=?",
+		Date.now() + HOUR,
+		id,
+	);
+	await copyAgain(s.env);
+	await s.copy();
+	assert.equal((await s.state(id)).generation, before.generation);
+	await complete(s, id, ["One"]);
+});
+
+test("Try again starts a new repository when sending never ends", async (t) => {
+	const s = await setup(t);
+	const id = await s.save(undefined, "One", "One");
+	const unreachable = async (input, init) => {
+		if (isPush(input, init)) throw new TypeError("offline");
+		return s.git(input, init);
+	};
+	for (let i = 0; i < 3; i++) await s.copy(HOUR * 7, { fetch: unreachable });
+	const stuck = await s.state(id);
+	assert.ok(stuck.target);
+	assert.equal(stuck.attempts, 3);
+	await copyAgain(s.env);
+	await s.copy();
+	assert.equal((await s.state(id)).generation, stuck.generation + 1);
+	await complete(s, id, ["One"]);
+});
+
+test("a stopped run can't record anything after Try again", async (t) => {
+	const s = await setup(t);
+	const id = await s.save(undefined, "One", "One");
+	await s.copy();
+	await s.run("UPDATE tp_repositories SET problem='mismatch' WHERE post=?", id);
+	await s.save(id, "Two", "Two");
+	const { generation } = await s.state(id);
+	let clicked = false;
+	const slow = async (input, init) => {
+		if (!clicked) {
+			clicked = true;
+			await s.run("UPDATE tp_repositories SET leased=1 WHERE post=?", id);
+			await copyAgain(s.env);
+		}
+		return s.git(input, init);
+	};
+	assert.deepEqual(await s.copy(0, { fetch: slow }), { posts: 1, problems: 0 });
+	assert.ok(clicked);
+	const row = await s.state(id);
+	assert.equal(row.generation, generation + 1);
+	assert.equal(row.copied, 0);
+	assert.deepEqual(await s.stored(id), []);
+	await s.copy();
+	await complete(s, id, ["One", "Two"]);
+});
+
 test("one post with a problem doesn't hold up the others", async (t) => {
 	const s = await setup(t);
 	const bad = await s.save(undefined, "Bad", "Bad");
