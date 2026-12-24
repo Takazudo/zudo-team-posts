@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
+import { post, worker } from "../scripts/local.mjs";
+
+test("an administrator hands the role to a member in one step", async (t) => {
+	const mf = await worker(false, undefined, agentClients);
+	t.after(() => mf.dispose());
+	const { cookies, ids } = await studioPals(mf);
+	const db = await mf.getD1Database("DB");
+	const url = await mf.ready;
+	const get = (path, cookie) =>
+		fetch(new URL(path, url), {
+			redirect: "manual",
+			headers: { Cookie: cookie, Accept: "text/html" },
+		});
+	const transfer = (id, cookie = cookies.admin) =>
+		post(mf, { action: "transfer", id }, cookie);
+	const admins = async () =>
+		(
+			await db
+				.prepare("SELECT id FROM tp_members WHERE role='admin' ORDER BY id")
+				.all()
+		).results.map(({ id }) => id);
+	const refused = async (response, status = 409) => {
+		assert.equal(response.status, status);
+		if (status === 409)
+			assert.match(await response.text(), /Membership has changed/);
+		assert.deepEqual(await admins(), [ids.admin]);
+	};
+
+	const page = await (await get("/account", cookies.admin)).text();
+	assert.match(page, /commandfor="transfer-dialog" command="show-modal"/);
+	assert.doesNotMatch(page, new RegExp("revoked-" + ids.admin));
+
+	await refused(await transfer(ids.admin));
+	await refused(await transfer(ids.revoked));
+	await refused(await transfer("missing"));
+	await refused(await transfer(ids.editor, cookies.member), 403);
+	// Revoked after the dialog was opened.
+	assert.equal(
+		(await post(mf, { action: "revoked", id: ids.editor }, cookies.admin))
+			.status,
+		303,
+	);
+	await refused(await transfer(ids.editor));
+	await post(mf, { action: "restore", id: ids.editor }, cookies.admin);
+
+	// Two at once: exactly one of them counts.
+	const both = await Promise.all([transfer(ids.member), transfer(ids.editor)]);
+	const statuses = both.map(({ status }) => status);
+	assert.equal(statuses.filter((status) => status === 303).length, 1);
+	const winner = statuses[0] === 303 ? "member" : "editor";
+	assert.deepEqual(await admins(), [ids[winner]]);
+	assert.equal(
+		await db
+			.prepare("SELECT role FROM tp_members WHERE id=?")
+			.bind(ids.admin)
+			.first("role"),
+		"member",
+	);
+	const { results } = await db
+		.prepare("SELECT actor,subject,event FROM tp_audit ORDER BY id DESC LIMIT 2")
+		.all();
+	assert.deepEqual(results, [
+		{ actor: ids.admin, subject: ids.admin, event: "member" },
+		{ actor: ids.admin, subject: ids[winner], event: "admin" },
+	]);
+
+	const location = both.find(({ status }) => status === 303).headers.get(
+		"location",
+	);
+	const after = await (await get(location, cookies.admin)).text();
+	assert.match(after, /is now the administrator\. You are a member\./);
+	assert.doesNotMatch(after, /id="members"|@example\.test/);
+	for (const view of ["team", "public", "sign-in", "slack"])
+		assert.equal(
+			(await get("/?view=" + view, cookies.admin)).status,
+			403,
+			view,
+		);
+	const pending = await db
+		.prepare("SELECT id FROM tp_invitations WHERE accepted IS NULL")
+		.first("id");
+	for (const values of [
+		{ action: "invite", email: "new@example.test" },
+		{ action: "cancel", id: pending },
+		{ action: "admin", id: ids.admin },
+		{ action: "transfer", id: ids.member },
+	])
+		assert.equal(
+			(await post(mf, values, cookies.admin)).status,
+			403,
+			values.action,
+		);
+	const taken = await get("/?view=team", cookies[winner]);
+	assert.equal(taken.status, 200);
+	assert.match(await taken.text(), /is the only administrator/);
+});
+
+test("an administrator steps down only while another one stays", async (t) => {
+	const mf = await worker(false, undefined, agentClients);
+	t.after(() => mf.dispose());
+	const { cookies, ids } = await studioPals(mf);
+	const step = () =>
+		post(mf, { action: "member", id: ids.admin }, cookies.admin);
+	assert.equal((await step()).status, 409);
+	const promoted = await post(
+		mf,
+		{ action: "admin", id: ids.member },
+		cookies.admin,
+	);
+	const page = await (
+		await fetch(new URL(promoted.headers.get("location"), await mf.ready), {
+			headers: { Cookie: cookies.admin },
+		})
+	).text();
+	assert.match(page, /Mina Sato is now an administrator\./);
+	assert.match(page, /commandfor="stepdown-dialog"/);
+	assert.doesNotMatch(page, /transfer-dialog/);
+	// Both leave at the same time: one has to stay.
+	const results = await Promise.all([
+		step(),
+		post(mf, { action: "member", id: ids.member }, cookies.member),
+	]);
+	assert.deepEqual(results.map(({ status }) => status).sort(), [303, 409]);
+});

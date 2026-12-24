@@ -1,3 +1,9 @@
+# Unreleased
+
+- The only administrator can hand the role to a member in one step with "Transfer admin", in the member list and under Team settings → Administration. When there is another administrator, the button is "Step down as admin".
+- The member list shows each role as a label and marks your own row. You can no longer revoke your own access there.
+- A custom `account` view gets `people` and `roleChanged`, and hands over the role with the action `transfer`.
+
 # 0.16.0
 
 Administrators choose how members sign in, and the sign-in page is easier to read.

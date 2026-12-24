@@ -201,6 +201,13 @@ export const screens = [
 		state: "revoke",
 	},
 	{
+		id: "transfer",
+		role: "admin",
+		path: "account",
+		widths: sideWidths,
+		state: "transfer",
+	},
+	{
 		id: "revoked",
 		role: "admin",
 		path: "revoked",

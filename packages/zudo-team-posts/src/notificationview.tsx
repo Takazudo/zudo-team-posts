@@ -1,3 +1,4 @@
+import { Administration, HandOver, roster } from "./administration.js";
 import type { Bindings, Identity } from "./auth.js";
 import { Icon } from "./icons.js";
 import { channels, notificationPreview, type Policy } from "./notifications.js";
@@ -181,81 +182,89 @@ export async function notificationSettings(
 		},
 		draft.excerpt,
 	).split("\n");
-	if (team)
+	if (team) {
+		const people = await roster(env);
 		return shell(
-			<div class="notifications team-settings">
-				<h1>Team settings</h1>
-				<p>zudo-team-posts · One team</p>
-				<section class="box">
-					<div class="line">
-						<div>
-							<strong>Members</strong>
-							<em>Manage team members and invitations.</em>
+			<>
+				<div class="notifications team-settings">
+					<h1>Team settings</h1>
+					<p>zudo-team-posts · One team</p>
+					<section class="box">
+						<div class="line">
+							<div>
+								<strong>Members</strong>
+								<em>Manage team members and invitations.</em>
+							</div>
+							<a class="push" href="/account#members">
+								<Icon name="users" /> Members
+							</a>
 						</div>
-						<a class="push" href="/account#members">
-							<Icon name="users" /> Members
-						</a>
-					</div>
-					{local && (
+						{local && (
+							<div class="line">
+								<div>
+									<strong>
+										<SlackMark /> Slack notifications
+									</strong>
+									<em>Share a summary when a new post goes live.</em>
+								</div>
+								<a
+									class="push"
+									aria-label={
+										current.enabled
+											? "Simulation enabled, Slack notifications"
+											: "Configure Slack notifications"
+									}
+									href="/?view=slack"
+								>
+									{current.enabled ? "Simulation enabled" : "Configure"}{" "}
+									<Icon name="chevron-right" />
+								</a>
+							</div>
+						)}
+						<div class="line">
+							<div>
+								<strong>Public reading</strong>
+								<em>Let anyone read every published post.</em>
+							</div>
+							<a class="push" href="/?view=public">
+								Manage public reading <Icon name="chevron-right" />
+							</a>
+						</div>
+						<div class="line">
+							<div>
+								<strong>Sign-in</strong>
+								<em>Choose how members sign in: Google, password or email code.</em>
+							</div>
+							<a class="push" href="/?view=sign-in">
+								Manage sign-in <Icon name="chevron-right" />
+							</a>
+						</div>
+					</section>
+					<h2>Connected agents</h2>
+					<section class="box">
 						<div class="line">
 							<div>
 								<strong>
-									<SlackMark /> Slack notifications
+									<Icon name="bot" /> Your connected apps
 								</strong>
-								<em>Share a summary when a new post goes live.</em>
+								<em>
+									Review or revoke the apps that act for you. Each member manages
+									their own.
+								</em>
 							</div>
-							<a
-								class="push"
-								aria-label={
-									current.enabled
-										? "Simulation enabled, Slack notifications"
-										: "Configure Slack notifications"
-								}
-								href="/?view=slack"
-							>
-								{current.enabled ? "Simulation enabled" : "Configure"}{" "}
-								<Icon name="chevron-right" />
+							<a class="push" href="/connections">
+								Manage your apps <Icon name="chevron-right" />
 							</a>
 						</div>
-					)}
-					<div class="line">
-						<div>
-							<strong>Public reading</strong>
-							<em>Let anyone read every published post.</em>
-						</div>
-						<a class="push" href="/?view=public">
-							Manage public reading <Icon name="chevron-right" />
-						</a>
-					</div>
-					<div class="line">
-						<div>
-							<strong>Sign-in</strong>
-							<em>Choose how members sign in: Google, password or email code.</em>
-						</div>
-						<a class="push" href="/?view=sign-in">
-							Manage sign-in <Icon name="chevron-right" />
-						</a>
-					</div>
-				</section>
-				<h2>Connected agents</h2>
-				<section class="box">
-					<div class="line">
-						<div>
-							<strong>
-								<Icon name="bot" /> Your connected apps
-							</strong>
-							<em>
-								Review or revoke the apps that act for you. Each member manages
-								their own.
-							</em>
-						</div>
-						<a class="push" href="/connections">
-							Manage your apps <Icon name="chevron-right" />
-						</a>
-					</div>
-				</section>
-			</div>,
+					</section>
+					<Administration people={people} me={me.id} />
+				</div>
+				<div class="account">
+					<HandOver people={people} me={me.id} />
+				</div>
+			</>,
 		);
+	}
 	return shell(
 		<div class="notifications">
 			<BackLink href="/?view=team" label="Team settings" />

@@ -9,6 +9,7 @@ import {
 	validPassword,
 } from "./signin.js";
 import { invitationPath, invitations } from "./invitations.js";
+import { administrators, roleNotice, roster } from "./administration.js";
 import { type RevokedRow, revokedPath } from "./members.js";
 import { memberFrame, pagePolicy, settingsViews } from "./shell.js";
 import { isKept, script, styleAsset, typographyLink } from "./assets.js";
@@ -235,15 +236,13 @@ async function renderAccount(
 		url.searchParams.get("section") === "invitations";
 	const former =
 		request.method === "GET" && url.searchParams.get("section") === "revoked";
-	const [list, members, revoked, mails, google, password, frame] = await Promise.all([
+	const changed =
+		request.method === "GET" ? url.searchParams.get("changed") : null;
+	const [list, people, admins, revoked, mails, google, password, frame] = await Promise.all([
 		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
-		admin && !listing && status < 409
-			? env.DB.prepare(
-					"SELECT id,role,name,email FROM tp_members JOIN user USING(id) WHERE role!='revoked' ORDER BY name,id",
-				)
-					.all<MemberRow>()
-					.then(({ results }) => results)
-			: [],
+		// A refused invitation does not show whose address it was.
+		admin && status < 409 ? roster(env) : [],
+		me && !admin && changed === me.id ? administrators(env) : [],
 		admin && former
 			? env.DB.prepare(
 					`SELECT id,name,email,(SELECT max(recorded) FROM tp_audit WHERE subject=tp_members.id AND event='revoked') AS revoked
@@ -274,7 +273,17 @@ async function renderAccount(
 					googleError: url.searchParams.get("google") === "failed",
 				}
 			: {}),
-		members,
+		members:
+			listing
+				? []
+				: people.map(({ id, role, name, email }): MemberRow => ({
+						id,
+						role,
+						name,
+						email,
+					})),
+		people,
+		roleChanged: me ? roleNotice(me, changed, people, admins) : undefined,
 		revoked,
 		back: returnPath ?? safeReturn(url.searchParams.get("back") ?? "/"),
 		siteGate: siteGateEnabled(env),
@@ -583,6 +592,22 @@ async function settings(
 				const accepted = redirect(invitationPath + "#members");
 				accepted.headers.append("Set-Cookie", invitationNotice(url, 30));
 				return accepted;
+			} else if (action === "transfer") {
+				const heir = get("id");
+				// The new administrator comes first, so there is one at every moment.
+				const [, given] = await db.batch([
+					db
+						.prepare(`UPDATE tp_members SET role='admin',changed_by=?1 WHERE id=?2 AND role='member'
+ AND EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role='admin')`)
+						.bind(me.id, heir),
+					db
+						.prepare(`UPDATE tp_members SET role='member',changed_by=?1 WHERE id=?1 AND role='admin' AND ?1!=?2
+ AND EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role='admin')`)
+						.bind(me.id, heir),
+				]);
+				if (!given?.meta.changes)
+					return renderAccount(views, request, env, "changed", 409);
+				return redirect("/account?changed=" + me.id);
 			} else if (["member", "admin", "revoked", "restore"].includes(action)) {
 				try {
 					const change = await db
@@ -602,8 +627,11 @@ async function settings(
 						return renderAccount(views, request, env, "lastAdmin", 409);
 					throw error;
 				}
+				if (action === "revoked") return redirect(revokedPath + "#members");
 				return redirect(
-					(action === "revoked" ? revokedPath : "/account") + "#members",
+					"/account?changed=" +
+						encodeURIComponent(get("id")) +
+						(get("id") === me.id ? "" : "#members"),
 				);
 			} else return reply(400);
 			return redirect("/account");
