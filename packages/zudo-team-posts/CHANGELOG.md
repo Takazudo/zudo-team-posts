@@ -1,3 +1,13 @@
+# 0.13.0
+
+Lists of posts use the space of a big screen.
+
+- The feed, starred posts, profiles, collections, search results and the search panel grow to 1800px instead of 1010px (1440px for the panel). The cards layout shows up to five cards in a row. Blog and compact rows use the full width.
+- One or two cards keep their normal width instead of stretching across the row.
+- Articles, settings, My posts, notifications and Assets keep their widths.
+
+No migration is needed. Update the runtime and build the app again, so its compiled stylesheet includes the new rules.
+
 # 0.12.0
 
 Themes now bring their backgrounds and fonts, and are chosen in a panel at the side.
