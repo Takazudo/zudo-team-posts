@@ -1890,7 +1890,7 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	.tp[data-reader] .posts .metrics {
 		margin: 6px 0 0;
 	}
-	.tp[data-reader] .posts article {
+	.tp[data-reader]:not([data-layout="cards"]) .posts article {
 		padding: 10px 0 14px;
 	}
 	.tp[data-reader] .posts .line:first-child {
@@ -3992,8 +3992,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .tp .managed-meta {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 9px;
+	gap: 0 9px;
 	color: var(--sub);
 	font-size: 13px;
 	line-height: 1.45;
@@ -6470,10 +6471,17 @@ html[data-zfb-transition] [data-arriving="2"] {
 	background: var(--key-hover);
 }
 @container (max-width: 480px) {
-	.tp div.setting-row:not(.box, :has(> .portrait)),
+	.tp div.setting-row,
 	.tp form.setting-row {
 		flex-direction: column;
 		align-items: start;
+	}
+	/* The button goes below, so that the introduction keeps the full width. */
+	.tp #profile {
+		flex-wrap: wrap;
+	}
+	.tp #profile > .identity {
+		flex-basis: 70%;
 	}
 }
 .tp .section-heading {

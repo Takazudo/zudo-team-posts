@@ -1055,6 +1055,9 @@ export async function articlePage(
 						}
 						data-query={feedQuery}
 					>
+						{(alone || starred) && !!feed.items.length && (
+							<h2 class="visually-hidden">Posts</h2>
+						)}
 						<PostList>
 							{feed.items.map((p) => (
 								<article>
