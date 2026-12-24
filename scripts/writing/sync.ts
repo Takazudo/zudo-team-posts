@@ -14,12 +14,17 @@ export interface SyncOp {
 	key: string;
 	base?: number;
 }
+/** Nobody is signed in any more, or somebody else is. */
+export type Away = "signed-out" | "other";
+export type SyncRefusal = "network" | "stale" | "denied" | "invalid" | Away;
 export type SyncOutcome =
 	| { ok: true; id: string; revision: number }
-	| { ok: false; reason: "network" | "stale" | "denied" | "invalid" };
+	| { ok: false; reason: SyncRefusal };
 export interface SyncHost {
 	read(): Fields;
 	send(op: SyncOp, keepalive: boolean): Promise<SyncOutcome>;
+	/** Asks, without sending any text, whether the member of this page is signed in. */
+	present(): Promise<"" | "network" | "denied" | Away>;
 	/** Persist the local recovery copy; false when storage is unavailable. */
 	store(): boolean;
 	/** Drop the local recovery copy after the server acknowledged everything. */
@@ -60,12 +65,14 @@ export class Autosave {
 	#stored = true;
 	/**
 	 * denied: access lost; conflict: the member is reviewing concurrent edits;
-	 * rejected/stale: the server refused the write, cleared by Sync now.
+	 * rejected/stale: the server refused the write, cleared by Sync now;
+	 * signed-out/other: cleared once the member of this page is signed in again.
 	 */
-	#halted: "" | "denied" | "conflict" | "rejected" | "stale" = "";
+	#halted: "" | "denied" | "conflict" | "rejected" | "stale" | Away = "";
 	#failures = 0;
 	#stale = 0;
 	#current: SyncState = "synced";
+	#detail = "";
 	readonly host: SyncHost;
 	readonly now: () => number;
 	constructor(
@@ -82,8 +89,16 @@ export class Autosave {
 	get status() {
 		return this.#current;
 	}
+	/** The sentence that explains the status, if it needs one. */
+	get detail() {
+		return this.#detail;
+	}
 	get halted() {
 		return this.#halted;
+	}
+	/** True while the member of this page is not signed in. */
+	get away() {
+		return this.#halted === "signed-out" || this.#halted === "other";
 	}
 	/** True while edits exist that the server has not acknowledged. */
 	get pending() {
@@ -95,14 +110,19 @@ export class Autosave {
 	}
 	#emit(state: SyncState, detail = "") {
 		this.#current = state;
+		this.#detail = detail;
 		this.host.state(state, detail);
 	}
 	#report() {
+		const kept = this.#stored
+			? "Your changes are kept on this device."
+			: "Your changes are only on this page, so keep it open.";
 		if (this.#halted === "denied")
-			return this.#emit(
-				"error",
-				"Access lost. Your changes are kept on this device.",
-			);
+			return this.#emit("error", "Access lost. " + kept);
+		if (this.#halted === "signed-out")
+			return this.#emit("error", "You’re signed out. " + kept);
+		if (this.#halted === "other")
+			return this.#emit("error", "Someone else is signed in now. " + kept);
 		if (this.#halted === "conflict")
 			return this.#emit(
 				"error",
@@ -144,18 +164,24 @@ export class Autosave {
 		}, localDelay);
 		if (!this.pending) {
 			this.#firstChange = 0;
-			clearTimeout(this.#serverTimer);
-			this.#serverTimer = undefined;
+			this.#cancel();
 			this.host.clear();
 		} else {
 			if (!this.#firstChange) this.#firstChange = this.now();
-			this.#schedule(this.host.delay() * 1000, true);
+			// A waiting retry keeps its time: typing would put it off, or past the
+			// deadline send it at every key.
+			if (!this.#failures || !this.#serverTimer)
+				this.#schedule(this.host.delay() * 1000, !this.away);
 		}
 		this.#report();
 	}
+	#cancel() {
+		clearTimeout(this.#serverTimer);
+		this.#serverTimer = undefined;
+	}
 	/** bounded: edit-driven writes honour the maxDelay deadline; failure backoff does not. */
 	#schedule(wait: number, bounded: boolean) {
-		clearTimeout(this.#serverTimer);
+		this.#cancel();
 		const deadline =
 			bounded && this.#firstChange
 				? this.#firstChange + maxDelay - this.now()
@@ -163,9 +189,16 @@ export class Autosave {
 		this.#serverTimer = setTimeout(
 			() => {
 				this.#serverTimer = undefined;
-				void this.flush();
+				if (this.#inflight) this.#again = true;
+				else void this.flush();
 			},
 			Math.max(0, Math.min(wait, deadline)),
+		);
+	}
+	#backoff() {
+		this.#schedule(
+			Math.min(maxDelay, 2000 * 2 ** (this.#failures - 1)),
+			false,
 		);
 	}
 	persist() {
@@ -186,9 +219,9 @@ export class Autosave {
 	get unstored() {
 		return !this.#stored;
 	}
-	halt(reason: "denied" | "conflict") {
+	halt(reason: "denied" | "conflict" | Away) {
 		this.#halted = reason;
-		clearTimeout(this.#serverTimer);
+		this.#cancel();
 		this.#report();
 	}
 	/** The request whose outcome is unknown, kept so a reload can replay it. */
@@ -213,13 +246,14 @@ export class Autosave {
 	 * current at the time of the call, or when that is impossible right now.
 	 */
 	async flush(keepalive = false): Promise<boolean> {
-		clearTimeout(this.#serverTimer);
-		this.#serverTimer = undefined;
+		this.#cancel();
 		if (this.#inflight) {
 			this.#again = true;
 			await this.#inflight;
 			return this.flush(keepalive);
 		}
+		if (this.away)
+			return (await this.#returned()) ? this.flush(keepalive) : !this.pending;
 		if (this.#halted || this.#composing) {
 			this.#report();
 			return !this.pending;
@@ -264,6 +298,11 @@ export class Autosave {
 				this.#failures++;
 				return;
 			}
+			if (result.reason === "signed-out" || result.reason === "other") {
+				this.#failures = 0;
+				this.#halted = result.reason;
+				return;
+			}
 			this.#retry = null;
 			if (result.reason === "denied") this.#halted = "denied";
 			else if (result.reason === "invalid") this.#halted = "rejected";
@@ -277,10 +316,7 @@ export class Autosave {
 			this.#inflight = null;
 		}
 		if (this.#failures && !this.#halted) {
-			this.#schedule(
-				Math.min(maxDelay, 2000 * 2 ** (this.#failures - 1)),
-				false,
-			);
+			this.#backoff();
 			this.persist();
 			return false;
 		}
@@ -293,6 +329,24 @@ export class Autosave {
 		else this.persist();
 		this.#report();
 		return !this.pending;
+	}
+	/** Asks whether the member of this page is back. Nothing else is sent until then. */
+	async #returned() {
+		this.#inflight = this.host.present().then((refusal) => {
+			if (refusal === "network") this.#failures++;
+			else {
+				this.#failures = 0;
+				this.#halted = refusal;
+			}
+		});
+		try {
+			await this.#inflight;
+		} finally {
+			this.#inflight = null;
+		}
+		if (this.#failures) this.#backoff();
+		this.#report();
+		return !this.away;
 	}
 	/** Sync now, skipping the backoff and clearing a refusal that needs no review. */
 	retryNow() {

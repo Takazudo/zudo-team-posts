@@ -5,7 +5,9 @@ The member lifecycle service checks editing rights again on every load, sync,
 checkpoint and publication. Agents never reach these surfaces. The editing
 model, storage and publication rules are described in [editing history](history.md).
 
-Preview uses the [article contract](article-contract.md). The toolbar inserts headings, bold, italic,
+Preview uses the [article contract](article-contract.md). While the Markdown has
+an error, such as a code block that isn't closed yet, it keeps the last article
+that could be read and shows the error above it. The toolbar inserts headings, bold, italic,
 lists, code blocks and images, and links to the public
 [notation page](https://zudo-team-posts.zudolab.dev/notation.html).
 
@@ -50,6 +52,12 @@ field is resolved. When a version was recorded elsewhere (REST, MCP, sharing)
 while the draft had edits, the writer merges that version before a checkpoint
 or publication and then syncs with the new base. A revoked member keeps their
 edits in the editor and on the device; syncing stops with Access lost.
+
+A session lasts eight hours. When it ends while somebody writes, the editor says
+so, keeps the edits on the device and links to the sign-in page in a new tab.
+Once the same member has signed in, coming back to the editor, typing or Sync now
+goes on without a reload. If somebody else has signed in, the editor sends
+nothing, so that a text is never saved under another member's name.
 
 Recovery copies live in local storage under
 `team-posts:recovery:<origin>:<member>:<post or new-draft id>:article:<tab>`.

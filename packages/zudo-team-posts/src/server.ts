@@ -86,6 +86,7 @@ import {
 	issueCode,
 	ready,
 	redeem,
+	revokedWriter,
 	sameOrigin,
 	validEmail,
 	viewer,
@@ -184,7 +185,9 @@ async function asMember(
 						encodeURIComponent(safeReturn(url.pathname + url.search)),
 				);
 			}
-			return Response.json({ error: "unauthorized" }, { status: 401, headers });
+			return (await revokedWriter(request, env))
+				? Response.json({ error: "forbidden" }, { status: 403, headers })
+				: Response.json({ error: "unauthorized" }, { status: 401, headers });
 		}
 		if (required !== "member" && !(required === "admin" && me.role === "admin"))
 			return Response.json({ error: "forbidden" }, { status: 403, headers });

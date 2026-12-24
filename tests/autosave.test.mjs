@@ -7,6 +7,7 @@ function harness(options = {}) {
 	const log = [];
 	let fields = { ...blank, title: "Start" };
 	let online = true;
+	let present = "";
 	const responses = [];
 	const host = {
 		read: () => fields,
@@ -23,6 +24,10 @@ function harness(options = {}) {
 			return options.stale ? options.stale(autosave) : false;
 		},
 		state: (state, detail) => log.push(["state", state, detail]),
+		present: async () => {
+			log.push(["present"]);
+			return present;
+		},
 		send: async (op) => {
 			log.push(["send", op.key, op.revision, op.fields.body, op.base]);
 			const next = responses.shift() ?? {
@@ -49,6 +54,11 @@ function harness(options = {}) {
 		set online(value) {
 			online = value;
 		},
+		/** What the server answers when asked who is signed in. */
+		set present(value) {
+			present = value;
+		},
+		asked: () => log.filter((e) => e[0] === "present").length,
 		sends: () => log.filter((e) => e[0] === "send"),
 		states: () => log.filter((e) => e[0] === "state").map((e) => e[1]),
 	};
@@ -204,4 +214,182 @@ test("a refused write stops with a message until Sync now, and stale streaks res
 	assert.equal(h.autosave.halted, "stale");
 	assert.equal(await h.autosave.retryNow(), true, "Sync now clears the streak");
 	assert.equal(h.autosave.status, "synced");
+});
+
+test("an ended session sends no text until the same member is signed in again", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({ delay: 1 });
+	h.responses.push({ ok: false, reason: "signed-out" });
+	h.edit("written late");
+	assert.equal(await h.autosave.flush(), false);
+	assert.equal(h.autosave.halted, "signed-out");
+	assert.equal(h.autosave.away, true);
+	assert.equal(h.autosave.status, "error");
+	assert.equal(
+		h.autosave.detail,
+		"You’re signed out. Your changes are kept on this device.",
+	);
+
+	for (const [answer, sentence] of [
+		["signed-out", /^You’re signed out\./],
+		["other", /^Someone else is signed in now\./],
+		["network", /^Someone else is signed in now\./],
+	]) {
+		h.present = answer;
+		const before = h.asked();
+		h.edit("written late, " + answer);
+		t.mock.timers.tick(1000);
+		await settle();
+		assert.equal(h.asked(), before + 1, "typing asks who is signed in");
+		assert.equal(h.sends().length, 1, "and sends nothing: " + answer);
+		assert.match(h.autosave.detail, sentence);
+		assert.equal(await h.autosave.retryNow(), false, "nor does Sync now");
+		assert.equal(h.sends().length, 1);
+	}
+	assert.equal(h.log.findLast((e) => e[0] === "store")[1], "written late, network");
+
+	h.present = "";
+	assert.equal(await h.autosave.retryNow(), true);
+	assert.equal(h.autosave.away, false);
+	assert.equal(h.autosave.status, "synced");
+	assert.deepEqual(
+		h.sends().map((s) => s.slice(1, 4)),
+		[
+			["k0", 3, "written late"],
+			["k0", 3, "written late"],
+			["k2", 4, "written late, network"],
+		],
+		"the refused request goes first, with its key, then the newer text",
+	);
+});
+
+test("access that was taken away stays lost, also after the session ended", async () => {
+	const h = harness();
+	h.responses.push({ ok: false, reason: "signed-out" });
+	h.edit("mine");
+	await h.autosave.flush();
+	h.present = "denied";
+	assert.equal(await h.autosave.retryNow(), false);
+	assert.equal(h.autosave.halted, "denied");
+	assert.match(h.autosave.detail, /^Access lost\./);
+	h.present = "";
+	assert.equal(await h.autosave.retryNow(), false);
+	assert.equal(h.sends().length, 1);
+	assert.equal(h.asked(), 1);
+});
+
+test("requests that meet while the member is away ask once and send once", async () => {
+	const h = harness();
+	h.autosave.halt("signed-out");
+	h.edit("back again");
+	const [first, second] = await Promise.all([
+		h.autosave.retryNow(),
+		h.autosave.retryNow(),
+	]);
+	assert.deepEqual([first, second], [true, true]);
+	assert.equal(h.asked(), 1);
+	assert.equal(h.sends().length, 1);
+	assert.equal(h.autosave.status, "synced");
+
+	h.autosave.halt("signed-out");
+	assert.equal(await h.autosave.flush(), true, "nothing is pending");
+	assert.equal(h.autosave.away, false);
+	assert.equal(h.autosave.status, "synced");
+	assert.equal(h.sends().length, 1, "unchanged text is never sent");
+});
+
+test("without a local copy the page says to keep it open", async () => {
+	const h = harness({ storage: false });
+	h.responses.push({ ok: false, reason: "signed-out" });
+	h.edit("only here");
+	await h.autosave.flush();
+	assert.equal(
+		h.autosave.detail,
+		"You’re signed out. Your changes are only on this page, so keep it open.",
+	);
+});
+
+test("typing neither puts off a waiting retry nor sends one for each key", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({ delay: 30 });
+	let words = "";
+	/** Types a key every 100 ms and counts what was sent meanwhile. */
+	const type = async (seconds) => {
+		const before = h.sends().length;
+		for (let i = 0; i < seconds * 10; i++) {
+			words += "x";
+			h.edit(words);
+			t.mock.timers.tick(100);
+			await settle();
+		}
+		return h.sends().length - before;
+	};
+	t.mock.timers.tick(5000);
+	h.responses.push({ ok: false, reason: "network" });
+	assert.equal(await type(59), 0);
+	assert.equal(await type(2), 1, "the 60 second bound");
+	assert.equal(h.autosave.status, "error");
+	assert.equal(await type(2), 2, "the retry after 2 seconds, then the new text");
+	const [failed, retried] = h.sends();
+	assert.deepEqual(failed, retried);
+
+	// Out of reach for minutes: only the retries at 2, 4, 8, 16, 32 and 60 seconds.
+	for (let i = 0; i < 8; i++)
+		h.responses.push({ ok: false, reason: "network" });
+	assert.equal(await type(60), 1);
+	assert.equal(await type(63), 5);
+	assert.equal(await type(59), 1);
+
+	// A request that hangs past the bound while somebody types on.
+	h.autosave.dispose();
+	const slow = harness({ delay: 1 });
+	let fail;
+	slow.responses.push(
+		() => new Promise((resolve) => (fail = resolve)),
+		...Array(5).fill({ ok: false, reason: "network" }),
+	);
+	t.mock.timers.tick(5000);
+	slow.edit("first");
+	t.mock.timers.tick(1000);
+	await settle();
+	t.mock.timers.tick(maxDelay);
+	for (let i = 0; i < 50; i++) {
+		slow.edit("first" + "x".repeat(i));
+		t.mock.timers.tick(100);
+		await settle();
+	}
+	assert.equal(slow.sends().length, 1);
+	fail({ ok: false, reason: "network" });
+	await settle();
+	assert.equal(slow.sends().length, 1, "and the next one waits its turn");
+	t.mock.timers.tick(2000);
+	await settle();
+	assert.equal(slow.sends().length, 2);
+	slow.autosave.dispose();
+});
+
+test("a question about the session that fails is asked again by itself", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness();
+	h.autosave.halt("signed-out");
+	h.edit("still here");
+	h.present = "network";
+	assert.equal(await h.autosave.retryNow(), false);
+	assert.equal(h.asked(), 1);
+	assert.equal(h.autosave.away, true);
+	for (const [wait, asked] of [
+		[1999, 1],
+		[1, 2],
+		[3999, 2],
+		[1, 3],
+	]) {
+		t.mock.timers.tick(wait);
+		await settle();
+		assert.equal(h.asked(), asked);
+	}
+	h.present = "";
+	t.mock.timers.tick(8000);
+	await settle();
+	assert.equal(h.autosave.status, "synced");
+	assert.equal(h.sends().at(-1)[3], "still here");
 });

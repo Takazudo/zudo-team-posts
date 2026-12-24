@@ -180,13 +180,51 @@ export async function viewer(
 ) {
 	return known && request.method === "GET" ? known : identity(request, env);
 }
-const hash = async (value: string) =>
-	Array.from(
-		new Uint8Array(
-			await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)),
-		),
-		(n) => n.toString(16).padStart(2, "0"),
+const bytes = (value: string) => new TextEncoder().encode(value);
+const hex = (buffer: ArrayBuffer) =>
+	Array.from(new Uint8Array(buffer), (n) =>
+		n.toString(16).padStart(2, "0"),
 	).join("");
+const hash = async (value: string) =>
+	hex(await crypto.subtle.digest("SHA-256", bytes(value)));
+/** The header with which an open editor names its member, see `writerMark`. */
+export const writerHeader = "X-Team-Posts-Writer";
+/**
+ * Names the member an editor was opened for. Its session can end and somebody
+ * else can sign in while it stays open. The signature gives no access.
+ */
+export async function writerMark(env: Bindings, member: string) {
+	const key = await crypto.subtle.importKey(
+		"raw",
+		bytes("team-posts editor\n" + env.BETTER_AUTH_SECRET),
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	return (
+		member + "." + hex(await crypto.subtle.sign("HMAC", key, bytes(member)))
+	);
+}
+export const writerOf = (request: Request) =>
+	request.headers.get(writerHeader)?.split(".")[0];
+/**
+ * Whether the editor that sent this belongs to somebody whose access was
+ * revoked. Only that editor learns it: the signature has to be right.
+ */
+export async function revokedWriter(request: Request, env: Bindings) {
+	const mark = request.headers.get(writerHeader);
+	const member = writerOf(request);
+	return (
+		!!mark &&
+		!!member &&
+		(await hash(mark)) === (await hash(await writerMark(env, member))) &&
+		!!(await env.DB.prepare(
+			"SELECT 1 FROM tp_members WHERE id=? AND role='revoked'",
+		)
+			.bind(member)
+			.first())
+	);
+}
 /** Previews and sent mails both come from here, so they cannot differ. */
 export function codeMail(
 	env: Bindings,
