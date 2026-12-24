@@ -91,7 +91,7 @@ function query(overrides = {}) {
 				{
 					name: "foundation",
 					conclusion: "success",
-					steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+					steps: [{ name: "Require every job", conclusion: "success" }],
 				},
 			],
 		},
@@ -111,24 +111,24 @@ test("manual rehearsal requires exact workflow, owner, attempt and protected mai
 				{
 					name: "foundation",
 					conclusion: "success",
-					steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+					steps: [{ name: "Require every job", conclusion: "success" }],
 				},
 				...extra,
 			],
 		},
 	});
 	assert.equal(
-		gate(env, query(verifyJobs({ name: "visual", conclusion: "success" })))
+		gate(env, query(verifyJobs({ name: "visual (1)", conclusion: "success" })))
 			.foundation,
 		"11.1",
 	);
 	for (const extra of [
-		{ name: "visual", conclusion: "failure" },
-		{ name: "visual", conclusion: "skipped" },
+		{ name: "visual (1)", conclusion: "failure" },
+		{ name: "visual (1)", conclusion: "skipped" },
 		{
 			name: "foundation",
 			conclusion: "success",
-			steps: [{ name: "Run pnpm verify", conclusion: "success" }],
+			steps: [{ name: "Require every job", conclusion: "success" }],
 		},
 	])
 		assert.throws(() => gate(env, query(verifyJobs(extra))));
@@ -234,10 +234,19 @@ test("initializer runs on every PR to main under the stable check name", () => {
 	const yaml = readFileSync(".github/workflows/initializer.yml", "utf8");
 	assert.match(yaml, /pull_request:\s+branches: \[main\]\s+push:/);
 	assert.match(yaml, /jobs:\s+initializer:\s+runs-on:/);
-	assert.match(
-		readFileSync(".github/workflows/verify.yml", "utf8"),
-		/- run: pnpm verify\n/,
+});
+test("foundation needs every other job of its workflow and runs after a failure", () => {
+	const yaml = readFileSync(".github/workflows/verify.yml", "utf8");
+	const jobs = [...yaml.split("\njobs:\n")[1].matchAll(/^ {2}([\w-]+):$/gm)].map(
+		([, name]) => name,
 	);
+	const foundation = yaml.slice(yaml.indexOf("\n  foundation:\n"));
+	assert.deepEqual(
+		foundation.match(/needs: \[([^\]]+)\]/)[1].split(", "),
+		jobs.filter((name) => name !== "foundation"),
+	);
+	assert.match(foundation, /\n {4}if: always\(\)\n/);
+	assert.match(foundation, /name: Require every job\n/);
 });
 test("rehearsal remains the only unprivileged manual workflow", () => {
 	const manual = readdirSync(".github/workflows").filter((f) =>
