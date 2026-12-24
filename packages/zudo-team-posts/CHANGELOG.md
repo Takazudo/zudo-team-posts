@@ -1,3 +1,14 @@
+# 0.14.0
+
+Invitation emails are designed, written in English or Japanese, and shown exactly before they are sent.
+
+- The invite dialog asks for the email's language and shows the subject, the formatted email and its plain text version as the recipient will get them. Only the one-time code is replaced by dots. The language starts with the one used last, or the browser's.
+- The email says who invites, to what site and as what role, with a button that fills the code in. Sign-in and first-administrator emails have the same design and follow the language of the browser that asks.
+- The Invitations list has "View email" for each email sent from now on, and says when an invitation stopped working because its sender is no longer an administrator.
+- An invitation now works for 7 days. Sign-in and first-administrator codes still work for 15 minutes.
+
+Migration 0013 is required. The app now posts `subject`, `text` and `html` to the mail Worker next to `email`, `code` and `origin`. A mail Worker that accepts only the old three fields refuses every email, so update and deploy it before the app, as described in the setup guide. Keep it accepting both forms, so that the app can be rolled back. Then build the app again.
+
 # 0.13.0
 
 Lists of posts use the space of a big screen.

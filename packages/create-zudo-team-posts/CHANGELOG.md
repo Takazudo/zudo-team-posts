@@ -1,3 +1,7 @@
+# 0.14.0
+
+Generate a private app pinned to runtime 0.14.0, with invitation emails in English or Japanese, their exact preview and migration 0013. An existing app needs the 0013 entry and the mail handler of the new `local.mjs`, a mail Worker that accepts the new fields, and a new build.
+
 # 0.13.0
 
 Generate a private app pinned to runtime 0.13.0, whose lists of posts grow to 1800px and five cards in a row. The template is otherwise unchanged.
