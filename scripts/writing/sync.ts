@@ -164,19 +164,24 @@ export class Autosave {
 		}, localDelay);
 		if (!this.pending) {
 			this.#firstChange = 0;
-			clearTimeout(this.#serverTimer);
-			this.#serverTimer = undefined;
+			this.#cancel();
 			this.host.clear();
 		} else {
 			if (!this.#firstChange) this.#firstChange = this.now();
-			// Past the deadline every key would send a request that can't succeed yet.
-			this.#schedule(this.host.delay() * 1000, !this.away && !this.#failures);
+			// A waiting retry keeps its time: typing would put it off, or past the
+			// deadline send it at every key.
+			if (!this.#failures || !this.#serverTimer)
+				this.#schedule(this.host.delay() * 1000, !this.away);
 		}
 		this.#report();
 	}
+	#cancel() {
+		clearTimeout(this.#serverTimer);
+		this.#serverTimer = undefined;
+	}
 	/** bounded: edit-driven writes honour the maxDelay deadline; failure backoff does not. */
 	#schedule(wait: number, bounded: boolean) {
-		clearTimeout(this.#serverTimer);
+		this.#cancel();
 		const deadline =
 			bounded && this.#firstChange
 				? this.#firstChange + maxDelay - this.now()
@@ -184,9 +189,16 @@ export class Autosave {
 		this.#serverTimer = setTimeout(
 			() => {
 				this.#serverTimer = undefined;
-				void this.flush();
+				if (this.#inflight) this.#again = true;
+				else void this.flush();
 			},
 			Math.max(0, Math.min(wait, deadline)),
+		);
+	}
+	#backoff() {
+		this.#schedule(
+			Math.min(maxDelay, 2000 * 2 ** (this.#failures - 1)),
+			false,
 		);
 	}
 	persist() {
@@ -209,7 +221,7 @@ export class Autosave {
 	}
 	halt(reason: "denied" | "conflict" | Away) {
 		this.#halted = reason;
-		clearTimeout(this.#serverTimer);
+		this.#cancel();
 		this.#report();
 	}
 	/** The request whose outcome is unknown, kept so a reload can replay it. */
@@ -234,8 +246,7 @@ export class Autosave {
 	 * current at the time of the call, or when that is impossible right now.
 	 */
 	async flush(keepalive = false): Promise<boolean> {
-		clearTimeout(this.#serverTimer);
-		this.#serverTimer = undefined;
+		this.#cancel();
 		if (this.#inflight) {
 			this.#again = true;
 			await this.#inflight;
@@ -305,10 +316,7 @@ export class Autosave {
 			this.#inflight = null;
 		}
 		if (this.#failures && !this.#halted) {
-			this.#schedule(
-				Math.min(maxDelay, 2000 * 2 ** (this.#failures - 1)),
-				false,
-			);
+			this.#backoff();
 			this.persist();
 			return false;
 		}
@@ -325,13 +333,18 @@ export class Autosave {
 	/** Asks whether the member of this page is back. Nothing else is sent until then. */
 	async #returned() {
 		this.#inflight = this.host.present().then((refusal) => {
-			if (refusal !== "network") this.#halted = refusal;
+			if (refusal === "network") this.#failures++;
+			else {
+				this.#failures = 0;
+				this.#halted = refusal;
+			}
 		});
 		try {
 			await this.#inflight;
 		} finally {
 			this.#inflight = null;
 		}
+		if (this.#failures) this.#backoff();
 		this.#report();
 		return !this.away;
 	}

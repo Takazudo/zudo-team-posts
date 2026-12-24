@@ -309,29 +309,86 @@ test("without a local copy the page says to keep it open", async () => {
 	);
 });
 
-test("typing while the server can't be reached does not send a request for each key", async (t) => {
+test("typing neither puts off a waiting retry nor sends one for each key", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-	for (const reason of ["network", "signed-out"]) {
-		const h = harness({ delay: 1 });
-		h.present = "signed-out";
-		for (let i = 0; i < 200; i++) h.responses.push({ ok: false, reason });
-		t.mock.timers.tick(5000);
-		h.edit("first");
-		for (let i = 0; i < 120; i++) {
-			t.mock.timers.tick(1000);
-			await settle();
-		}
-		const before = h.log.filter((e) => ["send", "present"].includes(e[0])).length;
-		for (let i = 0; i < 50; i++) {
-			h.edit("first" + "x".repeat(i));
+	const h = harness({ delay: 30 });
+	let words = "";
+	/** Types a key every 100 ms and counts what was sent meanwhile. */
+	const type = async (seconds) => {
+		const before = h.sends().length;
+		for (let i = 0; i < seconds * 10; i++) {
+			h.edit((words += "x"));
 			t.mock.timers.tick(100);
 			await settle();
 		}
-		assert.equal(
-			h.log.filter((e) => ["send", "present"].includes(e[0])).length,
-			before,
-			reason,
-		);
-		h.autosave.dispose();
+		return h.sends().length - before;
+	};
+	t.mock.timers.tick(5000);
+	h.responses.push({ ok: false, reason: "network" });
+	assert.equal(await type(59), 0);
+	assert.equal(await type(2), 1, "the 60 second bound");
+	assert.equal(h.autosave.status, "error");
+	assert.equal(await type(2), 2, "the retry after 2 seconds, then the new text");
+	const [failed, retried] = h.sends();
+	assert.deepEqual(failed, retried);
+
+	// Out of reach for minutes: only the retries at 2, 4, 8, 16, 32 and 60 seconds.
+	for (let i = 0; i < 8; i++)
+		h.responses.push({ ok: false, reason: "network" });
+	assert.equal(await type(60), 1);
+	assert.equal(await type(63), 5);
+	assert.equal(await type(59), 1);
+
+	// A request that hangs past the bound while somebody types on.
+	h.autosave.dispose();
+	const slow = harness({ delay: 1 });
+	let fail;
+	slow.responses.push(
+		() => new Promise((resolve) => (fail = resolve)),
+		...Array(5).fill({ ok: false, reason: "network" }),
+	);
+	t.mock.timers.tick(5000);
+	slow.edit("first");
+	t.mock.timers.tick(1000);
+	await settle();
+	t.mock.timers.tick(maxDelay);
+	for (let i = 0; i < 50; i++) {
+		slow.edit("first" + "x".repeat(i));
+		t.mock.timers.tick(100);
+		await settle();
 	}
+	assert.equal(slow.sends().length, 1);
+	fail({ ok: false, reason: "network" });
+	await settle();
+	assert.equal(slow.sends().length, 1, "and the next one waits its turn");
+	t.mock.timers.tick(2000);
+	await settle();
+	assert.equal(slow.sends().length, 2);
+	slow.autosave.dispose();
+});
+
+test("a question about the session that fails is asked again by itself", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness();
+	h.autosave.halt("signed-out");
+	h.edit("still here");
+	h.present = "network";
+	assert.equal(await h.autosave.retryNow(), false);
+	assert.equal(h.asked(), 1);
+	assert.equal(h.autosave.away, true);
+	for (const [wait, asked] of [
+		[1999, 1],
+		[1, 2],
+		[3999, 2],
+		[1, 3],
+	]) {
+		t.mock.timers.tick(wait);
+		await settle();
+		assert.equal(h.asked(), asked);
+	}
+	h.present = "";
+	t.mock.timers.tick(8000);
+	await settle();
+	assert.equal(h.autosave.status, "synced");
+	assert.equal(h.sends().at(-1)[3], "still here");
 });
