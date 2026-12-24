@@ -456,10 +456,11 @@ test("an account is only deleted by its owner, on purpose", async (t) => {
 	// Versions stay as immutable as before.
 	await assert.rejects(s.run("DELETE FROM tp_versions"), /immutable/);
 	await assert.rejects(s.run("DELETE FROM tp_git_intents"), /immutable/);
-	assert.equal(
-		(await post(s.mf, { action: "profile", name: "former MEMBER" }, s.cookies.editor)).status,
-		400,
-	);
+	for (const taken of ["former MEMBER", "Former\u00a0 mem\u200bber"])
+		assert.equal(
+			(await post(s.mf, { action: "profile", name: taken }, s.cookies.editor)).status,
+			400,
+		);
 
 	// Revoked after the request was checked.
 	await post(s.mf, { action: "revoked", id: s.me }, s.cookies.admin);

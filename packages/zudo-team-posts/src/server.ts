@@ -21,7 +21,7 @@ import {
 	postsChoice,
 } from "./leaving.js";
 import { publicReading } from "./publication.js";
-import { formerMember } from "./studio.js";
+import { reservedName } from "./studio.js";
 import { type RevokedRow, revokedPath } from "./members.js";
 import { memberFrame, pagePolicy, settingsViews } from "./shell.js";
 import { isKept, script, styleAsset, typographyLink } from "./assets.js";
@@ -571,7 +571,7 @@ async function settings(
 					avatar = get("avatar");
 				if (
 					!name ||
-					name.toLowerCase() === formerMember.toLowerCase() ||
+					reservedName(name) ||
 					name.length > 80 ||
 					intro.length > 400 ||
 					(avatar && !Object.hasOwn(colors, avatar))

@@ -116,6 +116,15 @@ export function Portrait({
  * refuses it, so it never belongs to anybody who has a profile.
  */
 export const formerMember = "Former member";
+const plain = (name: string) =>
+	name
+		.normalize("NFKC")
+		.replace(/\p{Cf}/gu, "")
+		.replace(/\s+/g, " ")
+		.trim()
+		.toLowerCase();
+export const reservedName = (name: string) =>
+	plain(name) === plain(formerMember);
 export function Byline({
 	member,
 	agent,

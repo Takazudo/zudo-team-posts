@@ -54,7 +54,7 @@ export type PostsChoice = "keep" | "delete";
 export const postsChoice = (value: string): PostsChoice | null =>
 	value === "keep" || value === "delete" ? value : null;
 
-/** Every version that goes: whole posts, and what was never published of kept ones. */
+/** Every version that goes: those of whole posts, and the ones after the published one of kept posts. */
 const versions = `SELECT v.seq FROM tp_versions v JOIN tp_erasing e ON e.post=v.post JOIN tp_posts p ON p.id=v.post
  WHERE e.whole=1 OR v.version>p.published`;
 const gone = "(SELECT post FROM tp_erasing WHERE whole=1)";
