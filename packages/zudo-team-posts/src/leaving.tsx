@@ -8,7 +8,8 @@ import {
 	type RosterRow,
 	stuck,
 } from "./administration.js";
-import type { Bindings } from "./auth.js";
+import { type Bindings, type Identity, sameOrigin } from "./auth.js";
+import { ArticleError } from "./content.js";
 import { startAgain } from "./githistory.js";
 import { report } from "./report.js";
 import { formerMember, StudioMark } from "./studio.js";
@@ -28,6 +29,14 @@ export interface Leaving {
 /** Whether somebody else can edit the post `p`. */
 const coEdited = `EXISTS(SELECT 1 FROM tp_editors e JOIN tp_members m ON m.id=e.member
  WHERE e.post=p.id AND e.member!=p.owner AND m.role!='revoked')`;
+/** Whether the author of the post `p` deleted the account. */
+export const orphaned =
+	"EXISTS(SELECT 1 FROM tp_members o WHERE o.id=p.owner AND o.deleted IS NOT NULL)";
+/** Drafts of a deleted author that only the member `?1` can still open. */
+const lastHands = `p.published IS NULL AND ${orphaned}
+ AND EXISTS(SELECT 1 FROM tp_editors WHERE post=p.id AND member=?1)
+ AND NOT EXISTS(SELECT 1 FROM tp_editors e JOIN tp_members m ON m.id=e.member
+ WHERE e.post=p.id AND e.member!=?1 AND m.role!='revoked')`;
 export async function leaving(
 	env: Bindings,
 	member: string,
@@ -36,7 +45,7 @@ export async function leaving(
 		`SELECT u.email,EXISTS(SELECT 1 FROM tp_trash WHERE kind='picture') trash,
  count(CASE WHEN live THEN 1 END) published,
  count(CASE WHEN co AND NOT live THEN 1 END) sharedDrafts,count(CASE WHEN co THEN 1 END) shared,
- count(CASE WHEN NOT co AND NOT live THEN 1 END) drafts
+ count(CASE WHEN NOT co AND NOT live THEN 1 END)+(SELECT count(*) FROM tp_posts p WHERE ${lastHands}) drafts
  FROM user u LEFT JOIN (SELECT p.owner,p.published IS NOT NULL live,${coEdited} co FROM tp_posts p WHERE p.owner=?1) p ON p.owner=u.id
  WHERE u.id=?1 GROUP BY u.id`,
 	)
@@ -65,31 +74,26 @@ export const repositoriesToTrash = `WITH RECURSIVE every(key,generation) AS (
   UNION ALL SELECT post,repository_key,generation FROM tp_git_repos) WHERE post IN ${touched} GROUP BY repository_key
  UNION ALL SELECT key,generation-1 FROM every WHERE generation>0)
  INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'repository',key||'/'||generation FROM every`;
-/**
- * The steps of one transaction, in the order that foreign keys need. `?1` is
- * the member. The first step fails, and with it all others, when the member
- * lost access or changed address since the request was checked.
- */
-const steps = [
+/** Erases the posts listed in tp_erasing, in the order that foreign keys need. */
+const erasePosts = [
 	`DELETE FROM tp_references WHERE revision IN (${versions})`,
 	`DELETE FROM tp_checkpoints WHERE revision IN (${versions})`,
 	`DELETE FROM tp_outbox WHERE revision IN (${versions})`,
 	`UPDATE tp_public_log SET revision=NULL WHERE revision IN (${versions})`,
-	`DELETE FROM tp_requests WHERE owner=?1 OR post IN ${gone}`,
-	`DELETE FROM tp_draft_requests WHERE member=?1 OR post IN ${touched}`,
+	`DELETE FROM tp_requests WHERE post IN ${gone}`,
+	`DELETE FROM tp_draft_requests WHERE post IN ${touched}`,
 	`DELETE FROM tp_drafts WHERE post IN ${touched}`,
 	`DELETE FROM tp_saves WHERE post IN ${touched}`,
 	`DELETE FROM tp_publications WHERE post IN ${gone}`,
 	`DELETE FROM tp_comments WHERE post IN ${gone}`,
-	`DELETE FROM tp_inbox WHERE member=?1 OR post IN ${gone}`,
-	`DELETE FROM tp_stars WHERE member=?1 OR post IN ${gone}`,
-	`DELETE FROM tp_bookmarks WHERE post IN ${gone} OR collection IN (SELECT id FROM tp_collections WHERE owner=?1)`,
-	"DELETE FROM tp_collections WHERE owner=?1",
-	`DELETE FROM tp_editors WHERE member=?1 OR post IN ${gone}`,
+	`DELETE FROM tp_inbox WHERE post IN ${gone}`,
+	`DELETE FROM tp_stars WHERE post IN ${gone}`,
+	`DELETE FROM tp_bookmarks WHERE post IN ${gone}`,
+	`DELETE FROM tp_editors WHERE post IN ${gone}`,
 	`DELETE FROM tp_sharing WHERE post IN ${gone}`,
 	`DELETE FROM tp_editor_changes WHERE post IN ${gone}`,
 	repositoriesToTrash,
-	`DELETE FROM tp_git_tokens WHERE member=?1 OR repository_key IN (SELECT repository_key FROM tp_repositories WHERE post IN ${touched})`,
+	`DELETE FROM tp_git_tokens WHERE repository_key IN (SELECT repository_key FROM tp_repositories WHERE post IN ${touched})`,
 	`DELETE FROM tp_git_intents WHERE post IN ${touched}`,
 	`DELETE FROM tp_git_repos WHERE post IN ${touched}`,
 	`DELETE FROM tp_commits WHERE post IN ${touched}`,
@@ -99,13 +103,29 @@ const steps = [
 	`DELETE FROM tp_versions WHERE seq IN (${versions})`,
 	`UPDATE tp_posts SET head=published WHERE id IN (SELECT post FROM tp_erasing WHERE whole=0)`,
 	`DELETE FROM tp_posts WHERE id IN ${gone}`,
-	"DELETE FROM tp_companions WHERE owner=?1 AND id NOT IN (SELECT companion FROM tp_posts WHERE companion IS NOT NULL)",
-	`INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'picture',id FROM tp_assets WHERE owner=?1
+];
+const departed = "(SELECT id FROM tp_members WHERE deleted IS NOT NULL)";
+/** Erases what people with deleted accounts owned and no post uses any more. */
+const eraseLeftovers = [
+	`DELETE FROM tp_companions WHERE owner IN ${departed} AND id NOT IN (SELECT companion FROM tp_posts WHERE companion IS NOT NULL)`,
+	`INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'picture',id FROM tp_assets WHERE owner IN ${departed}
  AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=tp_assets.id)
  AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=tp_assets.id)
  AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE instr(body,'asset:'||tp_assets.id))
  AND NOT EXISTS(SELECT 1 FROM tp_saves WHERE instr(body,'asset:'||tp_assets.id))`,
-	"DELETE FROM tp_assets WHERE owner=?1 AND id IN (SELECT name FROM tp_trash WHERE kind='picture')",
+	`DELETE FROM tp_assets WHERE owner IN ${departed} AND id IN (SELECT name FROM tp_trash WHERE kind='picture')`,
+	"DELETE FROM tp_erasing",
+];
+/** Erases the member `?1`, after the posts. */
+const eraseMember = [
+	"DELETE FROM tp_requests WHERE owner=?1",
+	"DELETE FROM tp_draft_requests WHERE member=?1",
+	"DELETE FROM tp_inbox WHERE member=?1",
+	"DELETE FROM tp_stars WHERE member=?1",
+	"DELETE FROM tp_bookmarks WHERE collection IN (SELECT id FROM tp_collections WHERE owner=?1)",
+	"DELETE FROM tp_collections WHERE owner=?1",
+	"DELETE FROM tp_editors WHERE member=?1",
+	"DELETE FROM tp_git_tokens WHERE member=?1",
 	// The owner chose these two, and only the owner ever saw them.
 	"UPDATE tp_assets SET label='Image',folder='' WHERE owner=?1",
 	`UPDATE tp_invitations SET cancelled=unixepoch() WHERE issuer=?1
@@ -121,7 +141,6 @@ const steps = [
 	// Ends the sessions and connected apps too, by trigger.
 	`UPDATE tp_members SET role='revoked',introduction='',avatar=NULL,theme=NULL,changed_by=?1,deleted=unixepoch() WHERE id=?1`,
 	"INSERT INTO tp_audit(actor,subject,event) VALUES(?1,?1,'deleted')",
-	"DELETE FROM tp_erasing",
 ];
 export type LeavingProblem = "changed" | "lastAdmin";
 /** Deletes the member's account for good. `email` is what the member typed. */
@@ -141,13 +160,12 @@ export async function leave(
 				.bind(member, email),
 			db
 				.prepare(`INSERT INTO tp_erasing(post,whole)
- SELECT p.id,?2 OR p.published IS NULL FROM tp_posts p WHERE p.owner=?1 AND (?2 OR NOT ${coEdited})`)
+ SELECT p.id,?2 OR p.published IS NULL FROM tp_posts p WHERE p.owner=?1 AND (?2 OR NOT ${coEdited})
+ UNION ALL SELECT p.id,1 FROM tp_posts p WHERE ${lastHands}`)
 				.bind(member, posts === "delete" ? 1 : 0),
-			...steps.map((step) =>
-				step.includes("?1")
-					? db.prepare(step).bind(member)
-					: db.prepare(step),
-			),
+			...erasePosts.map((step) => db.prepare(step)),
+			...eraseMember.map((step) => db.prepare(step).bind(member)),
+			...eraseLeftovers.map((step) => db.prepare(step)),
 		]);
 	} catch (error) {
 		if (String(error).includes("last admin")) return "lastAdmin";
@@ -157,6 +175,127 @@ export async function leave(
 	}
 	await emptyTrash(env);
 	return null;
+}
+
+const administrator =
+	"EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role='admin')";
+const editing =
+	"EXISTS(SELECT 1 FROM tp_editors WHERE post=p.id AND member=?2)";
+/** Which posts of deleted authors an administrator may open. Drafts stay with their co-editors. */
+const manageable = `p.id=?1 AND ${orphaned} AND ${administrator} AND (p.published IS NOT NULL OR ${editing})`;
+/**
+ * Makes an administrator a co-editor of a post whose author deleted the
+ * account. From then on the post is edited and unpublished like any shared one.
+ */
+export async function takeOver(
+	request: Request,
+	env: Bindings,
+	me: Identity,
+	post: string,
+) {
+	if (!sameOrigin(request, env)) throw new ArticleError("unavailable");
+	const [, , editor] = await env.DB.batch([
+		env.DB.prepare(
+			`INSERT OR IGNORE INTO tp_editors(post,member) SELECT p.id,?2 FROM tp_posts p WHERE ${manageable}`,
+		).bind(post, me.id),
+		env.DB.prepare(
+			"INSERT INTO tp_audit(actor,subject,event) SELECT ?2,owner,'takeover' FROM tp_posts WHERE id=?1 AND changes()=1",
+		).bind(post, me.id),
+		env.DB.prepare(
+			`SELECT 1 FROM tp_posts p WHERE p.id=?1 AND ${editing}`,
+		).bind(post, me.id),
+	]);
+	if (!editor.results.length) throw new ArticleError("unavailable");
+}
+/** Deletes a post whose author deleted the account, for an administrator. */
+export async function deletePost(
+	request: Request,
+	env: Bindings,
+	me: Identity,
+	post: string,
+) {
+	const { DB: db } = env;
+	if (!sameOrigin(request, env) || me.role !== "admin")
+		throw new ArticleError("unavailable");
+	try {
+		await db.batch([
+			// A post without an id is refused, which stops the whole transaction.
+			db
+				.prepare(
+					`INSERT INTO tp_erasing(post,whole) SELECT (SELECT p.id FROM tp_posts p WHERE ${manageable}),1`,
+				)
+				.bind(post, me.id),
+			db
+				.prepare(
+					"INSERT INTO tp_audit(actor,subject,event) SELECT ?2,owner,'post' FROM tp_posts WHERE id=?1",
+				)
+				.bind(post, me.id),
+			...erasePosts.map((step) => db.prepare(step)),
+			...eraseLeftovers.map((step) => db.prepare(step)),
+		]);
+	} catch (error) {
+		if (!/NOT NULL constraint failed: tp_erasing/.test(String(error)))
+			throw error;
+		// A second click finds the post gone.
+		if (await db.prepare("SELECT 1 FROM tp_posts WHERE id=?").bind(post).first())
+			throw new ArticleError("unavailable");
+	}
+	await emptyTrash(env);
+}
+/** The button and dialog with which an administrator deletes a post of a former member. */
+export function DeletePost({
+	id,
+	title,
+	published,
+}: {
+	id: string;
+	title: string;
+	published: boolean;
+}) {
+	const dialog = "delete-" + id;
+	return (
+		<div class="account">
+			<button
+				class="danger-button"
+				aria-label={"Delete " + title}
+				{...opener(dialog)}
+			>
+				Delete
+			</button>
+			<dialog id={dialog} class="ask" aria-labelledby={dialog + "-title"}>
+				<form method="post">
+					<DialogHeading id={dialog} title="Delete this post?" />
+					<input type="hidden" name="id" value={id} />
+					<div class="fields">
+						<strong>{title}</strong>
+						<p>
+							It goes for everybody, with its comments, versions and images.
+							This can’t be undone.
+						</p>
+						{published && (
+							<p>
+								To only take it off the feed, choose Edit and then Move to
+								draft.
+							</p>
+						)}
+					</div>
+					<div class="line dialog-actions">
+						<button {...closer(dialog)} autofocus>
+							Keep the post
+						</button>
+						<button
+							class="danger-fill"
+							type="submit"
+							name="action"
+							value="delete-post"
+						>
+							Delete the post
+						</button>
+					</div>
+				</form>
+			</dialog>
+		</div>
+	);
 }
 /** Whether this member deleted the account within the last minute, as a second click finds. */
 export async function justLeft(env: Bindings, member: string) {

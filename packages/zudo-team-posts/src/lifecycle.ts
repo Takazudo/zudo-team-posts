@@ -5,6 +5,7 @@ import {
 	viewer,
 } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
+import { orphaned } from "./leaving.js";
 import { type Fields, fieldNames, sameFields } from "./fields.js";
 export { type Fields, sameFields };
 
@@ -23,6 +24,8 @@ export type PostFilter = "all" | "drafts" | "published";
 export interface PostRow {
 	id: string;
 	owner: string;
+	/** Whether the owner deleted the account. */
+	orphaned: number;
 	title: string;
 	topic: string;
 	head: number;
@@ -675,7 +678,7 @@ export function memberLifecycle(
 				member,
 			),
 			sql(
-				`SELECT p.rowid position,p.id,p.owner,coalesce(d.title,h.title) title,coalesce(d.topic,h.topic,'') topic,p.head,p.published,
+				`SELECT p.rowid position,p.id,p.owner,${orphaned} orphaned,coalesce(d.title,h.title) title,coalesce(d.topic,h.topic,'') topic,p.head,p.published,
  coalesce(d.updated,h.recorded) updated,
  (v.post IS NOT NULL AND NOT (v.title=coalesce(d.title,h.title) AND v.summary=coalesce(d.summary,h.summary)
    AND v.topic=coalesce(d.topic,h.topic) AND v.body=coalesce(d.body,h.body))) changed,

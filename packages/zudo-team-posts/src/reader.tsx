@@ -31,6 +31,7 @@ import {
 	problemPage,
 	settingsViews,
 } from "./shell.js";
+import { DeletePost, deletePost, orphaned, takeOver } from "./leaving.js";
 import { signInSettings } from "./signinsettings.js";
 import { commentRequest, inboxRequest } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
@@ -280,6 +281,14 @@ export async function articlePage(
 				case "delete":
 					await media.remove(target);
 					break;
+				case "take-over":
+					await takeOver(request, env, me, target);
+					location = href("write", target);
+					break;
+				case "delete-post":
+					await deletePost(request, env, me, target);
+					location = view === "drafts" ? location : toFeed.href;
+					break;
 				case "upload": {
 					const file = form.get("image");
 					if (!file || typeof file === "string")
@@ -464,6 +473,13 @@ export async function articlePage(
 											>
 												Edit
 											</a>
+											{!!d.orphaned && me.role === "admin" && (
+												<DeletePost
+													id={d.id}
+													title={name}
+													published={d.published !== null}
+												/>
+											)}
 										</div>
 									</div>
 								);
@@ -588,16 +604,18 @@ export async function articlePage(
 				api.read(id, version ? Number(version) : undefined),
 				env.DB.prepare(
 					`SELECT EXISTS(SELECT 1 FROM ${released} WHERE p.id=?1 AND (?2 IS NULL OR v.version=?2)) shown,
- EXISTS(SELECT 1 FROM tp_posts WHERE id=?1 AND published IS NOT NULL) live`,
+ EXISTS(SELECT 1 FROM tp_posts WHERE id=?1 AND published IS NOT NULL) live,
+ EXISTS(SELECT 1 FROM tp_posts p WHERE p.id=?1 AND ${orphaned}) orphaned`,
 				)
 					.bind(id, version ? Number(version) : null)
-					.first<{ shown: number; live: number }>(),
+					.first<{ shown: number; live: number; orphaned: number }>(),
 				api.history(id),
 				version ? [] : lifecycle.comments(id),
 			]);
 			const { collections } = await frame;
 			const shown = !!state?.shown;
 			const discussion = !version && !!state?.live;
+			const managed = !!state?.orphaned && me.role === "admin";
 			const thread = discussion ? comments : [];
 			const { content, outline } = articleView(p.body);
 			return shell(
@@ -625,6 +643,23 @@ export async function articlePage(
 										<Icon name="pencil" />
 										Edit
 									</a>
+								)}
+								{managed && !history.length && (
+									<form method="post">
+										<input type="hidden" name="id" value={id} />
+										<button
+											class="edit"
+											type="submit"
+											name="action"
+											value="take-over"
+										>
+											<Icon name="pencil" />
+											Edit
+										</button>
+									</form>
+								)}
+								{managed && (
+									<DeletePost id={id} title={p.title} published={discussion} />
 								)}
 								{star(p)}
 								{bookmark(p)}
