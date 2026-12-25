@@ -129,6 +129,18 @@ try {
 			/Edited the title or summary and 2 sections.*Add print schedule/,
 		);
 		await shot(page, "changes-1280");
+		// Copied lines are only text, without their numbers and signs.
+		await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+		await page.evaluate(() =>
+			getSelection().selectAllChildren(document.querySelector(".diffbox")),
+		);
+		await page.keyboard.press("ControlOrMeta+c");
+		const lines = await page.evaluate(() => navigator.clipboard.readText());
+		assert.match(
+			lines,
+			/^We kept the pier where it was\.\nWe kept the pier where it was and shifted/m,
+		);
+		assert.doesNotMatch(lines, /^(\d+$|[+-]$|Added|Removed)/m);
 		await context.close();
 	}
 
