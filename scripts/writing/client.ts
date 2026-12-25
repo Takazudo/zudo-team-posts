@@ -687,13 +687,13 @@ function writer(root: HTMLElement, viewer: string) {
 		go(href);
 	}
 
-	/** A Save that waits for an image on its way into the text, or for the Save or Update before it. */
+	/** A Save that waits, for the one before it, an image on its way or a word of an input method. */
 	let later: { name: string; note: string } | null = null;
 	async function saveLater() {
 		// What the person opened meanwhile comes first.
-		while (later && !uploading && (busy || composing || dialog.open))
+		while (later && (busy || uploading || composing || dialog.open))
 			await pause(200);
-		if (!later || uploading) return;
+		if (!later) return;
 		const { name, note } = later;
 		later = null;
 		render();
@@ -713,19 +713,20 @@ function writer(root: HTMLElement, viewer: string) {
 			}
 		}
 		render();
-		void saveLater();
 	}
 	async function save(name = "", note = "") {
-		if (uploading || saving || updating) {
+		if (busy || uploading || composing) {
 			// The second press of a double click has nothing new to save.
 			if (!uploading && same(fields(), saving ?? state.headFields)) return;
+			const first = !later;
 			// Pressing Save once more doesn't take the comment of the first one away.
 			const { name: given = "", note: said = "" } = later ?? {};
 			later = { name: name || given, note: said + note };
 			render();
+			if (first) void saveLater();
 			return;
 		}
-		if (busy || composing || dialog.open || !unsaved()) return;
+		if (dialog.open || !unsaved()) return;
 		if (!title.value.trim()) {
 			notify("Give the post a title first.");
 			title.focus();
@@ -1457,9 +1458,8 @@ function writer(root: HTMLElement, viewer: string) {
 				(event.target === document.body || root.contains(event.target as Node))
 			) {
 				event.preventDefault();
-				if (event.isComposing) return;
 				if (commentForm.hidden) void save();
-				else commentForm.requestSubmit();
+				else if (!event.isComposing) commentForm.requestSubmit();
 			}
 		},
 		true,
@@ -1519,11 +1519,8 @@ function writer(root: HTMLElement, viewer: string) {
 
 	// Co-editors.
 	async function sharing() {
-		if (!state.id) {
-			notify("Write something first.");
-			return;
-		}
-		if (busy || composing || uploading) return;
+		while (busy) await pause(200);
+		if (dialog.open) return;
 		busy = true;
 		try {
 			if (!(await settled())) return;
@@ -1645,7 +1642,6 @@ function writer(root: HTMLElement, viewer: string) {
 			range.dispose();
 			uploading--;
 			render();
-			void saveLater();
 		}
 	}
 	function acceptImages(files?: FileList, offset?: number | null) {

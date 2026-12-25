@@ -645,10 +645,16 @@ try {
 	await page.keyboard.insertText("変換");
 	await page.waitForTimeout(2500);
 	assert.doesNotMatch((await draftRow(id)).body, /変換/);
+	// So does a Save.
+	const inVersion = () =>
+		db.prepare("SELECT body FROM tp_versions WHERE post=? ORDER BY version DESC").bind(id).first("body");
 	await page.keyboard.press("Control+s");
+	await page.locator('#save[aria-busy="true"]').waitFor();
 	assert.equal(await page.locator("#choices[open]").count(), 0);
+	assert.doesNotMatch(await inVersion(), /変換/);
 	await body.dispatchEvent("compositionend");
-	await synced(page);
+	await message(page, "Saved as version");
+	assert.match(await inVersion(), /変換/);
 	assert.match((await draftRow(id)).body, /変換/);
 
 	// Two tabs on one post merge non-overlapping edits; overlapping titles ask.
@@ -786,6 +792,14 @@ try {
 		.get("set-cookie")
 		.split(";")[0];
 	await post(mf, { action: "profile", name: "Editor Two" }, peer);
+	// A new post can be shared as soon as something is written, before its first backup.
+	const fresh = await open(peer, endpoint);
+	await fresh.click("#share");
+	await notice(fresh, "Write something first.");
+	await fresh.fill("#title", "Written together");
+	await fresh.click("#share");
+	await fresh.locator("dialog[open] h2", { hasText: "Co-editors" }).waitFor();
+	await fresh.context().close();
 	const owner = await db
 		.prepare("SELECT id FROM user WHERE email='admin@example.test'")
 		.first("id");
