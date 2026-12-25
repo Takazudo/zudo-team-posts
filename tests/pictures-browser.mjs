@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import {
+	memberArticles,
 	memberLifecycle,
 	memberMedia,
 } from "../packages/zudo-team-posts/dist/server.js";
@@ -467,7 +468,6 @@ try {
 		method: "POST",
 		headers: { origin, cookie: cookies.member },
 	});
-	const lifecycle = memberLifecycle(env, author);
 	const pictures = [];
 	const parts = [];
 	for (const part of [1, 2, 3, 4]) {
@@ -481,14 +481,10 @@ try {
 			"Some more words. ".repeat(600),
 		);
 	}
-	const key = () => crypto.randomUUID();
-	const { id } = await lifecycle.sync(undefined, {
-		revision: 0,
-		fields: { title: "Tall", summary: "", topic: "", body: parts.join("\n\n") },
-		key: key(),
-	});
-	const { head, revision } = await lifecycle.draft(id);
-	await lifecycle.publish(id, { head, revision, key: key() });
+	const { id } = await memberArticles(env, author).save(
+		{ title: "Tall", body: parts.join("\n\n") },
+		{ expected: 0, publish: true, key: crypto.randomUUID() },
+	);
 	const article = "/?view=post&id=" + id;
 	const reader = await open("editor", article);
 	const seen = reader.locator(".article-body img");
@@ -598,6 +594,7 @@ try {
 		[
 			reader,
 			async () => {
+				const lifecycle = memberLifecycle(env, author);
 				const { published } = await lifecycle.draft(id);
 				await lifecycle.withdraw(id, { published });
 			},
