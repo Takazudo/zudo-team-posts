@@ -20,7 +20,7 @@ import { paths, typographyCode } from "./writerbundle.js";
 import { memberMedia } from "./media.js";
 import { notificationSettings } from "./notificationview.js";
 import { released } from "./publication.js";
-import { report } from "./report.js";
+import { report, views } from "./report.js";
 import { publicSettings } from "./publicview.js";
 import {
 	creation,
@@ -218,6 +218,7 @@ export async function articlePage(
 			})
 		)?.render;
 	try {
+		if (!views.has(view ?? "")) throw new ArticleError("unavailable");
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
 		if (view === "history" && request.method === "POST")
@@ -361,7 +362,7 @@ export async function articlePage(
 							});
 		}
 		if (view === "typography" || view === "font") return typeAsset(request, view);
-		if (view === "media") return await media.get(id);
+		if (view === "media") return await media.get(id, params.get("size"));
 		// The frame reads its data while the content reads its own. A failure
 		// surfaces where the frame is used, so nothing is left unhandled here.
 		const frame = framed();
@@ -581,7 +582,12 @@ export async function articlePage(
 					<div class="library">
 						{library.assets.map((a) => (
 							<article>
-								<img width="96" src={href("media", a.id)} alt={a.label} />
+								<img
+									width="96"
+									loading="lazy"
+									src={href("media", a.id) + "&size=small"}
+									alt={a.label}
+								/>
 								<div>
 									<strong>
 										<bdi>{a.label}</bdi>
@@ -649,6 +655,7 @@ export async function articlePage(
 		}
 		if (view === "post") {
 			const version = params.get("revision");
+			const part = Number(params.get("comments")?.match(/^[1-9]\d{0,5}$/)?.[0] ?? 1);
 			const [p, state, history, comments] = await Promise.all([
 				api.read(id, version ? Number(version) : undefined),
 				env.DB.prepare(
@@ -665,7 +672,7 @@ export async function articlePage(
 						holders: string;
 					}>(),
 				api.history(id),
-				version ? [] : lifecycle.comments(id),
+				version ? [] : lifecycle.comments(id, part),
 			]);
 			const holders = new Set<string>(JSON.parse(state?.holders ?? "[]"));
 			const collections = (await frame).collections.map((c) => ({
@@ -679,6 +686,7 @@ export async function articlePage(
 			const discussion = !version && live;
 			const managed = !!state?.orphaned && me.role === "admin";
 			const thread = discussion ? comments : [];
+			const talk = thread[0]?.total ?? 0;
 			const { content, outline } = articleView(p.body);
 			return shell(
 				<>
@@ -750,8 +758,8 @@ export async function articlePage(
 								<a class="commentlink push" href="#comments">
 									<Icon name="message-square" />
 									<span>
-										<span data-comment-count="">{thread.length}</span>{" "}
-										{thread.length === 1 ? "comment" : "comments"}
+										<span data-comment-count="">{talk}</span>{" "}
+										{talk === 1 ? "comment" : "comments"}
 									</span>
 								</a>
 							)}
@@ -767,6 +775,7 @@ export async function articlePage(
 							<CommentSection
 								post={id}
 								comments={thread}
+								part={part}
 								me={me}
 								times={times}
 								draft={rejected?.draft}
@@ -778,7 +787,7 @@ export async function articlePage(
 						{discussion && (
 							<a class="outline-comments" href="#comments">
 								<Icon name="message-square" />
-								Comments <span data-comment-count="">{thread.length}</span>
+								Comments <span data-comment-count="">{talk}</span>
 							</a>
 						)}
 					</OutlineRail>

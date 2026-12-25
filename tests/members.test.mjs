@@ -103,3 +103,58 @@ test("an administrator restores revoked access as a plain member", async (t) => 
 	// The last administrator can still not be removed.
 	assert.equal((await change("revoked", admin, ids.admin)).status, 409);
 });
+
+test("a name shows something and leaves the text around it alone", async (t) => {
+	const mf = await worker(false, undefined, agentClients);
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const { cookies, ids } = await studioPals(mf);
+	const url = await mf.ready;
+	const rename = (name, intro = "") =>
+		post(mf, { action: "profile", name, intro }, cookies.member);
+	const collect = (name) =>
+		fetch(new URL("/?view=profile&id=" + ids.member, url), {
+			method: "POST",
+			redirect: "manual",
+			headers: { Cookie: cookies.member, Origin: url.origin },
+			body: new URLSearchParams({ action: "create", name }),
+		});
+	const stored = () =>
+		db.prepare("SELECT name FROM user WHERE id=?").bind(ids.member).first("name");
+	for (const [name, what] of [
+		["\u200b", "a space without width"],
+		["\u200d\ufe0f", "a joiner and a variant mark"],
+		["\u3164", "a Hangul filler"],
+		["\u2800", "an empty Braille cell"],
+		["\u0301", "an accent without a letter"],
+		["Mina\u202eotaS", "text turned around"],
+		["Mina\u2067", "an open direction"],
+		["Mina\u0007", "a bell"],
+		["Mina\u2028Sato", "a line break"],
+	]) {
+		const refused = await rename(name);
+		assert.equal(refused.status, 400, what);
+		assert.match(await refused.text(), /Choose another display name/, what);
+		assert.equal((await collect(name)).status, 400, what);
+	}
+	assert.equal(await stored(), "Mina Sato");
+	for (const name of [
+		"\u0639\u0644\u06cc\u200c\u0631\u0636\u0627",
+		"\u0915\u094d\u200d\u0937",
+		"\ud83d\udc69\u200d\ud83d\udcbb",
+		"e\u0301lan",
+		"佐藤\u3000美奈",
+	]) {
+		assert.equal((await rename(name)).status, 303, name);
+		assert.equal(await stored(), name);
+		assert.equal((await collect(name)).status, 303, name);
+	}
+	// A name from earlier versions doesn't stop its owner from changing the rest.
+	await db
+		.prepare("UPDATE user SET name=? WHERE id=?")
+		.bind("\u202eatoS", ids.member)
+		.run();
+	assert.equal((await rename("\u202eatoS", "New here")).status, 303);
+	assert.equal((await rename("\u202eother")).status, 400);
+});

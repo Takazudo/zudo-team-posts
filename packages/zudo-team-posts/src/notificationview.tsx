@@ -1,5 +1,6 @@
 import { Administration, HandOver, roster } from "./administration.js";
 import type { Bindings, Identity } from "./auth.js";
+import { formFields } from "./body.js";
 import { CopiesBox, copies, copyAgain } from "./copies.js";
 import { CloseTeam, DeleteTeam, holdings, siteName } from "./closing.js";
 import { Icon } from "./icons.js";
@@ -85,11 +86,8 @@ export async function notificationSettings(
 				headers: { Location: "/?view=team#copies" },
 			});
 		}
-		if (Number(request.headers.get("content-length")) > 1024)
-			return reject(413);
-		const raw = await request.text();
-		if (raw.length > 1024) return reject(413);
-		const form = new URLSearchParams(raw);
+		const form = await formFields(request, 1024);
+		if (!form) return reject(413);
 		for (const key of form.keys())
 			if (
 				![

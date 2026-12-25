@@ -65,7 +65,7 @@ No deployment script is included, and DB, MEDIA, ARTIFACTS and ASSETS here are l
 
 It starts off, and signed-out visitors see only a sign-in page. In Team settings, an administrator can let anyone read every published post.
 
-Serve /public, /public/articles/[slug] and /public/images/[slug]/[asset] dynamically with fresh D1 reads on GET and HEAD. Keep `no-store`, bypass shared caches and keep R2 private. Otherwise pages stay readable after public reading is turned off.
+Serve /public, /public/articles/[slug] and /public/images/[slug]/[asset] dynamically with fresh D1 reads on GET and HEAD. Keep the `Cache-Control` and `Vary` headers, bypass shared caches and keep R2 private. Otherwise pages and images stay readable after public reading is turned off.
 
 ## Site password
 

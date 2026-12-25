@@ -1,7 +1,8 @@
 import { protocolPaths } from "./routes.js";
 
-const views = new Set(
-	"feed starred drafts write history settings post profile collection assets media notifications search public team slack typography font stylesheet navigation".split(
+/** Every value that `view` can have on the home route. */
+export const views: ReadonlySet<string> = new Set(
+	"feed starred drafts write history settings post profile collection assets media notifications search public team slack sign-in typography font stylesheet navigation".split(
 		" ",
 	),
 );

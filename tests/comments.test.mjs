@@ -282,6 +282,78 @@ test("comment posting is member-only, idempotent and validated on the server", a
 	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 3);
 });
 
+test("a long discussion shows its newest comments and leads to the older ones", async (t) => {
+	const { db, ids, post: id, cookies, get, send } = await setup(t);
+	// Three in every second, so that the order needs more than the time.
+	await db
+		.prepare(
+			`INSERT INTO tp_comments(id,post,author,body,request_key,digest,recorded)
+ WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1100)
+ SELECT 'c'||(5000-i),?1,?2,'Comment '||i,'k'||i,'d',1700000000+i/3 FROM n`,
+		)
+		.bind(id, ids.ren)
+		.run();
+	const path = "/?view=post&id=" + id;
+	const read = async (query = "") => {
+		const html = await (await get(path + query, cookies.kit)).text();
+		const numbers = [...html.matchAll(/<p>Comment (\d+)<\/p>/g)].map((m) =>
+			Number(m[1]),
+		);
+		return {
+			html,
+			first: numbers[0],
+			last: numbers.at(-1),
+			inOrder: numbers.every((n, i) => !i || n === numbers[i - 1] + 1),
+			counts: [...html.matchAll(/data-comment-count="">(\d+)</g)].map((m) => m[1]),
+			links: [...html.matchAll(/href="([^"]*)#comments">\s*(Older|Newer) comments/g)].map(
+				(m) => m[2] + " " + m[1].replaceAll("&amp;", "&").slice(path.length),
+			),
+			composer: html.includes("data-comment-form"),
+		};
+	};
+	for (const [query, first, last, links, composer] of [
+		["", 601, 1100, ["Older &comments=2"], true],
+		["&comments=2", 101, 600, ["Older &comments=3", "Newer "], false],
+		["&comments=3", 1, 100, ["Newer &comments=2"], false],
+		["&comments=0", 601, 1100, ["Older &comments=2"], true],
+		["&comments=x", 601, 1100, ["Older &comments=2"], true],
+	]) {
+		const page = await read(query);
+		assert.deepEqual(
+			[page.first, page.last, page.inOrder, page.links, page.composer],
+			[first, last, true, links, composer],
+			query,
+		);
+		assert.deepEqual([...new Set(page.counts)], ["1100"], query);
+	}
+	// A notification leads to the part that holds its comment.
+	for (const [n, query] of [
+		[1100, ""],
+		[601, ""],
+		[600, "&comments=2"],
+		[100, "&comments=3"],
+	]) {
+		const notice = await db
+			.prepare("SELECT id FROM tp_inbox WHERE member=? AND subject=?")
+			.bind(ids.kit, "c" + (5000 - n))
+			.first("id");
+		const opened = await get("/?view=notifications&open=" + notice, cookies.kit);
+		assert.equal(
+			opened.headers.get("location"),
+			path + query + "#comment-c" + (5000 - n),
+		);
+	}
+	// A new comment belongs to the first page, wherever it was written.
+	const posted = await send(
+		path + "&comments=3",
+		{ action: "comment", id, body: "Comment 1101", key: key() },
+		cookies.ren,
+	);
+	assert.match(posted.headers.get("location"), /^\/\?view=post&id=[^&]+#comment-/);
+	const { first, last, inOrder } = await read();
+	assert.deepEqual([first, last, inOrder], [602, 1101, true]);
+});
+
 test("notification history lists, marks and follows only authorized items", async (t) => {
 	const {
 		db,

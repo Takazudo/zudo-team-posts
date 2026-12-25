@@ -1,4 +1,5 @@
 import { sameOrigin, type Bindings, type Identity } from "./auth.js";
+import { formFields } from "./body.js";
 
 // The pointer is authoritative. Publishing can reuse an immutable named
 // checkpoint originally recorded as a draft (v.live=0).
@@ -25,10 +26,8 @@ export async function decide(request: Request, env: Bindings, me: Identity) {
 		"application/x-www-form-urlencoded"
 	)
 		return 415;
-	if (Number(request.headers.get("content-length")) > 1024) return 413;
-	const raw = await request.text();
-	if (raw.length > 1024) return 413;
-	const form = new URLSearchParams(raw);
+	const form = await formFields(request, 1024);
+	if (!form) return 413;
 	for (const key of form.keys())
 		if (
 			!["generation", "action", "ack"].includes(key) ||

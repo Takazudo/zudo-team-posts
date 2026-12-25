@@ -70,10 +70,11 @@ const pages = [
 		() => "/account",
 		{ admin: 200, member: 200, revoked: 200, anonymous: 200 },
 	],
+	["connected apps", () => "/connections", member()],
 	[
-		"connected apps",
-		() => "/connections",
-		{ admin: 200, member: 200, revoked: 401, anonymous: 401 },
+		"a view that does not exist",
+		() => "/?view=nope",
+		member({ admin: 404, member: 404 }),
 	],
 	[
 		"public list",
