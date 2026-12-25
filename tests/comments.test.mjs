@@ -233,19 +233,23 @@ test("comment posting is member-only, idempotent and validated on the server", a
 	// A page that somebody else opened: the comment waits for its author.
 	const total = await count("SELECT count(*) n FROM tp_comments");
 	assert.match(html, new RegExp(`name="as" value="${ids.ren}"`));
-	for (const [headers, read] of [
-		[json, async (response) => (await response.json()).error],
-		[{}, async (response) => /role="alert"[^>]*>([^<]+)/.exec(await response.text())[1]],
-	]) {
-		const swapped = await send(
+	const swapped = (headers) =>
+		send(
 			postPath,
 			{ action: "comment", id, as: ids.ren, body: "Ren’s own words", key: key() },
 			cookies.mina,
 			headers,
 		);
-		assert.equal(swapped.status, 403);
-		assert.match(await read(swapped), /^other$|^Someone else is signed in now/);
-	}
+	const told = await swapped(json);
+	assert.equal(told.status, 403);
+	assert.equal((await told.json()).error, "other");
+	// Without scripts the page keeps the text, and it stays the text of its author.
+	const kept = await swapped({});
+	assert.equal(kept.status, 403);
+	const keptPage = await kept.text();
+	assert.match(keptPage, /role="alert"[^>]*>Someone else is signed in now/);
+	assert.match(keptPage, />\n?Ren’s own words</);
+	assert.match(keptPage, new RegExp(`name="as" value="${ids.ren}"`));
 	assert.equal(await count("SELECT count(*) n FROM tp_comments"), total);
 
 	// Plain-textarea CRLF line breaks count once against the limit.

@@ -644,10 +644,12 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 
 	/** A Save that waits for an image on its way into the text. */
-	let afterUpload: (() => void) | null = null;
+	let afterUpload: { name: string; note: string } | null = null;
 	async function save(name = "", note = "") {
 		if (uploading) {
-			afterUpload = () => void save(name, note);
+			// Pressing Save once more doesn't take the comment of the first one away.
+			const { name: given = "", note: said = "" } = afterUpload ?? {};
+			afterUpload = { name: name || given, note: said + note };
 			render();
 			return;
 		}
@@ -1427,15 +1429,17 @@ function writer(root: HTMLElement, viewer: string) {
 			if (!signal.aborted) {
 				notify("");
 				const inserted = insertImage(asset, range);
-				if (!inserted) afterUpload = null;
 				const { resized } = picture;
 				const notes = [
 					resized &&
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
 				].filter(Boolean);
+				if (!inserted) afterUpload = null;
+				// A Save clears the notice, so its own message says this.
+				else if (afterUpload) afterUpload.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
-				if (inserted && notes.length) notify(notes.join(" "));
+				else if (notes.length) notify(notes.join(" "));
 			}
 		} catch (error) {
 			afterUpload = null;
@@ -1448,11 +1452,15 @@ function writer(root: HTMLElement, viewer: string) {
 		} finally {
 			range.dispose();
 			uploading--;
+			render();
+			// What the person opened meanwhile comes first.
+			while (afterUpload && !uploading && (busy || composing || dialog.open))
+				await pause(200);
 			if (!uploading) {
 				const next = afterUpload;
 				afterUpload = null;
 				render();
-				next?.();
+				if (next) void save(next.name, next.note);
 			}
 		}
 	}

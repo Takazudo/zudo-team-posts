@@ -377,34 +377,58 @@ try {
 	assert.doesNotMatch((await source(steps)).join("\n"), /four\.png/);
 
 	// A picture that arrives while the title is written leaves the cursor there,
-	// and a Save that was asked for meanwhile contains it.
-	const arrives = Promise.withResolvers();
-	await steps.route(
-		upload,
-		async (route) => {
-			await arrives.promise;
-			await route.continue();
-		},
-		{ times: 1 },
-	);
-	await paste(as("late.png", png()), steps);
-	await steps.locator("#notice", { hasText: "Uploading…" }).waitFor();
+	// and a Save that was asked for meanwhile contains it, with its comment.
+	const late = async (files) => {
+		const arrives = Promise.withResolvers();
+		await steps.route(
+			upload,
+			async (route) => {
+				await arrives.promise;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await paste(files, steps);
+		await steps.locator("#notice", { hasText: "Uploading…" }).waitFor();
+		return arrives.resolve;
+	};
+	const saved = (version) =>
+		steps.locator("#messages .toast", { hasText: "Saved as version " + version });
+	let arrive = await late([as("late.png", png()), as("five.png", png())]);
+	await steps.click("#more");
+	await steps.click('#more-menu [data-command="comment"]');
+	await steps.fill("#comment-form input", "With its picture");
+	await steps.keyboard.press("Enter");
 	await steps.click("#title");
 	await steps.keyboard.press("End");
 	await steps.keyboard.press("ControlOrMeta+s");
 	const busy = () => steps.locator("#save").getAttribute("aria-busy");
 	assert.equal(await busy(), "true");
-	arrives.resolve();
+	arrive();
 	await steps.getByRole("img", { name: "late.png" }).waitFor();
 	await steps.keyboard.insertText(" of the day");
 	assert.equal(await steps.inputValue("#title"), "Steps of the day");
-	await steps
-		.locator("#messages .toast", { hasText: "Saved as version 1" })
-		.waitFor();
+	await saved(1).filter({ hasText: "Only the first image was added." }).waitFor();
 	const versions = (await mf.getD1Database("DB")).prepare(
-		"SELECT version,body FROM tp_versions WHERE post=? ORDER BY version",
+		"SELECT v.version,v.body,c.name FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq WHERE v.post=? ORDER BY v.version",
 	).bind(new URL(steps.url()).searchParams.get("id"));
-	assert.match((await versions.all()).results[0].body, /late\.png/);
+	const [version] = (await versions.all()).results;
+	assert.match(version.body, /late\.png/);
+	assert.equal(version.name, "With its picture");
+
+	// A dialog that was opened meanwhile comes first.
+	arrive = await late([as("last.png", png())]);
+	await steps.keyboard.press("ControlOrMeta+s");
+	await steps.click("#assets");
+	await steps.locator("#choices[open]").waitFor();
+	arrive();
+	await steps.getByRole("img", { name: "last.png" }).first().waitFor();
+	await steps.waitForTimeout(500);
+	assert.equal(await busy(), "true");
+	assert.equal((await versions.all()).results.length, 1);
+	await steps.keyboard.press("Escape");
+	await saved(2).waitFor();
+	assert.match((await versions.all()).results[1].body, /last\.png/);
 
 	// Without its picture, nothing is saved by itself.
 	await steps.route(upload, (route) => route.abort(), { times: 1 });
@@ -412,7 +436,7 @@ try {
 	await steps.keyboard.press("ControlOrMeta+s");
 	await steps.locator("#notice", { hasText: "Connection interrupted" }).waitFor();
 	assert.equal(await busy(), "false");
-	assert.equal((await versions.all()).results.length, 1);
+	assert.equal((await versions.all()).results.length, 2);
 	await steps.context().close();
 
 	// Leaving asks first while a picture is still being prepared.
