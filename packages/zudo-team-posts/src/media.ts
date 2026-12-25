@@ -164,10 +164,12 @@ export function memberMedia(
 		const { data, small } = await cleanImage(file, !!companion, decoder);
 		const id = crypto.randomUUID();
 		const files = pictureFiles(id);
-		await Promise.all([
-			bucket.put(files[0], data),
-			small && bucket.put(files[1], small),
-		]);
+		await bucket.put(files[0], data);
+		// If this fails, the copy is made when it is first asked for.
+		if (small)
+			await bucket
+				.put(files[1], small)
+				.catch((error) => report("a small picture", error));
 		const insert = db
 			.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,'image/png',?,? WHERE EXISTS(
  SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')`)

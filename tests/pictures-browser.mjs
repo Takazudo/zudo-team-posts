@@ -8,7 +8,7 @@ import {
 	memberLifecycle,
 	memberMedia,
 } from "../packages/zudo-team-posts/dist/server.js";
-import { post, worker } from "../scripts/local.mjs";
+import { worker } from "../scripts/local.mjs";
 import {
 	agentClients,
 	people,
@@ -492,8 +492,7 @@ try {
 	const article = "/?view=post&id=" + id;
 	const reader = await open("editor", article);
 	const seen = reader.locator(".article-body img");
-	const all = () =>
-		seen.evaluateAll((images) => images.every((img) => img.naturalWidth));
+	const all = (images) => images.every((img) => img.naturalWidth);
 	const read = async () => {
 		for (const image of await seen.all()) {
 			await image.scrollIntoViewIfNeeded();
@@ -502,7 +501,7 @@ try {
 	};
 	const first = await loaded(reader);
 	assert.ok(first.length > 0 && first.length < 4, "loaded " + first.length);
-	assert.equal(await all(), false);
+	assert.equal(await seen.evaluateAll(all), false);
 	await read();
 	const complete = await loaded(reader);
 	assert.equal(complete.length, 4);
@@ -513,30 +512,83 @@ try {
 	assert.equal(second.length, 4);
 	assert.ok(second.every(nothing), JSON.stringify(second));
 
-	// Going back returns to the same line, however long the pictures take.
-	const last = reader.getByRole("heading", { name: "Part 4" });
-	const place = () => last.evaluate((node) => node.getBoundingClientRect().y);
-	await last.scrollIntoViewIfNeeded();
-	await reader.evaluate(() => scrollBy(0, 200));
-	const before = await place();
-	await reader.route("**/*view=media*", async (route) => {
-		await new Promise((resolve) => setTimeout(resolve, 500));
-		await route.continue();
-	});
+	/** Delays every answer. A route would also keep the browser from using its copies. */
+	const slow = async (page) =>
+		(await page.context().newCDPSession(page)).send(
+			"Network.emulateNetworkConditions",
+			{
+				offline: false,
+				latency: 400,
+				downloadThroughput: -1,
+				uploadThroughput: -1,
+			},
+		);
+	/** Where the heading of a part is, once its picture has loaded. */
+	const headingOf = async (page, part) => {
+		await page.waitForFunction(
+			(at) =>
+				document.querySelectorAll(".article-body img")[at]?.naturalWidth,
+			part - 1,
+		);
+		await page.waitForTimeout(100);
+		return page
+			.getByRole("heading", { name: "Part " + part })
+			.evaluate((node) => node.getBoundingClientRect().y);
+	};
+
+	// Going back returns to the same line.
+	await reader.evaluate(() => scrollBy(0, -200));
+	const before = await headingOf(reader, 4);
+	await slow(reader);
 	for (const leave of [
 		() => reader.getByRole("link", { name: "Team feed" }).first().click(),
 		() => reader.goto(origin + "/account"),
 	]) {
 		await leave();
-		await last.waitFor({ state: "detached" });
+		await seen.first().waitFor({ state: "detached" });
 		await reader.goBack();
-		await last.waitFor();
-		await reader.waitForFunction(
-			() => document.querySelectorAll(".article-body img")[3].naturalWidth,
-		);
-		assert.ok(Math.abs((await place()) - before) < 3, String(await place()));
+		const after = await headingOf(reader, 4);
+		assert.ok(Math.abs(after - before) < 3, before + " to " + after);
 	}
-	await reader.unroute("**/*view=media*");
+
+	// A link to a heading lands there on a first visit, although the pictures above
+	// it load later. They don't bring back a reader who has scrolled on, here as
+	// with the scroll bar, which sends no other event.
+	const visitor = await open("editor", "/?view=feed");
+	await visitor.evaluate((href) => {
+		const link = document.createElement("a");
+		link.href = href;
+		link.textContent = "To part 3";
+		document.querySelector("main").prepend(link);
+	}, article + "#part-3");
+	await slow(visitor);
+	await visitor.getByRole("link", { name: "To part 3" }).click();
+	const landed = await headingOf(visitor, 3);
+	assert.ok(landed >= 0 && landed < 150, String(landed));
+	await visitor
+		.getByRole("heading", { name: "Part 2" })
+		.evaluate((node) => scrollBy(0, node.getBoundingClientRect().y - 100));
+	const moved = await headingOf(visitor, 2);
+	assert.ok(Math.abs(moved - 100) < 3, String(moved));
+
+	// Safari before 27 doesn't hold the text in place when a picture above it
+	// loads late, so there all of them load with the page.
+	for (const arrive of [
+		(page) => page.goto(origin + article),
+		(page) => page.getByRole("link", { name: "Tall", exact: true }).click(),
+	]) {
+		const page = await open("editor", "/?view=feed");
+		await page.addInitScript(() => {
+			const supports = CSS.supports.bind(CSS);
+			CSS.supports = (...query) =>
+				query[0] !== "overflow-anchor" && supports(...query);
+		});
+		await page.reload();
+		await arrive(page);
+		await page.getByRole("heading", { name: "Part 4" }).waitFor();
+		await loaded(page);
+		assert.ok(await page.locator(".article-body img").evaluateAll(all));
+	}
 
 	// Going back to a picture that the reader may not see any more shows nothing.
 	const picture = origin + "/?view=media&id=" + pictures[0];

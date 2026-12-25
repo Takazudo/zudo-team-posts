@@ -191,6 +191,18 @@ test("no file stays behind when a picture goes", async (t) => {
 	await race.get(late, "small");
 	assert.deepEqual(await files(late), []);
 
+	// A small copy that cannot be stored is made later.
+	const failing = media({
+		async put(...values) {
+			if (values[0].endsWith(".small")) throw Error("Storage is busy");
+			return env.MEDIA.put(...values);
+		},
+	});
+	const busy = await failing.upload(file(), "Stored");
+	assert.deepEqual(await files(busy), ["articles/" + busy]);
+	await media().get(busy, "small");
+	assert.equal((await files(busy)).length, 2);
+
 	// Access revoked during an upload.
 	const before = await files("");
 	const refused = media({

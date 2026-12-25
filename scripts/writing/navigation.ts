@@ -1,5 +1,3 @@
-// First, because the router returns to the old line as soon as it is imported.
-import "./places.js";
 import { init } from "@takazudo/zfb-runtime/client-router";
 import { loading } from "./loading.js";
 import { arriving, staying } from "./outlets.js";
@@ -97,6 +95,17 @@ document.addEventListener(
 
 loading();
 
+/**
+ * Safari before 27 doesn't hold the text in place when a picture above it loads
+ * late. There all pictures load with the page.
+ */
+function complete(page: Document) {
+	if (CSS.supports("overflow-anchor", "auto")) return;
+	for (const image of page.querySelectorAll<HTMLImageElement>("img[loading=lazy]"))
+		image.loading = "eager";
+}
+complete(document);
+
 document.addEventListener("zfb:before-preparation", (event) => {
 	const preparation = event as Event & {
 		loader: () => Promise<void>;
@@ -141,6 +150,7 @@ document.addEventListener("zfb:before-swap", (event) => {
 		if (app?.classList.contains(name))
 			next.querySelector("[data-reader]")?.classList.add(name);
 	arrange(next);
+	complete(next);
 	for (const old of Array.from(document.querySelectorAll(`[${persist}]`))) {
 		const key = old.getAttribute(persist);
 		const fresh = Array.from(next.querySelectorAll(`[${persist}]`)).find(
@@ -263,7 +273,8 @@ document.addEventListener("zfb:after-swap", () => {
 });
 
 // Images and scripts change the height above a hash target after the swap.
-// Keep it in view until they are done or the visitor takes over.
+// Keep it in view until they are done or the visitor scrolls. Images further
+// down load only then, and must not bring the visitor back.
 let traversing = false;
 let settled = new AbortController();
 document.addEventListener("zfb:before-swap", (event) => {
@@ -283,9 +294,23 @@ document.addEventListener("zfb:after-swap", () => {
 	if (!target) return;
 	settled = new AbortController();
 	const { signal } = settled;
-	const align = () => target.scrollIntoView();
-	for (const type of ["wheel", "touchstart", "pointerdown", "keydown"])
-		addEventListener(type, () => settled.abort(), { signal, passive: true });
+	const top = () => target.getBoundingClientRect().top;
+	let place = 0,
+		y = 0;
+	const align = () => {
+		target.scrollIntoView();
+		place = top();
+		y = scrollY;
+	};
+	align();
+	addEventListener(
+		"scroll",
+		() => {
+			// The browser scrolls too, to keep the target where it is.
+			if (scrollY !== y && Math.abs(top() - place) > 2) settled.abort();
+		},
+		{ signal, passive: true },
+	);
 	document.addEventListener("zfb:page-load", align, { signal });
 	for (const image of document.querySelectorAll<HTMLImageElement>("main img"))
 		if (!image.complete) image.addEventListener("load", align, { signal });
