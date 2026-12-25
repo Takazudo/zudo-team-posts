@@ -307,6 +307,13 @@ export const screens = [
 	},
 	{ id: "profile", role: "admin", path: "profile", widths: sideWidths },
 	{ id: "collection", role: "member", path: "collection", widths: sideWidths },
+	{
+		id: "rename-collection",
+		role: "member",
+		path: "collection",
+		widths: [390, 1440],
+		state: "rename-collection",
+	},
 	{ id: "starred", role: "member", path: "starred", widths: sideWidths },
 	{
 		id: "starred-empty",

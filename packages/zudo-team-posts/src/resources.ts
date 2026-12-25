@@ -249,7 +249,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				!button.matches(".reaction") ||
 				form.closest('[data-outlet="starred"]')
 			) {
-				if (button.matches(":focus-visible"))
+				if (form.querySelector(":focus-visible"))
 					history.replaceState(
 						{
 							...history.state,
@@ -273,6 +273,13 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		},
 		{ signal },
 	);
+
+	// The old name of a collection is selected, so typing replaces it.
+	document
+		.querySelector(".collection-tools [name=name]")
+		?.addEventListener("focus", (event) => event.target.select(), {
+			once: true,
+		});
 
 	for (const form of document.querySelectorAll("form[data-upload]")) {
 		const field = form.querySelector("input[type=file]");

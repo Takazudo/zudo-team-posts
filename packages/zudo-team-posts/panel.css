@@ -6376,13 +6376,24 @@ html[data-zfb-transition] [data-arriving="2"] {
 	min-width: 0;
 	padding-inline: 0;
 }
-.tp main form[data-upload] button,
-.tp main > form:has(> button[value="visibility"]) button {
+.tp main form[data-upload] button {
 	border-color: var(--rule);
 	padding: 4px 10px;
 }
-.tp main > form:has(> button[value="visibility"]) {
+.tp .collection-tools {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 	margin: 4px 0 16px;
+}
+.tp[data-reader] :is(.collection-tools, .collection-tools > form) > button {
+	min-height: 0;
+	padding: 4px 10px;
+	border: 1px solid var(--rule);
+	font: inherit;
+}
+.tp[data-reader] .collection-tools > button.danger-button {
+	border-color: var(--danger-line);
 }
 /* The guest header has one short link where members get their controls. */
 .tp[data-reader="guest"] header .sign-in {
