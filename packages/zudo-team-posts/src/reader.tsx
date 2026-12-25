@@ -35,6 +35,7 @@ import { DeletePost, deletePost, orphaned, takeOver } from "./leaving.js";
 import { signInSettings } from "./signinsettings.js";
 import { commentRequest, inboxRequest, wantsJson } from "./inbox.js";
 import { CollectionTools } from "./collections.js";
+import { commentNoun } from "./commentmarkup.js";
 import { commentCounts, CommentSection, commentsPlace } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
 import { readerTimes } from "./time.js";
@@ -798,7 +799,7 @@ export async function articlePage(
 									<Icon name="message-square" />
 									<span>
 										<span data-comment-count="">{talk}</span>{" "}
-										{talk === 1 ? "comment" : "comments"}
+										<span data-comment-noun="">{commentNoun(talk)}</span>
 									</span>
 								</a>
 							)}
