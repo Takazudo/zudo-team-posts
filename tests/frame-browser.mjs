@@ -214,6 +214,92 @@ const tests = {
 		await db.prepare("DELETE FROM tp_assets WHERE id LIKE 'many-%'").run();
 	},
 
+	async "the header covers neither the focus nor what a link leads to"() {
+		const db = await mf.getD1Database("DB");
+		const comment = await db
+			.prepare("SELECT id FROM tp_comments WHERE post=? ORDER BY recorded LIMIT 1")
+			.bind(fixture.posts.harbour)
+			.first();
+		for (const width of [1280, 390]) {
+			const page = await open("member", paths.feed, {
+				viewport: { width, height: 500 },
+			});
+			const covered = (selector) =>
+				page.evaluate((selector) => {
+					const node = document.querySelector(selector);
+					const bar = document.querySelector(".tp > header");
+					return (
+						!bar.contains(node) &&
+						node.getBoundingClientRect().top < bar.getBoundingClientRect().bottom
+					);
+				}, selector);
+			await footer(page).getByRole("link").last().focus();
+			let stops = 0;
+			while (!(await page.locator(".tp > header :focus").count())) {
+				await page.keyboard.press("Shift+Tab");
+				assert.equal(await covered(":focus"), false, `stop ${stops++} at ${width}`);
+			}
+			assert.ok(stops > 20);
+			const address = paths.article + "#comment-" + comment.id;
+			await page.goto(origin + address);
+			await page.locator(".message:target").waitFor();
+			assert.equal(await covered(".message:target"), false, `loaded at ${width}`);
+			// The same link inside the app, as from a notification.
+			await page.goto(origin + paths.notifications);
+			await page.evaluate((href) => {
+				const link = document.createElement("a");
+				link.href = href;
+				document.querySelector("main").append(link);
+				link.click();
+			}, address);
+			await page.locator(".message:target").waitFor();
+			await page.waitForFunction(() => scrollY > 0);
+			assert.equal(await covered(".message:target"), false, `followed at ${width}`);
+		}
+	},
+
+	async "fields are large enough that iPhones don't zoom into them"() {
+		for (const [who, path] of [
+			["member", paths.feed],
+			["member", paths.editor],
+			["member", paths.article],
+			["member", paths.history],
+			["member", paths.assets],
+			["member", paths.searchForm],
+			["admin", paths.account],
+			["admin", paths.invitations],
+			["admin", paths.settings],
+			["admin", paths.slack],
+			["admin", paths.team],
+			["guest", "/account"],
+		]) {
+			const page = await open(who, path, {
+				viewport: { width: 390, height: 800 },
+			});
+			// Only Safari on phones and tablets applies these rules, so do it here.
+			const small = await page.evaluate(() => {
+				let rules = 0;
+				for (const sheet of document.styleSheets)
+					for (const rule of Array.from(sheet.cssRules))
+						if (rule.conditionText?.includes("-webkit-touch-callout"))
+							for (const { cssText } of rule.cssRules) {
+								sheet.insertRule(cssText, sheet.cssRules.length);
+								rules++;
+							}
+				if (!rules) return ["no rule"];
+				return Array.from(
+					document.querySelectorAll(
+						"input:not([type=hidden],[type=checkbox],[type=radio],[type=file]), select, textarea, .cm-content",
+					),
+				)
+					.filter((node) => Number.parseFloat(getComputedStyle(node).fontSize) < 16)
+					.map((node) => node.name || node.id || node.className);
+			});
+			assert.deepEqual(small, [], `${who} ${path}`);
+			await page.context().close();
+		}
+	},
+
 	async "a guest's way to sign in follows the page"() {
 		const page = await open("guest", "/public");
 		await page.evaluate(() => {

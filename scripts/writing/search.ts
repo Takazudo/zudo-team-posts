@@ -87,6 +87,12 @@ function storedLayout() {
 	return "blog";
 }
 
+/** Results that get the focus stay clear of the tools above them, which wrap on small screens. */
+const clearance = new ResizeObserver(([tools]) => {
+	const panel = panelOf();
+	if (panel) panel.style.scrollPaddingTop = tools.borderBoxSize[0].blockSize + 10 + "px";
+});
+
 function open() {
 	const panel = panelOf();
 	const app = panel?.closest<HTMLElement>(".tp");
@@ -107,10 +113,13 @@ function open() {
 	for (const node of covered) node.setAttribute("inert", "");
 	panel.hidden = false;
 	panel.scrollTop = 0;
+	const tools = find(".search-tools", panel);
+	if (tools) clearance.observe(tools);
 }
 
 function reset() {
 	stop();
+	clearance.disconnect();
 	root.classList.remove("searching");
 	root.style.removeProperty("--scrollbar");
 	for (const node of covered) node.removeAttribute("inert");
