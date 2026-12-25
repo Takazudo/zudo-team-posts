@@ -489,6 +489,7 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 	await kit.withdraw(id, { published: 1 });
 	await kit.publish(id, { head: 2, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
+	await db.batch(steps(db, "0019.down.sql"));
 	await db.batch(steps(db, "0018.down.sql"));
 	await db.batch(steps(db, "0017.down.sql"));
 	// Roll 0011, 0010, 0009 and 0008 back: tables disappear and the original trigger returns.
