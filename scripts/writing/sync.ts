@@ -369,12 +369,14 @@ export class Autosave {
 				this.#why = result.why ?? "";
 			} else if (++this.#stale > 3) this.#halted = "stale";
 			else
-				retry = await this.host.stale().catch(() => {
+				try {
+					retry = await this.host.stale();
+					this.#failures = 0;
+				} catch {
 					// The newer text didn't come, so this is no better than a lost answer.
-					this.#stale = 0;
 					this.#failures++;
-					return false;
-				});
+					this.#stale = 0;
+				}
 		})();
 		this.#report();
 		try {

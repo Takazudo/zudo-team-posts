@@ -26,7 +26,7 @@ import {
 	position,
 } from "./editor-settings.js";
 import { isDark, watchDark } from "./scheme.js";
-import { Autosave, lostAccess, type SyncRefusal, type SyncState } from "./sync.js";
+import { Autosave, lostAccess, type SyncOp, type SyncRefusal, type SyncState } from "./sync.js";
 import { messages } from "./messages.js";
 import { menu, placeUnder } from "./popup.js";
 import { isNewDraft, newDraftId, recovery } from "./recovery.js";
@@ -518,6 +518,10 @@ function writer(root: HTMLElement, viewer: string) {
 		while (occupied()) await pause(50);
 	}
 
+	/** The draft on the server is a backup whose answer is late or got lost. */
+	const arrived = (unsent: SyncOp | null | undefined, draft: State) =>
+		!!unsent && draft.revision === unsent.revision + 1 && same(unsent.fields, draft.fields);
+
 	/**
 	 * Load the server draft and fold it into the editor. Non-overlapping edits merge;
 	 * overlapping ones pause syncing until the member chooses. Resolves true when a
@@ -528,7 +532,7 @@ function writer(root: HTMLElement, viewer: string) {
 		const remote = await request<State>("draft");
 		// A backup was faster, so this draft is older than the text.
 		if (autosave.revision !== revision) return refresh(reconcileEdits);
-		const known = autosave.acked;
+		const known = arrived(autosave.unsent, remote) ? remote.fields : autosave.acked;
 		state = { ...remote };
 		render();
 		if (!reconcileEdits && autosave.knows(remote)) return true;
@@ -1832,34 +1836,29 @@ function writer(root: HTMLElement, viewer: string) {
 		const local = withEarly(copy.current);
 		let known = copy.acked,
 			knownRevision = copy.revision;
-		if (
-			copy.unsent &&
-			state.revision === copy.unsent.revision + 1 &&
-			same(copy.unsent.fields, state.fields)
-		) {
+		if (arrived(copy.unsent, state)) {
 			known = state.fields;
 			knownRevision = state.revision;
 		}
-		/** The copy may have a newer version in it than the draft. */
-		const adopt = (draft: Pick<State, "revision" | "fields" | "base">) => {
-			autosave.adopt(draft);
-			autosave.rebased(Math.max(copy.base ?? 0, draft.base));
-		};
 		if (knownRevision === state.revision && same(known, state.fields)) {
 			if (!apply(local)) return false;
-			adopt(state);
+			autosave.adopt(state);
+			autosave.rebased(copy.base ?? state.base);
 		} else {
 			const result = reconcile(known, local, state.fields);
 			const merged = withEarly(result.merged);
 			if (result.conflicts.length) {
 				apply(local);
 				// Until that is answered the text builds on the older one, so nothing sends it unasked.
-				adopt({ revision: knownRevision, fields: known, base: 0 });
+				autosave.adopt({ revision: knownRevision, fields: known, base: 0 });
+				autosave.rebased(copy.base ?? 0);
 				review(known, local, state, merged, result.conflicts);
 				return true;
 			}
 			if (!apply(merged)) return false;
-			adopt(state);
+			autosave.adopt(state);
+			// Either side may have the newer version.
+			autosave.rebased(Math.max(copy.base ?? 0, state.base));
 		}
 		if (copy.unsent && copy.unsent.revision === autosave.revision)
 			autosave.replay(copy.unsent);

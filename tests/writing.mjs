@@ -1262,6 +1262,8 @@ try {
 	// On a slow line, an answer comes after a backup or a Save that began later, or after another
 	// version. Nobody else changed the same part, so there is no question.
 	const slow = await open(admin, endpoint);
+	// While one route stays, Playwright keeps holding what the others hold.
+	await slow.route("**/stays", (route) => route.continue());
 	const held = async (action, late = false) => {
 		let ask, release;
 		const asked = new Promise((resolve) => (ask = resolve));
@@ -1340,6 +1342,33 @@ try {
 	draft.release();
 	await message(slow, "Saved as version 7");
 	await reads("Six\n\nEnd and more words saved and on!");
+	// The backup has arrived, but its answer comes after the draft.
+	await typed(" Then");
+	await synced(slow);
+	await app(8, "Eight\n\nEnd and more words saved and on!");
+	const later = await held("draft");
+	const answer = await held("sync", true);
+	await slow.click("#save");
+	await later.asked;
+	await typed(" more");
+	await answer.asked;
+	await typed(".");
+	later.release();
+	await reads("Eight\n\nEnd and more words saved and on! Then more.");
+	answer.release();
+	await message(slow, "Saved as version 9");
+	// "Undo" brings back a text that lacks the newest version, also after a reload.
+	await typed(" Last");
+	await synced(slow);
+	await app(10, "Ten\n\nEnd and more words saved and on! Then more.");
+	await held("version");
+	await slow.goto(endpoint + "&id=" + distant + "&restore=1");
+	await message(slow, "Version 1 is in the editor");
+	await synced(slow);
+	await slow.locator("#messages").getByRole("button", { name: "Undo" }).click();
+	await reads("Eight\n\nEnd and more words saved and on! Then more. Last");
+	await slow.reload();
+	await reads("Ten\n\nEnd and more words saved and on! Then more. Last");
 	assert.equal(await slow.locator("dialog[open]").count(), 0);
 	await slow.context().close();
 	console.log(

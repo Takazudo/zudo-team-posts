@@ -217,19 +217,23 @@ test("a backup that waits for a moment to merge doesn't say that it is on its wa
 
 test("a backup is tried again when the newer text couldn't be fetched", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	let connected = false;
 	const h = harness({
 		stale: () => {
-			throw new TypeError("Failed to fetch");
+			if (!connected) throw new TypeError("Failed to fetch");
+			return true;
 		},
 	});
-	h.responses.push({ ok: false, reason: "stale" });
+	h.responses.push({ ok: false, reason: "stale" }, { ok: false, reason: "stale" });
 	h.edit("typed last");
 	assert.equal(await h.autosave.flush(), false);
 	assert.equal(h.autosave.status, "error");
 	assert.equal(h.sends().length, 1);
+	connected = true;
 	t.mock.timers.tick(2000);
 	await settle();
-	assert.equal(h.sends().length, 2);
+	await settle();
+	assert.equal(h.sends().length, 3, "refused, merged and sent again at once");
 	assert.equal(h.autosave.status, "synced");
 });
 
