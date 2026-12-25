@@ -184,14 +184,15 @@ test("one team setting decides whether every published post is public", async (t
 	// asks for its preview. What isn't public leads to signing in, whether it exists or not.
 	for (const [from, to] of [
 		["/?view=post&id=" + id, "/public/articles/" + id],
-		["/?view=post&id=" + id + "&revision=1", "/public/articles/" + id],
 		["/?view=feed", "/public"],
 		[
-			"/?view=feed&topic=Studio&kind=human&sort=oldest",
+			"/?view=feed&topic=Studio&kind=human&sort=oldest&cursor=41",
 			"/public?topic=Studio&kind=human&sort=oldest",
 		],
 		...[
-			"/?view=post&id=" + id + "&revision=2",
+			"/?view=post&id=" + id + "&revision=1",
+			"/?view=post&id=" + id + "&comments=2",
+			"/?view=post&id=" + id + "&save=1",
 			"/?view=post&id=" + draft,
 			"/?view=post&id=none",
 			"/?view=post",
