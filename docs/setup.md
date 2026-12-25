@@ -43,7 +43,7 @@ pnpm exec playwright install --with-deps chromium
 pnpm verify
 ```
 
-The Linux job runs lint, runtime compilation, route drift checks, example and adapter packaging, host type checking, specs, catalog, unit and workerd tests, the CSS and public asset audit, a fresh npm consumer, the Cloudflare dry run and Chromium. For an installed Chromium set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable.
+The Linux job runs lint, runtime compilation, route drift checks, example and adapter packaging, host type checking, specs, catalog, unit and workerd tests, the CSS and public asset audit, a fresh npm consumer, the Cloudflare dry run, the [isolated installation](cloudflare.md) with synthetic data and Chromium. For an installed Chromium set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable.
 
 - `pnpm run docs` builds the zudo-doc navigation and installation page under `dist/docs`.
 - `pnpm run catalog` after the example build generates the zudo-sg registry and independent HTML stories under `dist/catalog`. The diagnostic disclosure stays in the catalog. The authenticated home has a keyboard-accessible account link. Browser tests compare its normal and focused states against a separate fixture in both modes.

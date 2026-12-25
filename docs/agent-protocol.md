@@ -66,7 +66,7 @@ Invalid fields return 400. The `message` names the argument, or the line of the 
 
 ## Verify locally
 
-Run `pnpm build` then `node --test tests/protocol.test.mjs`. Set PROTOCOL_BROWSER to the local Chromium executable for keyboard, pointer and viewport checks. PROTOCOL_SHOTS optionally names a private screenshot directory.
+Run `pnpm build` then `node --test tests/protocol.test.mjs`. With `PROTOCOL_BROWSER=1` it also opens the consent and connection pages in Chromium for keyboard, pointer and viewport checks. PROTOCOL_SHOTS optionally names a private screenshot directory.
 
 Run `node packages/create-zudo-team-posts/test/consumer.js --browser` to install the packed CLI and runtime through the synthetic registry, repeat the protocol suite against the generated Worker and compare browser captures. Run `node ops/isolated/build.mjs --fixture` to check the synthetic isolated installation.
 
