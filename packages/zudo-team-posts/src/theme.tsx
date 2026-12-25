@@ -27,6 +27,14 @@ function parse(value: string | null) {
 // Fixed text: the response policy is derived from exactly these UTF-8 bytes.
 export const headScript: string = String.raw`(() => {
 	${zoneCode}
+	// Safari before 26.2, Firefox before 144 and Chrome before 135 don't know commandfor.
+	if (!("commandForElement" in HTMLButtonElement.prototype))
+		document.addEventListener("click", (event) => {
+			const button = event.target.closest("[commandfor]");
+			const dialog = document.getElementById(button?.getAttribute("commandfor"));
+			if (button?.getAttribute("command") === "close") dialog?.close();
+			else if (!dialog?.open) dialog?.showModal();
+		});
 	const root = document.documentElement;
 	if (root.hasAttribute("data-account-theme")) return;
 	try {
