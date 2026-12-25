@@ -846,10 +846,37 @@ try {
 	await lone.fill("#title", "Lone draft");
 	await synced(lone);
 	const loneId = idOf(lone);
+	assert.ok(await lone.locator("[data-command=delete]").isHidden());
 	await menu(lone, "discard");
 	await lone.getByRole("button", { name: "Delete draft" }).click();
 	await lone.waitForURL("**/?view=drafts");
 	assert.equal(await draftRow(loneId), null);
+
+	// A saved one goes for its author, but not for a co-editor.
+	assert.equal(await peerPage.locator("[data-command=delete]").count(), 0);
+	await lone.goto(url.href + "?view=write");
+	await lone.waitForSelector(".cm-content");
+	await lone.fill("#title", "Saved once");
+	await lone.click("#save");
+	await message(lone, "Saved as version 1");
+	const savedId = idOf(lone);
+	await lone.fill("#title", "Typed since then");
+	await menu(lone, "delete");
+	const question = lone.getByRole("dialog");
+	await question.getByRole("heading", { name: "Delete this draft?" }).waitFor();
+	await question.getByRole("button", { name: "Cancel" }).and(lone.locator(":focus")).waitFor();
+	// Without a connection the dialog says so and stays.
+	await lone.context().setOffline(true);
+	await question.getByRole("button", { name: "Delete the draft" }).click();
+	await question.getByText("Connection interrupted.").waitFor();
+	await lone.context().setOffline(false);
+	await question.getByRole("button", { name: "Delete the draft" }).click();
+	await lone.waitForURL("**/?view=drafts");
+	assert.equal(await db.prepare("SELECT 1 FROM tp_posts WHERE id=?").bind(savedId).first(), null);
+	assert.deepEqual(
+		await lone.evaluate((id) => Object.keys(localStorage).filter((name) => name.includes(id)), savedId),
+		[],
+	);
 	await lone.context().close();
 
 	// A co-editor revoked mid-session keeps their edits on the device.

@@ -11,6 +11,7 @@ import {
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { ArticleError } from "./content.js";
 import { startAgain } from "./githistory.js";
+import { Icon } from "./icons.js";
 import { pictureFiles } from "./media.js";
 import { report } from "./report.js";
 import { formerMember, StudioMark } from "./studio.js";
@@ -223,7 +224,9 @@ export async function takeOver(
 	]);
 	if (!editor.results.length) throw new ArticleError("unavailable");
 }
-/** Deletes a post whose author deleted the account, for an administrator. */
+/** Which posts a member may delete: their own, and an administrator those of deleted authors. */
+const deletable = `p.id=?1 AND p.owner=?2 AND EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role!='revoked') OR ${manageable}`;
+/** Deletes a post for everybody, with its versions, comments and Git repository. */
 export async function deletePost(
 	request: Request,
 	env: Bindings,
@@ -231,14 +234,13 @@ export async function deletePost(
 	post: string,
 ) {
 	const { DB: db } = env;
-	if (!sameOrigin(request, env) || me.role !== "admin")
-		throw new ArticleError("unavailable");
+	if (!sameOrigin(request, env)) throw new ArticleError("unavailable");
 	try {
 		await db.batch([
 			// A post without an id is refused, which stops the whole transaction.
 			db
 				.prepare(
-					`INSERT INTO tp_erasing(post,whole) SELECT (SELECT p.id FROM tp_posts p WHERE ${manageable}),1`,
+					`INSERT INTO tp_erasing(post,whole) SELECT (SELECT p.id FROM tp_posts p WHERE ${deletable}),1`,
 				)
 				.bind(post, me.id),
 			db
@@ -258,46 +260,64 @@ export async function deletePost(
 	}
 	await emptyTrash(env);
 }
-/** The button and dialog with which an administrator deletes a post of a former member. */
+/**
+ * The button and dialog that delete a post. Its author gets an icon, in the list of posts. An administrator
+ * gets a labelled button for a post of a former member, whose images go too.
+ */
 export function DeletePost({
 	id,
 	title,
+	saved = true,
 	published,
+	own,
 }: {
 	id: string;
 	title: string;
+	/** Whether the post has a version, or only unsaved text. */
+	saved?: boolean;
 	published: boolean;
+	/** For the author: whether the post has co-editors and images. */
+	own?: { shared: boolean; pictures: boolean };
 }) {
 	const dialog = "delete-" + id;
+	const kind = published ? "post" : "draft";
+	const parts = own ? "comments and versions" : "comments, versions and images";
 	return (
 		<div class="account">
 			<button
-				class="danger-button"
+				class={own ? "icon-button" : "danger-button"}
 				aria-label={"Delete " + title}
+				title={own ? "Delete" : undefined}
 				{...opener(dialog)}
 			>
-				Delete
+				{own ? <Icon name="discard" /> : "Delete"}
 			</button>
 			<dialog id={dialog} class="ask" aria-labelledby={dialog + "-title"}>
-				<form method="post">
-					<DialogHeading id={dialog} title="Delete this post?" />
+				<form method="post" data-stay={own && ""}>
+					<DialogHeading id={dialog} title={`Delete this ${kind}?`} />
 					<input type="hidden" name="id" value={id} />
 					<div class="fields">
 						<strong>{title}</strong>
 						<p>
-							It goes for everybody, with its comments, versions and images.
-							This can’t be undone.
+							{!saved
+								? "It was never saved, so nothing is left of it."
+								: published
+									? `It goes for everybody, with its ${parts}. This can’t be undone.`
+									: `It goes for good, with its ${parts}.${own?.shared ? " Your co-editors lose it too." : ""}`}
 						</p>
+						{own?.pictures && (
+							<p>Its images stay under “Images and AI companions”.</p>
+						)}
 						{published && (
 							<p>
-								To only take it off the feed, choose Edit and then Move to
-								draft.
+								To only take it off the feed, choose Edit and set its status to
+								Draft.
 							</p>
 						)}
 					</div>
 					<div class="line dialog-actions">
 						<button {...closer(dialog)} autofocus>
-							Keep the post
+							Keep the {kind}
 						</button>
 						<button
 							class="danger-fill"
@@ -305,7 +325,7 @@ export function DeletePost({
 							name="action"
 							value="delete-post"
 						>
-							Delete the post
+							Delete the {kind}
 						</button>
 					</div>
 				</form>
