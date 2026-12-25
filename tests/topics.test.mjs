@@ -38,7 +38,12 @@ const publish = async (fields) => {
 		key: crypto.randomUUID(),
 	});
 	const { head, revision } = await api.draft(id);
-	await api.publish(id, { head, revision, key: crypto.randomUUID() });
+	const { version } = await api.checkpoint(id, {
+		head,
+		revision,
+		key: crypto.randomUUID(),
+	});
+	await api.publish(id, { head: version, key: crypto.randomUUID() });
 	return id;
 };
 const main = (html) => html.match(/<main[\s\S]*<\/main>/)[0];

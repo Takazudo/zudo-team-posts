@@ -2,12 +2,13 @@ import { diffLines, diffWordsWithSpace } from "diff";
 import { Elements } from "./blocks.js";
 import type { Bindings, Identity } from "./auth.js";
 import { ArticleError } from "./content.js";
+import { describeEdits, type Edits, editsText } from "./edits.js";
+import { articleLines } from "./fields.js";
 import { Icon } from "./icons.js";
 import {
 	type Fields,
 	memberLifecycle,
 	sameFields,
-	type TimelineEntry,
 } from "./lifecycle.js";
 import { articleView } from "./view.js";
 import { Portrait } from "./studio.js";
@@ -18,19 +19,14 @@ import { readerTimes } from "./time.js";
 type Ref = string;
 interface Point {
 	ref: Ref;
-	kind: "draft" | "checkpoint" | "publish" | "restore" | "save";
+	kind: "draft" | "version";
 	label: string;
 	at: number | null;
 	actor: string | null;
 	name: string;
 	notes: string;
-	source: { version: number } | { save: number } | null;
-	version: number | null;
-}
-interface Marker {
-	kind: "publish" | "withdraw";
-	at: number;
-	name: string;
+	comment: string;
+	edits: Edits | null;
 	version: number | null;
 }
 export interface DiffLine {
@@ -44,35 +40,18 @@ const glyphs = {
 	flag: (
 		<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 8 2a6 6 0 0 0 4-1.5V15a6 6 0 0 1-4 1.5c-3 0-5-2-8-2a6 6 0 0 0-4 1.5" />
 	),
-	globe: (
-		<>
-			<circle cx="12" cy="12" r="10" />
-			<path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20" />
-		</>
-	),
 	history: (
 		<>
 			<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
 			<path d="M3 3v5h5M12 7v5l4 2" />
 		</>
 	),
-	branch: (
-		<>
-			<circle cx="18" cy="6" r="3" />
-			<circle cx="6" cy="18" r="3" />
-			<path d="M6 3v12M18 9a9 9 0 0 1-9 9" />
-		</>
-	),
+	pencil: <path d="M21 6.8a2.8 2.8 0 0 0-4-4L4 16l-2 6 6-2zM15 5l4 4" />,
+	check: <path d="M20 6 9 17l-5-5" />,
 	compare: (
 		<>
 			<rect width="18" height="18" x="3" y="3" rx="2" />
 			<path d="M12 3v18M8 10h0M16 14h0" />
-		</>
-	),
-	hidden: (
-		<>
-			<path d="M10.7 5.1A10.7 10.7 0 0 1 22 12a13 13 0 0 1-1.7 2.7M6.6 6.6A13.5 13.5 0 0 0 2 12a10.8 10.8 0 0 0 16.4 5.4" />
-			<path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20" />
 		</>
 	),
 	x: <path d="M18 6 6 18M6 6l12 12" />,
@@ -97,26 +76,26 @@ function Glyph({ name }: { name: keyof typeof glyphs }) {
 }
 
 const notices = {
-	restored:
-		"Restored as a new draft. The published post and its comments are unchanged.",
-	saved: "Checkpoint saved.",
+	saved: "Saved.",
+	comment: "Comment saved.",
+	unsaved: "Not saved. Your text is still backed up. Try again.",
+	checking:
+		"Checking whether this was saved. Reload the page in a moment.",
+	stopped:
+		"Saving is stopped for this post, because Git holds a newer version. An administrator can bring it back in Team settings.",
 	stale:
 		"This post changed while you were looking. Review the latest history and try again.",
-	unrestorable:
-		"That version could not be restored. Reload the history and try again.",
 	invalid:
-		"Name the checkpoint (1–100 characters), keep notes under 1,200 characters and fix any Markdown errors first.",
+		"Not saved. Give the post a title, fix any Markdown errors in the editor, and keep the comment under 100 characters.",
 } as const;
+const warnings = ["unsaved", "checking", "stopped", "stale", "invalid"];
 const brief = (text: string, size: number) =>
 	[...text].length > size ? [...text].slice(0, size - 1).join("") + "…" : text;
 
-const flatten = (f: Fields) =>
-	[f.title, f.topic, f.summary, "", f.body].join("\n") + "\n";
-
 /** Older-to-newer line diff with word marks on replaced lines. */
 export function compareFields(older: Fields, newer: Fields) {
-	const before = flatten(older),
-		after = flatten(newer);
+	const before = articleLines(older),
+		after = articleLines(newer);
 	const exact = diffLines(before, after, {
 		timeout: 150,
 		maxEditLength: 750,
@@ -175,7 +154,7 @@ export function compareFields(older: Fields, newer: Fields) {
 }
 
 function parseRef(value: string | null): Ref {
-	return value && /^(draft|[vs][1-9]\d{0,15})$/.test(value) ? value : "draft";
+	return value && /^(draft|v[1-9]\d{0,15})$/.test(value) ? value : "";
 }
 
 async function collect(
@@ -186,110 +165,46 @@ async function collect(
 		lifecycle.draft(id),
 		lifecycle.timeline(id),
 	]);
-	const versions = entries.filter((e) => e.kind === "checkpoint");
-	const saves = entries
-		.filter((e) => e.kind === "save")
-		.sort((a, b) => (b.save ?? 0) - (a.save ?? 0));
-	const implicit = new Set(
-		versions.filter((v) => v.published).map((v) => v.version),
-	);
-	const markers: Marker[] = entries
-		.filter(
-			(e) =>
-				e.kind === "withdraw" ||
-				(e.kind === "publish" && !implicit.has(e.version)),
+	const points = entries
+		.filter((e) => e.kind === "version")
+		.map(
+			(v): Point => ({
+				ref: "v" + v.version,
+				kind: "version",
+				label: v.comment || editsText(v.edits, v.version),
+				at: v.at,
+				actor: v.actor,
+				name: v.name,
+				notes: v.notes,
+				comment: v.comment,
+				edits: v.edits,
+				version: v.version,
+			}),
 		)
-		.map((e) => ({
-			kind: e.kind as Marker["kind"],
-			at: e.at,
-			name: e.name,
-			version: e.version,
-		}));
-	const fromVersion = (v: TimelineEntry): Point => ({
-		ref: "v" + v.version,
-		kind: v.published ? "publish" : "checkpoint",
-		label: v.label,
-		at: v.at,
-		actor: v.actor,
-		name: v.name,
-		notes: v.notes,
-		source: { version: v.version as number },
-		version: v.version,
-	});
-	const fromSave = (s: TimelineEntry): Point => ({
-		ref: "s" + s.save,
-		kind: s.label.startsWith("Restored") ? "restore" : "save",
-		label: s.label,
-		at: s.at,
-		actor: s.actor,
-		name: s.name,
-		notes: "",
-		source: { save: s.save as number },
-		version: null,
-	});
-	const head = versions.find((v) => v.version === state.head);
-	const dirty = !head || !sameFields(state.fields, state.headFields);
-	let working: Point;
-	let rest: Point[];
-	if (!dirty && head) {
-		working = { ...fromVersion(head), ref: "draft" };
-		rest = [
-			...versions.filter((v) => v !== head).map(fromVersion),
-			...saves.map(fromSave),
-		];
-	} else {
-		const latest = saves[0];
-		const current =
-			latest &&
-			(!head || latest.at >= head.at) &&
-			sameFields(
-				await lifecycle.snapshotOf(id, { save: latest.save as number }),
-				state.fields,
-			)
-				? latest
-				: null;
-		const restored = current && fromSave(current);
-		working = restored
-			? {
-					...restored,
-					ref: "draft",
-					kind: restored.kind === "restore" ? "restore" : "draft",
-				}
-			: {
-					ref: "draft",
-					kind: "draft",
-					label: "Working draft",
-					at: null,
-					actor: null,
-					name: "",
-					notes: "",
-					source: null,
-					version: null,
-				};
-		if (working.kind === "draft") working.label = "Working draft";
-		rest = [
-			...versions.map(fromVersion),
-			...saves.filter((s) => s !== current).map(fromSave),
-		];
+		.sort((a, b) => (b.version ?? 0) - (a.version ?? 0));
+	if (!sameFields(state.fields, state.headFields)) {
+		const before = !state.base
+			? null
+			: state.base === state.head
+				? state.headFields
+				: await lifecycle.snapshotOf(id, { version: state.base });
+		points.unshift({
+			ref: "draft",
+			kind: "draft",
+			label: "Unsaved changes",
+			at: null,
+			actor: null,
+			name: "",
+			notes: "",
+			comment: "",
+			edits: JSON.parse(describeEdits(before, state.fields)),
+			version: null,
+		});
 	}
-	rest.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
-	return { state, points: [working, ...rest], markers, versions };
+	return { state, points };
 }
 
-function restoredLabel(point: Point, points: Point[]) {
-	if (point.kind !== "restore") return point.label;
-	const source = point.label.replace(/^Restored\s*/, "");
-	const origin = points.find(
-		(p) =>
-			(p.version !== null && "v" + p.version === source) ||
-			(p.source && "save" in p.source && "save:" + p.source.save === source),
-	);
-	return origin && origin.kind !== "save"
-		? "Restored “" + brief(origin.label, 60) + "”"
-		: "Restored an earlier save";
-}
-
-/** Member-only POST handler for restore and checkpoint actions on the history page. */
+/** Member-only POST handler: Save and comments on the history page. */
 export async function historyRequest(
 	request: Request,
 	env: Bindings,
@@ -322,25 +237,19 @@ export async function historyRequest(
 	const number = (value: string) => (/^\d{1,15}$/.test(value) ? +value : -1);
 	try {
 		switch (get("action")) {
-			case "restore": {
-				const ref = parseRef(get("at"));
-				if (ref === "draft") return new Response(null, { status: 400 });
-				await lifecycle.restore(id, {
-					from:
-						ref[0] === "v"
-							? { version: +ref.slice(1) }
-							: { save: +ref.slice(1) },
-					revision: number(get("revision")),
-					key: get("key"),
+			case "comment": {
+				const at = "v" + number(get("version"));
+				await lifecycle.annotate(id, {
+					version: number(get("version")),
+					name: get("name"),
+					notes: get("notes"),
 				});
-				return back("restored");
+				return back("comment", "&at=" + at);
 			}
 			case "checkpoint":
 				await lifecycle.checkpoint(id, {
 					head: number(get("head")),
 					revision: number(get("revision")),
-					name: get("name"),
-					notes: get("notes"),
 					key: get("key"),
 				});
 				return back("saved");
@@ -350,10 +259,10 @@ export async function historyRequest(
 	} catch (error) {
 		if (!(error instanceof ArticleError) || error.code === "unavailable")
 			throw error;
-		if (error.code === "invalid" && get("action") === "checkpoint")
-			return back("invalid", "&confirm=save");
-		if (error.code === "invalid") return back("unrestorable");
-		return back("stale");
+		const { code } = error;
+		return back(
+			code === "setup" ? "unsaved" : code in notices ? (code as keyof typeof notices) : "stale",
+		);
 	}
 }
 
@@ -404,63 +313,40 @@ export async function historyView(
 	const params = new URL(request.url).searchParams;
 	const id = params.get("id") ?? "";
 	const lifecycle = memberLifecycle(env, request, me);
-	const [{ state, points, markers }, open] = await Promise.all([
+	const [{ state, points }, open] = await Promise.all([
 		collect(lifecycle, id),
 		publicTeam,
 	]);
 	const now = Math.floor(Date.now() / 1000);
 	const times = readerTimes(request);
 	const stamp = (at: number | null) =>
-		at === null ? "Not yet synced" : times.stamp(at);
+		at === null ? "Not saved yet" : times.stamp(at);
 	const published = state.published;
 	const toPublished =
 		params.get("compare") === "published" && published !== null;
-	let all = params.get("filter") === "all";
-	const atRef = toPublished ? "draft" : parseRef(params.get("at"));
+	const atRef = toPublished ? "v" + state.head : parseRef(params.get("at"));
 	const selected = points.find((p) => p.ref === atRef) ?? points[0];
-	if (
-		selected.ref !== "draft" &&
-		(selected.kind === "save" || selected.kind === "restore")
-	)
-		all = true;
+	const isDraft = selected.kind === "draft";
 	const rows = params.get("layout") === "rows";
 	const list = params.get("list") === "1" && !rows;
-	const confirm = params.get("confirm");
-	const isHead = selected.ref === "draft";
+	const commenting = params.get("comment") === "1" && !isDraft;
 	const options = points.filter((p) => p !== selected);
-	const fallback = toPublished
-		? options.find((p) => p.version === published)
-		: isHead
-			? options[0]
-			: options.find((p) => p.ref === "draft");
+	const previous = isDraft
+		? options.find((p) => p.version === state.base)
+		: options.find((p) => (p.version ?? 0) < (selected.version ?? 0));
+	const fallback =
+		(toPublished ? options.find((p) => p.version === published) : undefined) ?? previous;
 	const withRef = parseRef(params.get("with"));
 	const pair =
 		(params.has("with") ? options.find((p) => p.ref === withRef) : undefined) ??
 		fallback;
 	const changes =
 		(params.get("mode") === "changes" || toPublished) && pair !== undefined;
-	const visible = points.filter(
-		(p, i) => i === 0 || all || p.kind === "checkpoint" || p.kind === "publish",
-	);
-	const hiddenSaves = points.length - visible.length;
-	const items: ({ point: Point } | { marker: Marker })[] = [
-		...visible.map((point) => ({ point })),
-		...(all ? markers.map((marker) => ({ marker })) : []),
-	].sort((a, b) => {
-		const at = (x: typeof a) =>
-			"point" in x
-				? x.point.ref === "draft"
-					? Infinity
-					: (x.point.at ?? 0)
-				: x.marker.at;
-		return at(b) - at(a);
-	});
 	const folded = rows && params.has("fold");
 	const query = (patch: Record<string, string | null>) => {
 		const q = new URLSearchParams({ view: "history", id });
 		const base: Record<string, string | null> = {
-			at: selected.ref === "draft" ? null : selected.ref,
-			filter: all ? "all" : null,
+			at: selected === points[0] ? null : selected.ref,
 			mode: changes ? "changes" : null,
 			with: changes && pair && pair !== fallback ? pair.ref : null,
 			layout: rows ? "rows" : null,
@@ -495,27 +381,26 @@ export async function historyView(
 						: undefined,
 				}
 			: null;
-	const label = (p: Point) => restoredLabel(p, points);
 	const snapshot = async (p: Point): Promise<Fields> =>
-		p.ref === "draft"
+		p.version === null
 			? state.fields
-			: await lifecycle.snapshotOf(id, p.source as { version: number });
-	const glyph = (p: Point) =>
-		p.kind === "restore"
-			? "history"
-			: p.kind === "publish"
-				? "globe"
-				: p.kind === "checkpoint"
-					? "flag"
-					: p.kind === "draft"
-						? "branch"
-						: null;
-	const pointMarker = (p: Point) =>
-		p.version !== null && p.version === published ? (
-			<span class="live">Published</span>
-		) : p.ref === "draft" ? (
-			<span class="current">{published !== null ? "Current" : "Draft"}</span>
-		) : null;
+			: p.version === state.head && state.headFields
+				? state.headFields
+				: await lifecycle.snapshotOf(id, { version: p.version });
+	const glyph = (p: Point) => (p.kind === "draft" ? "pencil" : p.comment ? "flag" : "check");
+	const numbers = ({ edits }: Point) =>
+		edits && (
+			<span class="num">
+				<span class="plus">
+					+{edits.plus}
+					<span class="visually-hidden"> lines added</span>
+				</span>
+				<span class="minus">
+					−{edits.minus}
+					<span class="visually-hidden"> lines removed</span>
+				</span>
+			</span>
+		);
 
 	const selectedFields = await snapshot(selected);
 	let body: Parameters<typeof page>[0];
@@ -532,10 +417,7 @@ export async function historyView(
 				<form class="comparehead" method="get" action="/">
 					<input type="hidden" name="view" value="history" />
 					<input type="hidden" name="id" value={id} />
-					{selected.ref !== "draft" && (
-						<input type="hidden" name="at" value={selected.ref} />
-					)}
-					{all && <input type="hidden" name="filter" value="all" />}
+					<input type="hidden" name="at" value={selected.ref} />
 					{rows && <input type="hidden" name="layout" value="rows" />}
 					<input type="hidden" name="mode" value="changes" />
 					<label for="history-compare">Compare with</label>
@@ -543,7 +425,12 @@ export async function historyView(
 						<select id="history-compare" name="with">
 							{options.map((p) => (
 								<option value={p.ref} selected={p === pair}>
-									{brief(label(p), 48)} · {stamp(p.at)}
+									{p.version === published
+										? "Published version"
+										: p === previous
+											? "Previous version"
+											: brief(p.label, 48)}{" "}
+									· {p.version === null ? "not saved yet" : "version " + p.version}
 								</option>
 							))}
 						</select>
@@ -555,9 +442,9 @@ export async function historyView(
 				</form>
 				<div id="delta">
 					<div class="legend">
-						<b>{label(older)}</b>
+						<b>{older.label}</b>
 						<Icon name="chevron-right" />
-						<b>{label(newer)}</b>
+						<b>{newer.label}</b>
 						<span class="push">
 							<span class="plus">
 								+{diff.plus}
@@ -613,9 +500,9 @@ export async function historyView(
 			<Snapshot
 				fields={selectedFields}
 				audience={
-					selected.version === null || selected.version !== published ? (
+					selected.version !== published || published === null ? (
 						<>
-							<Icon name="lock" /> Only you and co-editors
+							<Icon name="lock" /> Only you{isDraft ? "" : " and co-editors"}
 						</>
 					) : open ? (
 						<a href={"/public/articles/" + encodeURIComponent(id)}>Public</a>
@@ -638,37 +525,35 @@ export async function historyView(
 		</a>
 	);
 	const behind = state.base !== state.head;
-	const unchanged =
-		isHead &&
-		!behind &&
-		selected.kind === "checkpoint" &&
-		selected.version !== null;
-	const canSave = isHead && !behind && !unchanged;
-	const action = !isHead ? (
-		<a class="fill hist-cta" href={query({ confirm: "restore" })}>
+	const action = isDraft ? (
+		behind ? (
+			<a
+				class="fill hist-cta"
+				href={editHref}
+				title="Somebody saved a newer version. Combine it with your text in the editor before saving."
+			>
+				Combine in the editor
+			</a>
+		) : (
+			<form class="hist-cta" method="post" action={"/?view=history&id=" + encodeURIComponent(id)}>
+				<input type="hidden" name="action" value="checkpoint" />
+				<input type="hidden" name="head" value={String(state.head)} />
+				<input type="hidden" name="revision" value={String(state.revision)} />
+				<input type="hidden" name="key" value={crypto.randomUUID()} />
+				<button type="submit" class="fill" title="Save a new version">
+					<Glyph name="flag" />
+					Save
+				</button>
+			</form>
+		)
+	) : sameFields(selectedFields, state.fields) ? null : (
+		<a
+			class="outline hist-cta"
+			href={editHref + "&restore=" + selected.version}
+			title="Put this version in the editor. Save to keep it."
+		>
 			<Glyph name="history" />
-			Restore as draft
-		</a>
-	) : behind ? (
-		<a
-			class="fill hist-cta"
-			href={editHref}
-			title="A co-editor saved a newer version. Reconcile your draft in the editor before saving."
-		>
-			Reconcile in editor
-		</a>
-	) : unchanged ? (
-		<span class="hist-cta save-hint">
-			No changes since “{brief(selected.label, 40)}”
-		</span>
-	) : (
-		<a
-			class="fill hist-cta"
-			href={query({ confirm: "save" })}
-			title="Save a checkpoint"
-		>
-			<Glyph name="flag" />
-			Save
+			Restore
 		</a>
 	);
 	const pane = (
@@ -698,7 +583,7 @@ export async function historyView(
 			{!rows && (
 				<a class="mobileVer" href={query({ list: "1" })}>
 					<Glyph name="history" />
-					<strong>{label(selected)}</strong>
+					<strong>{selected.label}</strong>
 					<span class="push">
 						History <Icon name="chevron-down" />
 					</span>
@@ -715,7 +600,7 @@ export async function historyView(
 						<div class="checkpoint-note">
 							<Glyph name="flag" />
 							<div>
-								<strong>{label(selected)}</strong>
+								<strong>{selected.label}</strong>
 								<p>{selected.notes}</p>
 								<small>
 									{selected.name} · {stamp(selected.at)}
@@ -727,7 +612,7 @@ export async function historyView(
 			</div>
 		</>
 	);
-	let previous = "";
+	let lastDate = "";
 	const timeline = (
 		<>
 			<div class="time-head">
@@ -754,78 +639,19 @@ export async function historyView(
 						)}
 					</div>
 				</div>
-				<nav class="switch wide" aria-label="Timeline filter">
-					<a
-						href={query({
-							filter: null,
-							at:
-								selected.kind === "save" || selected.kind === "restore"
-									? null
-									: selected.ref === "draft"
-										? null
-										: selected.ref,
-							list: list ? "1" : null,
-						})}
-						aria-current={all ? undefined : "true"}
-					>
-						Checkpoints
-					</a>
-					<a
-						href={query({ filter: "all", list: list ? "1" : null })}
-						aria-current={all ? "true" : undefined}
-					>
-						All saves
-					</a>
-				</nav>
 			</div>
 			<ol
 				class="rail-scroll"
 				aria-labelledby="timeline-title"
 				data-outlet="timeline"
-				data-query="filter"
+				data-query="comment"
 			>
-				{items.map((item) => {
-					if ("marker" in item) {
-						const m = item.marker;
-						return (
-							<li class={"event marker " + m.kind}>
-								<span class="point">
-									<span class="event-icon">
-										<Glyph name={m.kind === "publish" ? "globe" : "hidden"} />
-									</span>
-									<span class="event-copy">
-										<span class="event-title">
-											{m.kind === "publish"
-												? "Published to team"
-												: "Moved to draft"}
-										</span>
-										<span class="event-meta">
-											<bdi>{m.name}</bdi>
-											<i />
-											{times.clock(m.at)}
-										</span>
-									</span>
-								</span>
-							</li>
-						);
-					}
-					const p = item.point;
+				{points.map((p) => {
 					const date = times.day(p.at ?? now);
-					const heading = date !== previous;
-					previous = date;
+					const heading = date !== lastDate;
+					lastDate = date;
 					const chosen = p === selected;
 					const open = chosen && !folded;
-					const g = glyph(p);
-					const type =
-						p.kind === "checkpoint"
-							? "Checkpoint"
-							: p.kind === "publish"
-								? "Published"
-								: p.kind === "restore"
-									? "Restored"
-									: p.kind === "draft"
-										? "Working draft"
-										: "Autosave";
 					const who = person(p);
 					return (
 						<>
@@ -836,28 +662,26 @@ export async function historyView(
 							)}
 							<li
 								class={
-									"event " +
-									p.kind +
-									(open ? " chosen" : "") +
-									(p.ref === "draft" ? " head" : "")
+									"event" +
+									(p.kind === "draft" ? " is-unsaved" : p.comment ? "" : " is-plain") +
+									(open ? " chosen" : "")
 								}
 							>
 								<a
 									class="point"
 									href={query({
-										at: p.ref === "draft" ? null : p.ref,
+										at: p === points[0] ? null : p.ref,
 										with: null,
-										mode: null,
 										fold: rows && open ? "1" : null,
 									})}
 									aria-current={chosen ? "true" : undefined}
 									aria-expanded={rows ? String(open) : undefined}
 								>
 									<span class="event-icon">
-										{g ? <Glyph name={g} /> : <Icon name="pending" />}
+										<Glyph name={glyph(p)} />
 									</span>
 									<span class="event-copy">
-										<span class="event-title">{label(p)}</span>
+										<span class="event-title">{p.label}</span>
 										<span class="visually-hidden">{", " + stamp(p.at)}</span>
 										<span class="event-meta">
 											{who && <Portrait person={who} />}
@@ -868,7 +692,18 @@ export async function historyView(
 													{times.clock(p.at)}
 												</>
 											)}
-											{pointMarker(p)}
+											{p.version !== null ? (
+												<>
+													<i />
+													<span>Version {p.version}</span>
+												</>
+											) : (
+												<span>Only you can see this</span>
+											)}
+											{numbers(p)}
+											{p.version !== null && p.version === published && (
+												<span class="live">Published</span>
+											)}
 										</span>
 										{p.notes && rows && (
 											<span class="event-note">{p.notes}</span>
@@ -876,24 +711,54 @@ export async function historyView(
 									</span>
 									{rows && (
 										<>
-											<span class="event-type">{type}</span>
 											<Icon name={open ? "chevron-down" : "chevron-right"} />
 										</>
 									)}
 								</a>
+								{p.version !== null &&
+									(chosen && commenting ? (
+										<form
+											class="edit-comment"
+											method="post"
+											action={"/?view=history&id=" + encodeURIComponent(id)}
+										>
+											<input type="hidden" name="action" value="comment" />
+											<input type="hidden" name="version" value={String(p.version)} />
+											<input type="hidden" name="notes" value={p.notes} />
+											<input
+												name="name"
+												maxlength={100}
+												autocomplete="off"
+												aria-label="Comment"
+												placeholder="What changed?"
+												value={p.comment}
+												autofocus
+											/>
+											<div class="line">
+												<button type="submit" class="fill">
+													Save comment
+												</button>
+												<a class="quiet" href={query({})}>
+													Cancel
+												</a>
+											</div>
+										</form>
+									) : (
+										<a
+											class="add-comment"
+											href={query({ at: p === points[0] ? null : p.ref, with: null, comment: "1" })}
+											aria-label={(p.comment ? "Edit comment" : "Add comment") + ", version " + p.version}
+											title={p.comment ? "Edit comment" : "Add comment"}
+										>
+											<Glyph name="pencil" />
+										</a>
+									))}
 								{rows && open && <div id="inline">{pane}</div>}
 							</li>
 						</>
 					);
 				})}
-				{!all && hiddenSaves > 0 && (
-					<li>
-						<a class="reveal" href={query({ filter: "all" })}>
-							<Icon name="pending" />
-							Show {hiddenSaves} {hiddenSaves === 1 ? "autosave" : "autosaves"}
-						</a>
-					</li>
-				)}
+				<li class="foot">Autosaves are not kept here. Each row is one Save.</li>
 			</ol>
 		</>
 	);
@@ -901,8 +766,7 @@ export async function historyView(
 	const message = Object.hasOwn(notices, notice)
 		? notices[notice as keyof typeof notices]
 		: null;
-	const fieldsLabel = label(selected);
-	const selectedGlyph = glyph(selected);
+	const warn = warnings.includes(notice);
 	return shell(
 		<div
 			id="historyScreen"
@@ -917,9 +781,9 @@ export async function historyView(
 					<p
 						class={
 							"history-notice" +
-							(notice === "stale" || notice === "invalid" ? " warn" : "")
+							(warn ? " warn" : "")
 						}
-						role={notice === "stale" || notice === "invalid" ? "alert" : "status"}
+						role={warn ? "alert" : "status"}
 					>
 						{message}
 					</p>
@@ -939,103 +803,6 @@ export async function historyView(
 				)}
 				{timeline}
 			</section>
-			{confirm === "restore" && !isHead && (
-				<dialog open class="history-dialog" aria-labelledby="restore-title">
-					<h2 id="restore-title">Restore as draft?</h2>
-					<div class="peek">
-						{selectedGlyph ? (
-							<Glyph name={selectedGlyph} />
-						) : (
-							<Icon name="pending" />
-						)}{" "}
-						<strong>{fieldsLabel}</strong>
-						<p>
-							{selected.name} · {stamp(selected.at)}
-						</p>
-					</div>
-					<p>
-						This creates a new draft from the selected version. Your current
-						edits stay in history. The published post and its comments won’t
-						change.
-					</p>
-					<form
-						method="post"
-						action={"/?view=history&id=" + encodeURIComponent(id)}
-					>
-						<input type="hidden" name="action" value="restore" />
-						<input type="hidden" name="at" value={selected.ref} />
-						<input
-							type="hidden"
-							name="revision"
-							value={String(state.revision)}
-						/>
-						<input type="hidden" name="key" value={crypto.randomUUID()} />
-						<div class="end">
-							<a class="quiet" href={query({ confirm: null })}>
-								Cancel
-							</a>
-							<button type="submit" class="fill" autofocus>
-								<Glyph name="history" />
-								Restore as draft
-							</button>
-						</div>
-					</form>
-				</dialog>
-			)}
-			{confirm === "save" && canSave && (
-				<dialog open class="history-dialog" aria-labelledby="save-title">
-					<h2 id="save-title">Save checkpoint</h2>
-					<p>
-						Keep this version in the post history. Only you and your co-editors
-						can see it.
-					</p>
-					<form
-						method="post"
-						action={"/?view=history&id=" + encodeURIComponent(id)}
-					>
-						<input type="hidden" name="action" value="checkpoint" />
-						<input type="hidden" name="head" value={String(state.head)} />
-						<input
-							type="hidden"
-							name="revision"
-							value={String(state.revision)}
-						/>
-						<input type="hidden" name="key" value={crypto.randomUUID()} />
-						<label>
-							Checkpoint name
-							<input
-								name="name"
-								required
-								maxlength={100}
-								placeholder="What changed?"
-								autocomplete="off"
-								autofocus
-							/>
-						</label>
-						<label>
-							Notes <span class="muted">(optional)</span>
-							<textarea
-								name="notes"
-								rows={3}
-								maxlength={1200}
-								placeholder="Why did you make this change?"
-							/>
-						</label>
-						<p class="quietline">
-							<Icon name="lock" /> This won’t change the published post.
-						</p>
-						<div class="end">
-							<a class="quiet" href={query({ confirm: null })}>
-								Cancel
-							</a>
-							<button type="submit" class="fill">
-								<Glyph name="flag" />
-								Save checkpoint
-							</button>
-						</div>
-					</form>
-				</dialog>
-			)}
 		</div>,
 		{ title: "History of " + (state.fields.title || "Untitled draft") },
 	);

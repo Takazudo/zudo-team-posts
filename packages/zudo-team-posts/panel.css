@@ -3493,57 +3493,60 @@ html[data-zfb-transition] [data-arriving="2"] {
 .tp .status-tag:empty {
 	display: none;
 }
-.tp .sync-status {
-	display: inline-flex;
-	align-items: center;
-	gap: 7px;
-	font-size: 13px;
-	font-weight: 500;
-	color: var(--sub);
-	white-space: nowrap;
+.writer .backup.backup {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	padding: 0;
 	border: 0;
 	background: none;
-	padding: 6px 8px;
+	color: var(--sub);
 }
-.tp .sync-status svg {
+.writer .backup.backup:hover {
+	background: var(--tint);
+}
+.writer .backup.backup svg {
 	width: 18px;
 	height: 18px;
-	display: none;
-}
-.tp .sync-status[data-state="synced"] svg:nth-of-type(1),
-.tp
-	.sync-status:is([data-state="saving"], [data-state="local"])
-	svg:nth-of-type(2),
-.tp .sync-status[data-state="syncing"] svg:nth-of-type(3),
-.tp
-	.sync-status:is([data-state="offline"], [data-state="error"])
-	svg:nth-of-type(4) {
 	display: block;
 }
-.tp .sync-status:is([data-state="saving"], [data-state="local"]) {
-	color: var(--amber);
-}
-.tp .sync-status[data-state="syncing"] {
+.writer .backup.backup[data-unsaved]:is([data-state="synced"], [data-state="syncing"]) {
 	color: var(--key);
 }
-.tp .sync-status:is([data-state="offline"], [data-state="error"]) {
+.writer .backup.backup:is([data-state="offline"], [data-state="error"]) {
 	color: var(--red);
 }
+.writer .backup.backup:is([data-state="offline"], [data-state="error"]) svg:first-of-type,
+.writer .backup.backup:not([data-state="offline"], [data-state="error"]) svg:nth-of-type(2),
+.writer .backup.backup[data-state="syncing"] svg,
+.writer button[aria-busy="true"] > svg {
+	display: none;
+}
+/* The spinner takes the place of the icon, so nothing moves. */
+.writer .backup.backup[data-state="syncing"]::before,
+.writer button[aria-busy="true"]::before {
+	content: "";
+	box-sizing: border-box;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 1px;
+	border: 2px solid currentColor;
+	border-top-color: transparent;
+	border-radius: 50%;
+}
 @media (prefers-reduced-motion: no-preference) {
-	.tp .sync-status[data-state="syncing"] svg {
-		animation: tp-spin 1s linear infinite;
+	.writer .backup.backup[data-state="syncing"]::before,
+	.writer button[aria-busy="true"]::before {
+		animation: tp-spin 0.8s linear infinite;
 	}
 }
 @keyframes tp-spin {
 	to {
 		transform: rotate(360deg);
 	}
-}
-.tp header .sync-status:not([hidden]) ~ .push {
-	margin-left: 0;
-}
-.tp header .sync-status:hover {
-	background: var(--tint);
 }
 .writer .sync-panel,
 .writer .status-menu {
@@ -3705,16 +3708,244 @@ html[data-zfb-transition] [data-arriving="2"] {
 .writer .actions #history[hidden] {
 	display: none;
 }
-.writer .actions #save {
+/* Save, then Update. The filled button is the next step. */
+.writer .actions :is(#save, #publish),
+.writer #quick {
 	display: inline-flex;
+	align-items: center;
 	gap: 7px;
-	border-radius: var(--radius-md);
+	white-space: nowrap;
+	border: 1px solid var(--key);
+	background: var(--key);
+	color: var(--on-fill);
 }
-.writer .actions #save:not(:hover) {
+.writer .actions :is(#save, #publish) {
+	min-height: 40px;
+	padding: 8px 14px;
+}
+.writer .actions :is(#save, #publish) svg {
+	flex: none;
+	width: 18px;
+	height: 18px;
+}
+.writer :is(#save, #publish, #quick)[aria-disabled="true"]:not([aria-busy="true"]) {
+	border-color: var(--rule);
 	background: var(--sheet);
+	color: var(--sub);
+	cursor: default;
 }
-.writer #publish:disabled {
+.writer .actions #more {
+	display: inline-grid;
+	place-items: center;
+	width: 38px;
+	padding: 8px 0;
+	border-color: transparent;
+	background: none;
+}
+.writer .actions #more:is(:hover, [aria-expanded="true"]) {
+	background: var(--tint);
+}
+.writer .delta-link[data-kind="unpublished"] {
+	color: var(--sub);
+}
+.writer .delta-link::before {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: currentColor;
+}
+.writer .more-menu,
+.writer .comment-form {
+	position: fixed;
+	z-index: 70;
+	width: min(340px, calc(100vw - 16px));
+	max-height: calc(100dvh - 16px);
+	overflow: auto;
+	background: var(--base);
+	border: 1px solid var(--edge);
+	box-shadow: 0 12px 32px #0004;
+	font-size: 14px;
+}
+.writer :is(.more-menu, .comment-form)[hidden] {
+	display: none;
+}
+.writer .more-menu {
+	padding: 6px;
+}
+.writer .more-menu button {
+	display: grid;
+	grid-template-columns: 20px 1fr;
+	align-items: start;
+	gap: 12px;
+	width: 100%;
+	padding: 11px 12px;
+	border: 0;
+	background: none;
+	color: var(--text);
+	text-align: left;
+}
+.writer .more-menu button:is(:hover, :focus-visible):not([aria-disabled="true"]) {
+	background: var(--tint);
+}
+.writer .more-menu button[aria-disabled="true"] {
+	color: var(--sub);
+	cursor: default;
+}
+.writer .more-menu strong {
+	display: block;
+	font-weight: 600;
+	line-height: 1.4;
+}
+.writer .more-menu small {
+	display: block;
+	margin-top: 2px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: var(--sub);
+}
+.writer .more-menu svg {
+	width: 18px;
+	height: 18px;
+	margin-top: 1px;
+	color: var(--sub);
+}
+.writer .more-menu [aria-disabled="true"] svg {
 	opacity: 0.5;
+}
+.writer .more-menu hr {
+	border: 0;
+	border-top: 1px solid var(--rule);
+	margin: 6px 0;
+}
+.writer .comment-form {
+	padding: 14px;
+}
+.writer .comment-form label {
+	display: grid;
+	gap: 6px;
+	margin-bottom: 10px;
+	font-weight: 550;
+}
+.writer .comment-form input {
+	width: 100%;
+	border: 1px solid var(--edge);
+	border-radius: var(--radius-lg);
+	background: var(--soft);
+	color: var(--text);
+	font: inherit;
+	font-weight: 400;
+	font-size: 16px;
+	padding: 9px 11px;
+}
+.writer .comment-form small {
+	color: var(--sub);
+}
+.writer .comment-form .primary {
+	border: 1px solid var(--key);
+	border-radius: var(--radius-md);
+	background: var(--key);
+	color: var(--on-fill);
+	padding: 8px 14px;
+	font-weight: 550;
+}
+.writer .toasts {
+	position: fixed;
+	z-index: 80;
+	right: 20px;
+	bottom: 72px;
+	width: min(370px, calc(100vw - 24px));
+}
+.writer .toast {
+	display: grid;
+	grid-template-columns: 20px 1fr 28px;
+	gap: 12px;
+	padding: 14px 10px 14px 14px;
+	border: 1px solid var(--edge);
+	border-left: 4px solid var(--green);
+	background: var(--base);
+	color: var(--text);
+	box-shadow: 0 12px 32px #0004;
+	font-size: 14px;
+	line-height: 1.5;
+}
+.writer .toast[data-tone="danger"] {
+	border-left-color: var(--red);
+}
+.writer .toast[data-tone="info"] {
+	border-left-color: var(--key);
+}
+.writer .toast > svg {
+	width: 18px;
+	height: 18px;
+	margin-top: 2px;
+	color: var(--green);
+}
+.writer .toast[data-tone="danger"] > svg {
+	color: var(--red);
+}
+.writer .toast[data-tone="info"] > svg {
+	color: var(--key);
+}
+.writer .toast[data-tone="success"] > svg:nth-of-type(2),
+.writer .toast:not([data-tone="success"]) > svg:nth-of-type(1) {
+	display: none;
+}
+.writer .toast strong {
+	font-size: 15px;
+}
+.writer .toast p {
+	margin: 2px 0 0;
+	color: var(--sub);
+}
+.writer .toast p:empty {
+	display: none;
+}
+.writer .toast-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 18px;
+	margin-top: 6px;
+}
+.writer .toast-actions:empty {
+	display: none;
+}
+.writer .toast-actions button {
+	min-height: 28px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--key);
+	font-weight: 600;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.writer .toast [data-close] {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	margin-top: -4px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--sub);
+}
+.writer .toast [data-close] svg {
+	width: 15px;
+	height: 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.writer .toast {
+		animation: tp-toast 0.22s ease-out;
+	}
+}
+@keyframes tp-toast {
+	from {
+		opacity: 0;
+		translate: 0 14px;
+	}
 }
 .writer .actions button,
 .writer #publish {
@@ -3791,30 +4022,6 @@ html[data-zfb-transition] [data-arriving="2"] {
 .writer #desk[data-bar="false"] .info:has(#notice:empty) {
 	display: none;
 }
-.writer dialog .checkpoint {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-}
-.writer dialog .checkpoint label {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	font-weight: 550;
-}
-.writer dialog .checkpoint label span {
-	color: var(--sub);
-	font-weight: 400;
-}
-.writer dialog .checkpoint :is(input, textarea) {
-	border: 1px solid var(--edge);
-	border-radius: var(--radius-lg);
-	padding: 10px 12px;
-	font: inherit;
-	background: var(--base);
-	color: var(--text);
-	resize: vertical;
-}
 .writer dialog p {
 	line-height: 1.55;
 }
@@ -3871,21 +4078,19 @@ html[data-zfb-transition] [data-arriving="2"] {
 		padding-left: 0;
 		gap: 10px;
 	}
-	.writer .actions .publication svg:not(#state svg) {
-		display: none;
+	.writer .actions {
+		column-gap: 4px;
+	}
+	.writer .actions :is(#save, #publish) {
+		padding: 8px 11px;
 	}
 	.writer .actions #history span,
 	.writer .hint .view-post span {
 		display: none;
 	}
 	.writer .actions #save span,
-	.writer .actions .delta-link span,
 	.writer #hint {
 		display: inline;
-	}
-	.writer .tools #focus-sync span,
-	.tp header .sync-status span {
-		display: none;
 	}
 }
 
@@ -4672,6 +4877,75 @@ html[data-zfb-transition] [data-arriving="2"] {
 	letter-spacing: -0.015em;
 	font-weight: 610;
 	overflow-wrap: anywhere;
+}
+#historyScreen .event.is-plain .event-title {
+	font-weight: 480;
+}
+#historyScreen .event.is-unsaved .event-icon {
+	border-style: dashed;
+	border-color: var(--amber);
+	color: var(--amber);
+	background: var(--base);
+}
+#historyScreen .event.is-unsaved .event-title {
+	color: var(--amber);
+}
+#historyScreen .num {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+#historyScreen .num .minus {
+	margin-left: 5px;
+}
+#historyScreen .add-comment {
+	position: absolute;
+	z-index: 3;
+	top: 10px;
+	right: 6px;
+	width: 34px;
+	height: 34px;
+	display: grid;
+	place-items: center;
+	color: var(--sub);
+	opacity: 0;
+}
+#historyScreen .event:is(:hover, :focus-within, .chosen) .add-comment {
+	opacity: 1;
+}
+@media (hover: none) {
+	#historyScreen .add-comment {
+		opacity: 1;
+	}
+}
+#historyScreen .add-comment:hover {
+	color: var(--key);
+}
+#historyScreen .add-comment svg {
+	width: 16px;
+	height: 16px;
+}
+#historyScreen .edit-comment {
+	display: grid;
+	gap: 10px;
+	padding: 4px 11px 16px 53px;
+	background: var(--tint);
+	border-left: 3px solid var(--key);
+}
+#historyScreen .edit-comment input {
+	width: 100%;
+	border: 1px solid var(--edge);
+	border-radius: var(--radius-lg);
+	background: var(--base);
+	color: var(--text);
+	font: inherit;
+	font-size: 16px;
+	padding: 9px 11px;
+}
+#historyScreen .foot {
+	padding: 18px 11px 0;
+	font-size: 13px;
+	line-height: 1.6;
+	color: var(--sub);
 }
 #historyScreen .marker .event-title {
 	font-size: 14px;

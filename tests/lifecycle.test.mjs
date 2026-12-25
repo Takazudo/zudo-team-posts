@@ -145,11 +145,9 @@ test("working drafts sync idempotently and reject stale writes", async (t) => {
 		kit.sync(id, { revision: 1, fields: fields("Late tab"), key: key() }),
 		{ code: "stale" },
 	);
-	// Autosaves inside five minutes from one person collapse into one entry.
-	assert.equal(
-		await count("SELECT count(*) n FROM tp_saves WHERE post=?", id),
-		1,
-	);
+	// Autosaves replace each other. There is no history of them.
+	assert.equal(await count("SELECT count(*) n FROM tp_saves"), 0);
+	assert.equal(await count("SELECT count(*) n FROM tp_drafts WHERE post=?", id), 1);
 	// Only the owner and co-editors may read or write.
 	await assert.rejects(ren.draft(id), { code: "unavailable" });
 	await assert.rejects(
@@ -168,7 +166,7 @@ test("working drafts sync idempotently and reject stale writes", async (t) => {
 	assert.equal(ids.owner, state.owner);
 });
 
-test("checkpoints, publication, withdrawal and republication", async (t) => {
+test("Save, publication, withdrawal and republication", async (t) => {
 	const { as, articles, cookies, count, db } = await setup(t);
 	await db
 		.prepare(
@@ -181,29 +179,16 @@ test("checkpoints, publication, withdrawal and republication", async (t) => {
 		fields: fields("## Pocket\n\nFirst proof"),
 		key: key(),
 	});
-	await assert.rejects(
-		kit.checkpoint(id, { head: 0, revision: 1, name: "  ", key: key() }),
-		{ code: "invalid" },
-	);
-	await assert.rejects(
-		kit.checkpoint(id, {
-			head: 0,
-			revision: 1,
-			name: "x".repeat(101),
-			key: key(),
-		}),
-		{ code: "invalid" },
-	);
-	await assert.rejects(
-		kit.checkpoint(id, {
-			head: 0,
-			revision: 1,
-			name: "ok",
-			notes: "n".repeat(1201),
-			key: key(),
-		}),
-		{ code: "invalid" },
-	);
+	for (const [name, notes] of [
+		["x".repeat(101), ""],
+		["ok", "n".repeat(1201)],
+	])
+		await assert.rejects(
+			kit.checkpoint(id, { head: 0, revision: 1, name, notes, key: key() }),
+			{ code: "invalid" },
+		);
+	// Nothing goes to the team before it is saved.
+	await assert.rejects(kit.publish(id, { head: 0, key: key() }), { code: "unsaved" });
 	const saved = await kit.checkpoint(id, {
 		head: 0,
 		revision: 1,
@@ -213,46 +198,34 @@ test("checkpoints, publication, withdrawal and republication", async (t) => {
 	});
 	assert.equal(saved.version, 1);
 	await assert.rejects(
-		kit.checkpoint(id, { head: 1, revision: 1, name: "Again", key: key() }),
+		kit.checkpoint(id, { head: 1, revision: 1, key: key() }),
 		{ code: "stale" },
+		"nothing new to save",
 	);
-	// Publishing the unchanged checkpoint reuses it.
-	const published = await kit.publish(id, { head: 1, revision: 1, key: key() });
+	const published = await kit.publish(id, { head: 1, key: key() });
 	assert.equal(published.version, 1);
-	assert.equal(
-		await count("SELECT count(*) n FROM tp_versions WHERE post=?", id),
-		1,
-	);
+	assert.equal(await count("SELECT count(*) n FROM tp_versions WHERE post=?", id), 1);
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
 	const first = await db
 		.prepare("SELECT first_seq FROM tp_posts WHERE id=?")
 		.bind(id)
 		.first("first_seq");
 	assert.ok(first);
-	await assert.rejects(kit.publish(id, { head: 1, revision: 1, key: key() }), {
-		code: "stale",
-	});
-	// Edit, then Update creates exactly one implicit checkpoint.
-	await kit.sync(id, {
-		revision: 1,
-		fields: fields("## Pocket\n\nSecond proof"),
-		key: key(),
-	});
-	let state = await kit.draft(id);
+	await assert.rejects(kit.publish(id, { head: 1, key: key() }), { code: "stale" });
+	// Update refuses unsaved changes and never makes a version.
+	const edit = async (body) => {
+		const { revision } = await kit.draft(id);
+		await kit.sync(id, { revision, fields: fields(body), key: key() });
+		return kit.draft(id);
+	};
+	let state = await edit("## Pocket\n\nSecond proof");
 	assert.equal(state.publishedFields.body, "## Pocket\n\nFirst proof");
-	const updated = await kit.publish(id, {
-		head: state.head,
-		revision: state.revision,
-		key: key(),
-	});
-	assert.equal(updated.version, 2);
-	assert.equal(
-		await count(
-			"SELECT count(*) n FROM tp_checkpoints c JOIN tp_versions v ON v.seq=c.revision WHERE v.post=?",
-			id,
-		),
-		2,
-	);
+	await assert.rejects(kit.publish(id, { head: state.head, key: key() }), { code: "unsaved" });
+	assert.equal(await count("SELECT count(*) n FROM tp_versions WHERE post=?", id), 1);
+	// Save needs no comment.
+	await kit.checkpoint(id, { head: 1, revision: state.revision, key: key() });
+	assert.equal((await kit.publish(id, { head: 2, key: key() })).version, 2);
+	assert.equal(await count("SELECT count(*) n FROM tp_checkpoints"), 1);
 	const team = articles(cookies.reader);
 	assert.equal((await team.feed()).items.length, 1);
 	await assert.rejects(kit.withdraw(id, { published: 1 }), { code: "stale" });
@@ -260,19 +233,10 @@ test("checkpoints, publication, withdrawal and republication", async (t) => {
 	assert.equal((await team.feed()).items.length, 0);
 	await assert.rejects(team.read(id), { code: "unavailable" });
 	// Republication keeps the identity and sends no second first-publication event.
-	state = await kit.draft(id);
+	state = await edit("## Pocket\n\nThird proof");
 	assert.equal(state.published, null);
-	await kit.sync(id, {
-		revision: state.revision,
-		fields: fields("## Pocket\n\nThird proof"),
-		key: key(),
-	});
-	state = await kit.draft(id);
-	await kit.publish(id, {
-		head: state.head,
-		revision: state.revision,
-		key: key(),
-	});
+	await kit.checkpoint(id, { head: 2, revision: state.revision, key: key() });
+	await kit.publish(id, { head: 3, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
 	assert.equal(
 		await db
@@ -282,166 +246,122 @@ test("checkpoints, publication, withdrawal and republication", async (t) => {
 		first,
 	);
 	assert.equal((await team.feed()).items.length, 1);
-	const kinds = (await kit.timeline(id)).map((e) => e.kind);
-	assert.ok(kinds.includes("withdraw") && kinds.includes("checkpoint"));
+	const entries = await kit.timeline(id);
+	assert.deepEqual([...new Set(entries.map((e) => e.kind))].sort(), ["publish", "version", "withdraw"]);
+	assert.deepEqual(
+		entries.filter((e) => e.kind === "version").map((e) => [e.version, e.comment]).sort(),
+		[[1, "First outline"], [2, ""], [3, ""]],
+	);
 	const posts = await kit.posts();
 	assert.deepEqual(posts.counts, { all: 1, published: 1, drafts: 0 });
 	assert.equal(posts.items[0].changed, 0);
 });
 
-test("external versions fast-forward clean drafts and hold dirty ones", async (t) => {
+test("versions of others fast-forward clean drafts and hold dirty ones", async (t) => {
 	const { as, articles, cookies } = await setup(t);
 	const kit = as(cookies.admin);
 	const legacy = articles(cookies.admin);
-	const { id } = await legacy.save(fields("One"), {
-		expected: 0,
-		key: key(),
-		publish: false,
-	});
+	const write = (body, id, expected) =>
+		legacy.save(fields(body), { id, expected, key: key(), publish: false });
+	const { id } = await write("One", undefined, 0);
 	// No draft row yet: the draft reads the head version.
 	let state = await kit.draft(id);
 	assert.equal(state.revision, 0);
-	await kit.sync(id, { revision: 0, fields: fields("One"), key: key() });
-	await legacy.save(fields("Two"), {
-		id,
-		expected: 1,
-		key: key(),
-		publish: false,
-	});
+	assert.equal(state.base, 1);
+	await kit.sync(id, { revision: 0, fields: fields("One "), base: 1, key: key() });
+	await kit.sync(id, { revision: 1, fields: fields("One"), key: key() });
+	await write("Two", id, 1);
 	state = await kit.draft(id);
 	assert.equal(state.fields.body, "Two");
 	assert.equal(state.base, 2);
-	await kit.sync(id, {
-		revision: state.revision,
-		fields: fields("Mine"),
-		key: key(),
-	});
-	await legacy.save(fields("Three"), {
-		id,
-		expected: 2,
-		key: key(),
-		publish: false,
-	});
+	await kit.sync(id, { revision: state.revision, fields: fields("Mine"), key: key() });
+	await write("Three", id, 2);
 	state = await kit.draft(id);
 	assert.equal(state.fields.body, "Mine");
 	assert.equal(state.base, 2);
 	assert.equal(state.head, 3);
-	// Unreconciled drafts cannot be published or checkpointed.
+	// A draft that fell behind can't be saved or published over the newer version.
+	await assert.rejects(kit.publish(id, { head: 3, key: key() }), { code: "unsaved" });
 	await assert.rejects(
-		kit.publish(id, { head: 3, revision: state.revision, key: key() }),
+		kit.checkpoint(id, { head: 3, revision: state.revision, name: "x", key: key() }),
 		{ code: "stale" },
 	);
-	await assert.rejects(
-		kit.checkpoint(id, {
-			head: 3,
-			revision: state.revision,
-			name: "x",
-			key: key(),
-		}),
-		{ code: "stale" },
-	);
-	// Reconciling with the current head unblocks saving.
-	await assert.rejects(
-		kit.sync(id, {
-			revision: state.revision,
-			fields: fields("Mine and Three"),
-			base: 2,
-			key: key(),
-		}),
-		{ code: "stale" },
-	);
-	await kit.sync(id, {
-		revision: state.revision,
-		fields: fields("Mine and Three"),
-		base: 3,
-		key: key(),
-	});
+	// Combining it with the newest version unblocks saving.
+	const merge = (base) =>
+		kit.sync(id, { revision: state.revision, fields: fields("Mine and Three"), base, key: key() });
+	await assert.rejects(merge(2), { code: "stale" });
+	await merge(3);
 	state = await kit.draft(id);
 	assert.equal(state.base, 3);
-	// A lost checkpoint acknowledgement replays instead of reporting a conflict.
-	const lost = {
-		head: 3,
-		revision: state.revision,
-		name: "Merged",
-		key: key(),
-	};
+	// A Save whose answer was lost replays instead of reporting a conflict.
+	const lost = { head: 3, revision: state.revision, name: "Merged", key: key() };
 	const saved = await kit.checkpoint(id, lost);
 	assert.deepEqual(await kit.checkpoint(id, lost), saved);
-	// Publishing reuses the checkpoint; a retry with the same key replays.
-	state = await kit.draft(id);
-	const retry = { head: state.head, revision: state.revision, key: key() };
+	const retry = { head: 4, key: key() };
 	const published = await kit.publish(id, retry);
 	assert.deepEqual(await kit.publish(id, retry), published);
-	await kit.sync(id, {
-		revision: state.revision,
-		fields: fields("Newer"),
-		key: key(),
-	});
+	await assert.rejects(kit.publish(id, { ...retry, head: 3 }), { code: "replay" });
+	// Saving again without changes only changes the comment.
 	state = await kit.draft(id);
-	const update = { head: state.head, revision: state.revision, key: key() };
-	const updated = await kit.publish(id, update);
-	assert.equal(updated.version, state.head + 1);
-	assert.deepEqual(await kit.publish(id, update), updated);
-	// Naming a version that holds the implicit publish checkpoint attaches the name.
-	state = await kit.draft(id);
-	await kit.checkpoint(id, {
-		head: state.head,
-		revision: state.revision,
-		name: "Final",
-		key: key(),
-	});
-	const named = (await kit.timeline(id)).find(
-		(e) => e.kind === "checkpoint" && e.version === state.head,
+	assert.deepEqual(
+		await kit.checkpoint(id, { head: 4, revision: state.revision, name: "Final", key: key() }),
+		{ id, version: 4 },
 	);
-	assert.equal(named.label, "Final");
-	// Restore counts as reconciled with the head.
-	await kit.restore(id, {
-		from: { version: 3 },
-		revision: state.revision,
-		key: key(),
-	});
-	state = await kit.draft(id);
-	assert.equal(state.fields.body, "Three");
-	assert.equal(state.base, state.head);
+	const comment = async () =>
+		(await kit.timeline(id)).find((e) => e.kind === "version" && e.version === 4).comment;
+	assert.equal(await comment(), "Final");
+	await kit.annotate(id, { version: 4, name: "" });
+	assert.equal(await comment(), "");
 	await assert.rejects(
-		kit.sync(id, {
-			revision: state.revision,
-			fields: fields("x".repeat(100001)),
-			key: key(),
-		}),
+		kit.sync(id, { revision: state.revision, fields: fields("x".repeat(100001)), key: key() }),
 		{ code: "invalid" },
 	);
 });
 
-test("restore preserves the current state and leaves publication alone", async (t) => {
-	const { as, cookies } = await setup(t);
+test("each co-editor has their own draft", async (t) => {
+	const { as, articles, cookies, ids } = await setup(t);
+	const kit = as(cookies.admin),
+		mina = as(cookies.coeditor);
+	const { id } = await kit.sync(undefined, { revision: 0, fields: fields("One"), key: key() });
+	await articles(cookies.admin).share(id, ids.coeditor, true, 0);
+	await assert.rejects(mina.draft(id), { code: "unavailable" }, "nothing is saved yet");
+	await kit.checkpoint(id, { head: 0, revision: 1, key: key() });
+	await kit.sync(id, { revision: 1, fields: fields("Kit's text"), key: key() });
+	let state = await mina.draft(id);
+	assert.equal(state.fields.body, "One", "an unsaved draft is private");
+	// The first write says which version it follows, because one may arrive in between.
+	await assert.rejects(mina.sync(id, { revision: 0, fields: fields("x"), base: 0, key: key() }), {
+		code: "stale",
+	});
+	await mina.sync(id, { revision: 0, fields: fields("Mina's text"), base: 1, key: key() });
+	assert.equal((await kit.draft(id)).fields.body, "Kit's text");
+	await mina.checkpoint(id, { head: 1, revision: 1, key: key() });
+	state = await kit.draft(id);
+	assert.deepEqual([state.fields.body, state.base, state.head], ["Kit's text", 1, 2]);
+	// Without access the draft can't be reached, and it is there again with it.
+	await kit.sync(id, { revision: 2, fields: fields("Mina's text"), base: 2, key: key() });
+	await mina.sync(id, { revision: 1, fields: fields("Mina goes on"), key: key() });
+	await articles(cookies.admin).share(id, ids.coeditor, false, 1);
+	await assert.rejects(mina.draft(id), { code: "unavailable" });
+	await articles(cookies.admin).share(id, ids.coeditor, true, 2);
+	assert.equal((await mina.draft(id)).fields.body, "Mina goes on");
+});
+
+test("only a post that was never saved can be discarded", async (t) => {
+	const { as, cookies, count } = await setup(t);
 	const kit = as(cookies.admin);
-	const { id } = await kit.sync(undefined, {
-		revision: 0,
-		fields: fields("Alpha"),
-		key: key(),
-	});
-	await kit.checkpoint(id, { head: 0, revision: 1, name: "Alpha", key: key() });
-	await kit.publish(id, { head: 1, revision: 1, key: key() });
-	await kit.sync(id, { revision: 1, fields: fields("Beta"), key: key() });
-	const restored = await kit.restore(id, {
-		from: { version: 1 },
-		revision: 2,
-		key: key(),
-	});
-	assert.equal(restored.revision, 3);
-	const state = await kit.draft(id);
-	assert.equal(state.fields.body, "Alpha");
-	assert.equal(state.published, 1);
-	const saves = (await kit.timeline(id)).filter((e) => e.kind === "save");
-	const bodies = await Promise.all(
-		saves.map((s) => kit.snapshotOf(id, { save: s.save })),
-	);
-	assert.ok(
-		bodies.some((b) => b.body === "Beta"),
-		"pre-restore state kept",
-	);
-	assert.ok(saves.some((s) => s.label.startsWith("Restored")));
+	const start = () =>
+		kit.sync(undefined, { revision: 0, fields: fields("Never mind"), key: key() });
+	const { id } = await start();
+	await assert.rejects(as(cookies.reader).discard(id), { code: "unavailable" });
+	await kit.discard(id);
+	await assert.rejects(kit.draft(id), { code: "unavailable" });
+	for (const table of ["tp_posts", "tp_drafts"])
+		assert.equal(await count("SELECT count(*) n FROM " + table), 0, table);
+	const kept = await start();
+	await kit.checkpoint(kept.id, { head: 0, revision: 1, key: key() });
+	await assert.rejects(kit.discard(kept.id), { code: "stale" });
+	assert.equal((await kit.draft(kept.id)).head, 1);
 });
 
 test("comments and notifications stay member-only", async (t) => {
@@ -458,7 +378,7 @@ test("comments and notifications stay member-only", async (t) => {
 		code: "unavailable",
 	});
 	await kit.checkpoint(id, { head: 0, revision: 1, name: "One", key: key() });
-	await kit.publish(id, { head: 1, revision: 1, key: key() });
+	await kit.publish(id, { head: 1, key: key() });
 	await assert.rejects(ren.comment(id, { body: " \t\n ", key: key() }), {
 		code: "invalid",
 	});
@@ -525,24 +445,23 @@ test("comments and notifications stay member-only", async (t) => {
 });
 
 test("upgrades a populated 0007 installation and rolls back", async (t) => {
-	const { as, articles, cookies, db, ids, count } = await setup(t, "0007");
+	const { as, cookies, db, ids, count } = await setup(t, "0007");
 	await db
 		.prepare(
 			"INSERT INTO tp_notification_policy VALUES(1,'synthetic',1,1,'all',80)",
 		)
 		.run();
-	const legacy = articles(cookies.admin);
-	const { id } = await legacy.save(fields("Legacy"), {
-		expected: 0,
-		key: key(),
-		publish: true,
-	});
-	await legacy.save(fields("Legacy draft"), {
-		id,
-		expected: 1,
-		key: key(),
-		publish: false,
-	});
+	const id = key();
+	await db.batch([
+		db.prepare("INSERT INTO tp_posts(id,owner,client) VALUES(?,?,'')").bind(id, ids.owner),
+		...["Legacy", "Legacy draft"].map((body, i) =>
+			db
+				.prepare(
+					"INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live) VALUES(?,?,?,'Harbour notes','','Design',?,'[]',?)",
+				)
+				.bind(id, i + 1, ids.owner, body, i ? 0 : 1),
+		),
+	]);
 	await db
 		.prepare(
 			"INSERT INTO tp_public_log(generation,actor,action) VALUES(1,?,'enable')",
@@ -568,8 +487,9 @@ test("upgrades a populated 0007 installation and rolls back", async (t) => {
 	assert.equal((await kit.timeline(id)).length, 2);
 	assert.equal((await kit.posts()).items[0].changed, 1);
 	await kit.withdraw(id, { published: 1 });
-	await kit.publish(id, { head: 2, revision: 0, key: key() });
+	await kit.publish(id, { head: 2, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
+	await db.batch(steps(db, "0018.down.sql"));
 	await db.batch(steps(db, "0017.down.sql"));
 	// Roll 0011, 0010, 0009 and 0008 back: tables disappear and the original trigger returns.
 	await db.batch([

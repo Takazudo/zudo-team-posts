@@ -9,3 +9,6 @@ export const fieldNames = ["title", "summary", "topic", "body"] as const;
 export function sameFields(a: Fields | null, b: Fields | null) {
 	return !!a && !!b && fieldNames.every((k) => a[k] === b[k]);
 }
+/** All fields as lines, for comparing two versions. */
+export const articleLines = (f: Fields) =>
+	[f.title, f.topic, f.summary, "", f.body].join("\n") + "\n";

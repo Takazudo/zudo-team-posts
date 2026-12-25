@@ -1,8 +1,19 @@
 # Unreleased
 
+**Save is one click, and a saved version is a commit in Git.** The database no longer decides what is saved; Cloudflare Artifacts does. Without its bindings nothing can be saved.
+
+- Save, Ctrl/Cmd+S and `:w` save at once. A comment is optional, and can be added or changed later.
+- Update is off while anything is unsaved, and shows the newest version to readers without asking first. Short messages say what was saved or updated.
+- The "…" menu has "Discard autosaved changes" and "Go back to the published version", both with Undo.
+- Everybody has their own unsaved text. If somebody else saved first, both texts are combined when you save, and only edits of the same part ask what to keep.
+- History lists versions with what changed in each, instead of autosaves. Backups of your typing are deleted once a Save contains them.
+- A small cloud shows whether your text is backed up. Nothing on the page moves while it works.
+- If the database is restored to an earlier point, administrators can bring back newer versions from Git in Team settings.
 - Administrators can take care of posts that a deleted account left behind. Such a post, once published, has "Edit" and "Delete" for them. "Edit" makes the administrator a co-editor, who can also move the post to draft.
 
-No migration is needed.
+Migration 0018 is required. Apply it, then deploy the app right away: the earlier app can't back up typing after it. A draft that several people shared goes to the member who edited it last. Versions that aren't copied to Git yet don't stop the upgrade.
+
+REST and MCP writes can answer 503 `checking` (send the same request again) or `unsaved`, and 409 `stopped`. Co-editors are notified about versions with a comment. In `/server`, `checkpoint()` of `memberLifecycle` needs no name, `publish()` takes `{ head, key }` and needs a saved version, `restore()` is gone, and `annotate()` and `discard()` are new.
 
 # 0.18.0
 

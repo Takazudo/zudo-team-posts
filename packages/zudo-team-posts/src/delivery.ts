@@ -5,52 +5,52 @@ import {
 	ArtifactsStoreError,
 	type CommitRequest,
 	type CommitTrailer,
-	canonicalJson,
 	createBindingObjectReader,
-	createSmartHttpTransport,
 	createZipExport,
 	ensureRepository,
-	generationRepositoryName,
 	issueToken,
 	prepareCommits,
-	pushPrepared,
 	readCommittedFile,
 	type RemoteObjectReader,
-	type RepositoryIdentity,
 	repositoryPresence,
 	requestRepositoryDeletion,
-	sha256Hex,
 } from "@takazudo/zudo-artifacts-store";
 import type { Bindings, Identity } from "./auth.js";
 import { enter } from "./closing.js";
+import {
+	type AssetBucket,
+	type CommitSource,
+	enrollment,
+	type FrozenCommit,
+	type GitHistoryBindings,
+	imageHashes,
+	installationSalt,
+	openRepository,
+	operationId,
+	push,
+	pushCredential,
+	repositoryName,
+	repositoryOf,
+	versionCommit,
+} from "./commits.js";
 import { type Fields, sameFields } from "./fields.js";
 import {
 	ARTICLE_PATH,
 	type AssetHash,
-	commitText,
-	commitTrailers,
-	memberAddress,
 	parseArticleFile,
 	renderArticle,
-	repositoryKeyFor,
-	startAgain,
 	snapshotManifest,
+	startAgain,
 	trailer,
 } from "./githistory.js";
 import { report } from "./report.js";
+import { abandoned, settleAll } from "./saving.js";
 import { withMember } from "./server.js";
 
-/** What the home route and `pages/git.tsx` need. */
-export interface GitHistoryBindings extends Bindings {
-	/** The Artifacts Workers binding. */
-	ARTIFACTS?: ArtifactsBinding;
-	/** The Artifacts namespace the binding writes to. */
-	ARTIFACTS_NAMESPACE?: string;
-}
+export type { GitHistoryBindings } from "./commits.js";
 type Db = Bindings["DB"];
 type Statement = ReturnType<Db["prepare"]>;
 
-const WRITE_TTL_SECONDS = 300;
 // Each read token is a billed provider operation, so minting is limited per member and repository.
 export const TOKEN_WINDOW_SECONDS = 600;
 export const TOKENS_PER_WINDOW = 5;
@@ -76,12 +76,6 @@ async function readRemote(binding: ArtifactsBinding, name: string) {
 	if ((await repositoryPresence(binding, name)) === "absent") return null;
 	// Present, so this reads the existing repository's info and creates nothing.
 	return (await ensureRepository(binding, name)).remote;
-}
-
-function repositoryName(key: string, generation: number) {
-	const scope = /^tp-([0-9a-f]{32})$/.exec(key);
-	if (!scope) throw new TypeError("invalid-repository-key");
-	return generationRepositoryName("tp", scope[1], generation);
 }
 
 export interface DeliveryOptions {
@@ -149,29 +143,15 @@ interface Repository {
 	/** The newest version of the post. */
 	latest: number;
 }
-interface VersionRow extends Fields {
-	version: number;
-	actor: string;
-	assets: string;
-	recorded: number;
-	name: string | null;
-	notes: string | null;
-	agent: number;
-	/** Set once the version was sent, or was about to be. */
-	message: string | null;
-	trailers: string | null;
-}
-interface CommitRow {
+type VersionRow = CommitSource;
+interface CommitRow extends FrozenCommit {
 	version: number;
 	commit: string;
-	digest: string;
-	message: string;
-	trailers: string;
 }
 /** Another run took over, or the post was deleted. */
 class Superseded extends Error {}
 
-const unfinished = "(r.post IS NULL OR r.copied<p.head OR r.checked<r.copied)";
+const unfinished = "(r.post IS NULL OR r.copied<p.head OR r.checked<r.copied OR (r.switched=0 AND r.problem IS NULL))";
 /** Posts with something to copy or check that nobody works on. `?1` is the time in milliseconds. */
 const due = `FROM tp_posts p LEFT JOIN tp_repositories r ON r.post=p.id
  WHERE p.head>0 AND ${unfinished} AND coalesce(r.leased,0)<=?1 AND coalesce(r.retry,0)<=?1
@@ -216,14 +196,7 @@ class Copy {
 		).first<Repository>();
 	}
 	async enroll() {
-		const settings = await this.db
-			.prepare("SELECT salt FROM tp_git_settings")
-			.first<{ salt: string }>();
-		await this.sql(
-			"INSERT INTO tp_repositories(post,repository_key) SELECT id,?2 FROM tp_posts WHERE id=?1 ON CONFLICT DO NOTHING",
-			this.post,
-			await repositoryKeyFor(settings?.salt ?? "", this.post),
-		).run();
+		await (await enrollment(this.db, this.post)).run();
 	}
 	/** Changes the row while the lease holds, after `first` in the same transaction. */
 	private async change(set: string, args: unknown[] = [], first: Statement[] = []) {
@@ -260,8 +233,22 @@ class Copy {
 	async step(repo: Repository): Promise<boolean> {
 		if (repo.target || repo.copied < repo.latest) await this.send(repo);
 		else if (repo.checked < repo.copied) await this.check(repo);
-		else return false;
+		else {
+			await this.adopt();
+			return false;
+		}
 		return true;
+	}
+	/** Every version is in Git and was read back, so from now on versions are saved there first. */
+	private adopt() {
+		return this.sql(
+			`UPDATE tp_repositories SET switched=1 WHERE post=?1 AND lease=?2 AND switched=0 AND problem IS NULL
+ AND copied>0 AND checked=copied AND copied=(SELECT head FROM tp_posts WHERE id=?1)
+ AND NOT EXISTS(SELECT 1 FROM tp_commits WHERE post=?1 AND verified IS NOT 1)
+ AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE post=?1)`,
+			this.post,
+			this.token,
+		).run();
 	}
 
 	private async send(repo: Repository) {
@@ -269,17 +256,7 @@ class Copy {
 		const { commits, frozen } = await this.requests(repo, rows);
 		const stored = frozen.map((row) => ({ ...row, commit: repo.head ?? "" }));
 		if (!commits.length) return this.record(repo, stored, null);
-		const created = await ensureRepository(
-			this.binding,
-			repositoryName(repo.repository_key, repo.generation),
-		);
-		const repository: RepositoryIdentity = {
-			namespace: this.namespace,
-			name: created.name,
-			generation: repo.generation,
-			remote: created.remote,
-			branch: "main",
-		};
+		const repository = await openRepository(this.binding, this.namespace, repo);
 		const result = await prepareCommits({ repository, base: repo.head, commits });
 		if (result.kind !== "prepared") throw Error("Full content was not prepared");
 		const { prepared } = result;
@@ -292,25 +269,17 @@ class Copy {
 			let commit = repo.head ?? "";
 			const sent: CommitRow[] = [];
 			for (const row of stored) {
-				const own = commits.some((c) => c.operationId === operation(repo, row.version));
-				const id = ids.get(operation(repo, row.version));
+				const own = commits.some((c) => c.operationId === operationId(repo, row.version));
+				const id = ids.get(operationId(repo, row.version));
 				if (own && !id) break;
 				commit = id ?? commit;
 				sent.push({ ...row, commit });
 			}
 			await this.record(repo, sent, prepared.head);
 		}
-		const timeout = AbortSignal.timeout(PUSH_MS);
-		const outcome = await pushPrepared(prepared, {
-			transport: createSmartHttpTransport({
-				now: this.now,
-				...(this.options.fetch ? { fetch: this.options.fetch } : {}),
-			}),
-			credential: await issueToken(this.binding, created.name, "write", WRITE_TTL_SECONDS),
-			remote: this.remote,
-			signal: this.options.signal
-				? AbortSignal.any([this.options.signal, timeout])
-				: timeout,
+		const outcome = await push(await pushCredential(this.binding, prepared), this.remote, prepared, PUSH_MS, {
+			...this.options,
+			now: this.now,
 		});
 		switch (outcome.kind) {
 			case "committed":
@@ -373,11 +342,11 @@ class Copy {
 	}
 	/** One commit for each version whose text differs from the version before it. */
 	private async requests(repo: Repository, rows: VersionRow[]) {
-		const { salt } =
-			(await this.db
-				.prepare("SELECT salt FROM tp_git_settings")
-				.first<{ salt: string }>()) ?? { salt: "" };
-		const images = await this.images(rows);
+		const salt = await installationSalt(this.db);
+		const images = await imageHashes(
+			this.env,
+			rows.flatMap((row) => JSON.parse(row.assets) as string[]),
+		);
 		const commits: CommitRequest[] = [];
 		const frozen: Omit<CommitRow, "commit">[] = [];
 		let previous = rows.find(({ version }) => version === repo.copied) ?? null;
@@ -391,46 +360,14 @@ class Copy {
 				continue;
 			}
 			previous = row;
-			const wanted = [...new Set(JSON.parse(row.assets) as string[])];
-			const text = commitText(row);
-			const trailers: CommitTrailer[] = row.trailers
-				? JSON.parse(row.trailers)
-				: commitTrailers({
-						version: row.version,
-						kind: row.agent ? "agent" : "save",
-						auto: text.auto,
-						body: row.body,
-						lostImages: wanted.filter((id) => !images.has(id)),
-					});
-			const lost = new Set(
-				trailers.filter(({ key }) => key === trailer.lostImage).map(({ value }) => value),
-			);
-			const message = row.message ?? text.message;
-			const manifest = await snapshotManifest(
-				row,
-				wanted.flatMap((id) => (lost.has(id) ? [] : (images.get(id) ?? []))),
-			);
-			const article = new TextEncoder().encode(renderArticle(row));
-			const signature = {
-				name: "Team Posts member",
-				email: await memberAddress(salt, this.post, row.actor),
-				timestamp: row.recorded,
-				timezone: "+0000" as const,
-			};
-			commits.push({
-				operationId: operation(repo, row.version),
-				content: { kind: "full", manifest, files: { read: async () => article } },
-				author: signature,
-				committer: signature,
-				message,
-				trailers,
+			const { request, frozen: stored } = await versionCommit(row, {
+				salt,
+				post: this.post,
+				repository: repo,
+				images,
 			});
-			frozen.push({
-				version: row.version,
-				digest: manifest.files[0].sha256,
-				message,
-				trailers: canonicalJson(trailers.map(({ key, value }) => ({ key, value }))),
-			});
+			commits.push(request);
+			frozen.push({ version: row.version, ...stored });
 		}
 		return { commits, frozen };
 	}
@@ -441,36 +378,6 @@ class Copy {
 			version,
 		).first<Pick<CommitRow, "digest" | "message" | "trailers">>();
 	}
-	/** Size and checksum of the images in `rows`. An image whose file is gone is left out. */
-	private async images(rows: VersionRow[]) {
-		const ids = [...new Set(rows.flatMap((row) => JSON.parse(row.assets) as string[]))];
-		const found = new Map<string, AssetHash>();
-		if (!ids.length) return found;
-		const { results } = await this.sql(
-			`SELECT a.id,a.bytes,h.sha256 FROM tp_assets a LEFT JOIN tp_asset_hashes h ON h.asset=a.id
- WHERE a.id IN (SELECT value FROM json_each(?))`,
-			JSON.stringify(ids),
-		).all<{ id: string; bytes: number; sha256: string | null }>();
-		for (const { id, bytes, sha256 } of results) {
-			let checksum = sha256;
-			if (!checksum) {
-				// A picture is written once under a new id, so its file is still the one that was used.
-				const object = await (this.env.MEDIA as unknown as AssetBucket).get("articles/" + id);
-				if (!object) continue;
-				const data = new Uint8Array(await object.arrayBuffer());
-				if (data.byteLength !== bytes) continue;
-				checksum = await sha256Hex(data);
-				await this.sql(
-					"INSERT INTO tp_asset_hashes(asset,sha256) VALUES(?,?) ON CONFLICT(asset) DO NOTHING",
-					id,
-					checksum,
-				).run();
-			}
-			found.set(id, { id, bytes, sha256: checksum });
-		}
-		return found;
-	}
-
 	/** Reads the next copied versions back and compares them with the database. */
 	private async check(repo: Repository) {
 		const { results } = await this.sql(
@@ -481,13 +388,7 @@ class Copy {
 			repo.checked,
 			repo.copied,
 		).all<Fields & { version: number; commit_oid: string; digest: string; trailers: string }>();
-		const repository: RepositoryIdentity = {
-			namespace: this.namespace,
-			name: repositoryName(repo.repository_key, repo.generation),
-			generation: repo.generation,
-			remote: "",
-			branch: "main",
-		};
+		const repository = repositoryOf(this.namespace, repo);
 		const verdicts: { version: number; same: boolean }[] = [];
 		let last: { commit: string; fields: Fields | null } | undefined;
 		for (const row of results) {
@@ -532,9 +433,6 @@ class Copy {
 		);
 	}
 }
-const operation = (repo: Repository, version: number) =>
-	`tp:${repo.repository_key}:${repo.generation}:${version}`;
-
 export interface CopyReport {
 	/** Posts that this run worked on. */
 	posts: number;
@@ -556,6 +454,7 @@ export async function deliverGitHistory(
 	await deleteRepositories(env).catch((error) =>
 		report("deleted Git repositories", error),
 	);
+	await settleAll(env, options);
 	const now = options.now ?? (() => Date.now());
 	const started = Date.now();
 	const over = () =>
@@ -600,14 +499,6 @@ async function editableRepository(env: GitHistoryBindings, me: Identity, post: s
 	return env.DB.prepare(editable)
 		.bind(post, me.id)
 		.first<{ repository_key: string; generation: number; head: string | null }>();
-}
-
-interface AssetObject {
-	body: ReadableStream<Uint8Array>;
-	arrayBuffer(): Promise<ArrayBuffer>;
-}
-interface AssetBucket {
-	get(key: string): Promise<AssetObject | null>;
 }
 
 /** Streams a ZIP of one copied version, with the bytes of its images from storage. */
@@ -709,7 +600,8 @@ interface WaitUntil {
 }
 async function outstanding(env: GitHistoryBindings, now: number) {
 	return !!(await env.DB.prepare(
-		`SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR EXISTS(SELECT 1 ${due})`,
+		`SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR EXISTS(SELECT 1 ${due})
+ OR EXISTS(${abandoned})`,
 	)
 		.bind(now)
 		.first());
@@ -733,7 +625,7 @@ export function afterGitWrites(
 	const viewing =
 		request.method === "GET" &&
 		response.status === 200 &&
-		["history", "team"].includes(new URL(request.url).searchParams.get("view") ?? "");
+		["history", "team", "write"].includes(new URL(request.url).searchParams.get("view") ?? "");
 	if (wrote || viewing)
 		ctx.waitUntil(
 			// Whatever fails is still in the database for the next run.

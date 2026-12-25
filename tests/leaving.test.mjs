@@ -43,7 +43,7 @@ const tables = {
 	tp_companions: "id",
 	tp_connections: "gone",
 	tp_draft_requests: "gone",
-	tp_drafts: "id",
+	tp_drafts: "gone",
 	tp_editor_changes: "id",
 	tp_editors: "gone",
 	tp_erasing: "none",
@@ -58,6 +58,7 @@ const tables = {
 	tp_migrations: "none",
 	tp_notification_policy: "none",
 	tp_outbox: "none",
+	tp_pending: "id",
 	tp_posts: "id",
 	tp_public_log: "id",
 	tp_public_site: "none",
@@ -152,11 +153,12 @@ async function setup(t) {
 		await lifecycle.checkpoint(id, { head, revision, name: "Saved", notes: "", key: key() });
 	};
 	const publish = async (id) => {
-		const { head, revision } = await lifecycle.draft(id);
-		await lifecycle.publish(id, { head, revision, key: key() });
+		const { head } = await lifecycle.draft(id);
+		await lifecycle.publish(id, { head, key: key() });
 	};
 	// Published, then changed without publishing: one version and one draft more.
 	posts.solo = await write(undefined, "Alone at sea", `![Sea](asset:${pictures.used})`);
+	await save(posts.solo);
 	await publish(posts.solo);
 	await write(posts.solo, "Alone at sea", "Not published yet");
 	await save(posts.solo);
@@ -170,6 +172,7 @@ async function setup(t) {
 	const { sharing } = await mine.editors(posts.shared);
 	await mine.share(posts.shared, ids.editor, true, sharing);
 	// As it was noted before migration 0017.
+	await run("UPDATE tp_repositories SET switched=0 WHERE post=?", posts.shared);
 	await run("INSERT INTO tp_sharing VALUES(?,1,?,?,1)", posts.shared, me, ids.editor);
 	// Somebody else's post that uses one of my pictures.
 	const kits = memberArticles(env, request("admin"));
@@ -178,6 +181,19 @@ async function setup(t) {
 	await write(posts.harbour, "A fold through the harbour", `![Lent](asset:${pictures.lent})`);
 	await save(posts.harbour);
 	await write(posts.harbour, "A fold through the harbour", `![New](asset:${pictures.autosaved})`);
+	// A Save of that post that hasn't ended. Somebody else works on it.
+	await run(
+		`INSERT INTO tp_pending(post,operation,kind,member,client,request_key,digest,version,live,recorded,title,summary,topic,body,
+ assets,name,notes,leased) SELECT id,'o1','save',?,'','k1','',head+1,0,1,'T','','','B','[]','','',9e15 FROM tp_posts WHERE id=?`,
+		me,
+		posts.harbour,
+	);
+	// As it was noted before release 0.19.
+	await run(
+		"INSERT INTO tp_saves(post,revision,actor,title,summary,topic,body,started,recorded) VALUES(?,1,?,'T','','','B',1,1)",
+		posts.harbour,
+		me,
+	);
 	const companion = (await media.list()).companions[0].id;
 	pictures.agent = await upload("Pico", companion);
 	await run("INSERT INTO tp_companions VALUES('idle',?,'Idle helper',NULL,1)", me);
@@ -197,10 +213,12 @@ async function setup(t) {
 		);
 		// The app copies posts on its own; `retry` keeps it away from these two.
 		await run(
-			`INSERT INTO tp_repositories(post,repository_key,generation,copied,head,checked,retry) VALUES(?,?,2,1,'${"a".repeat(40)}',1,9e15)`,
+			`INSERT INTO tp_repositories(post,repository_key,generation,copied,head,checked,retry) VALUES(?,?,2,1,'${"a".repeat(40)}',1,9e15)
+ ON CONFLICT(post) DO UPDATE SET repository_key=excluded.repository_key,generation=2,copied=1,head=excluded.head,checked=1,retry=9e15,switched=0`,
 			id,
 			repository,
 		);
+		await run("DELETE FROM tp_commits WHERE post=?", id);
 		await run(
 			`INSERT INTO tp_commits VALUES(?,1,'${"a".repeat(40)}','${"0".repeat(64)}','Add','[]',1)`,
 			id,
@@ -342,7 +360,7 @@ for (const choice of ["keep", "delete"])
 		const files = await s.stored();
 		assert.deepEqual(
 			files,
-			[s.image, pictures.lent, pictures.autosaved, ...(kept ? [pictures.used, pictures.agent] : [])].sort(),
+			[s.image, pictures.lent, ...(kept ? [pictures.used, pictures.agent] : [])].sort(),
 		);
 		assert.deepEqual(
 			(await db.prepare("SELECT id FROM tp_assets ORDER BY id").all()).results.map(({ id }) => id),
@@ -556,7 +574,7 @@ test("a second click and an interrupted deletion both end well", async (t) => {
 	assert.ok((await s.stored()).includes(s.pictures.unused));
 	// Pictures are out of reach at once, and gone when somebody opens the account page.
 	await s.read("/account", "editor");
-	assert.deepEqual(await s.stored(), [s.image, s.pictures.lent, s.pictures.autosaved].sort());
+	assert.deepEqual(await s.stored(), [s.image, s.pictures.lent].sort());
 
 	const again = await s.goodbye({ posts: "delete" });
 	assert.equal(again.status, 303);

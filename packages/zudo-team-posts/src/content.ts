@@ -73,7 +73,15 @@ export class ArticleError extends Error {
 			| "stale"
 			| "replay"
 			| "in-use"
-			| "codec",
+			| "codec"
+			/** Artifacts isn't set up, so nothing can be saved. */
+			| "setup"
+			/** The Save didn't happen. Trying again is safe. */
+			| "unsaved"
+			/** Nobody knows yet whether the Save happened. The same request finds out. */
+			| "checking"
+			/** Git holds versions that the database doesn't know. */
+			| "stopped",
 		message: string = code,
 	) {
 		super(message);

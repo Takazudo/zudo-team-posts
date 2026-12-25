@@ -59,15 +59,15 @@ try {
 		await page.waitForSelector(".cm-content");
 	}
 	const synced = (p) =>
-		p.waitForSelector('header [data-sync-status][data-state="synced"]', {
+		p.waitForSelector('#backup[data-state="synced"]', {
 			timeout: 8000,
 		});
 	const syncState = (p) =>
-		p.locator("header [data-sync-status]").getAttribute("data-state");
+		p.locator("#backup").getAttribute("data-state");
 	async function record(p) {
 		await p.evaluate(() => {
 			window.syncStates = [];
-			const node = document.querySelector("header [data-sync-status]");
+			const node = document.querySelector("#backup");
 			new MutationObserver(() => {
 				if (window.syncStates.at(-1) !== node.dataset.state)
 					window.syncStates.push(node.dataset.state);
@@ -135,6 +135,13 @@ try {
 		p.screenshot({ path: "dist/writing/" + name + ".png" });
 	const notice = (p, part) =>
 		p.locator("#notice").filter({ hasText: part }).waitFor();
+	const message = (p, part) =>
+		p.locator("#messages .toast").filter({ hasText: part }).waitFor();
+	const off = (locator) => locator.getAttribute("aria-disabled").then((v) => v === "true");
+	const menu = async (p, item) => {
+		await p.click("#more");
+		await p.click(`[data-command=${item}]`);
+	};
 	const env = await mf.getBindings();
 	const api = memberArticles(
 		env,
@@ -283,7 +290,7 @@ try {
 	await page.keyboard.insertText("A\nbody\nZ");
 	assert.equal(await syncState(page), "saving");
 	await page
-		.locator('header [data-sync-status][data-state="local"]')
+		.locator('#backup[data-state="local"]')
 		.waitFor();
 	assert.match(page.url(), /[?&]draft=new-[0-9a-f-]{36}$/);
 	await shot(page, "saved-locally");
@@ -293,9 +300,9 @@ try {
 	assert.equal(await body.innerText(), "A\nbody\nZ");
 	await page.locator("#notice").filter({ hasText: "Recovered" }).waitFor();
 	await record(page);
-	await page.click("header [data-sync-status]");
+	await page.click("#backup");
 	await page.selectOption("#sync-delay", "1");
-	await page.getByRole("button", { name: "Sync now" }).click();
+	await page.getByRole("button", { name: "Back up now" }).click();
 	await synced(page);
 	await page.keyboard.press("Escape");
 	const id = idOf(page);
@@ -321,7 +328,7 @@ try {
 	await body.click();
 	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText("!");
-	await page.locator('header [data-sync-status][data-state="saving"]').waitFor({ state: "attached" });
+	await page.locator('#backup[data-state="saving"]').waitFor({ state: "attached" });
 	await synced(page);
 	assert.deepEqual(await page.evaluate(() => window.syncStates), [
 		"saving",
@@ -330,21 +337,36 @@ try {
 		"synced",
 	].filter((_, i, all) => i < all.length));
 
-	// Checkpoints by button, keyboard shortcut and Vim :w. Autosaves stay grouped.
+	// One press saves: by button, keyboard shortcut and Vim :w. A comment is optional.
+	assert.ok(await off(page.locator("#publish")), "save first");
+	const saveSize = await page.locator("#save").boundingBox();
 	await page.click("#save");
-	await page.fill("#checkpoint-name", "First outline");
-	await page.fill("#checkpoint-notes", "Private reasoning for co-editors");
-	await shot(page, "checkpoint-dialog");
-	await page.focus("#checkpoint-name");
+	await message(page, "Saved as version 1");
+	assert.deepEqual(await page.locator("#save").boundingBox(), saveSize);
+	assert.ok(await off(page.locator("#save")));
+	assert.ok(!(await off(page.locator("#publish"))));
+	assert.equal(await page.locator("#choices[open]").count(), 0, "no dialog");
+	await shot(page, "saved");
+	await page.getByRole("button", { name: "Add comment" }).click();
+	await page.fill("#comment-form input", "First outline");
+	await shot(page, "comment");
 	await page.keyboard.press("Enter");
-	await notice(page, "Checkpoint saved · First outline · v1");
+	await message(page, "Comment added");
+	assert.equal(
+		await db.prepare("SELECT count(*) n FROM tp_saves WHERE post=?").bind(id).first("n"),
+		0,
+		"the autosaves are gone once they are saved",
+	);
 	await body.click();
+	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText("?");
-	await synced(page);
 	await page.keyboard.press("Control+s");
-	await page.fill("#checkpoint-name", "Shortcut");
-	await page.getByRole("button", { name: "Save checkpoint" }).click();
-	await notice(page, "· v2");
+	await message(page, "Saved as version 2");
+	await page.keyboard.insertText("+");
+	await menu(page, "comment");
+	await page.fill("#comment-form input", "Shortcut");
+	await page.keyboard.press("Enter");
+	await message(page, "Saved as version 3");
 	await page.click("#editor-settings");
 	await page.check("#pref-vim");
 	await page.click("#back-to-editor");
@@ -354,28 +376,114 @@ try {
 	await page.keyboard.press("Escape");
 	await page.keyboard.type(":w");
 	await page.keyboard.press("Enter");
-	await page.locator("#checkpoint-name").waitFor();
-	await page.fill("#checkpoint-name", "From Vim");
-	await page.keyboard.press("Enter");
-	await notice(page, "· v3");
+	await message(page, "Saved as version 4");
 	await page.click("#editor-settings");
 	await page.uncheck("#pref-vim");
 	await page.click("#back-to-editor");
-	const checkpoints = await db
+	const names = await db
 		.prepare(
-			"SELECT c.name,c.notes FROM tp_checkpoints c JOIN tp_versions v ON v.seq=c.revision WHERE v.post=? ORDER BY v.version",
+			"SELECT c.name FROM tp_versions v LEFT JOIN tp_checkpoints c ON v.seq=c.revision WHERE v.post=? ORDER BY v.version",
 		)
 		.bind(id)
 		.all();
 	assert.deepEqual(
-		checkpoints.results.map((r) => r.name),
-		["First outline", "Shortcut", "From Vim"],
+		names.results.map((r) => r.name ?? ""),
+		["First outline", "", "Shortcut", ""],
 	);
-	assert.equal(checkpoints.results[0].notes, "Private reasoning for co-editors");
-	assert.ok(
-		(await db.prepare("SELECT count(*) n FROM tp_saves WHERE post=?").bind(id).first("n")) <= 5,
-		"autosaves are grouped, not one per keystroke",
+
+	// A slow save turns inside its button, and typing goes on.
+	const places = () =>
+		page
+			.locator(".writer .actions, .writer .actions :is(button,a):visible, #meta, #desk, #title")
+			.evaluateAll((all) =>
+				all.map((e) => {
+					const { x, y, width, height } = e.getBoundingClientRect();
+					return [e.id, x, y, width, height].join();
+				}),
+			);
+	let release;
+	const hold = () => {
+		const held = new Promise((resolve) => (release = resolve));
+		return page.route(
+			"**/?view=write&action=checkpoint**",
+			async (route) => {
+				await held;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+	};
+	const row = async () =>
+		new Set(
+			await page
+				.locator(".writer #more, .writer #save, .writer #publish")
+				.evaluateAll((all) => all.map((e) => {
+					const { y, height } = e.getBoundingClientRect();
+					return Math.round(y + height / 2);
+				})),
+		).size;
+	await hold();
+	await body.click();
+	await page.keyboard.press(docEnd);
+	await page.keyboard.insertText(" slow");
+	const placed = [];
+	for (const width of [390, 1440]) {
+		await page.setViewportSize({ width, height: 850 });
+		placed.push(await places());
+		await shot(page, "row-" + width);
+		assert.equal(
+			await row(),
+			1,
+			"one row at " + width + ": " + (await places()).join(" "),
+		);
+	}
+	await page.keyboard.press("Control+s");
+	await page.locator('#save[aria-busy="true"]').waitFor();
+	for (const [i, width] of [390, 1440].entries()) {
+		await page.setViewportSize({ width, height: 850 });
+		assert.deepEqual(await places(), placed[i], "nothing moves while saving at " + width);
+		await shot(page, "saving-" + width);
+	}
+	await page.keyboard.insertText(" typed");
+	release();
+	await message(page, "Saved as version 5");
+	assert.ok(!(await off(page.locator("#save"))), "what was typed meanwhile is still unsaved");
+	await synced(page);
+	assert.match((await draftRow(id)).body, / slow typed$/);
+	assert.match(
+		await db.prepare("SELECT body FROM tp_versions WHERE post=? AND version=5").bind(id).first("body"),
+		/ slow$/,
 	);
+
+	// A lost answer: the same request finds the version that it made.
+	await page.route("**/?view=write&action=checkpoint**", async (route) => {
+		assert.equal((await route.fetch()).status(), 200);
+		await route.abort();
+	}, { times: 1 });
+	await page.keyboard.press("Control+s");
+	await message(page, "Saved as version 6");
+	assert.equal(
+		await db.prepare("SELECT max(version) n FROM tp_versions WHERE post=?").bind(id).first("n"),
+		6,
+	);
+
+	// Discard, and the way back.
+	const kept = await body.innerText();
+	await page.keyboard.insertText(" mistake");
+	await synced(page);
+	await menu(page, "discard");
+	await message(page, "Autosaved changes discarded");
+	assert.equal(await body.innerText(), kept);
+	assert.ok(await off(page.locator("#save")));
+	await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+	assert.equal(await body.innerText(), kept + " mistake");
+	await synced(page);
+	await page.reload();
+	await message(page, "Your unsaved changes are back");
+	assert.equal(await body.innerText(), kept + " mistake");
+	await page.getByRole("button", { name: "Discard", exact: true }).click();
+	await message(page, "Autosaved changes discarded");
+	await synced(page);
 
 	// Publish, Update only when the content differs, Move to draft and republish.
 	await db
@@ -389,31 +497,37 @@ try {
 			.bind(postID)
 			.first("n");
 	await page.click("#publish");
-	await page.getByText("Uses the latest checkpoint").waitFor();
-	await shot(page, "publish-dialog");
-	await page.getByRole("button", { name: "Publish post" }).click();
-	await notice(page, "Published to team");
+	await message(page, "Post published");
 	assert.equal(await page.locator("#publish").textContent(), "Update");
-	assert.ok(await page.locator("#publish").isDisabled());
+	assert.ok(await off(page.locator("#publish")));
 	assert.ok(await page.locator("#pending-edits").isHidden());
 	assert.equal((await api.read(id)).title, "Writing together · 共同編集");
 	assert.equal(await outbox(id), 1);
 	await page.fill("#summary", "A new summary");
 	assert.ok(await page.locator("#pending-edits").isVisible());
-	assert.ok(await page.locator("#publish").isEnabled());
+	assert.equal(await page.locator("#pending-edits").textContent(), "Unsaved changes");
+	assert.ok(await off(page.locator("#publish")), "save first");
 	await page.fill("#summary", "");
-	assert.ok(await page.locator("#publish").isDisabled(), "equal again");
+	assert.ok(await page.locator("#pending-edits").isHidden(), "equal again");
 	await page.fill("#topic", "Design");
 	await synced(page);
-	await shot(page, "unpublished-changes");
+	await shot(page, "unsaved-changes");
+	assert.equal(
+		await page.locator("#pending-edits").getAttribute("href"),
+		"/?view=history&id=" + id + "&mode=changes",
+	);
+	await page.locator("#publish").click({ force: true });
+	assert.equal((await api.read(id)).topic, "", "nothing unsaved is published");
+	await page.click("#save");
+	await message(page, "Your team still sees version 6 until you update.");
+	assert.equal(await page.locator("#pending-edits").textContent(), "Not updated yet");
 	assert.equal(
 		await page.locator("#pending-edits").getAttribute("href"),
 		"/?view=history&id=" + id + "&compare=published",
 	);
+	await shot(page, "not-updated");
 	await page.click("#publish");
-	await page.getByText("This will also create one checkpoint").waitFor();
-	await page.getByRole("button", { name: "Update post" }).click();
-	await notice(page, "Updated for team");
+	await message(page, "Post updated");
 	assert.equal((await api.read(id)).topic, "Design");
 	await page.click("#state");
 	await shot(page, "status-menu");
@@ -428,8 +542,7 @@ try {
 	});
 	assert.equal(reading.status, 404);
 	await page.click("#publish");
-	await page.getByRole("button", { name: "Publish post" }).click();
-	await notice(page, "Published to team");
+	await message(page, "Post published");
 	assert.equal(idOf(page), id);
 	assert.equal(await outbox(id), 1, "republication sends no second summary");
 
@@ -474,7 +587,7 @@ try {
 	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText("\noffline line");
 	await page
-		.locator('header [data-sync-status][data-state="offline"]')
+		.locator('#backup[data-state="offline"]')
 		.waitFor({ timeout: 8000 });
 	await shot(page, "offline");
 	await page.context().setOffline(false);
@@ -492,7 +605,7 @@ try {
 	);
 	await page.keyboard.insertText(" after");
 	await page
-		.locator('header [data-sync-status][data-state="error"]')
+		.locator('#backup[data-state="error"]')
 		.waitFor({ timeout: 8000 });
 	await synced(page);
 	assert.equal((await draftRow(id)).revision, before + 1, "one write for a replay");
@@ -532,12 +645,12 @@ try {
 	await page.getByLabel("Resolve title").waitFor();
 	await shot(page, "conflict");
 	await page.getByLabel("Resolve title").selectOption("mine");
-	await page.getByText("Apply to my draft").click();
+	await page.getByText("Use this text").click();
 	await synced(page);
 	assert.equal((await draftRow(id)).title, "Page title");
 	await tab.close();
 
-	// A version recorded elsewhere while the draft has edits is merged before a checkpoint.
+	// A version recorded elsewhere while the draft has edits is combined with it by a save.
 	await post(mf, { action: "invite", email: "peer@example.test" }, admin);
 	const peer = (
 		await post(mf, { action: "verify", code: mf.messages.at(-1).code })
@@ -578,42 +691,39 @@ try {
 		{ id: shared.id, key: "agent", expected: 1, publish: false },
 	);
 	await page.click("#save");
-	await page.fill("#checkpoint-name", "After agent");
-	await page.getByRole("button", { name: "Save checkpoint" }).click();
-	await page.getByText("The draft changed").first().waitFor();
-	await synced(page);
+	await message(page, "Combined with version 2. ");
+	await message(page, "Saved as version 3");
 	assert.equal(await page.inputValue("#title"), "Agent title");
 	assert.equal(await body.innerText(), "X\nA\nbody!\nZ");
-	await page.getByRole("button", { name: "Save checkpoint" }).click();
-	await notice(page, "Checkpoint saved · After agent");
 	await page.click("#undo");
 	await page.waitForFunction(() =>
 		document.querySelector("#mount .cm-content").innerText.includes("body\nZ"),
 	);
 	await page.click("#redo");
 
-	// A draft whose base was never a version merges from blank text, not version 0.
+	// Both changed the same line: the member chooses, and then it is saved.
+	await page.fill("#title", "Mine");
+	await synced(page);
+	await agent.save(
+		{ body: "X\nA\nbody!\nZ", title: "Theirs" },
+		{ id: shared.id, key: "agent-2", expected: 3, publish: false },
+	);
+	await page.click("#save");
+	await page.getByLabel("Resolve title").selectOption("mine");
+	await page.getByText("Use this text").click();
+	await message(page, "Saved as version 5");
+	assert.equal(await page.inputValue("#title"), "Mine");
+
+	// A new post that was never saved can go away completely.
 	const lone = await open(admin, endpoint);
 	await delay(lone, 1);
 	await lone.fill("#title", "Lone draft");
 	await synced(lone);
 	const loneId = idOf(lone);
-	await lone.click("#save");
-	await lone.fill("#checkpoint-name", "First");
-	await lone.getByRole("button", { name: "Save checkpoint" }).click();
-	await notice(lone, "Checkpoint saved · First");
-	await db
-		.prepare("UPDATE tp_drafts SET base=0 WHERE post=?")
-		.bind(loneId)
-		.run();
-	await lone.reload();
-	await lone.waitForSelector(".cm-content");
-	for (let i = 0; (await draftRow(loneId)).base !== 1; i++) {
-		assert.ok(i < 80, "the draft rebased onto version 1");
-		await new Promise((resolve) => setTimeout(resolve, 100));
-	}
-	await synced(lone);
-	assert.equal(await lone.inputValue("#title"), "Lone draft");
+	await menu(lone, "discard");
+	await lone.getByRole("button", { name: "Delete draft" }).click();
+	await lone.waitForURL("**/?view=drafts");
+	assert.equal(await draftRow(loneId), null);
 	await lone.context().close();
 
 	// A co-editor revoked mid-session keeps their edits on the device.
@@ -631,10 +741,10 @@ try {
 		admin,
 	);
 	await peerPage
-		.locator('header [data-sync-status][data-state="error"]')
+		.locator('#backup[data-state="error"]')
 		.waitFor({ timeout: 8000 });
 	assert.match(
-		await peerPage.locator("header [data-sync-status]").getAttribute("title"),
+		await peerPage.locator("#backup").getAttribute("title"),
 		/Access lost/,
 	);
 	assert.equal(await peerPage.inputValue("#summary"), "Unsynced peer summary");
@@ -718,8 +828,13 @@ try {
 
 	// Escape leaves expanded mode only when no dialog is open.
 	await page.click("#zoom");
+	await body.click();
+	await page.keyboard.press(docEnd);
+	await page.keyboard.insertText(" expanded");
 	await page.click("#quick");
-	await page.locator("#checkpoint-name").waitFor();
+	await message(page, "Saved as version");
+	await shot(page, "saved-maximized");
+	await page.click("#assets");
 	await page.keyboard.press("Escape");
 	assert.ok(await page.locator("#desk.maximized").isVisible());
 	await page.keyboard.press("Escape");
@@ -794,7 +909,7 @@ try {
 	await shot(touch, "narrow-write");
 	await touch.context().close();
 	console.log(
-		"Passed autosave states, recovery, checkpoints, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
+		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
 	);
 	assert.deepEqual(errors, []);
 } finally {

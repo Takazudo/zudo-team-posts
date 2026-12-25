@@ -49,6 +49,8 @@ try {
 				fullPage: false,
 			});
 	};
+	const typed = async (page) =>
+		(await page.locator("#mount .cm-line").allTextContents()).join("\n");
 	const visible = (page, selector) =>
 		page.locator(selector).first().isVisible();
 
@@ -62,10 +64,10 @@ try {
 			.locator(".rail-scroll .event-title")
 			.allTextContents();
 		assert.deepEqual(titles, [
-			"Working draft",
+			"Unsaved changes",
 			"Add print schedule",
 			"Move the fold east",
-			"Published to team",
+			"Edited the title or summary and 2 sections",
 			"Test the second proof",
 			"Add the first map proof",
 		]);
@@ -73,21 +75,12 @@ try {
 			.locator(".rail-scroll .date-label")
 			.allTextContents();
 		assert.deepEqual(dates.slice(0, 2), ["Today", "Yesterday"]);
+		const live = page.locator(".event", { has: page.locator(".live") });
+		assert.equal(await live.count(), 1);
+		assert.match(await live.textContent(), /Version 3/);
 		assert.match(
 			await page.locator(".snapshot .audience").innerText(),
-			/^Design\s+Only you and co-editors$/,
-		);
-		assert.equal(
-			await page.locator(".event.head .current").textContent(),
-			"Current",
-		);
-		assert.equal(
-			await page.locator(".event.publish .live").textContent(),
-			"Published",
-		);
-		assert.match(
-			await page.locator(".reveal").textContent(),
-			/Show \d+ autosaves/,
+			/^Design\s+Only you$/,
 		);
 		assert.match(
 			await page.locator("#historyPane .snapshot").textContent(),
@@ -95,13 +88,16 @@ try {
 		);
 		// The permission change that shared the post stays out of the timeline.
 		assert.equal(await page.locator(".rail-scroll .event").count(), 6);
-		await page.click("text=All saves");
-		assert.ok((await page.locator(".rail-scroll .event.save").count()) >= 3);
-		assert.equal(await page.locator(".reveal").count(), 0);
-		await page.click(".event:has-text('Published to team') .point");
+		assert.match(
+			await page.locator(".event.is-unsaved .num").textContent(),
+			/\+1.*−1/,
+		);
+		await page.click(".event:has(.live) .point");
 		await page.click(".switch >> text=Changes");
+		await page.selectOption("#history-compare", "draft");
+		await page.click(".comparehead button");
 		const legend = await page.locator(".legend").textContent();
-		assert.match(legend, /Published to team.*Working draft/);
+		assert.match(legend, /Edited the title or summary and 2 sections.*Unsaved changes/);
 		assert.ok((await page.locator(".dline.add").count()) > 0);
 		assert.ok((await page.locator(".dline.del").count()) > 0);
 		assert.match(
@@ -116,13 +112,13 @@ try {
 		await page.click(".comparehead button");
 		assert.match(
 			await page.locator(".legend").textContent(),
-			/Test the second proof.*Published to team/,
+			/Test the second proof.*Edited the title or summary/,
 		);
 		assert.match(page.url(), /mode=changes/);
 		await context.close();
 	}
 
-	// Unpublished changes link compares the draft with the published version.
+	// The "Not updated yet" link compares the newest version with the published one.
 	{
 		const { page, context } = await open(
 			f.cookies.coeditor,
@@ -130,9 +126,17 @@ try {
 		);
 		assert.match(
 			await page.locator(".legend").textContent(),
-			/Published to team.*Working draft/,
+			/Edited the title or summary and 2 sections.*Add print schedule/,
 		);
 		await shot(page, "changes-1280");
+		await context.close();
+	}
+
+	// Nobody sees what somebody else hasn't saved.
+	{
+		const { page, context } = await open(f.cookies.coeditor);
+		assert.equal(await page.locator(".event.is-unsaved").count(), 0);
+		assert.doesNotMatch(await page.content(), /折り目/);
 		await context.close();
 	}
 
@@ -177,7 +181,7 @@ try {
 			assert.equal(await visible(page, "#historyPane"), false);
 			await shot(page, "history-list-" + width);
 			await page.click(".event:has-text('Move the fold east') .point");
-			await page.waitForURL(/at=v5/);
+			await page.waitForURL(/at=v4/);
 			await page.locator("#historyPane").waitFor({ state: "visible" });
 			assert.match(
 				await page.locator(".mobileVer strong").textContent(),
@@ -191,7 +195,7 @@ try {
 	{
 		const { page, context } = await open(
 			f.cookies.admin,
-			"&layout=rows&at=v5",
+			"&layout=rows&at=v4",
 			{ scheme: "dark" },
 		);
 		assert.equal(await page.locator("#inline").count(), 1);
@@ -206,88 +210,72 @@ try {
 		await context.close();
 	}
 
-	// Restore requires confirmation, appends a draft state and leaves publication alone.
+	// Restore puts a version in the editor. Nothing is saved, and there is a way back.
 	{
 		const before = await f.kit.draft(f.id);
 		const { page, context } = await open(f.cookies.admin);
 		await page.click(".event:has-text('Test the second proof') .point");
-		await page.waitForURL(/at=v3/);
+		await page.waitForURL(/at=v2/);
 		await page.locator(".checkpoint-note").waitFor();
 		assert.match(
 			await page.locator(".checkpoint-note").textContent(),
 			/still hides the ferry stop/,
 		);
 		await page.click(".hist-cta");
-		await page.waitForURL(/confirm=restore/);
-		await page.locator(".history-dialog").waitFor({ state: "visible" });
-		await shot(page, "restore-confirm");
-		assert.equal((await f.kit.draft(f.id)).revision, before.revision);
-		await page.click(".history-dialog button[type=submit]");
-		await page.waitForURL(/notice=restored/);
-		assert.match(
-			await page.locator(".history-notice").textContent(),
-			/Restored/,
-		);
+		await page.waitForSelector(".cm-content");
+		await page.locator(".toast", { hasText: "Version 2 is in the editor" }).waitFor();
+		assert.doesNotMatch(page.url(), /restore=/);
+		assert.equal(await typed(page), bodies.second);
+		await shot(page, "restored");
+		await page.locator(".toast").getByRole("button", { name: "Undo" }).click();
+		assert.equal(await typed(page), bodies.working);
+		await page.waitForSelector('#backup[data-state="synced"]');
 		const after = await f.kit.draft(f.id);
-		assert.equal(after.fields.body, bodies.second);
-		assert.equal(after.published, before.published);
+		assert.deepEqual(after.fields, before.fields);
 		assert.equal(after.head, before.head);
-		assert.equal(after.revision, before.revision + 1);
-		await page.click("text=All saves");
-		await page.waitForURL(/filter=all/);
-		await page.locator(".event.save").first().waitFor();
-		const titles = await page
-			.locator(".rail-scroll .event-title")
-			.allTextContents();
-		assert.ok(titles.includes("Restored “Test the second proof”"));
-		// The replaced working draft is kept as an autosave that can be restored again.
-		const saves = (await f.kit.timeline(f.id)).filter((e) => e.kind === "save");
-		const kept = await Promise.all(
-			saves.map((s) => f.kit.snapshotOf(f.id, { save: s.save })),
-		);
-		assert.ok(kept.some((s) => s.body === bodies.working));
+		assert.equal(after.published, before.published);
 		await context.close();
 	}
 
-	// A restore submitted after someone else edited is refused without changes.
+	// Save and a comment from the history page, without JavaScript.
 	{
-		const { page, context } = await open(
-			f.cookies.admin,
-			"&at=v1&confirm=restore",
-		);
-		await f.edit(f.mina, bodies.schedule + "\n\nMina was here.");
-		const edited = await f.kit.draft(f.id);
-		await page.click(".history-dialog button[type=submit]");
-		await page.waitForURL(/notice=stale/);
-		assert.match(
-			await page.locator(".history-notice.warn").textContent(),
-			/changed while you were looking/,
-		);
-		assert.deepEqual(await f.kit.draft(f.id), edited);
-		await context.close();
-	}
-
-	// Checkpoint from the history page with name validation.
-	{
-		const { page, context } = await open(f.cookies.coeditor, "&confirm=save");
-		await page.fill(".history-dialog input[name=name]", "Mina's pass");
-		await page.fill(
-			".history-dialog textarea[name=notes]",
-			"Checked the pier.",
-		);
-		await page.click(".history-dialog button[type=submit]");
+		const { page, context } = await open(f.cookies.admin, "", { js: false });
+		await page.click(".hist-cta button");
 		await page.waitForURL(/notice=saved/);
-		assert.match(await page.locator(".history-notice").textContent(), /saved/);
+		assert.match(await page.locator(".history-notice").textContent(), /Saved/);
+		assert.equal(await page.locator(".event.is-unsaved").count(), 0);
+		const newest = page.locator(".rail-scroll .event").first();
+		assert.match(await newest.textContent(), /Edited “Print schedule”.*Version 6/);
+		await newest.locator(".add-comment").click();
+		await page.fill(".edit-comment input[name=name]", "日本語の一文");
+		await shot(page, "history-comment");
+		await page.click(".edit-comment button");
+		await page.waitForURL(/notice=comment/);
 		assert.equal(
-			await page.locator(".event.head .event-title").textContent(),
-			"Mina's pass",
+			await page.locator(".rail-scroll .event-title").first().textContent(),
+			"日本語の一文",
 		);
-		// Nothing new to save: the action becomes a hint instead of a doomed form.
-		assert.match(
-			await page.locator(".save-hint").textContent(),
-			/No changes since “Mina's pass”/,
-		);
-		assert.equal(await page.locator("a[href*='confirm=save']").count(), 0);
+		await context.close();
+	}
+
+	// With a newer version by somebody else, the editor combines the two first.
+	{
+		await f.edit(f.mina, bodies.working + "\n\nMina was here.");
+		await f.edit(f.kit, "Kit goes first.\n\n" + bodies.working);
+		const state = await f.mina.draft(f.id);
+		await f.mina.checkpoint(f.id, {
+			head: state.head,
+			revision: state.revision,
+			key: crypto.randomUUID(),
+		});
+		const { page, context } = await open(f.cookies.admin);
+		assert.equal(await page.locator(".hist-cta").textContent(), "Combine in the editor");
+		await page.click(".hist-cta");
+		await page.waitForSelector(".cm-content");
+		await page.click("#save");
+		await page.locator(".toast", { hasText: "Saved as version 8" }).waitFor();
+		const saved = await f.kit.draft(f.id);
+		assert.match(saved.headFields.body, /^Kit goes first[\s\S]*Mina was here\.$/);
 		await context.close();
 	}
 
@@ -304,7 +292,7 @@ try {
 				Cookie: f.cookies.admin,
 				"Content-Type": "application/x-www-form-urlencoded",
 			},
-			body: "action=restore&at=v1&revision=0&key=k",
+			body: "action=checkpoint&head=0&revision=0&key=k",
 			redirect: "manual",
 		});
 		assert.equal(foreign.status, 403);
@@ -316,8 +304,8 @@ try {
 				"Content-Type": "application/x-www-form-urlencoded",
 			},
 			body: new URLSearchParams({
-				action: "restore",
-				at: "v1",
+				action: "checkpoint",
+				head: "8",
 				revision: String((await f.kit.draft(f.id)).revision),
 				key: crypto.randomUUID(),
 			}),

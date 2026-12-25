@@ -113,7 +113,7 @@ test("an export has the article and its images, and says which are missing", asy
 	]);
 });
 
-test("the app copies by itself, and plain git clones the result", async (t) => {
+test("the app saves to Git by itself, and plain git clones the result", async (t) => {
 	// The local Artifacts simulator, as in the packaged app.
 	const mf = await worker();
 	t.after(() => mf.dispose());
@@ -130,7 +130,7 @@ test("the app copies by itself, and plain git clones the result", async (t) => {
 	const { id } = await articles.save(fields(texts[0], "港"), { expected: 0, publish: true, key: key() });
 	for (const [i, body] of texts.slice(1).entries())
 		await articles.save(fields(body, "港"), { id, expected: i + 1, publish: false, key: key() });
-	assert.equal((await lifecycle.timeline(id)).filter((e) => e.kind === "checkpoint").length, 3);
+	assert.equal((await lifecycle.timeline(id)).filter((e) => e.kind === "version").length, 3);
 	const team = async () => (await fetch(request("/?view=team", "GET"))).text();
 	const until = Date.now() + 20_000;
 	while ((await copies(env)).verified < 3) {
@@ -138,7 +138,7 @@ test("the app copies by itself, and plain git clones the result", async (t) => {
 		await team();
 		await new Promise((done) => setTimeout(done, 200));
 	}
-	assert.match(await team(), /Every saved version is copied and checked \(3\)\./);
+	assert.match(await team(), /Every saved version is in Git and checked \(3\)\./);
 	assert.deepEqual(mf.blocked, []);
 
 	const access = await (await fetch(request("/git?action=access&id=" + id))).json();
@@ -182,7 +182,7 @@ test("Team settings shows how far the copies are, and tries again", async (t) =>
 		});
 	// This app has no namespace.
 	assert.match(await page(), /Cloudflare Artifacts isn’t set up for this site/);
-	assert.doesNotMatch(await page(s.mina), /Copies in Git/, "for administrators only");
+	assert.doesNotMatch(await page(s.mina), /<h2>Saved versions/, "for administrators only");
 	const id = await s.save(undefined, "Status", "Status");
 	s.remote.inject({ kind: "capacity-account" });
 	await s.copy();

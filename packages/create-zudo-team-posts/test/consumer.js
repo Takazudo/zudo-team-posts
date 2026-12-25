@@ -595,10 +595,20 @@ try {
  ]);
  const team=async()=>(await fetch(new URL("/?view=team",url),{headers:{Accept:"text/html",Cookie:cookie}})).text();
  const until=Date.now()+20000;
- while(!/Every saved version is copied and checked \\(1\\)/.test(await team())){
+ while(!/Every saved version is in Git and checked \\(1\\)/.test(await team())){
   if(Date.now()>until)assert.fail("Not copied in time: "+(await team()).match(/[^>]*saved version[^<]*/));
   await new Promise(done=>setTimeout(done,200));
  }
+ // A new post, saved as the editor does: the answer comes once its commit is there.
+ const write=async(id,data)=>{
+  const response=await fetch(new URL("/?view=write&action="+data.action+"&id="+id,url),{method:"POST",headers:{Origin:url.origin,Cookie:cookie,Accept:"application/json","Content-Type":"application/json","X-Team-Posts-Writer":owner},body:JSON.stringify({key:crypto.randomUUID(),...data})});
+  const text=await response.text();
+  assert.equal(response.status,200,text);
+  return JSON.parse(text);
+ };
+ const {id}=await write("",{action:"sync",revision:0,fields:{title:"T",summary:"",topic:"",body:"B"}});
+ assert.equal((await write(id,{action:"checkpoint",head:0,revision:1,name:"First"})).version,1);
+ assert.deepEqual(await db.prepare("SELECT verified,length(commit_oid) length FROM tp_commits WHERE post=?").bind(id).first(),{verified:1,length:40});
  }finally{await mf.dispose()}
  `,
 	);

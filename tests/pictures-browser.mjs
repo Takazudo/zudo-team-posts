@@ -340,7 +340,7 @@ try {
 
 	// Leaving asks first while a picture is still being prepared.
 	await page.waitForSelector(
-		'header [data-sync-status][data-state="synced"]',
+		'#backup[data-state="synced"]',
 		{ timeout: 20000 },
 	);
 	await page.evaluate(() => {

@@ -73,12 +73,16 @@ test("history diff skips word marks when a long rewrite exceeds the edit limit",
 	assert.ok(diff.lines.every((l) => l.parts.every((p) => !p.mark)));
 });
 
-test("history restore enforces POST, origin, revision and editing rights", async (t) => {
+test("History lists the versions, and only a member with access changes them", async (t) => {
 	const f = await historyFixture();
 	t.after(() => f.mf.dispose());
 	const base = f.url.href + "?view=history&id=" + f.id;
-	const send = (cookie, values, headers = {}) =>
-		fetch(base, {
+	const page = async (query = "", cookie = f.cookies.admin) => {
+		const response = await fetch(base + query, { headers: { Cookie: cookie } });
+		return { status: response.status, html: await response.text() };
+	};
+	const send = async (cookie, values, headers = {}) => {
+		const response = await fetch(base, {
 			method: "POST",
 			headers: {
 				Origin: f.url.origin,
@@ -89,106 +93,51 @@ test("history restore enforces POST, origin, revision and editing rights", async
 			body: new URLSearchParams(values),
 			redirect: "manual",
 		});
-	const before = await f.kit.draft(f.id);
-	const stale = await send(f.cookies.admin, {
-		action: "restore",
-		at: "v1",
-		revision: String(before.revision - 1),
-		key: crypto.randomUUID(),
-	});
-	assert.equal(stale.status, 303);
-	assert.match(stale.headers.get("location"), /notice=stale$/);
-	assert.deepEqual(await f.kit.draft(f.id), before);
-	assert.equal(
-		(
-			await send(
-				f.cookies.admin,
-				{ action: "restore", at: "v1" },
-				{
-					"Content-Type": "text/plain",
-				},
-			)
-		).status,
-		415,
-	);
-	assert.equal(
-		(
-			await send(f.cookies.admin, {
-				action: "restore",
-				at: "draft",
-				revision: String(before.revision),
-				key: crypto.randomUUID(),
-			})
-		).status,
-		400,
-	);
-	const denied = await send(f.cookies.reader, {
-		action: "restore",
-		at: "v1",
-		revision: String(before.revision),
-		key: crypto.randomUUID(),
-	});
-	assert.equal(denied.status, 404);
-	assert.equal(
-		(await fetch(base, { headers: { Cookie: f.cookies.reader } })).status,
-		404,
-	);
-	const missing = await send(f.cookies.admin, {
-		action: "restore",
-		at: "v1",
-		key: crypto.randomUUID(),
-	});
-	assert.equal(missing.status, 303);
-	assert.match(missing.headers.get("location"), /notice=unrestorable$/);
-	const key = crypto.randomUUID();
-	const values = {
-		action: "restore",
-		at: "v1",
-		revision: String(before.revision),
-		key,
+		return [response.status, new URLSearchParams(response.headers.get("location") ?? "").get("notice")];
 	};
-	const done = await send(f.cookies.admin, values);
-	assert.match(done.headers.get("location"), /notice=restored$/);
-	// A lost acknowledgement retried with the same key performs no second restore.
-	const retry = await send(f.cookies.admin, values);
-	assert.match(retry.headers.get("location"), /notice=restored$/);
+	let { html } = await page();
+	const rows = [...html.matchAll(/class="event-title"[^>]*>([^<]+)</g)].map(([, title]) => title);
+	assert.deepEqual(rows, [
+		"Unsaved changes",
+		"Add print schedule",
+		"Move the fold east",
+		"Edited the title or summary and 2 sections",
+		"Test the second proof",
+		"Add the first map proof",
+	]);
+	assert.doesNotMatch(html, /name="action" value="restore"/);
+	assert.match((await page("&at=v1")).html, /view=write[^"]*restore=1/);
+	assert.equal((await page("", f.cookies.reader)).status, 404);
+	// Mina has no unsaved changes, and doesn't see that Kit has.
+	assert.doesNotMatch((await page("", f.cookies.coeditor)).html, /Unsaved changes/);
+
+	const comment = { action: "comment", version: "3", name: "Keep the pier" };
+	assert.deepEqual(await send(f.cookies.reader, comment), [404, null]);
+	assert.equal((await send(f.cookies.admin, comment, { Origin: "https://evil.example.test" }))[0], 403);
+	assert.equal((await send(f.cookies.admin, comment, { "Content-Type": "text/plain" }))[0], 415);
+	assert.deepEqual(await send(f.cookies.coeditor, comment), [303, "comment"]);
+	assert.match((await page()).html, /Keep the pier/);
+	assert.deepEqual(await send(f.cookies.admin, { ...comment, name: "x".repeat(101) }), [303, "invalid"]);
+
+	const { head, revision } = await f.kit.draft(f.id);
+	const save = { action: "checkpoint", head: String(head), revision: String(revision), key: crypto.randomUUID() };
+	assert.deepEqual(await send(f.cookies.admin, { ...save, revision: String(revision - 1) }), [303, "stale"]);
+	assert.deepEqual(await send(f.cookies.admin, save), [303, "saved"]);
+	assert.deepEqual(await send(f.cookies.admin, save), [303, "saved"], "the same request again");
 	const after = await f.kit.draft(f.id);
-	assert.equal(after.revision, before.revision + 1);
-	assert.equal(after.fields.body, bodies.first);
-	assert.equal(after.published, before.published);
-	const page = await (
-		await fetch(base + "&filter=all", { headers: { Cookie: f.cookies.admin } })
-	).text();
-	assert.match(page, /Restored “Add the first map proof”/);
-	// A version recorded outside this draft must be reconciled in the editor before saving.
-	const request = new Request(f.url, {
-		method: "POST",
-		headers: { cookie: f.cookies.admin, origin: f.url.origin },
-	});
-	await memberArticles(f.env, request).save(
+	assert.deepEqual([after.head, after.headFields.body], [head + 1, bodies.working]);
+	({ html } = await page());
+	assert.doesNotMatch(html, /Unsaved changes/);
+
+	// Somebody else saved since: the two texts are combined in the editor.
+	await f.edit(f.kit, "Kit's");
+	await memberArticles(f.env, new Request(f.url, { method: "POST", headers: { cookie: f.cookies.admin, origin: f.url.origin } })).save(
 		{ title: "Elsewhere", summary: "", topic: "Design", body: "External" },
-		{
-			id: f.id,
-			expected: after.head,
-			key: crypto.randomUUID(),
-			publish: false,
-		},
+		{ id: f.id, expected: after.head, key: crypto.randomUUID(), publish: false },
 	);
-	const held = await f.kit.draft(f.id);
-	assert.notEqual(held.base, held.head);
-	const behind = await (
-		await fetch(base, { headers: { Cookie: f.cookies.admin } })
-	).text();
-	assert.match(behind, /Reconcile in editor/);
-	assert.doesNotMatch(behind, /confirm=save/);
-	assert.doesNotMatch(
-		await (
-			await fetch(base + "&confirm=save", {
-				headers: { Cookie: f.cookies.admin },
-			})
-		).text(),
-		/id="save-title"/,
-	);
+	({ html } = await page());
+	assert.match(html, /Combine in the editor/);
+	assert.doesNotMatch(html, /value="checkpoint"/);
 });
 
 test("a version says who can read it now, and only known notices show", async (t) => {
@@ -210,18 +159,18 @@ test("a version says who can read it now, and only known notices show", async (t
 			.trim();
 	};
 	const nobodyElse = "Only you and co-editors";
-	assert.equal(await audience("v4"), "Team only");
-	assert.equal(await audience("v3"), nobodyElse);
-	assert.equal(await audience("draft"), nobodyElse);
+	assert.equal(await audience("v3"), "Team only");
+	assert.equal(await audience("v4"), nobodyElse);
+	assert.equal(await audience("draft"), "Only you");
 	await f.db.prepare("UPDATE tp_public_site SET enabled=1").run();
 	assert.equal(
-		await audience("v4"),
+		await audience("v3"),
 		`<a href="/public/articles/${f.id}">Public</a>`,
 	);
-	assert.equal(await audience("v3"), nobodyElse);
-	assert.equal(await audience("draft"), nobodyElse);
+	assert.equal(await audience("v4"), nobodyElse);
+	assert.equal(await audience("draft"), "Only you");
 
-	assert.match(await read("&notice=saved"), /Checkpoint saved\./);
+	assert.match(await read("&notice=saved"), /Saved\./);
 	for (const notice of ["toString", "constructor", "__proto__", "none"])
 		assert.doesNotMatch(await read("&notice=" + notice), /history-notice/);
 });

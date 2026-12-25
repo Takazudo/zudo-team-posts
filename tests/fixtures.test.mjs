@@ -172,7 +172,7 @@ test("Studio pals fixture covers every role and lifecycle state and seeds once",
 		),
 		1,
 	);
-	assert.equal(await count("SELECT count(*) n FROM tp_checkpoints"), 6);
+	assert.equal(await count("SELECT count(*) n FROM tp_checkpoints"), 3);
 	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 2);
 	assert.equal(await count("SELECT count(*) n FROM tp_stars"), 1);
 	assert.equal(await count("SELECT count(*) n FROM tp_bookmarks"), 1);
@@ -271,6 +271,9 @@ test("revision, publication and public-release triggers", async () => {
 			)
 			.bind(harbour, version, actor)
 			.run();
+	await assert.rejects(insert(3, fixture.ids.admin), /not committed/);
+	// As for a post whose earlier versions are still being copied.
+	await db.prepare("UPDATE tp_repositories SET switched=0 WHERE post=?").bind(harbour).run();
 	await assert.rejects(insert(9, fixture.ids.admin), /stale revision/);
 	await assert.rejects(insert(3, fixture.ids.revoked), /unavailable/);
 	await assert.rejects(

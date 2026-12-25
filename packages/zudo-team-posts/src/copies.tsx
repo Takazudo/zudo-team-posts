@@ -1,7 +1,9 @@
 import type { Bindings } from "./auth.js";
 import { startAgain } from "./githistory.js";
+import { recoverVersions } from "./saving.js";
+import { report } from "./report.js";
 
-/** How far the copies of all versions in Git are. */
+/** How many versions are in Git. */
 export interface Copies {
 	versions: number;
 	copied: number;
@@ -27,7 +29,9 @@ export async function copies({ DB: db }: Bindings): Promise<Copies> {
  * Tries posts with a problem again now. A post gets a new repository when its copies aren't what was
  * saved, or when several tries in a row could not finish. The old repository stays as it is.
  */
-export async function copyAgain({ DB: db }: Bindings) {
+export async function copyAgain(env: Bindings) {
+	const { DB: db } = env;
+	await bringBack(env);
 	const broken = `SELECT post FROM tp_repositories WHERE coalesce(leased,0)<=?1 AND (problem='mismatch'
  OR (problem IS NOT NULL AND attempts>=3 AND (target IS NOT NULL OR checked<copied)))`;
 	const now = Date.now();
@@ -42,7 +46,31 @@ export async function copyAgain({ DB: db }: Bindings) {
 	]);
 }
 
+/** Adds the versions that Git has and the database lost. Without a common version, the post gets a new repository. */
+async function bringBack(env: Bindings) {
+	const { DB: db } = env;
+	const { results } = await db
+		.prepare("SELECT post FROM tp_repositories WHERE problem='diverged' ORDER BY post LIMIT 5")
+		.all<{ post: string }>();
+	for (const { post } of results)
+		try {
+			if ((await recoverVersions(env, post)) !== null) continue;
+			await db.batch([
+				db.prepare("DELETE FROM tp_commits WHERE post=?").bind(post),
+				db
+					.prepare(
+						`UPDATE tp_repositories SET ${startAgain},lease=NULL,leased=NULL WHERE post=? AND problem='diverged'`,
+					)
+					.bind(post),
+			]);
+		} catch (error) {
+			report("versions that only Git has", error);
+		}
+}
+
 const reason: Record<string, string> = {
+	diverged:
+		"Git has versions that the database lost. Saving is stopped until they are back. Choose “Try again”.",
 	mismatch: "The copy differs from the saved text.",
 	"repository-capacity": "The repository is full.",
 	"account-capacity": "The Cloudflare account has no room or operations left.",
@@ -61,15 +89,15 @@ export function CopiesBox({ status, ready }: { status: Copies; ready: boolean })
 			<section class="box" id="copies">
 				<div class="line">
 					<div>
-						<strong>Copies in Git</strong>
+						<strong>Git</strong>
 						<em>
 							{!ready
-								? "Cloudflare Artifacts isn’t set up for this site, so saved versions aren’t copied. They are safe in the database."
+								? "Cloudflare Artifacts isn’t set up for this site, so nothing can be saved."
 								: done
 									? versions
-										? `Every saved version is copied and checked (${number(versions)}).`
+										? `Every saved version is in Git and checked (${number(versions)}).`
 										: "Nothing is saved yet."
-									: `${number(copied)} of ${number(versions)} saved versions are copied, ${number(verified)} are checked. Copying goes on while people use the site.`}
+									: `${number(copied)} of ${number(versions)} saved versions are in Git, ${number(verified)} are checked. The older ones are copied while people use the site.`}
 						</em>
 						{problems.map(({ post, problem }) => (
 							<em key={post}>
@@ -77,7 +105,7 @@ export function CopiesBox({ status, ready }: { status: Copies; ready: boolean })
 							</em>
 						))}
 					</div>
-					{ready && !done && (
+					{ready && (!done || problems.length > 0) && (
 						<button class="outlined" type="submit" form="copy" name="action" value="copy">
 							{problems.length ? "Try again" : "Copy now"}
 						</button>
