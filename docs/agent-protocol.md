@@ -11,9 +11,13 @@ Configure the client on the server. Give each integration a stable unique ID, on
 | any | GET /api/v1/authoring_guide | authoring_guide | Return the writing guide as Markdown |
 | read | GET /api/v1/search?q=build | search | Find published articles by q, topic or cursor. Every word of q must match, in any order |
 | read | GET /api/v1/articles/{id} | fetch | Return the published version |
+| draft | GET /api/v1/articles/{id} | fetch | Return an article that this client created for this member as it was last saved, also before it is published |
+| draft | GET /api/v1/list_drafts | list_drafts | List the articles that this client created for this member and that have saved text nobody published yet, ten at a time |
 | draft | POST /api/v1/create_draft | create_draft | Save a new private draft |
 | draft | POST /api/v1/update | update | Replace the editing head without publishing |
 | publish | POST /api/v1/publish | publish | Explicitly publish new or replacement content |
+
+A client never gets an unpublished article that the member wrote or that another client created, and never what somebody typed and didn't save yet.
 
 Set the server-only AGENT_CLIENTS text binding to a JSON array. The default empty list accepts no clients. A list with a mistake admits no client and makes readiness fail. The log of the Worker, or the local terminal, names the entry and the field. For a generated local preview, put a synthetic example on one line in the ignored .dev.vars file and restart the preview.
 
@@ -60,9 +64,9 @@ For stateless MCP, POST JSON-RPC to `/api/mcp`. Use the negotiated MCP-Protocol-
 
 Send each line separately. Both writes above return the same id and version for the same member and client. A changed body with that key fails. Choose a fresh key for each new operation. Keys accept 1–80 ASCII letters, digits, underscores or hyphens.
 
-On creation, omit agentName for unnamed AI. A name is trimmed, NFC normalized, case sensitive and limited to 48 code points. The first publication links a member-specific companion. Replacements preserve attribution. Include id, expected (the last accepted integer version), key, title and body for an update or existing publication. Include topic and summary to retain them. Keep the returned version because reads only expose published content.
+On creation, omit agentName for unnamed AI. A name is trimmed, NFC normalized, case sensitive and limited to 48 code points. The first publication links a member-specific companion. Replacements preserve attribution. Include id, expected (the last accepted integer version), key, title and body for an update or existing publication. Include topic and summary to retain them. `fetch` returns the text of an article together with the `version` to send as expected, and `published`, the version that readers see or null. Members can add pictures to the draft of a client. Keep their `asset:` links in the text to keep the pictures. A client can't add any.
 
-Invalid fields return 400. The `message` names the argument, or the line of the body and the fix, for example `Line 3: :::note is not closed. Add ::: on its own line after the content`. Nothing is saved, so correct the text and send it again. Missing or expired grants return 401. Unavailable articles or missing permissions return 403. The `message` of a 403 or 409 says what happened. For 409 stale, preserve local edits and reconcile the editing revision with the member. A version is saved in Git before the answer comes. 503 `checking` means that the outcome is not known yet: send the same request with the same key again until it answers otherwise. 503 `unsaved` means that nothing was saved; the same request can be tried later. 409 `stopped` needs an administrator. For 409 replay, retry the unchanged original input or start a new operation. The limit is 60 requests per grant per minute. Honor Retry-After on 429. MCP tool failures set isError and encode the application status and code as JSON text. Protocol errors use JSON-RPC errors.
+Invalid fields return 400. The `message` names the argument, or the line of the body and the fix, for example `Line 3: :::note is not closed. Add ::: on its own line after the content`. Nothing is saved, so correct the text and send it again. Missing or expired grants return 401. Unavailable articles or missing permissions return 403. The `message` of a 403 or 409 says what happened. For 409 stale, somebody saved a newer version: fetch the article again, bring your changes into that text and send it with the new version. A version is saved in Git before the answer comes. 503 `checking` means that the outcome is not known yet: send the same request with the same key again until it answers otherwise. 503 `unsaved` means that nothing was saved; the same request can be tried later. 409 `stopped` needs an administrator. For 409 replay, retry the unchanged original input or start a new operation. The limit is 60 requests per grant per minute. Honor Retry-After on 429. MCP tool failures set isError and encode the application status and code as JSON text. Protocol errors use JSON-RPC errors.
 
 ## Verify locally
 

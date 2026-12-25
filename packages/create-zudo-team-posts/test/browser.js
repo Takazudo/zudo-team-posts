@@ -142,6 +142,13 @@ async function capture(browser, mf) {
 	const frames = [];
 	async function snap(nativeSelect) {
 		await page.evaluate(() => document.fonts.ready);
+		// Chromium also shifts the labels of the selects that a dialog blurs. The
+		// capture of the page without the dialog has compared them.
+		await page.evaluate(() => {
+			if (document.querySelector("dialog[open]"))
+				for (const select of document.querySelectorAll("select"))
+					if (!select.closest("dialog")) select.style.color = "transparent";
+		});
 		await page.evaluate(() =>
 			Promise.all([...document.images].map((i) => i.decode())),
 		);
