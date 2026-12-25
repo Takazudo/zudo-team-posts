@@ -40,7 +40,8 @@ function harness(options = {}) {
 	};
 	const autosave = new Autosave(host, {
 		id: "post",
-		revision: 3,
+		revision: options.revision ?? 3,
+		base: options.base,
 		fields: { ...fields },
 	});
 	return {
@@ -177,6 +178,16 @@ test("a rebase is sent even when the text is unchanged", async () => {
 	assert.equal(h.autosave.rebase, null);
 });
 
+test("without a draft, the text belongs to a version", async () => {
+	const h = harness({ revision: 0, base: 4 });
+	assert.ok(h.autosave.knows({ revision: 0, base: 4 }));
+	assert.ok(!h.autosave.knows({ revision: 0, base: 5 }), "somebody saved since");
+	h.edit("mine");
+	assert.equal(await h.autosave.flush(), true);
+	assert.deepEqual(h.sends()[0].slice(2), [0, "mine", 4]);
+	assert.ok(h.autosave.knows({ revision: 1, base: 5 }), "a draft has a number of its own");
+});
+
 test("failure backoff keeps growing after the 60 second typing bound", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	const h = harness({ delay: 1 });
@@ -206,6 +217,20 @@ test("a refused write stops with a message until Sync now, and stale streaks res
 	assert.equal(h.sends().length, 1, "no automatic retry after a refusal");
 	assert.equal(await h.autosave.retryNow(), true);
 	assert.equal(h.autosave.halted, "");
+	assert.equal(h.autosave.status, "synced");
+
+	// It says why, and the next edit is sent by itself.
+	h.responses.push({ ok: false, reason: "invalid", why: "Too long." });
+	h.edit("far too large");
+	assert.equal(await h.autosave.flush(), false);
+	assert.equal(h.autosave.why, "Too long.");
+	assert.match(h.autosave.detail, /^Too long\. Your changes are kept/);
+	h.edit("shorter");
+	assert.equal(h.autosave.why, "");
+	t.mock.timers.tick(1000);
+	await settle();
+	await settle();
+	assert.equal(h.sends().at(-1)[3], "shorter");
 	assert.equal(h.autosave.status, "synced");
 
 	for (let i = 0; i < 4; i++) h.responses.push({ ok: false, reason: "stale" });

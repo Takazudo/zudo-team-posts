@@ -247,6 +247,7 @@ async function renderAccount(
 	status = 200,
 	returnPath?: string,
 	step?: AccountProps["step"],
+	email?: string,
 ) {
 	const url = new URL(request.url);
 	const [methods, me] = await Promise.all([
@@ -338,6 +339,7 @@ async function renderAccount(
 							: "/"),
 			),
 		siteGate: siteGateEnabled(env),
+		email,
 		sent: (!me || step === "reset") && !error && url.searchParams.has("sent"),
 		invitations: list,
 		mails,
@@ -515,6 +517,8 @@ async function settings(
 						result,
 						result === "limited" ? 429 : 401,
 						back,
+						undefined,
+						get("email"),
 					)
 				: redirect(back, result);
 		}
@@ -807,9 +811,11 @@ async function answer(
 		let view = url.searchParams.get("view");
 		let known: Identity | undefined;
 		const feedHome = !views.home || views.home === teamViews.home;
-		if (view === null && request.method === "GET" && feedHome) {
+		const form = request.method === "POST";
+		if (view === null && (form || request.method === "GET") && feedHome) {
 			known = (await identity(request, env)) ?? undefined;
-			if (known) {
+			// The feed's own forms, such as Star, come to this address too.
+			if (known || form) {
 				view = "feed";
 				url.searchParams.set("view", view);
 				request = new Request(url, request);

@@ -92,8 +92,8 @@ try {
 	page.on("request", (request) => {
 		if (request.url().includes("action=upload")) uploads.push(request);
 	});
-	const source = () =>
-		page
+	const source = (on = page) =>
+		on
 			.locator("#mount .cm-line")
 			.evaluateAll((lines) => lines.map((line) => line.textContent));
 	const notice = (expected) =>
@@ -135,19 +135,25 @@ try {
 		await page.click("#assets");
 		await page.getByLabel("Upload image").setInputFiles(file);
 	};
-	const transfer = (file) =>
-		page.evaluateHandle(
-			({ name, mimeType, data }) => {
+	const transfer = (list, on = page) =>
+		on.evaluateHandle(
+			(list) => {
 				const value = new DataTransfer();
-				const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-				value.items.add(new File([bytes], name, { type: mimeType }));
+				for (const { name, mimeType, data } of list) {
+					const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+					value.items.add(new File([bytes], name, { type: mimeType }));
+				}
 				return value;
 			},
-			{ ...file, buffer: undefined, data: file.buffer.toString("base64") },
+			list.map(({ name, mimeType, buffer }) => ({
+				name,
+				mimeType,
+				data: buffer.toString("base64"),
+			})),
 		);
-	const paste = async (file) => {
-		const data = await transfer(file);
-		await body.evaluate(
+	const paste = async (file, on = page) => {
+		const data = await transfer([file].flat(), on);
+		await on.locator("#mount .cm-content").evaluate(
 			(node, clipboardData) =>
 				node.dispatchEvent(
 					new ClipboardEvent("paste", {
@@ -247,23 +253,39 @@ try {
 	await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
 		origin,
 	});
-	await page.evaluate(
-		async (data) => {
-			const blob = await (await new Response(
-				Uint8Array.from(atob(data), (c) => c.charCodeAt(0)),
-				{ headers: { "Content-Type": "image/png" } },
-			)).blob();
-			await navigator.clipboard.write([
-				new ClipboardItem({ "image/png": blob }),
-			]);
-		},
-		png().toString("base64"),
-	);
+	const copy = (data, words = {}) =>
+		page.evaluate(
+			async ([data, words]) => {
+				const blob = await (await new Response(
+					Uint8Array.from(atob(data), (c) => c.charCodeAt(0)),
+					{ headers: { "Content-Type": "image/png" } },
+				)).blob();
+				await navigator.clipboard.write([
+					new ClipboardItem({ "image/png": blob, ...words }),
+				]);
+			},
+			[data.toString("base64"), words],
+		);
 	await body.press("ControlOrMeta+End");
+	await copy(png());
 	const clipboard = await stored("image.png", () =>
 		page.keyboard.press("ControlOrMeta+v"),
 	);
 	assert.deepEqual([clipboard.width, clipboard.height], [40, 30]);
+	// Safari adds the address of a picture that was copied from a page.
+	const address = "https://example.test/a.png";
+	await copy(png(), { "text/html": `<img src="${address}">`, "text/plain": address });
+	await page.keyboard.press("ControlOrMeta+v");
+	await page.getByRole("img", { name: "image.png", exact: true }).nth(1).waitFor();
+	// Cells from a spreadsheet bring a picture of themselves.
+	const arrived = uploads.length;
+	await copy(png(), {
+		"text/html": "<table><tr><td>Paper</td><td>12</td></tr></table>",
+		"text/plain": "Paper\t12",
+	});
+	await page.keyboard.press("ControlOrMeta+v");
+	assert.equal((await source()).at(-1), "Paper\t12");
+	assert.equal(uploads.length, arrived);
 
 	// A drop lands where the pointer is, not at the caret, and is shrunk.
 	const target = page.locator("#mount .cm-line", { hasText: "Second line" });
@@ -271,7 +293,7 @@ try {
 	const box = await target.boundingBox();
 	const dropped = await stored("photo.jpg", async () => {
 		await target.dispatchEvent("drop", {
-			dataTransfer: await transfer(as("photo.jpg", photo)),
+			dataTransfer: await transfer([as("photo.jpg", photo)]),
 			clientX: box.x + box.width - 5,
 			clientY: box.y + box.height / 2,
 		});
@@ -338,6 +360,100 @@ try {
 	await notice(unreadable);
 	assert.equal(uploads.length, count + 1);
 	assert.deepEqual(await source(), text);
+
+	// Words and pictures that take turns keep their order.
+	const steps = await open("member", "/?view=write");
+	const upload = "**/?view=write&action=upload**";
+	await steps.fill("#title", "Steps");
+	await steps.click("#mount .cm-content");
+	for (const word of ["one", "two"]) {
+		await steps.keyboard.insertText("Step " + word);
+		await paste(as(word + ".png", png()), steps);
+		await steps.getByRole("img", { name: word + ".png" }).waitFor();
+	}
+	await steps.keyboard.insertText("The end");
+	assert.deepEqual(
+		(await source(steps)).map((line) => line.replace(/\(asset:.+\)/, "")),
+		["Step one", "![one.png]", "Step two", "![two.png]", "The end"],
+	);
+
+	// Of several files at once, the first picture is taken, and the notice says so.
+	const several = [
+		as("notes.pdf", Buffer.from("%PDF"), "application/pdf"),
+		as("three.png", png()),
+		as("four.png", png()),
+	];
+	await paste(several, steps);
+	await steps.getByRole("img", { name: "three.png" }).waitFor();
+	await steps
+		.locator("#notice", {
+			hasText: /^Only the first image was added\. Add the others one by one\.$/,
+		})
+		.waitFor();
+	assert.doesNotMatch((await source(steps)).join("\n"), /four\.png/);
+
+	// A picture that arrives while the title is written leaves the cursor there,
+	// and a Save that was asked for meanwhile contains it, with its comment.
+	const late = async (files) => {
+		const arrives = Promise.withResolvers();
+		await steps.route(
+			upload,
+			async (route) => {
+				await arrives.promise;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await paste(files, steps);
+		await steps.locator("#notice", { hasText: "Uploading…" }).waitFor();
+		return arrives.resolve;
+	};
+	const saved = (version) =>
+		steps.locator("#messages .toast", { hasText: "Saved as version " + version });
+	let arrive = await late([as("late.png", png()), as("five.png", png())]);
+	await steps.click("#more");
+	await steps.click('#more-menu [data-command="comment"]');
+	await steps.fill("#comment-form input", "With its picture");
+	await steps.keyboard.press("Enter");
+	await steps.click("#title");
+	await steps.keyboard.press("End");
+	await steps.keyboard.press("ControlOrMeta+s");
+	const busy = () => steps.locator("#save").getAttribute("aria-busy");
+	assert.equal(await busy(), "true");
+	arrive();
+	await steps.getByRole("img", { name: "late.png" }).waitFor();
+	await steps.keyboard.insertText(" of the day");
+	assert.equal(await steps.inputValue("#title"), "Steps of the day");
+	await saved(1).filter({ hasText: "Only the first image was added." }).waitFor();
+	const versions = (await mf.getD1Database("DB")).prepare(
+		"SELECT v.version,v.body,c.name FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq WHERE v.post=? ORDER BY v.version",
+	).bind(new URL(steps.url()).searchParams.get("id"));
+	const [version] = (await versions.all()).results;
+	assert.match(version.body, /late\.png/);
+	assert.equal(version.name, "With its picture");
+
+	// A dialog that was opened meanwhile comes first.
+	arrive = await late([as("last.png", png())]);
+	await steps.keyboard.press("ControlOrMeta+s");
+	await steps.click("#assets");
+	await steps.locator("#choices[open]").waitFor();
+	arrive();
+	await steps.getByRole("img", { name: "last.png" }).first().waitFor();
+	await steps.waitForTimeout(500);
+	assert.equal(await busy(), "true");
+	assert.equal((await versions.all()).results.length, 1);
+	await steps.keyboard.press("Escape");
+	await saved(2).waitFor();
+	assert.match((await versions.all()).results[1].body, /last\.png/);
+
+	// Without its picture, nothing is saved by itself.
+	await steps.route(upload, (route) => route.abort(), { times: 1 });
+	await paste(as("lost.png", png()), steps);
+	await steps.keyboard.press("ControlOrMeta+s");
+	await steps.locator("#notice", { hasText: "Connection interrupted" }).waitFor();
+	assert.equal(await busy(), "false");
+	assert.equal((await versions.all()).results.length, 2);
+	await steps.context().close();
 
 	// Leaving asks first while a picture is still being prepared.
 	await page.waitForSelector(

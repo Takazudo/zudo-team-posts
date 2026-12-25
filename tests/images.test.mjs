@@ -120,6 +120,33 @@ test("the small copy of a picture has its shape, colors and transparency", async
 	assert.match(blended, /^200,0,0,(?!255)\d+$/);
 });
 
+test("a companion's image is the middle of the picture, averaged", async () => {
+	const portrait = async (options) =>
+		pixels((await cleanImage(file(png(options)), true)).data);
+	// Red and blue sides around a fine pattern.
+	for (const [width, height] of [
+		[1024, 512],
+		[512, 1024],
+	]) {
+		const from = 256;
+		const image = await portrait({
+			width,
+			height,
+			pixel: (x, y) => {
+				const at = width > height ? x : y;
+				if (at < from) return [255, 0, 0, 255];
+				if (at >= from + 512) return [0, 0, 255, 255];
+				return Array(3).fill((x + y) % 2 ? 255 : 1).concat(255);
+			},
+		});
+		assert.deepEqual([image.width, image.height], [128, 128]);
+		assert.deepEqual([...new Set(image.rgba)], [128, 255]);
+	}
+	// A small picture isn't blown up.
+	const small = await portrait({ width: 41, height: 30, pixel: photo });
+	assert.deepEqual([small.width, small.height], [30, 30]);
+});
+
 test("a stored picture gets the same small copy later", async () => {
 	for (const pixel of [photo, half, text]) {
 		const sent = png({ width: 700, height: 500, pixel });

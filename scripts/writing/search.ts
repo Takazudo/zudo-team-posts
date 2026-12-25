@@ -87,6 +87,14 @@ function storedLayout() {
 	return "blog";
 }
 
+/** Keeps the height of the tools above the results. They wrap on small screens. */
+const clearance = new ResizeObserver(([tools]) => {
+	panelOf()?.style.setProperty(
+		"--tools",
+		tools.borderBoxSize[0].blockSize + "px",
+	);
+});
+
 function open() {
 	const panel = panelOf();
 	const app = panel?.closest<HTMLElement>(".tp");
@@ -107,10 +115,13 @@ function open() {
 	for (const node of covered) node.setAttribute("inert", "");
 	panel.hidden = false;
 	panel.scrollTop = 0;
+	const tools = find(".search-tools", panel);
+	if (tools) clearance.observe(tools);
 }
 
 function reset() {
 	stop();
+	clearance.disconnect();
 	root.classList.remove("searching");
 	root.style.removeProperty("--scrollbar");
 	for (const node of covered) node.removeAttribute("inert");

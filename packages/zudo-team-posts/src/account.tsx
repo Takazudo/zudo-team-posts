@@ -204,6 +204,8 @@ export interface AccountProps {
 	googleError?: boolean;
 	/** True when the shared site password gate is active. */
 	siteGate?: boolean;
+	/** The address typed with a password that did not work, to keep it in the form. */
+	email?: string;
 	feedback: {
 		code: AccountError;
 		message: string;
@@ -377,6 +379,7 @@ export function connectionSignIn(props: {
 	/** Ask for the code only. */
 	entering: boolean;
 	message?: string;
+	email?: string;
 }) {
 	const { methods, action, sent } = props;
 	const entering = props.entering && methods.code;
@@ -406,7 +409,9 @@ export function connectionSignIn(props: {
 							</p>
 						</>
 					)}
-					{!entering && methods.password && <PasswordForm action={action} />}
+					{!entering && methods.password && (
+						<PasswordForm action={action} email={props.email} />
+					)}
 					{!entering && methods.password && methods.code && (
 						<p class="or">or</p>
 					)}
@@ -561,7 +566,7 @@ export function accountSettings(
 						<strong>Vim mode</strong>
 						<em id="vim-status">
 							On this device, use i to insert, Esc for normal mode and :w to
-							save a checkpoint. More options are under Editor.
+							save. More options are under Editor.
 						</em>
 					</span>
 					<input
@@ -705,6 +710,7 @@ function account(props: AccountProps) {
 								back={back}
 								sent={sent}
 								step={signInStep(props)}
+								email={props.email}
 							/>
 						)}
 						{siteGate && <SiteAccess />}

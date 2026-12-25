@@ -1,3 +1,4 @@
+import { typographyLink } from "./assets.js";
 import { formFields } from "./body.js";
 import { report } from "./report.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
@@ -34,7 +35,7 @@ import {
 	permissions,
 } from "./registry.js";
 import { requestLanguage } from "./mail.js";
-import { memberFrame, plainFrame, problemPage } from "./shell.js";
+import { memberFrame, pagePolicy, plainFrame, problemPage } from "./shell.js";
 import { readerTimes } from "./time.js";
 const resources = ["/api/mcp", "/api/v1"];
 const offlineAccess = "offline_access";
@@ -48,8 +49,7 @@ export const headers = {
 	"Referrer-Policy": "same-origin",
 	"X-Content-Type-Options": "nosniff",
 	Vary: "Authorization, Cookie, Origin",
-	"Content-Security-Policy":
-		"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+	"Content-Security-Policy": pagePolicy(),
 };
 export function error(
 	status: number,
@@ -112,9 +112,11 @@ const escapeHtml = (value: string) =>
 		.replaceAll("<", "&lt;")
 		.replaceAll(">", "&gt;")
 		.replaceAll('"', "&quot;");
-function page(title: string, body: string, status = 200) {
+function page(access: SiteAccess, title: string, body: string, status = 200) {
+	// Without a site pass only the plain stylesheet opens.
+	const type = access === "site" ? typographyLink : "";
 	return new Response(
-		`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle(title)}</title>${brandHead()}<link rel="stylesheet" href="/team.css"><body><div class="tp account"><header><span class="line">${renderToString(StudioMark())} zudo-team-posts</span></header><main class="flex"><h1>${title}</h1>${body}</main></div></body></html>`,
+		`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle(title)}</title>${brandHead()}<link rel="stylesheet" href="/team.css">${type}<body><div class="tp account"><header><span class="line">${renderToString(StudioMark())} zudo-team-posts</span></header><main class="flex"><h1>${title}</h1>${body}</main></div></body></html>`,
 		{
 			status,
 			headers: { ...headers, "Content-Type": "text/html; charset=utf-8" },
@@ -233,7 +235,11 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	url.searchParams.delete("sent");
 	const back = url.pathname + url.search;
 	const methods = await signInMethods(env);
-	const view = (status = 200, message?: string, entering = sent) =>
+	const view = (
+		status = 200,
+		message?: string,
+		{ entering = sent, email }: { entering?: boolean; email?: string } = {},
+	) =>
 		new Response(
 			connectionSignIn({
 				methods,
@@ -242,6 +248,7 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 				sent: sent && !message,
 				entering,
 				message,
+				email,
 			}),
 			{
 				status,
@@ -257,14 +264,15 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	const fields = await form(request);
 	const action = fields?.get("action");
 	if (action === "password" && methods.password) {
+		const email = fields?.get("email")?.trim() ?? "";
 		const result = await passwordSignIn(
 			request,
 			env,
-			fields?.get("email")?.trim() ?? "",
+			email,
 			fields?.get("password") ?? "",
 		);
 		return typeof result === "string"
-			? view(result === "limited" ? 429 : 401, errors[result])
+			? view(result === "limited" ? 429 : 401, errors[result], { email })
 			: redirect(back, result);
 	}
 	if (action === "request" && methods.code) {
@@ -284,7 +292,7 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	);
 	return session?.response.ok
 		? redirect(back, session.response)
-		: view(400, connectionCodeError, true);
+		: view(400, connectionCodeError, { entering: true });
 }
 const activeMember =
 	"EXISTS(SELECT 1 FROM tp_members WHERE id=tp_connections.member AND role!='revoked')";
@@ -496,6 +504,7 @@ export async function authorization(
 	const requested = permissions.filter((s) => scope.split(" ").includes(s));
 	const consent = (message = "") => {
 		return page(
+			access,
 			"Connect an app",
 			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for up to 30 days? The app renews its access on its own during that time. You can revoke it at any time under Connected apps${access === "mcp" ? ", behind the site password" : ""}.</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
 			message ? 400 : 200,
@@ -546,6 +555,7 @@ export async function authorization(
 		target.searchParams.set("code", code);
 	}
 	return page(
+		access,
 		"Return to app",
 		`<p><a rel="noreferrer" href="${escapeHtml(target.href)}">Continue to ${escapeHtml(client.id)}</a></p>${denied ? "" : `<p>This link works once, within ${codeMinutes} minutes. After that, connect again from the app.</p>`}`,
 	);

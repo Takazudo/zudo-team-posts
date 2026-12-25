@@ -4,6 +4,9 @@
 	--paper: var(--zd-bg, light-dark(#f2f3f2, #242629));
 	--panel: var(--paper);
 	--accent: var(--zd-accent, light-dark(#9a4919, #e9aa79));
+	--bar: 68px;
+	/* What gets the focus, and what a link leads to, stays clear of the fixed header. */
+	scroll-padding-top: calc(var(--bar) + 10px);
 }
 html[data-color-mode="light"] {
 	color-scheme: light;
@@ -111,7 +114,6 @@ body:has(.tp) {
 	--soft-edge: color-mix(in srgb, var(--edge) 50%, var(--base));
 	--theme-tint: color-mix(in srgb, var(--key) 8%, var(--zd-bg));
 	--tint: var(--theme-tint, color-mix(in srgb, var(--key) 10%, var(--base)));
-	--bar: 68px;
 	--gutter: 30px;
 	--rail: 224px;
 	/* Widest content: five cards of at least 290px, never six. */
@@ -662,7 +664,7 @@ html[data-theme-pack]
 }
 .tp .reading h2,
 .tp .reading h3 {
-	scroll-margin: 96px;
+	scroll-margin-top: 18px;
 	margin: 40px 0 18px;
 }
 .tp .reading .article-byline {
@@ -1315,7 +1317,7 @@ html[data-theme-pack]
 	}
 }
 @media (max-width: 1023px) {
-	.tp {
+	:root {
 		--bar: 64px;
 	}
 	.tp main {
@@ -1595,7 +1597,7 @@ html[data-theme-pack]
 }
 :is(.tp.account, .tp .account) :target,
 :is(.tp.account, .tp .account) #feedback {
-	scroll-margin-top: calc(var(--bar) + 14px);
+	scroll-margin-top: 4px;
 }
 :is(.tp.account, .tp .account) output#feedback {
 	display: block;
@@ -1869,11 +1871,8 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	text-decoration: underline;
 	padding: 10px;
 }
-.tp[data-reader] #save {
-	scroll-margin-top: calc(var(--bar) + 10px);
-}
 .tp[data-reader] #reader\:saved {
-	scroll-margin-top: calc(var(--bar) + 58px);
+	scroll-margin-top: 48px;
 }
 @media (max-width: 740px) {
 	.tp[data-reader] .hero h1 {
@@ -1890,7 +1889,7 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	.tp[data-reader] .posts .metrics {
 		margin: 6px 0 0;
 	}
-	.tp[data-reader] .posts article {
+	.tp[data-reader]:not([data-layout="cards"]) .posts article {
 		padding: 10px 0 14px;
 	}
 	.tp[data-reader] .posts .line:first-child {
@@ -2092,7 +2091,7 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	flex: none;
 }
 .tp[data-reader] [data-section] {
-	scroll-margin-top: calc(var(--bar) + 20px);
+	scroll-margin-top: 10px;
 }
 .tp[data-reader] [data-section]:focus-visible {
 	outline: 2px solid var(--key);
@@ -4197,8 +4196,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .tp .managed-meta {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 9px;
+	gap: 0 9px;
 	color: var(--sub);
 	font-size: 13px;
 	line-height: 1.45;
@@ -4524,7 +4524,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 
 /* Post history: timeline, preview, comparison and restore */
-.tp[data-screen="history"] main {
+.tp[data-screen="history"] main:has(#historyScreen) {
 	max-width: none;
 	padding: 0;
 }
@@ -5329,6 +5329,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 		padding: 0;
 	}
 	#historyScreen.rows #inline {
+		position: relative;
+		z-index: 2;
 		margin-left: 8px;
 	}
 	#historyScreen.rows .proof-page {
@@ -5437,7 +5439,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	margin-top: 48px;
 	padding-top: 26px;
 	border-top: 1px solid var(--rule);
-	scroll-margin-top: calc(var(--bar) + 20px);
+	scroll-margin-top: 10px;
 }
 .tp .comments > .between,
 .tp .composer .between,
@@ -5539,7 +5541,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 .tp .composer textarea {
 	display: block;
 	width: 100%;
-	min-height: 84px;
+	height: 84px;
 	padding: 4px 0;
 	border: 0;
 	resize: vertical;
@@ -5657,6 +5659,14 @@ html[data-zfb-transition] [data-arriving="2"] {
 	color: var(--red);
 	font-weight: 600;
 }
+/* The editor needs more room than the plain field that it replaces. Its place is kept, so that Back finds the page as tall as it was. */
+@media (scripting: enabled) {
+	.tp .composer:has(> textarea:not([hidden]))
+		:is(.comment-modes, .comment-bar)[hidden] {
+		display: flex;
+		visibility: hidden;
+	}
+}
 .tp .composer .between {
 	margin-top: 10px;
 	flex-wrap: wrap;
@@ -5674,6 +5684,12 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .tp .composer output[role="alert"] {
 	color: var(--red);
+}
+.tp .composer output a {
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	white-space: nowrap;
 }
 .tp .fill {
 	display: inline-flex;
@@ -5890,6 +5906,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 	top: 12px;
 	right: 12px;
 	z-index: 2;
+	display: grid;
+	place-content: center;
 	width: 36px;
 	height: 36px;
 	padding: 0;
@@ -6745,10 +6763,17 @@ html[data-zfb-transition] [data-arriving="2"] {
 	background: var(--key-hover);
 }
 @container (max-width: 480px) {
-	.tp div.setting-row:not(.box, :has(> .portrait)),
+	.tp div.setting-row,
 	.tp form.setting-row {
 		flex-direction: column;
 		align-items: start;
+	}
+	/* The button goes below, so that the introduction keeps the full width. */
+	.tp #profile {
+		flex-wrap: wrap;
+	}
+	.tp #profile > .identity {
+		flex-basis: 70%;
 	}
 }
 .tp .section-heading {
@@ -6801,7 +6826,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 .tp main .library + h2 {
 	margin-top: 36px;
-	scroll-margin-top: calc(var(--bar) + 20px);
+	scroll-margin-top: 10px;
 }
 /* Images and companions: picture, text and actions in one row each. */
 .tp .library article {
@@ -6943,6 +6968,10 @@ html.searching {
 	background: var(--base);
 	border-bottom: 1px solid var(--rule);
 	padding: 18px 0 12px;
+}
+/* A result that gets the focus stays clear of the tools. With a padding on the panel, the focus of a tool would scroll the results. */
+.search-panel :is(.hits a, [data-more-hits]) {
+	scroll-margin-top: calc(var(--tools) + 10px);
 }
 .search-panel h2 {
 	margin: 0;
@@ -7558,4 +7587,41 @@ html.searching {
 }
 .closed .date .nowrap {
 	white-space: nowrap;
+}
+
+/* High contrast themes drop the backgrounds that mark what is chosen. */
+@media (forced-colors: active) {
+	.tp :is([aria-current], [aria-pressed="true"]):not(:focus-visible) {
+		outline: 3px solid;
+		outline-offset: -3px;
+	}
+}
+
+/* The fixed header would cover the top of every sheet, and paper doesn't scroll sideways. */
+@media print {
+	:root,
+	html[data-color-mode] {
+		color-scheme: light;
+	}
+	.tp {
+		padding: 0;
+	}
+	.tp > :is(header, .skip, .rail, button, footer),
+	.tp main > :is(button, aside, details),
+	.tp .reading > :is(.article-tools, details),
+	.tp #answer,
+	.tp .code-block button {
+		display: none;
+	}
+	.tp .code-block pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+}
+
+/* iPhones zoom into a field with smaller text, and the page stays enlarged. */
+@supports (-webkit-touch-callout: none) {
+	.tp :is(input, select, textarea):not(#title) {
+		font-size: 16px;
+	}
 }

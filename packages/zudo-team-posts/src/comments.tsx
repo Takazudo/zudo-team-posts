@@ -56,6 +56,7 @@ export function CommentSection({
 	me,
 	times,
 	draft = "",
+	author = me.id,
 	problem,
 }: {
 	post: string;
@@ -64,6 +65,8 @@ export function CommentSection({
 	me: Identity;
 	times: Times;
 	draft?: string;
+	/** Who wrote the draft. */
+	author?: string;
 	problem?: string;
 }) {
 	const total = comments[0]?.total ?? 0;
@@ -148,6 +151,7 @@ export function CommentSection({
 								</button>
 							</div>
 							<input type="hidden" name="id" value={post} />
+							<input type="hidden" name="as" value={author} />
 							<input type="hidden" name="key" value={crypto.randomUUID()} />
 						</div>
 					</form>

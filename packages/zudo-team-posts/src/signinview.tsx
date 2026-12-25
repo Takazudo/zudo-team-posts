@@ -34,7 +34,7 @@ function Back({ back }: Pick<FormProps, "back">) {
 		<input type="hidden" name="back" value={back} />
 	);
 }
-function EmailField() {
+function EmailField({ typed }: { typed?: string }) {
 	return (
 		<label>
 			Email
@@ -42,6 +42,7 @@ function EmailField() {
 				id="email"
 				type="email"
 				name="email"
+				value={typed}
 				required
 				maxlength={254}
 				autocomplete="username"
@@ -101,11 +102,15 @@ export function CodeForm({
 		</form>
 	);
 }
-export function PasswordForm({ action, back }: FormProps) {
+export function PasswordForm({
+	action,
+	back,
+	email,
+}: FormProps & { email?: string }) {
 	return (
 		<form class="fields" method="post" action={action}>
 			<Back back={back} />
-			<EmailField />
+			<EmailField typed={email} />
 			<label>
 				Password
 				<input
@@ -156,11 +161,13 @@ export function SignIn({
 	back,
 	sent,
 	step,
+	email,
 }: {
 	methods: SignInMethods;
 	back: string;
 	sent: boolean;
 	step?: Step;
+	email?: string;
 }) {
 	const form = { action: "/account", back };
 	const heading = signInHeading(step, sent);
@@ -196,7 +203,7 @@ export function SignIn({
 				{google && (password || code) && <p class="or">or</p>}
 				{password ? (
 					<>
-						<PasswordForm {...form} />
+						<PasswordForm {...form} email={email} />
 						<p class="hint">
 							<a href={link("reset", back)}>Set or reset password</a>
 							{code && <a href={link("code", back)}>Email me a code</a>}

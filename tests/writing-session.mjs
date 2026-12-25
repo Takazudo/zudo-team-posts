@@ -218,6 +218,28 @@ try {
 	await page.click("#save");
 	await message.filter({ hasText: "kept on this device" }).waitFor();
 	await context.setOffline(false);
+
+	// A text that the server doesn't take says why too, and goes on once it is changed.
+	const body = page.locator("#mount .cm-content");
+	const write = async (text) => {
+		await body.click();
+		await page.keyboard.press("ControlOrMeta+a");
+		await body.evaluate((node, words) => {
+			const clipboardData = new DataTransfer();
+			clipboardData.setData("text/plain", words);
+			node.dispatchEvent(
+				new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+			);
+		}, text);
+	};
+	await write("Too long. ".repeat(10001));
+	await page.click("#save");
+	await message
+		.filter({ hasText: "Body must be at most 100000 characters. Your text is kept on this device." })
+		.waitFor();
+	await write("Short enough.");
+	await page.click("#save");
+	await message.filter({ hasText: "Saved as version" }).waitFor();
 	await context.close();
 
 	// The autosave panel stays inside the window on phones.

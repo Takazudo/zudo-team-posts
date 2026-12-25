@@ -84,4 +84,4 @@ The same people can download any copied version as a ZIP with its images. The ar
 
 **What is kept.** Moving a post to draft or revoking a member deletes no repository. When a member deletes their account, the repositories of deleted posts and of posts nobody else edits are deleted with it.
 
-An image that only unsaved text uses can still be deleted on the page “Images and AI companions”. Images used by any version can't be deleted.
+An image can be deleted on the page “Images and AI companions” when no version and nobody's unsaved text uses it.

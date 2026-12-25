@@ -125,7 +125,12 @@ try {
 		{ ...(await style()), family: (await style()).family.split(",")[0] },
 		{ size: "20px", family: "Inter", spell: "true", label: "Write a comment" },
 	);
-	assert.equal(await page.locator("#answer .comment-bar").isHidden(), true);
+	const modeButton = (name) => page.getByRole("button", { name, exact: true });
+	const bar = () => page.locator("#answer .comment-bar").boundingBox();
+	assert.equal(await bar(), null);
+	await modeButton("Preview").click();
+	assert.equal(await bar(), null);
+	await modeButton("Write").click();
 	assert.equal(
 		await page.locator("#answer .composer").getAttribute("data-spacing"),
 		"compact",
@@ -427,9 +432,25 @@ try {
 		true,
 		"in-place navigation",
 	);
+	const focused = () => inbox.evaluate(() => document.activeElement.id);
 	await inbox.locator("#bell").click();
 	await menu.locator(".inbox").waitFor();
+	// New content keeps the focus inside, so Escape still closes the menu.
+	await menu.getByRole("button", { name: "Mark all as read" }).press("Enter");
+	await menu.getByRole("link", { name: "Unread 0" }).waitFor();
 	await inbox.keyboard.press("Escape");
+	assert.equal(await menu.isVisible(), false);
+	assert.equal(await focused(), "bell");
+	await owner.clearCookies();
+	await inbox.locator("#bell").click();
+	await menu.getByText("Your session has ended.").waitFor();
+	assert.equal(
+		await menu.getByRole("link", { name: "Sign in" }).getAttribute("href"),
+		"/account?back=" + encodeURIComponent("/?view=post&id=" + second),
+	);
+	await inbox.keyboard.press("Escape");
+	assert.equal(await menu.isVisible(), false);
+	assert.equal(await focused(), "bell");
 
 	// Without JavaScript the thread, form and notifications still work.
 	const plain = await context(ren, { javaScriptEnabled: false });
@@ -443,6 +464,38 @@ try {
 	);
 	await fallback.goto(url.href + "?view=notifications");
 	await fallback.locator(".inbox h1").waitFor();
+
+	// A session that ended, and somebody else after it: the comment waits for its author.
+	const jar = (cookie) => ({
+		name: cookie.split("=")[0],
+		value: cookie.slice(cookie.indexOf("=") + 1),
+		url: url.href,
+		httpOnly: true,
+	});
+	const shared = await context(ren);
+	const old = await open(shared);
+	const status = old.locator("[data-comment-status]");
+	const send = () => old.getByRole("button", { name: "Post comment" }).click();
+	const all = () => db.prepare("SELECT count(*) n FROM tp_comments").first("n");
+	const already = await all();
+	await editor(old).click();
+	await old.keyboard.insertText("Written by Ren");
+	await shared.clearCookies();
+	await send();
+	await status.getByRole("link", { name: "Sign in (new tab)" }).waitFor();
+	assert.equal(
+		await status.innerText(),
+		"You’re signed out. Your comment is kept here. Sign in",
+	);
+	await shared.addCookies([jar(kit)]);
+	await send();
+	await status.getByRole("link", { name: "Switch account (new tab)" }).waitFor();
+	assert.equal(await all(), already);
+	await shared.addCookies([jar(ren)]);
+	await send();
+	await status.filter({ hasText: "Comment posted." }).waitFor();
+	assert.equal(await all(), already + 1);
+	assert.ok((await comments()).includes("Written by Ren"));
 	assert.deepEqual(errors, []);
 	console.log("Comment composer, thread and notification history passed");
 } finally {

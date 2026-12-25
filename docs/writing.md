@@ -11,9 +11,9 @@ that could be read and shows the error above it. The toolbar inserts headings, b
 lists, code blocks and images, and links to the public
 [notation page](https://zudo-team-posts.zudolab.dev/notation.html).
 
-Images can be pasted, dropped or chosen with Insert image. PNG, JPEG and WebP
-up to 30 MiB work, and the browser shrinks an image over two megapixels before
-the upload. The notice shows the new size.
+Images can be pasted, dropped or chosen with Insert image, one at a time. PNG,
+JPEG and WebP up to 30 MiB work, and the browser shrinks an image over two
+megapixels before the upload. The notice shows the new size.
 
 ## Typing, Save and Publish
 
@@ -65,9 +65,9 @@ Access lost.
 
 A session lasts eight hours. When it ends while somebody writes, the editor says
 so, keeps the edits on the device and links to the sign-in page in a new tab.
-Once the same member has signed in, coming back to the editor, typing or Sync now
-goes on without a reload. If somebody else has signed in, the editor sends
-nothing, so that a text is never saved under another member's name.
+Once the same member has signed in, coming back to the editor, typing or
+"Back up now" goes on without a reload. If somebody else has signed in, the
+editor sends nothing, so that a text is never saved under another member's name.
 
 Recovery copies live in local storage under
 `team-posts:recovery:<origin>:<member>:<post or new-draft id>:article:<tab>`.

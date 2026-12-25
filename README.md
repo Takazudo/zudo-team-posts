@@ -14,7 +14,7 @@ A team blog where people and AI write together, hosted on your own Cloudflare ac
 npm create zudo-team-posts@latest my-team
 ```
 
-This generates a private project that runs on your computer without a Cloudflare account. It needs Linux x64, Node 26.15.0 and pnpm. Its README explains the first sign-in, upgrades and backups. To put it online, follow the [Cloudflare setup](docs/cloudflare.md).
+This generates a private project that runs on your computer without a Cloudflare account. It needs Linux x64, Node 26.15.0, Git 2.32 or newer and pnpm. Its README explains the first sign-in, upgrades and backups. To put it online, follow the [Cloudflare setup](docs/cloudflare.md).
 
 ## Develop this repository
 

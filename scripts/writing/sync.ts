@@ -19,7 +19,8 @@ export type Away = "signed-out" | "other";
 export type SyncRefusal = "network" | "stale" | "denied" | "invalid" | Away;
 export type SyncOutcome =
 	| { ok: true; id: string; revision: number }
-	| { ok: false; reason: SyncRefusal };
+	/** `why` is the server's sentence about a text that it doesn't accept. */
+	| { ok: false; reason: SyncRefusal; why?: string };
 export interface SyncHost {
 	read(): Fields;
 	send(op: SyncOp, keepalive: boolean): Promise<SyncOutcome>;
@@ -69,10 +70,12 @@ export class Autosave {
 	#stored = true;
 	/**
 	 * denied: access lost; conflict: the member is reviewing concurrent edits;
-	 * rejected/stale: the server refused the write, cleared by Sync now;
+	 * rejected/stale: the server refused the write, cleared by Sync now or a Save,
+	 * and rejected also by the next edit;
 	 * signed-out/other: cleared once the member of this page is signed in again.
 	 */
 	#halted: "" | "denied" | "conflict" | "rejected" | "stale" | Away = "";
+	#why = "";
 	#failures = 0;
 	#stale = 0;
 	#current: SyncState = "synced";
@@ -100,6 +103,10 @@ export class Autosave {
 	}
 	get halted() {
 		return this.#halted;
+	}
+	/** Why the server doesn't accept the text, if it said so. */
+	get why() {
+		return this.#halted === "rejected" ? this.#why : "";
 	}
 	/** True while the member of this page is not signed in. */
 	get away() {
@@ -136,7 +143,9 @@ export class Autosave {
 		if (this.#halted === "rejected")
 			return this.#emit(
 				"error",
-				"The server refused this change. Your text is on this device. Back up now to try again.",
+				this.#why
+					? this.#why + " " + kept
+					: "The server refused this change. Your text is on this device. Back up now to try again.",
 			);
 		if (this.#halted === "stale")
 			return this.#emit(
@@ -162,6 +171,7 @@ export class Autosave {
 	}
 	/** Call after every local edit. */
 	changed() {
+		if (this.#halted === "rejected") this.#halted = "";
 		clearTimeout(this.#localTimer);
 		this.#localTimer = setTimeout(() => {
 			this.#localTimer = undefined;
@@ -237,6 +247,10 @@ export class Autosave {
 	replay(op: SyncOp) {
 		this.#retry = op;
 		this.changed();
+	}
+	/** Whether the text already contains this server draft. Without one, it is the newest version. */
+	knows(remote: { revision: number; base: number }) {
+		return remote.revision === this.revision && (!!remote.revision || remote.base === this.base);
 	}
 	/** Adopt a newer server draft (after reconciliation or an operation). */
 	adopt(revision: number, fields: Fields, rebase: number | null = null) {
@@ -315,8 +329,10 @@ export class Autosave {
 			}
 			this.#retry = null;
 			if (result.reason === "denied") this.#halted = "denied";
-			else if (result.reason === "invalid") this.#halted = "rejected";
-			else if (++this.#stale > 3) this.#halted = "stale";
+			else if (result.reason === "invalid") {
+				this.#halted = "rejected";
+				this.#why = result.why ?? "";
+			} else if (++this.#stale > 3) this.#halted = "stale";
 			else retry = await this.host.stale().catch(() => false);
 		})();
 		this.#report();
