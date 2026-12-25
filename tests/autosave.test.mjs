@@ -220,10 +220,8 @@ test("a text that was put back while a backup is on its way keeps its version", 
 	h.autosave.rebased(10);
 	const sent = h.autosave.flush();
 	while (!answer) await settle();
-	assert.equal(h.autosave.apart, 10, "the server may not have it");
 	h.edit("put back");
 	h.autosave.rebased(8);
-	assert.equal(h.autosave.apart, 8);
 	h.autosave.adopt({ revision: 4, base: 10, fields: { ...h.autosave.acked, body: "replaced" } });
 	assert.equal(h.autosave.basis, 8, "the draft came before the answer");
 	answer();
@@ -232,7 +230,25 @@ test("a text that was put back while a backup is on its way keeps its version", 
 		h.sends().map(([, , , body, base]) => [body, base]),
 		[["replaced", 10], ["put back", 8], ["put back", undefined]],
 	);
-	assert.equal(h.autosave.apart, null);
+});
+
+test("a copy on the device keeps the version of its text", () => {
+	const draft = (revision, base, body = "") => ({ revision, base, fields: { ...blank, body } });
+	const basis = (copy, now) => {
+		const h = harness({ revision: now.revision, base: now.base });
+		h.autosave.restore({ revision: 5, acked: draft(5, 0).fields, current: blank, ...copy }, now.base);
+		h.autosave.adopt(now);
+		return h.autosave.basis;
+	};
+	const unsent = { ...draft(5, 10, "replaced"), id: "post", key: "k" };
+	assert.equal(basis({ base: 8, drafted: 8 }, draft(5, 9)), 9, "saved, and the answer got lost");
+	assert.equal(basis({ base: 10, drafted: 8 }, draft(5, 8)), 10, "merged, and not backed up yet");
+	assert.equal(basis({ base: 10, drafted: 8, unsent }, draft(6, 10, "replaced")), 10);
+	assert.equal(basis({ base: 8, drafted: 8, unsent }, draft(6, 10, "replaced")), 8, "put back");
+	assert.equal(basis({ base: 8, drafted: 10 }, draft(6, 10, "typed elsewhere")), 8, "put back");
+	assert.equal(basis({ base: null }, draft(5, 8)), 8, "from 0.21.0");
+	assert.equal(basis({ base: 10 }, draft(5, 8)), 10, "from 0.21.0");
+	assert.equal(basis({ base: 8 }, draft(5, 10)), 8, "from 0.21.0");
 });
 
 test("a backup that another device has saved already brings its version", async () => {

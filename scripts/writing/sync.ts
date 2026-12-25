@@ -1,4 +1,5 @@
 import type { Fields } from "./merge.js";
+import type { RecoveryCopy } from "./recovery.js";
 
 export type SyncState =
 	| "synced"
@@ -305,13 +306,13 @@ export class Autosave {
 		if (this.basis === this.base) this.basis = version;
 		this.base = version;
 	}
-	/**
-	 * The version of the text for the copy on the device. Without one the text goes with the
-	 * draft, which a Save can move on after the copy was written.
-	 */
-	get apart() {
-		const { basis, base } = this;
-		return basis === base && basis === (this.#retry?.base ?? base) ? null : basis;
+	/** Goes back to what the page knew when it wrote this copy. */
+	restore(copy: Omit<RecoveryCopy, "post" | "tab" | "at">, base: number) {
+		this.revision = copy.revision;
+		this.acked = copy.acked;
+		this.base = copy.drafted ?? base;
+		this.basis = copy.base ?? this.base;
+		this.#retry = copy.unsent ?? null;
 	}
 	/**
 	 * Send pending edits now. Resolves once the server acknowledged the edits

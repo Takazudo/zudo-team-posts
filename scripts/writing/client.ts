@@ -317,7 +317,8 @@ function writer(root: HTMLElement, viewer: string) {
 				const ok = store.write({
 					post,
 					revision: autosave.revision,
-					base: autosave.apart,
+					base: autosave.basis,
+					drafted: autosave.base,
 					acked: autosave.acked,
 					current: fields(),
 					unsent: autosave.unsent,
@@ -752,8 +753,7 @@ function writer(root: HTMLElement, viewer: string) {
 	const compare = () => void leaveFor("/?view=history&mode=changes&id=" + encodeURIComponent(state.id));
 	async function leaveFor(href: string) {
 		// A tap can leave the cursor in the text, where a word that is still open would hold up the backup.
-		const active = document.activeElement as HTMLElement;
-		if (byId("mount").contains(active)) active.blur();
+		if (wordOpen()) (document.activeElement as HTMLElement).blur();
 		await autosave.capture();
 		go(href);
 	}
@@ -1833,32 +1833,19 @@ function writer(root: HTMLElement, viewer: string) {
 	// Recovery of unsynchronized edits from this device.
 	function restoreCopy(copy: ReturnType<typeof store.list>[number]) {
 		const local = withEarly(copy.current);
-		let known = copy.acked,
-			knownRevision = copy.revision;
-		if (arrived(copy.unsent, state)) {
-			known = state.fields;
-			knownRevision = state.revision;
+		const known = arrived(copy.unsent, state) ? state.fields : copy.acked;
+		const result = reconcile(known, local, state.fields);
+		const merged = withEarly(result.merged);
+		if (result.conflicts.length) {
+			apply(local);
+			// Until that is answered the text builds on the older draft, so nothing sends it unasked.
+			autosave.restore(copy, state.base);
+			review(known, local, state, merged, result.conflicts);
+			return true;
 		}
-		if (knownRevision === state.revision && same(known, state.fields)) {
-			if (!apply(local)) return false;
-			autosave.adopt(state);
-			autosave.rebased(copy.base ?? state.base);
-		} else {
-			const result = reconcile(known, local, state.fields);
-			const merged = withEarly(result.merged);
-			if (result.conflicts.length) {
-				apply(local);
-				// Until that is answered the text builds on the older one, so nothing sends it unasked.
-				autosave.adopt({ revision: knownRevision, fields: known, base: 0 });
-				autosave.rebased(copy.base ?? 0);
-				review(known, local, state, merged, result.conflicts);
-				return true;
-			}
-			if (!apply(merged)) return false;
-			autosave.adopt(state);
-			// Either side may have the newer version.
-			autosave.rebased(Math.max(copy.base ?? 0, state.base));
-		}
+		if (!apply(merged)) return false;
+		autosave.restore(copy, state.base);
+		autosave.adopt(state);
 		if (copy.unsent && copy.unsent.revision === autosave.revision)
 			autosave.replay(copy.unsent);
 		if (copy.selection) {

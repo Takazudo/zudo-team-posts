@@ -174,24 +174,33 @@ try {
 	await phone.getByRole("button", { name: "Use this text" }).tap();
 	await state(phone, "synced");
 	assert.equal(await phone.inputValue("#summary"), "From the phone");
-	// A link that leaves the cursor in the text doesn't wait, and the word goes with the backup.
-	await laptop.click("#mount .cm-content");
-	await laptop.keyboard.press(docStart);
-	await laptop.keyboard.insertText("Again. ");
-	await laptop.click("#save");
-	await laptop.getByText("Saved as version 4").waitFor();
-	const before = refusals;
-	await phone.tap("#mount .cm-content");
-	await phone.keyboard.press(docEnd);
-	await finish("");
-	await spell("l", "la", "last");
-	while (refusals === before) await phone.waitForTimeout(20);
-	await phone.waitForTimeout(300);
-	await phone.evaluate(() => document.getElementById("history").click());
-	await phone.waitForURL(/view=history/);
-	await laptop.reload();
-	await laptop.waitForSelector("#mount .cm-content");
-	assert.equal(await text(laptop), "Again. " + both + "on last");
+	// A link that leaves the cursor where it is doesn't wait, and the word goes with the backup.
+	const path = phone.url().replace(origin, "");
+	for (const [i, field] of ["#mount .cm-content", "#title"].entries()) {
+		if (i) await phone.goto(origin + path);
+		await laptop.click("#mount .cm-content");
+		await laptop.keyboard.press(docStart);
+		await laptop.keyboard.insertText("Again. ");
+		await laptop.click("#save");
+		await laptop.getByText("Saved as version " + (4 + i)).waitFor();
+		let send;
+		await phone.route(/action=sync/, (route) => (send = () => route.continue()), { times: 1 });
+		const before = refusals;
+		await phone.tap(field);
+		await phone.keyboard.press(docEnd);
+		await finish(" and");
+		while (!send) await phone.waitForTimeout(20);
+		await spell("l", "la", "last");
+		send();
+		while (refusals === before) await phone.waitForTimeout(20);
+		await phone.waitForTimeout(300);
+		await phone.evaluate(() => document.getElementById("history").click());
+		await phone.waitForURL(/view=history/);
+		await laptop.reload();
+		await laptop.waitForSelector("#mount .cm-content");
+	}
+	assert.equal(await text(laptop), "Again. Again. " + both + "on and last");
+	assert.equal(await laptop.inputValue("#title"), "Written on the way home and last");
 
 	assert.deepEqual(errors, []);
 	console.log("Passed the editor with the keyboard of an Android phone.");
