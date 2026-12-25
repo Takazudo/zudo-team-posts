@@ -548,19 +548,24 @@ test("autosaves after a deletion don't ask for the same repository every time", 
 		return asked.length;
 	};
 	const later = (seconds) =>
-		s.run("UPDATE tp_trash SET queued=queued-?1,tried=tried-?1", seconds);
+		s.run("UPDATE tp_trash SET queued=queued-?1,tried=tried-sign(tried)*?1", seconds);
 	const listed = async () => (await s.all("SELECT name FROM tp_trash")).length;
+	const fails = async () => {
+		failing = true;
+		assert.equal(await autosaves(), 1);
+		await later(300);
+		assert.equal(await autosaves(), 0, "a failure doesn't make every autosave ask");
+		failing = false;
+		await later(300);
+	};
 	assert.equal(await listed(), 1, "it never had an older copy");
+	await fails();
 	assert.equal(await autosaves(), 1);
-	await later(3000);
+	await later(2900);
 	assert.equal(await autosaves(), 0);
-	await later(700);
-	failing = true;
-	assert.equal(await autosaves(), 1, "a push that was under way may have made it again");
-	assert.equal(await listed(), 1);
-	assert.equal(await autosaves(), 0, "a failure doesn't make every autosave ask");
-	failing = false;
-	await later(700);
+	await later(200);
+	assert.equal(await listed(), 1, "a push that was under way may have made it again");
+	await fails();
 	assert.equal(await autosaves(), 1);
 	assert.equal(await listed(), 0);
 	assert.equal(await autosaves(), 0);
