@@ -88,6 +88,33 @@ test("a session lasts until 30 days after the last visit", async (t) => {
 	assert.deepEqual(late.headers.getSetCookie(), []);
 });
 
+test("a session is made longer only when the browser learns of it", async (t) => {
+	const s = await site(t);
+	const { origin } = await s.mf.ready;
+	for (const path of ["/", "/account", "/connections"]) {
+		await s.endIn(600);
+		const head = await fetch(origin + path, {
+			method: "HEAD",
+			headers: { cookie: s.kit },
+		});
+		assert.equal(head.status, 200);
+		await s.lasts(head.headers.has("set-cookie") ? month : 600);
+	}
+
+	// The storage is full, or a limit of the day is reached.
+	await s.endIn(600);
+	await s.db
+		.prepare(
+			"CREATE TRIGGER full BEFORE UPDATE ON session BEGIN SELECT RAISE(ABORT,'full'); END",
+		)
+		.run();
+	const read = await s.get("/", s.kit);
+	assert.equal(read.status, 200);
+	assert.deepEqual(read.headers.getSetCookie(), []);
+	await s.db.prepare("DROP TRIGGER full").run();
+	renewed(await s.get("/", s.kit), s.kit);
+});
+
 test("signing out is not undone by a renewal", async (t) => {
 	const s = await site(t);
 	await s.endIn(600);

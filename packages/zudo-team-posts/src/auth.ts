@@ -183,36 +183,50 @@ export function auth(env: Bindings, verifiedEmail?: string) {
 		],
 	});
 }
+/** The cookies for the answers that `renewing` makes. */
 const renewals = new WeakMap<Request, string[]>();
 export async function identity(request: Request, env: Bindings) {
 	if (!request.headers.has("cookie")) return null;
-	const found = await auth(env)
-		.api.getSession({ headers: request.headers, returnHeaders: true })
-		.catch((error) => {
-			// Somebody signed out elsewhere while the session was being renewed.
-			if (error instanceof APIError && error.statusCode === 401) return null;
-			throw error;
+	// Without an answer to put the new cookie in, the session stays as it is.
+	const cookies = renewals.get(request);
+	const read = (disableRefresh: boolean) =>
+		auth(env).api.getSession({
+			headers: request.headers,
+			query: { disableRefresh },
+			returnHeaders: true,
 		});
+	const found = await read(!cookies).catch(async (error) => {
+		// Somebody signed out elsewhere while the session was being renewed.
+		if (error instanceof APIError && error.statusCode === 401) return null;
+		if (!cookies) throw error;
+		// A database that refuses to write can often still be read.
+		const same = await read(true);
+		report("a longer session", error);
+		return same;
+	});
 	if (!found?.response?.user.emailVerified) return null;
-	const cookies = found.headers.getSetCookie();
-	if (cookies.length) renewals.set(request, cookies);
+	cookies?.push(...found.headers.getSetCookie());
 	return env.DB.prepare(`SELECT m.id,m.role,u.name,m.introduction,m.avatar,m.theme
  FROM tp_members m JOIN user u ON u.id=m.id
  WHERE m.id=? AND m.role IN ('admin','member')`)
 		.bind(found.response.user.id)
 		.first<Identity>();
 }
-/** Tells the browser about a session that `identity` renewed for this request. */
-export function withRenewal(request: Request, response: Response) {
+/** Lets `identity` renew the session for this request, and tells the browser. */
+export async function renewing(
+	request: Request,
+	answer: () => Promise<Response>,
+) {
+	const cookies: string[] = [];
+	renewals.set(request, cookies);
+	const response = await answer();
 	const name = (cookie: string) => cookie.split("=")[0];
 	// Signing in or out sets the same cookie, and that one counts.
 	const set = response.headers.getSetCookie().map(name);
-	const cookies = (renewals.get(request) ?? []).filter(
-		(cookie) => !set.includes(name(cookie)),
-	);
-	if (!cookies.length) return response;
+	const fresh = cookies.filter((cookie) => !set.includes(name(cookie)));
+	if (!fresh.length) return response;
 	const result = new Response(response.body, response);
-	for (const cookie of cookies) result.headers.append("Set-Cookie", cookie);
+	for (const cookie of fresh) result.headers.append("Set-Cookie", cookie);
 	return result;
 }
 /** Ends all sessions of the signed-in person except the one of this request. */

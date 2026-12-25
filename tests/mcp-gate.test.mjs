@@ -371,6 +371,22 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 	assert.equal((await rpc(f, seeded, "tools/list", {})).status, 200);
 });
 
+test("the page of an app renews the session of the member, also without a pass", async (t) => {
+	const f = await start(t);
+	await f.db
+		.prepare("UPDATE session SET expiresAt=?")
+		.bind(new Date(Date.now() + 600000).toISOString())
+		.run();
+	const page = await f.request(authorization(f.origin).path, {
+		cookie: f.admin,
+		headers: html,
+	});
+	assert.equal(page.status, 200);
+	const [renewed, ...others] = page.headers.getSetCookie();
+	assert.deepEqual(others, []);
+	assert.ok(renewed.startsWith(f.admin + "; Max-Age=2592000;"), renewed);
+});
+
 test("the MCP flow opens no REST grant, enrollment or malformed request", async (t) => {
 	const f = await start(t);
 	const rest = authorization(f.origin, { resource: "/api/v1" });
