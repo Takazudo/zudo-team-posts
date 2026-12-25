@@ -1,4 +1,4 @@
-# Unreleased
+# 0.19.0
 
 **Save is one click, and a saved version is a commit in Git.** The database no longer decides what is saved; Cloudflare Artifacts does. Without its bindings nothing can be saved.
 
@@ -9,7 +9,15 @@
 - History lists versions with what changed in each, instead of autosaves. Backups of your typing are deleted once a Save contains them.
 - A small cloud shows whether your text is backed up. Nothing on the page moves while it works.
 - If the database is restored to an earlier point, administrators can bring back newer versions from Git in Team settings.
+
+**Other changes**
+
 - Administrators can take care of posts that a deleted account left behind. Such a post, once published, has "Edit" and "Delete" for them. "Edit" makes the administrator a co-editor, who can also move the post to draft.
+- When your session ends while you write, the editor keeps the text and goes on after you sign in again. The preview no longer slows typing down.
+- Times are shown in your own time zone. History says who can read each version.
+- The feed names the chosen topic. "Save to collection" shows where a post already is, and a collection made inside a post holds that post.
+- Every place has one name: "Your account", "Connected apps", "Images and AI companions" and "Search posts". Signing in leads back to the page you were reading.
+- Asking for a sign-in code takes about two seconds for every address, and an address gets at most three unused codes in an hour.
 
 Migration 0018 is required. Apply it, then deploy the app right away: the earlier app can't back up typing after it. A draft that several people shared goes to the member who edited it last. Versions that aren't copied to Git yet don't stop the upgrade.
 
