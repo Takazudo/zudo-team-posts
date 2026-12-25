@@ -1223,6 +1223,32 @@ try {
 	await late.getByRole("button", { name: "Try again" }).click();
 	await message(late, "Comment added");
 	assert.equal((await elsewhere.timeline(both)).find((entry) => entry.version === 4).comment, "Sent again");
+	// The Save button takes it too, before it saves what was typed since. When that fails, its message stays.
+	await saves(5, " again");
+	await late.keyboard.insertText(" since");
+	await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
+	await late.getByRole("button", { name: "Add comment" }).click();
+	await late.fill("#comment-form input", "From the bar");
+	await late.click("#save");
+	await message(late, "Couldn’t add the comment");
+	await late.waitForTimeout(500);
+	await message(late, "Couldn’t add the comment");
+	await late.getByRole("button", { name: "Try again" }).click();
+	await message(late, "Comment added");
+	await late.click("#save");
+	await message(late, "Saved as version 6");
+	await late.keyboard.insertText(" then");
+	await late.getByRole("button", { name: "Add comment" }).click();
+	await late.fill("#comment-form input", "Both");
+	await late.click("#save");
+	await message(late, "Saved as version 7");
+	assert.deepEqual(
+		(await elsewhere.timeline(both))
+			.filter((entry) => entry.version > 4)
+			.map((entry) => [entry.version, entry.comment ?? ""])
+			.sort(([a], [b]) => a - b),
+		[[5, "From the bar"], [6, "Both"], [7, ""]],
+	);
 	// A draft that was never saved.
 	await late.goto(endpoint);
 	await delay(late, 1);
