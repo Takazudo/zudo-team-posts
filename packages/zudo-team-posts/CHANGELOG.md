@@ -15,6 +15,7 @@
 - A heading called "Comments", "Timeline" or "Answer" is no longer mixed up with a part of the page. The link to the comments led to that heading, "Timeline" was missing in History on phones, and "Answer" was not printed.
 - History underlines links and shows large headings as large as in the post. In high contrast themes, switches show whether they are on. A printed page no longer ends with a heading.
 - Pages, backups while typing and AI apps read far fewer database rows. On Cloudflare's free plan a team of ten with 300 posts used up the daily limit with about 80 visits, and the site then failed until midnight UTC. Now that takes about 580.
+- After a post or an account was deleted, every backup while typing asked Cloudflare again to delete its Git repositories, for an hour. That could use up the 1,000 operations a day of the free plan. Now each repository is asked for every ten minutes at most.
 - The Cloudflare guide says why a team should take the Workers Paid plan. On the free one, mail only reaches addresses that are verified in your account.
 
 **Upgrade from 0.20:** apply migration 0020 (combined up/down SHA-256 `241904947fac288379be5d6cb89c6058adc76f8b1ee426a3613e2a45045dad85`), then deploy the app. The migration only adds indexes, so the site works in between, and going back to 0.20 needs no down migration. To go back further, apply the down migration 0020 first. In 0.20, guests don't see pictures that were stored as JPEG. Members do.
