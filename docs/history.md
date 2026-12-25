@@ -48,13 +48,15 @@ Members are notified about comments, versions that a co-editor saved with a comm
 
 ## Upgrade and rollback
 
+**0019** prepares the removal of old data from the database, and removes nothing itself. [Setup](setup.md#upgrade-from-019) has the steps.
+
 **0018** gives everybody their own unsaved text. A draft that was shared goes to the member who edited it last. Apply it, then deploy the app; the earlier app can't back up typing in between. Going back is possible: apply its down migration and deploy the earlier app. Every version stays. Of several people's unsaved texts the latest becomes the shared draft, and the others become autosaves.
 
 **0008** is additive and keeps the checksums of 0001–0007. Existing posts need no data migration: a post without a draft reads its latest version, and existing versions appear in the history. The migration replaces the `tp_commit_revision` trigger; its reverse step restores the 0003 definition exactly and drops the new tables. Rolling back discards drafts, checkpoint names, comments and notifications, and a post moved to draft stays unpublished. Back up D1 before either direction and test the restore separately.
 
 ## Git history in Cloudflare Artifacts
 
-Every post has a private Git repository, and it is where the versions are saved: a version exists once its commit does. [Setup](setup.md#saved-versions-in-git) explains what a host needs. The database keeps a copy of each version for reading and search.
+Every post has a private Git repository, and it is where the versions are saved: a version exists once its commit does. [Setup](setup.md#saved-versions-in-git) explains what a host needs. The database keeps a copy of each version for reading and search. An operator can remove the copies of old versions; History then reads them from Git. [Setup](setup.md#make-the-database-smaller) explains how, and how to bring them back.
 
 Versions from before the upgrade are copied in the background. Until a post is complete in Git, its new versions are saved in the database first and copied after the others.
 

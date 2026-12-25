@@ -266,6 +266,45 @@ When a member deletes their account, the repositories of posts that go, and of k
 
 **After restoring the database to an earlier point**, Git has versions that the database lost. Saving stops for those posts, and Team settings lists them. **Try again** brings the versions back from Git. Unsaved text, comments and publication are only as new as the restored database.
 
+### Backups
+
+The data of an installation is in three places. A backup needs all three, in this order, so that everything the database mentions is in the other two:
+
+1. **D1** has members, unsaved text, comments, publication and the list of versions. Time Travel goes back 30 days on a paid plan and 7 days on a free one. For anything longer, export it: `npx wrangler d1 export <database> --remote --output=team-posts.sql`. Other requests wait while an export runs.
+2. **R2** has the images. Copy the whole bucket, for example with [rclone](https://developers.cloudflare.com/r2/examples/rclone/).
+3. **Artifacts** has the text of every version. Clone each repository of the namespace: list them with `cf artifacts namespaces repos list --namespace <namespace>` (50 at a time; go on with `--cursor`), create a read token for each with `cf artifacts namespaces tokens create <namespace> --repo <name> --scope read --ttl 3600`, and run `git -c http.extraHeader="Authorization: Bearer <token>" clone --mirror <remote>`.
+
+These copies hold unpublished posts and personal data. Keep them private, and delete them when somebody who deleted their account must be gone from backups too.
+
+To restore, stop writing first and try it on separate resources. Restore the database, with Time Travel or by running the export on an empty database with `npx wrangler d1 execute <database> --remote --file=team-posts.sql`. Put back missing images, and push missing repositories back under the same names with `git push --mirror`. Deploy the app version that fits the migrations in that database. Then open **Team settings → Saved versions** and choose **Try again**: versions that are only in Git come back. A post that was created after the backup isn't in the database, so its repository stays without a post.
+
+### Make the database smaller
+
+Two kinds of old data are no longer needed once every version is in Git: autosaves from before 0.19, and the text of old versions. Nothing removes them by itself. An operator decides it, and runs the SQL below with `cf d1 query <database-id> --sql "…"`.
+
+Make a [backup](#backups) first, and check in Team settings that all versions are in Git without a problem. **Removed autosaves can't be brought back** other than from that backup.
+
+| Step | SQL |
+| --- | --- |
+| Count old autosaves | `SELECT count(*), sum(bytes) FROM tp_old_autosaves` |
+| Delete them | `DELETE FROM tp_saves WHERE id IN (SELECT id FROM tp_old_autosaves)` |
+| Count the texts of old versions | `SELECT count(*), sum(bytes) FROM tp_old_texts` |
+| Remove them from the database | `UPDATE tp_versions SET body='',in_git=1 WHERE seq IN (SELECT seq FROM tp_old_texts)` |
+
+The two views list only what may go. An autosave stays while somebody has unsaved text for the post and the autosave is newer than the last change that was saved. A text stays while it is the newest or the published version, isn't in Git and checked, or Slack is still to quote it. The database refuses to change any other version.
+
+On a large installation, add `LIMIT 1000` inside the brackets and repeat the command until it changes nothing.
+
+Afterwards History reads those texts from Git, which takes a moment longer. When Git doesn't answer, History says so, and everything else goes on. From then on the repositories are the only place with those texts, so back them up.
+
+**To bring the texts back**, run `INSERT OR IGNORE INTO tp_text_return VALUES(1)`. The app copies them from Git after its responses, or in `scheduledGitDelivery`. It is done when `SELECT count(*) FROM tp_versions WHERE in_git=1` answers 0. No text can be removed until you run `DELETE FROM tp_text_return`.
+
+### Upgrade from 0.19
+
+Apply migration 0019 (combined up/down SHA-256 `a28a9228a439ba55e058567dc2148465f8ad848920b684912cf2e279ba3b545b`) and deploy the app right after it. In between, deleting an account or the whole team fails without deleting anything. The migration removes the unused queue of the optional Git copies, and prepares the commands above. It deletes no autosave and no text.
+
+To go back, bring all texts back first, as above. Then apply the down migration 0019 and deploy the earlier app. The down migration fails, and changes nothing, while a text is only in Git. The queue comes back empty.
+
 ### Upgrade from 0.18
 
 Apply migration 0018 (combined up/down SHA-256 `9a4b92abc7d3991418c0ea98322b95206ea38294e2768fab0d40e97cb6950cfd`) and deploy the app right after it. In between, the earlier app can't back up what people type. You don't have to wait until every old version is copied. [Editing history](history.md#upgrade-and-rollback) explains what happens to drafts, and how to go back.

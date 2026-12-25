@@ -35,6 +35,8 @@ test("only the text of old versions goes, and they can still be read, compared a
 	const id = await five(s);
 	const before = await s.all("SELECT * FROM tp_versions ORDER BY seq");
 	assert.deepEqual(await s.all(count), [{ versions: 3, bytes: 4 + 5 + 4 }]);
+	await s.run(clear.replace(/\)$/, " LIMIT 1)"));
+	assert.equal((await s.all(count))[0].versions, 2, "a large installation goes in steps");
 	await s.run(clear);
 	assert.deepEqual(await kept(s, id), [null, "二\n\nno line break at the end", null, null, "Five"]);
 	assert.deepEqual(await s.all(count), [{ versions: 0, bytes: 0 }]);
