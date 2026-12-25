@@ -308,11 +308,14 @@ export class Autosave {
 		if (this.basis === this.base) this.basis = version;
 		this.base = version;
 	}
-	/** Goes back to what the page knew when it wrote this copy. */
+	/**
+	 * Goes back to what the page knew when it wrote this copy. Without a draft, a copy of 0.21.0
+	 * doesn't say its version, and the server refuses 0.
+	 */
 	restore(copy: Omit<RecoveryCopy, "post" | "tab" | "at">, base: number) {
 		this.revision = copy.revision;
 		this.acked = copy.acked;
-		this.base = copy.drafted ?? base;
+		this.base = copy.drafted ?? (copy.revision && base);
 		this.basis = copy.base ?? this.base;
 		this.#retry = copy.unsent ?? null;
 	}

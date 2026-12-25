@@ -257,6 +257,11 @@ test("a copy on the device keeps the version of its text", () => {
 	assert.equal(basis({ base: null }, draft(5, 8)), 8, "from 0.21.0");
 	assert.equal(basis({ base: 10 }, draft(5, 8)), 10, "from 0.21.0");
 	assert.equal(basis({ base: 8 }, draft(5, 10)), 8, "from 0.21.0");
+	const first = { revision: 0, acked: blank, current: blank, base: null };
+	assert.equal(basis(first, draft(0, 10)), 10, "from 0.21.0, without a draft");
+	const h = harness({ revision: 0, base: 10 });
+	h.autosave.restore(first, 10);
+	assert.equal(h.autosave.basis, 0, "a question about both texts comes first");
 });
 
 test("a backup that another device has saved already brings its version", async () => {
