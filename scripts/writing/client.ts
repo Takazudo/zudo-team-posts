@@ -1331,8 +1331,9 @@ function writer(root: HTMLElement, viewer: string) {
 	const picked = () => {
 		const [from, to] = selected();
 		const text = editor.getText().slice(from, to);
-		const start = to - text.trimStart().length;
-		return [start, start + text.trim().length] as const;
+		const words = text.trim();
+		const start = from + text.indexOf(words);
+		return [start, start + words.length] as const;
 	};
 	byId("heading").onclick = () => {
 		const { anchor, head } = editor.getSelection();
@@ -1347,8 +1348,8 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 		editor.focus();
 	};
-	/** What a line has before its words: quote signs, a bullet or number, the signs of a heading. */
-	const lead = /^(?:[^\S\n]|>|(?:[-*+]|\d+[.)]|#{1,6})[^\S\n])*/;
+	/** What a line has before its words: quote signs, a bullet or number, a check box, the signs of a heading. */
+	const lead = /^(?:[^\S\n]|>|(?:[-*+]|\d+[.)]|\[[ xX]\]|#{1,6})[^\S\n])*/;
 	for (const [id, mark] of [
 		["bold", "**"],
 		["italic", "*"],

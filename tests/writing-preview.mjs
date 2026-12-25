@@ -316,7 +316,10 @@ try {
 		["a whole line", "list", "- a whole line"],
 		["  indented code", "code", "", "```", "  indented code", "```"],
 		["- an item", "bold", "- **an item**"],
+		["- [ ] a task", "bold", "- [ ] **a task**"],
 		["> 2. a quoted number", "italic", "> 2. *a quoted number*"],
+		["", "list", "- "],
+		["", "heading", "## "],
 	]) {
 		await write(buttons, `First line\n\n${line}\n\nLast line`);
 		await buttons.locator("#mount .cm-line").nth(2).click({ clickCount: 3 });
