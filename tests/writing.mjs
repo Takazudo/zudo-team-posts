@@ -8,6 +8,7 @@ import { mkdirSync } from "node:fs";
 import { migrate, seed, post, worker } from "../scripts/local.mjs";
 import {
 	memberArticles,
+	memberLifecycle,
 	agentArticles,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { headScript } from "../packages/zudo-team-posts/dist/theme.js";
@@ -1159,6 +1160,65 @@ try {
 	await closed("checkpoint", "Closed while it was saved", async () => (await newest()) === next);
 	const backup = () => draftRow(edited, owner).then((row) => row.summary);
 	await closed("sync", "Closed before that", async () => (await backup()) === "Closed before that");
+
+	// Another device was faster. Whatever it did already counts as done here.
+	const elsewhere = memberLifecycle(
+		env,
+		new Request(url, { method: "POST", headers: { origin: url.origin, cookie: admin } }),
+	);
+	const late = await open(admin, endpoint);
+	const saves = async (version, words) => {
+		await late.locator("#mount .cm-content").click();
+		await late.keyboard.insertText(words);
+		await late.click("#save");
+		await message(late, "Saved as version " + version);
+	};
+	const status = () => late.locator("#state").getAttribute("data-status");
+	await late.fill("#title", "Two devices");
+	await saves(1, "One");
+	const both = idOf(late);
+	await elsewhere.publish(both, { head: 1, key: crypto.randomUUID() });
+	await late.click("#publish");
+	await message(late, "Post published");
+	assert.equal(await status(), "published");
+	// Only an update must not bring a post back that somebody moved to draft.
+	await saves(2, " two");
+	await elsewhere.withdraw(both, { published: 1 });
+	await late.click("#publish");
+	const refused = late.locator("#messages .toast", { hasText: "This post was moved to draft meanwhile." });
+	await refused.waitFor();
+	assert.equal(await refused.getByRole("button", { name: "Try again" }).count(), 0);
+	assert.equal(await status(), "draft");
+	await assert.rejects(api.read(both), { code: "unavailable" });
+	await late.click("#publish");
+	await message(late, "Post published");
+	await elsewhere.withdraw(both, { published: 2 });
+	await late.click("#state");
+	await late.getByRole("menuitemradio", { name: /Draft/ }).click();
+	await late.getByRole("button", { name: "Move to draft" }).click();
+	await notice(late, "Moved to draft");
+	assert.equal(await status(), "draft");
+	// A comment that can't be sent isn't lost.
+	await saves(3, " three");
+	await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
+	await late.getByRole("button", { name: "Add comment" }).click();
+	await late.fill("#comment-form input", "Kept");
+	await late.keyboard.press("Enter");
+	await message(late, "Couldn’t add the comment");
+	await late.getByRole("button", { name: "Try again" }).click();
+	await message(late, "Comment added");
+	const [third] = (await elsewhere.timeline(both)).filter((entry) => entry.version === 3);
+	assert.equal(third.comment, "Kept");
+	// A draft that was never saved.
+	await late.goto(endpoint);
+	await delay(late, 1);
+	await late.fill("#title", "Deleted elsewhere");
+	await synced(late);
+	await elsewhere.discard(idOf(late));
+	await menu(late, "discard");
+	await late.getByRole("button", { name: "Delete draft" }).click();
+	await late.waitForURL(/view=drafts/);
+	await late.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
 	);
