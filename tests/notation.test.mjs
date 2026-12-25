@@ -154,6 +154,7 @@ test("code can start on the line of a list mark", () => {
 	assert.equal(code("10. ```\n   if x:\n     go()\n   ```"), "if x:\n  go()");
 	assert.equal(code("1. ```\n   if x:\n\n     go()\n```"), "if x:\n\n  go()");
 	assert.equal(code("-\t```\n\tif x:\n\t\tgo()\n\t```"), "if x:\n\tgo()");
+	assert.equal(code("10. ```\n  if x:\n\tgo()\n```"), "if x:\n  go()");
 	for (const box of [[":::note", ":::"], ['<Details title="Steps">', "</Details>"]]) {
 		const [first, ...others] = parseArticle(`${box[0]}\n${steps}${box[1]}\n\nEnd`).blocks;
 		assert.deepEqual(

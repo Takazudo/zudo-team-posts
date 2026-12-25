@@ -585,8 +585,9 @@ export function closings(lines: string[]) {
 		let least = indent;
 		for (let i = from + 1; i < to; i++)
 			if (lines[i].trim()) least = Math.min(least, columnOf(lines[i]));
-		const pad = " ".repeat(indent - least);
-		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
+		for (let i = from + 1; i < to && least < indent; i++)
+			if (lines[i].trim())
+				lines[i] = " ".repeat(columnOf(lines[i]) + indent - least) + lines[i].trimStart();
 		lines[to] = " ".repeat(indent) + lines[to].trim();
 	};
 	const ends = new Map<string, number[]>();
