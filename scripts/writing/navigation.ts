@@ -96,39 +96,34 @@ document.addEventListener(
 loading();
 
 // "Back" on a post returns to the list that it was opened from, where the reader left it.
-// The link itself leads to the team feed, for a post opened directly and for older browsers.
-const lastList = "team-posts:" + reader + ":list";
-function mark() {
-	const entry = window.navigation?.currentEntry;
-	if (!entry || !document.querySelector('[data-screen="feed"],[data-screen="profile"]'))
-		return;
-	try {
-		sessionStorage.setItem(lastList, entry.key);
-	} catch {
-		/* Without storage the link leads to the team feed. */
-	}
+// Each entry of the history keeps how many steps after that list it is. A post that was
+// opened directly has no steps, and there the link leads to the team feed.
+const inList = () =>
+	!!document.querySelector('[data-screen="feed"],[data-screen="profile"]') ||
+	!!history.state?.search;
+let from: number | undefined;
+function step() {
+	if (from !== undefined && history.state?.steps === undefined && !inList())
+		history.replaceState({ ...history.state, steps: from + 1 }, "");
 }
-mark();
-document.addEventListener("zfb:after-swap", mark);
 document.addEventListener(
 	"click",
 	(event) => {
-		if (!(event.target as Element | null)?.closest?.("a[data-back]")) return;
+		const steps: number | undefined = history.state?.steps;
+		from = inList() ? 0 : steps;
+		// A link within the page has added its entry by then.
+		setTimeout(step);
+		if (!steps || !(event.target as Element | null)?.closest?.("a[data-back]")) return;
 		if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
 			return;
-		try {
-			const key = sessionStorage.getItem(lastList);
-			const entry = window.navigation?.entries().find((entry) => entry.key === key);
-			const steps = entry ? entry.index - (window.navigation.currentEntry?.index ?? 0) : 0;
-			if (steps >= 0) return;
-			event.preventDefault();
-			history.go(steps);
-		} catch {
-			/* The link leads to the team feed. */
-		}
+		event.preventDefault();
+		history.go(-steps);
 	},
 	true,
 );
+document.addEventListener("zfb:after-swap", () => {
+	if (!traversing) step();
+});
 
 /**
  * Safari before 27 doesn't hold the text in place when a picture above it loads

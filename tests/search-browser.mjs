@@ -414,6 +414,7 @@ const tests = {
 		for (const [who, path, swapped] of [
 			["admin", "/?view=starred", true],
 			["admin", "/account", false],
+			["admin", "/?view=post&id=" + fixture.posts.tide, true],
 			["", "/public", true],
 		]) {
 			const page = await open(who, path);
@@ -443,7 +444,12 @@ const tests = {
 				swapped,
 				path,
 			);
-			await page.goBack();
+			if (swapped)
+				await page
+					.locator(".article-tools")
+					.getByRole("link", { name: "Back" })
+					.click();
+			else await page.goBack();
 			await page.waitForFunction(
 				() =>
 					document.querySelectorAll("[data-hits] li").length === 30 &&
