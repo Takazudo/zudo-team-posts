@@ -861,22 +861,46 @@ try {
 	const lone = await open(admin, endpoint);
 	await delay(lone, 1);
 	// What somebody types before the script has come stays, and typing goes on in the same field.
-	const { promise: comes, resolve: come } = Promise.withResolvers();
-	await lone.route("**/*action=client*", async (route) => {
-		await comes;
-		await route.continue();
-	});
-	await lone.goto(endpoint, { waitUntil: "commit" });
-	await lone.fill("#title", "Lone draft");
-	await lone.click("#topic");
-	await lone.keyboard.type("Des");
-	come();
+	const early = async (title, topic) => {
+		const { promise: comes, resolve: come } = Promise.withResolvers();
+		await lone.route(
+			"**/*action=client*",
+			async (route) => {
+				await comes;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await lone.goto(endpoint, { waitUntil: "commit" });
+		await lone.fill("#title", title);
+		await lone.click("#topic");
+		await lone.keyboard.type(topic);
+		come();
+	};
+	const backedUp = async () => {
+		await synced(lone);
+		const { title, topic } = await draftRow(idOf(lone));
+		return [title, topic];
+	};
+	await early("Typed early", "Des");
 	await lone.waitForSelector(".cm-content");
 	await lone.keyboard.type("ign");
-	await synced(lone);
+	assert.deepEqual(await backedUp(), ["Typed early", "Design"]);
+	// Also when the page asks first about a post that is only on this device.
+	await lone.goto(endpoint);
+	await lone.context().setOffline(true);
+	await lone.fill("#title", "Unfinished");
+	await lone.waitForURL(/draft=new-/);
+	await lone.goto("about:blank");
+	await lone.context().setOffline(false);
+	await early("Lone draft", "Review");
+	await lone
+		.getByRole("dialog", { name: "Recover unfinished post?" })
+		.getByRole("button", { name: "Discard" })
+		.click();
+	await lone.waitForURL(/[?&]id=/);
+	assert.deepEqual(await backedUp(), ["Lone draft", "Review"]);
 	const loneId = idOf(lone);
-	const early = await draftRow(loneId);
-	assert.deepEqual([early.title, early.topic], ["Lone draft", "Design"]);
 	assert.ok(await lone.locator("[data-command=delete]").isHidden());
 	// Not even what was typed just before stays in the browser.
 	const copies = (id) =>

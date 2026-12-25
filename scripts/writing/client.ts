@@ -1811,16 +1811,28 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	recover();
 	catchUp();
-	if (begun && !dialog.open) {
-		// A copy from this device has filled the fields again.
-		fill({ ...fields(), ...early });
+	if (begun) keepEarly();
+	/** Text from this device may have filled the fields again. What it left as it was gets the early text. */
+	function keepEarly() {
+		if (dialog.open) {
+			dialog.addEventListener("close", keepEarly, { once: true });
+			return;
+		}
+		const next = fields();
+		for (const name of names)
+			if (next[name] === state.fields[name]) next[name] = early[name] ?? next[name];
+		fill(next);
 		changed();
 	}
 	if (wanted && state.id && !dialog.open)
 		void request<Fields>("version", undefined, "&version=" + wanted)
 			.then((text) => replace(text, "Version " + wanted + " is in the editor", "Save to keep it."))
 			.catch(report);
-	else if (state.head && unsaved() && !begun && !dialog.open)
+	else if (
+		state.head &&
+		(begun ? !same(state.fields, state.headFields) : unsaved()) &&
+		!dialog.open
+	)
 		toast.show("Your unsaved changes are back", {
 			tone: "info",
 			stay: 12_000,
