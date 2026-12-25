@@ -774,8 +774,9 @@ const tests = {
 		await page.keyboard.press("Enter");
 		await remove("Old note 2").waitFor({ state: "detached" });
 		await focused(remove("Old note 1"));
+		// The page may fill up with the next older post.
 		assert.deepEqual(
-			await titles(),
+			(await titles()).slice(0, before.length - 1),
 			before.filter((title) => title !== "Old note 2"),
 		);
 		assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 5);
