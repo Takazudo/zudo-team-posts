@@ -168,6 +168,7 @@ test("a member sets a password with an emailed code and signs in with it", async
 	assert.match(await s.page("/account", session), /Password set\./);
 
 	// A wrong password, a member without one and a stranger look the same.
+	// Only the address that was typed stays in its field.
 	const answers = [];
 	for (const [email, password] of [
 		[mina, secret + "!"],
@@ -177,9 +178,13 @@ test("a member sets a password with an emailed code and signs in with it", async
 		const response = await s.send("password", { email, password });
 		assert.equal(response.status, 401);
 		assert.equal(response.headers.get("set-cookie"), null);
-		answers.push(await response.text());
+		const text = await response.text();
+		assert.equal(text.split(` value="${email}"`).length, 2);
+		answers.push(text.replace(email, ""));
 	}
 	assert.equal(new Set(answers).size, 1);
+	const odd = await s.send("password", { email: '"><b>@x', password: "x" });
+	assert.ok((await odd.text()).includes('value="&quot;&gt;&lt;b&gt;@x"'));
 
 	// A new password replaces the old one.
 	assert.equal((await s.setPassword(mina, secret + " 2")).status, 303);

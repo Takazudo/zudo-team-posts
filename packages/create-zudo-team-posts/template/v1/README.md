@@ -40,7 +40,7 @@ Replace branding in app.css. For custom rendering, supply HostViews from binding
 
 1. Stop the Worker and back up `.local/state`.
 2. Pin the new runtime version. Read its changelog and the changes to its SQL and route source.
-3. Run `npm run routes:check`. It only compares. Update changed route files by hand.
+3. Run `npm run routes:check`. It only compares. Update changed route files by hand. Compare `local.mjs` and `cloudflare.config.ts` with those of a newly generated project, and take over what is new.
 4. New migrations need no edit: local.mjs applies the list of the runtime package, `@takazudo/zudo-team-posts/migrations`. An applied migration must keep its original checksum.
 5. Run `npm run db:migrate:local` twice. The second run must change nothing.
 6. Repeat type checking, build and preview. If anything fails, restore the backup.

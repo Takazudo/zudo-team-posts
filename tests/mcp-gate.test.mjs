@@ -712,7 +712,9 @@ if (!generated) {
 				.status,
 			303,
 		);
-		assert.equal((await attempt("wrong")).status, 401);
+		const wrong = await attempt("wrong");
+		assert.equal(wrong.status, 401);
+		assert.match(await wrong.text(), / value="admin@example\.test"/);
 		const signedIn = await attempt(password);
 		assert.equal(signedIn.status, 303);
 		assert.equal(signedIn.headers.get("location"), flow.path);
