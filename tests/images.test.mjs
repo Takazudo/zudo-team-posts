@@ -5,7 +5,8 @@ import {
 	smallCopy,
 } from "../packages/zudo-team-posts/dist/images.js";
 import { pictureCode } from "../packages/zudo-team-posts/dist/writerbundle.js";
-import { chunk, palette, pixels, png } from "./pictures.mjs";
+import { cleanJpeg } from "../packages/zudo-team-posts/dist/jpeg.js";
+import { chunk, jpeg, palette, pixels, png, segment } from "./pictures.mjs";
 
 const picture = new Function(pictureCode + ";return picture")();
 const file = (bytes, name = "a.png", type = "image/png") =>
@@ -162,6 +163,106 @@ test("a stored picture gets the same small copy later", async () => {
 	await assert.rejects(
 		smallCopy(async () => new Blob([png().subarray(0, 100)]).stream()),
 	);
+});
+
+test("of a JPEG only what draws it is stored", async () => {
+	const clean = async (bytes) =>
+		Buffer.from((await cleanJpeg(new Uint8Array(bytes))).data);
+	const secret = "55.6761 N 12.5683 E";
+	const extra = [
+		segment(0xe1, Buffer.from("Exif\0\0" + secret)),
+		segment(0xe1, Buffer.from("http://ns.adobe.com/xap/1.0/\0" + secret)),
+		segment(0xe2, Buffer.from("ICC_PROFILE\0" + secret)),
+		segment(0xed, Buffer.from("Photoshop 3.0\0" + secret)),
+		segment(0xee, [...Buffer.from("Adobe"), 0, 100, 0, 0, 0, 0, 1]),
+		segment(0xfe, Buffer.from(secret)),
+	];
+	for (const options of [
+		{},
+		{ colors: 1 },
+		{ width: 200, height: 100, restart: 1 },
+		{ progressive: true, scans: 3 },
+	]) {
+		const plain = jpeg(options);
+		const { width = 40, height = 30 } = options;
+		const { data, ...size } = await cleanJpeg(new Uint8Array(plain));
+		assert.ok(Buffer.from(data).equals(plain), JSON.stringify(options));
+		assert.deepEqual(size, { width, height });
+		// Phones add a second picture after the first one.
+		const full = Buffer.concat([jpeg({ ...options, extra }), plain, extra[0]]);
+		assert.ok(full.includes(secret));
+		assert.ok((await clean(full)).equals(plain), JSON.stringify(options));
+	}
+	// Markers may have more than one byte of 255 in front of them.
+	const [start, rest] = [jpeg().subarray(0, 2), jpeg().subarray(2)];
+	const padded = Buffer.concat([start, Buffer.from([255, 255, 255]), rest]);
+	assert.ok((await clean(padded)).equals(jpeg()));
+	// The colors of a gray picture need no conversion.
+	const gray = segment(0xee, [...Buffer.from("Adobe"), 0, 100, 0, 0, 0, 0, 0]);
+	const adobe = { colors: 1, extra: [gray] };
+	assert.ok((await clean(jpeg(adobe))).equals(jpeg({ colors: 1 })));
+
+	const whole = jpeg();
+	const damaged = "Cannot read this JPEG";
+	const other = "Use a JPEG with 8-bit gray or YCbCr colors";
+	for (const [name, [bytes, message]] of Object.entries({
+		empty: [Buffer.alloc(0), damaged],
+		"a PNG": [png(), damaged],
+		"no end": [whole.subarray(0, -2), damaged],
+		"no picture": [Buffer.from([255, 0xd8, 255, 0xd9]), damaged],
+		"cut in a table": [whole.subarray(0, 60), damaged],
+		"cut in a length": [whole.subarray(0, 23), damaged],
+		"no size": [jpeg({ height: 0 }), damaged],
+		"two frames": [jpeg({ extra: [segment(0xc0, [8, 0, 1, 0, 1, 1, 1, 17, 0])] }), damaged],
+		"no tables": [Buffer.concat([whole.subarray(0, 20), whole.subarray(whole.indexOf(Buffer.from([255, 0xda])))]), damaged],
+		"12-bit": [jpeg({ depth: 12 }), other],
+		CMYK: [jpeg({ colors: 4 }), other],
+		RGB: [jpeg({ extra: [gray] }), other],
+		"arithmetic codes": [jpeg({ extra: [segment(0xcc, [0, 0])] }), other],
+		lossless: [jpeg({ extra: [segment(0xc3, [8, 0, 1, 0, 1, 1, 1, 17, 0])] }), other],
+		"endless scans": [jpeg({ scans: 101 }), "This JPEG has too many scans"],
+	}))
+		await assert.rejects(clean(bytes), { code: "invalid", message }, name);
+	await clean(jpeg({ scans: 100 }));
+});
+
+test("a photo stays a JPEG when its small copy comes with it", async () => {
+	const photo = (options) => file(jpeg(options), "a.jpg", "image/jpeg");
+	const copy = photo({ width: 192, height: 144 });
+	const wide = { width: 2000, height: 1000 };
+	const clean = await cleanImage(photo(wide), false, undefined, copy);
+	assert.equal(clean.mime, "image/jpeg");
+	assert.ok(Buffer.from(clean.data).equals(jpeg(wide)));
+	assert.deepEqual(clean.small, await copy.arrayBuffer());
+	for (const [name, sent, small, message] of [
+		["over 2 megapixels", photo({ width: 2001, height: 1000 }), copy, "Use an image up to 2 megapixels"],
+		["a large copy", photo(wide), photo({ width: 193, height: 1 }), "Use a small copy up to 192 pixels wide and high"],
+		["another copy", photo(wide), file(png()), "Cannot read this JPEG"],
+		["only the name", file(png(), "a.jpg", "image/jpeg"), copy, "Cannot read this JPEG"],
+	])
+		await assert.rejects(
+			cleanImage(sent, false, undefined, small),
+			{ code: "invalid", message },
+			name,
+		);
+	// Without a copy, or for a companion, the pixels are needed.
+	for (const [portrait, small] of [
+		[false, undefined],
+		[true, copy],
+	]) {
+		const sent = photo({ width: 300, height: 200 });
+		await assert.rejects(cleanImage(sent, portrait, undefined, small), {
+			code: "codec",
+		});
+		const decoder = async () => ({
+			width: 300,
+			height: 200,
+			rgba: new Uint8Array(300 * 200 * 4).fill(255),
+		});
+		const { mime, data } = await cleanImage(sent, portrait, decoder, small);
+		assert.equal(mime, "image/png");
+		assert.equal(pixels(data).width, portrait ? 128 : 300);
+	}
 });
 
 test("the browser sends a PNG unchanged exactly when the server accepts it", async () => {

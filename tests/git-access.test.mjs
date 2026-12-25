@@ -21,6 +21,7 @@ import {
 } from "../packages/zudo-team-posts/dist/server.js";
 import { migrate, seed, worker } from "../scripts/local.mjs";
 import { fields, key, setup } from "./git-fixture.mjs";
+import { jpeg } from "./pictures.mjs";
 
 const picture = readFileSync("scripts/studio/zudo-team-posts-slack.png");
 const upload = (env, request) =>
@@ -82,7 +83,15 @@ test("asking before anything is copied creates nothing, and tokens are limited",
 test("an export has the article and its images, and says which are missing", async (t) => {
 	const s = await setup(t);
 	const { exported } = routes(s);
-	const first = await upload(s.env, s.request(s.admin));
+	const photo = (size) =>
+		new File([jpeg({ width: size, height: size })], "photo.jpg", { type: "image/jpeg" });
+	const first = await memberMedia(s.env, s.request(s.admin)).upload(
+		photo(400),
+		"Photo",
+		"",
+		undefined,
+		photo(192),
+	);
 	const second = await upload(s.env, s.request(s.admin));
 	const id = await s.save(undefined, `![First](asset:${first})`, "First image");
 	await s.save(id, `![Second](asset:${second})`, "Image replaced");
@@ -104,12 +113,16 @@ test("an export has the article and its images, and says which are missing", asy
 		const { assets } = JSON.parse(read(".zudo-artifacts/assets.json"));
 		for (const asset of report.complete ? assets : [])
 			assert.equal(createHash("sha256").update(read(asset.path)).digest("hex"), asset.sha256);
-		results.push([assets.length, report.complete, report.problems.map((p) => p.kind)]);
+		results.push([
+			assets.map((asset) => [asset.path, asset.mediaType]),
+			report.complete,
+			report.problems.map((p) => p.kind),
+		]);
 	}
 	assert.deepEqual(results, [
-		[1, true, []],
-		[1, false, ["asset-missing"]],
-		[0, true, []],
+		[[[`assets/${first}.jpg`, "image/jpeg"]], true, []],
+		[[[`assets/${second}.png`, "image/png"]], false, ["asset-missing"]],
+		[[], true, []],
 	]);
 });
 
