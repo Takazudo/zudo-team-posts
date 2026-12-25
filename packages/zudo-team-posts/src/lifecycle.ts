@@ -517,8 +517,9 @@ export function memberLifecycle(
 	/**
 	 * Shows the newest saved version to the team. `head` is the version that the
 	 * member sees. It never makes a version, so unsaved changes have to be saved first.
+	 * With `published`, the version that a page shows as published, it only updates:
+	 * a post that was moved to draft meanwhile stays a draft.
 	 */
-	/** With `published`, the version that a page shows as published, this updates and never publishes again. */
 	async function publish(
 		id: string,
 		input: { head: number; key: unknown; published?: number | null },
