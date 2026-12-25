@@ -71,11 +71,14 @@ const versions = `SELECT v.seq FROM tp_erasing e CROSS JOIN tp_versions v ON v.p
 const gone = "(SELECT post FROM tp_erasing WHERE whole=1)";
 const touched = "(SELECT post FROM tp_erasing)";
 const mine = "(SELECT email FROM user WHERE id=?1)";
-/** Lists every generation of the Git repositories of the posts that a deletion touches. */
-export const repositoriesToTrash = `WITH RECURSIVE every(key,generation) AS (
- SELECT repository_key,max(generation) FROM (SELECT post,repository_key,generation FROM tp_repositories
-  UNION ALL SELECT post,repository_key,generation FROM tp_git_repos) WHERE post IN ${touched} GROUP BY repository_key
- UNION ALL SELECT key,generation-1 FROM every WHERE generation>0)
+/**
+ * Lists every generation of the Git repositories of the posts that a deletion touches.
+ * Only a post with an old optional copy, listed in tp_git_repos, has a generation 0.
+ */
+export const repositoriesToTrash = `WITH RECURSIVE every(key,generation,oldest) AS (
+ SELECT repository_key,max(generation),min(oldest) FROM (SELECT post,repository_key,generation,1 oldest FROM tp_repositories
+  UNION ALL SELECT post,repository_key,generation,0 FROM tp_git_repos) WHERE post IN ${touched} GROUP BY repository_key
+ UNION ALL SELECT key,generation-1,oldest FROM every WHERE generation>oldest)
  INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'repository',key||'/'||generation FROM every`;
 /** Erases the posts listed in tp_erasing, in the order that foreign keys need. */
 const erasePosts = [

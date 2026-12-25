@@ -508,7 +508,7 @@ test("the repositories of a deleted account's posts are deleted, also when a pus
 	assert.deepEqual(await present(), ["present", "present"]);
 	await s.copy();
 	assert.deepEqual(await present(), ["absent", "absent"]);
-	assert.equal(await listed(), 4, "a push under way may still create one again");
+	assert.equal(await listed(), 2, "a push under way may still create one again");
 	await s.run("UPDATE tp_trash SET queued=queued-3601,tried=tried-3601");
 	await s.copy();
 	assert.equal(await listed(), 0);
@@ -519,6 +519,7 @@ test("autosaves after a deletion don't ask for the same repository every time", 
 	const gone = await s.commit(undefined, "Gone");
 	await deletePost(s.request(s.admin), s.env, { id: s.owner }, gone);
 	const asked = [];
+	let failing = false;
 	const { ARTIFACTS } = s.env;
 	const env = {
 		...s.env,
@@ -526,6 +527,7 @@ test("autosaves after a deletion don't ask for the same repository every time", 
 			...ARTIFACTS,
 			delete(name) {
 				asked.push(name);
+				if (failing) throw Error("busy");
 				return ARTIFACTS.delete(name);
 			},
 		},
@@ -546,17 +548,25 @@ test("autosaves after a deletion don't ask for the same repository every time", 
 		return asked.length;
 	};
 	const later = (seconds) =>
-		s.run("UPDATE tp_trash SET queued=queued-?1,tried=tried-?1", seconds);
+		s.run("UPDATE tp_trash SET queued=queued-?1,tried=tried-sign(tried)*?1", seconds);
 	const listed = async () => (await s.all("SELECT name FROM tp_trash")).length;
-	const each = await listed();
-	assert.ok(each > 0);
-	assert.equal(await autosaves(), each);
-	await later(300);
+	const fails = async () => {
+		failing = true;
+		assert.equal(await autosaves(), 1);
+		await later(300);
+		assert.equal(await autosaves(), 0, "a failure doesn't make every autosave ask");
+		failing = false;
+		await later(300);
+	};
+	assert.equal(await listed(), 1, "it never had an older copy");
+	await fails();
+	assert.equal(await autosaves(), 1);
+	await later(2900);
 	assert.equal(await autosaves(), 0);
-	await later(300);
-	assert.equal(await autosaves(), each, "a push that was under way may have made it again");
-	await later(3600);
-	assert.equal(await autosaves(), each);
+	await later(200);
+	assert.equal(await listed(), 1, "a push that was under way may have made it again");
+	await fails();
+	assert.equal(await autosaves(), 1);
 	assert.equal(await listed(), 0);
 	assert.equal(await autosaves(), 0);
 });

@@ -343,7 +343,8 @@ function writer(root: HTMLElement, viewer: string) {
 		if (away || autosave.away) notify("");
 		if (away && !autosave.away) toast.close();
 		away = autosave.away;
-		byId<HTMLButtonElement>("sync-now").disabled = value === "synced";
+		// Really disabled it would lose the focus, and Escape no longer closed the panel.
+		byId("sync-now").setAttribute("aria-disabled", String(value === "synced"));
 		if (value === "synced") delete root.dataset.unsynced;
 		else root.dataset.unsynced = "";
 	}
@@ -1086,6 +1087,7 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 	};
 	byId("sync-now").onclick = async () => {
+		if (autosave.status === "synced") return;
 		notify("");
 		// Asks once more which text to keep.
 		if (autosave.halted === "conflict") await refresh(true).catch(report);

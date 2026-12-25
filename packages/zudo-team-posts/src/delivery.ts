@@ -86,25 +86,30 @@ export interface DeliveryOptions {
 	fetch?: typeof fetch;
 }
 
-/** Every request for a deletion is billed, and each autosave comes here, so one repository has to wait. */
-const trashed = "tp_trash WHERE kind='repository' AND tried<=unixepoch()-600";
+/**
+ * Each autosave comes here, and Cloudflare counts every request for a deletion: 1,000 operations
+ * a day are free. So a repository is asked for at once, and again when it is settled. If a request
+ * failed, `tried` is negative, and the next one follows after ten minutes.
+ */
+const trashed = `tp_trash WHERE kind='repository' AND abs(tried)<=unixepoch()-600
+ AND (tried<=0 OR queued<unixepoch()-3600)`;
 /**
  * Asks for the deletion of the repositories of deleted posts. A push that
  * started before the deletion may create its repository again, so each one
- * stays listed and is asked for again until such a push has ended.
+ * stays listed and is asked for once more when such a push has ended.
  */
 async function deleteRepositories(env: GitHistoryBindings) {
 	if (!env.ARTIFACTS) return;
 	const { results } = await env.DB.prepare(
-		`SELECT name,queued<unixepoch()-3600 settled FROM ${trashed} ORDER BY tried,queued LIMIT 4`,
+		`SELECT name,queued<unixepoch()-3600 settled FROM ${trashed} ORDER BY abs(tried),queued LIMIT 4`,
 	).all<{ name: string; settled: number }>();
 	for (const { name, settled } of results) {
+		const note = (change: string) =>
+			env.DB.prepare(`${change} WHERE kind='repository' AND name=?`)
+				.bind(name)
+				.run();
 		// Noted first, so that one that fails does not hold up the others.
-		await env.DB.prepare(
-			"UPDATE tp_trash SET tried=unixepoch() WHERE kind='repository' AND name=?",
-		)
-			.bind(name)
-			.run();
+		await note("UPDATE tp_trash SET tried=-unixepoch()");
 		const [key = "", generation] = name.split("/");
 		try {
 			await requestRepositoryDeletion(
@@ -115,12 +120,9 @@ async function deleteRepositories(env: GitHistoryBindings) {
 			report("a deleted Git repository", error);
 			continue;
 		}
-		if (settled)
-			await env.DB.prepare(
-				"DELETE FROM tp_trash WHERE kind='repository' AND name=?",
-			)
-				.bind(name)
-				.run();
+		await note(
+			settled ? "DELETE FROM tp_trash" : "UPDATE tp_trash SET tried=unixepoch()",
+		);
 	}
 }
 
