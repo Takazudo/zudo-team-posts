@@ -1102,6 +1102,8 @@ try {
 	const earlier = await newest();
 	await closed(touch, "checkpoint", "Saved from a page that was closed");
 	await until(async () => (await newest()) === earlier + 1);
+	// Otherwise this page backs up what it combined with the new version.
+	await page.goto(url.href);
 	const again = await open(admin, path, true);
 	await closed(again, "sync", "Backed up from a page that was closed");
 	await until(async () => (await draftRow(edited, owner)).summary.startsWith("Backed up"));
