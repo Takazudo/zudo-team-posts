@@ -1,6 +1,7 @@
 import { isDark, watchDark } from "./scheme.js";
 import { createEditor } from "./editor.js";
 import { nodes } from "./elements.js";
+import { Vim } from "@replit/codemirror-vim";
 import { vimMode, type VimStatus } from "@takazudo/zudo-editor/vim";
 import {
 	commentLimit,
@@ -311,6 +312,8 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			unthemed();
 			unwatch();
 			editor.destroy();
+			// Registers, jumps and a macro that is being recorded end with this post.
+			Vim.resetVimGlobalState_();
 		},
 		{ once: true },
 	);
