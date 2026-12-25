@@ -1229,6 +1229,25 @@ try {
 	await late.getByRole("button", { name: "Try again" }).click();
 	await message(late, "Comment added");
 	assert.equal((await elsewhere.timeline(both)).find((entry) => entry.version === 4).comment, "Sent again");
+	// The Save button of the bar takes it as well. What was typed since is saved with the next press.
+	await saves(5, " again");
+	await late.keyboard.insertText(" since");
+	await late.getByRole("button", { name: "Add comment" }).click();
+	await late.fill("#comment-form input", "From the bar");
+	await late.click("#save");
+	await message(late, "Comment added");
+	await late.click("#save");
+	await message(late, "Saved as version 6");
+	// Without a comment, the first press saves.
+	await late.locator("#mount .cm-content").click();
+	await late.keyboard.insertText(" then");
+	await late.getByRole("button", { name: "Add comment" }).click();
+	await late.click("#save");
+	await message(late, "Saved as version 7");
+	assert.equal(await late.locator("#comment-form").isVisible(), false);
+	const timeline = await elsewhere.timeline(both);
+	const commentOn = (version) => timeline.find((entry) => entry.version === version).comment ?? "";
+	assert.deepEqual([5, 6, 7].map(commentOn), ["From the bar", "", ""]);
 	// A draft that was never saved.
 	await late.goto(endpoint);
 	await delay(late, 1);
