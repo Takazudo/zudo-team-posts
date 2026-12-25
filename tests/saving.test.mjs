@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { copyAgain } from "../packages/zudo-team-posts/dist/copies.js";
 import { afterGitWrites } from "../packages/zudo-team-posts/dist/delivery.js";
-import { recoverVersions } from "../packages/zudo-team-posts/dist/saving.js";
+import { recoverVersions, settle } from "../packages/zudo-team-posts/dist/saving.js";
 import { memberArticles, memberMedia } from "../packages/zudo-team-posts/dist/server.js";
 import { migrate } from "../scripts/local.mjs";
 import { fields, key, setup } from "./git-fixture.mjs";
@@ -187,6 +187,32 @@ test("a Save that can't get a token ends, and frees the post for others", async 
 	await assert.rejects(save.send(lost), code("checking"));
 	s.env.ARTIFACTS.get = get;
 	assert.deepEqual(await save.send(without), { id, version: 2 });
+	await same(s, id, ["One", "Two"]);
+});
+
+test("a slow Save that another run finished meanwhile isn't reported as not saved", async (t) => {
+	const s = await setup(t);
+	const id = await s.commit(undefined, "One", "One");
+	await s.type(id, "Two");
+	const save = await s.press(id, "Two");
+	const { get } = s.env.ARTIFACTS;
+	const ARTIFACTS = {
+		...s.env.ARTIFACTS,
+		get: async (name) => {
+			const handle = await get.call(s.env.ARTIFACTS, name);
+			return Object.assign(Object.create(handle), {
+				info: () => handle.info(),
+				createToken: async () => {
+					// The lease ran out while this one waited for its token.
+					s.wait(MINUTE);
+					await settle(s.env, id, { now: () => Date.now() + MINUTE, fetch: s.git });
+					throw Error("no token");
+				},
+			});
+		},
+	};
+	await assert.rejects(save.send(s.as(s.admin, {}, { ...s.env, ARTIFACTS })), code("checking"));
+	assert.deepEqual(await save.send(), { id, version: 2 });
 	await same(s, id, ["One", "Two"]);
 });
 
