@@ -82,16 +82,22 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		vimState = "",
 		scroll = 0,
 		timer = 0;
+	const ask = (event: BeforeUnloadEvent) => event.preventDefault();
 	function store() {
 		clearTimeout(timer);
 		timer = 0;
 		const text = editor.getText();
+		let kept = true;
 		try {
 			if (!text && !pending) localStorage.removeItem(slot);
 			else localStorage.setItem(slot, JSON.stringify({ text, pending }));
 		} catch {
-			/* Storage may be full or disabled; the composer keeps working. */
+			// Storage may be full or disabled. The text is only here, so leaving asks first.
+			kept = !text;
 		}
+		form.toggleAttribute("data-unsynced", !kept);
+		if (kept) removeEventListener("beforeunload", ask);
+		else addEventListener("beforeunload", ask);
 	}
 	function schedule() {
 		clearTimeout(timer);
@@ -275,6 +281,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		() => {
 			flush();
 			removeEventListener("pagehide", flush);
+			removeEventListener("beforeunload", ask);
 			unthemed();
 			unwatch();
 			editor.destroy();

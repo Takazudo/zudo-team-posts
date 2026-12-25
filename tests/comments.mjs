@@ -571,6 +571,39 @@ try {
 	assert.equal(await text(deleting), "");
 	assert.equal(await deleting.evaluate(() => document.activeElement.tagName), "BODY");
 
+	// A browser that can't store the unsent comment asks before the page loads again.
+	await memberLifecycle(env, request(ren)).comment(talk.id, {
+		body: "Goes now",
+		key: crypto.randomUUID(),
+	});
+	const full = await context(ren);
+	await full.addInitScript(() => {
+		Storage.prototype.setItem = () => {
+			throw new DOMException("Full", "QuotaExceededError");
+		};
+	});
+	const unkept = await full.newPage();
+	const asks = async (leave) => {
+		const [question] = await Promise.all([
+			unkept.waitForEvent("dialog"),
+			leave.click({ noWaitAfter: true }),
+		]);
+		assert.equal(question.type(), "beforeunload");
+		await question.dismiss();
+		assert.equal(await text(unkept), "Kept nowhere else");
+	};
+	await unkept.goto(talkUrl);
+	await editor(unkept).click();
+	await unkept.keyboard.insertText("Kept nowhere else");
+	await unkept.locator("form[data-unsynced]").waitFor();
+	await unkept.getByRole("button", { name: "Delete your comment" }).click();
+	await asks(unkept.getByRole("button", { name: "Delete comment" }));
+	assert.ok(!(await comments()).includes("Goes now"));
+	await unkept.keyboard.press("Escape");
+	await asks(
+		unkept.getByRole("banner").getByRole("link", { name: "Notifications" }),
+	);
+
 	// An administrator without JavaScript.
 	const bare = await open(await context(kit, { javaScriptEnabled: false }), talkUrl);
 	await memberLifecycle(env, request(ren)).comment(talk.id, {
