@@ -403,6 +403,8 @@ export async function authorization(
 				grant_types_supported: ["authorization_code", "refresh_token"],
 				code_challenge_methods_supported: ["S256"],
 				token_endpoint_auth_methods_supported: ["none"],
+				// RFC 9207 asks to announce that the answers to a sign-in have `iss`.
+				authorization_response_iss_parameter_supported: true,
 			},
 			{ headers },
 		);
