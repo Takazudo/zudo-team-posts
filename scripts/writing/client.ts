@@ -734,7 +734,7 @@ function writer(root: HTMLElement, viewer: string) {
 	let later: { name: string; note: string; image: boolean } | null = null;
 	async function saveLater() {
 		// What the person opened meanwhile comes first.
-		while (later && (busy || uploading || composing || dialog.open))
+		while (later && (busy || uploading || composing || dialog.open || !commentForm.hidden))
 			await pause(200);
 		if (later) void save();
 	}
@@ -914,7 +914,8 @@ function writer(root: HTMLElement, viewer: string) {
 		closeComment();
 	});
 	document.addEventListener("pointerdown", (event) => {
-		if (!commentForm.contains(event.target as Node)) commentForm.hidden = true;
+		if (![commentForm, ...saveButtons].some((part) => part.contains(event.target as Node)))
+			commentForm.hidden = true;
 	});
 
 	/** Puts another text in the editor at once. There is no question first, but a way back. */
@@ -1511,7 +1512,12 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 		editor.focus();
 	};
-	for (const button of saveButtons) button.onclick = () => void save();
+	for (const button of saveButtons)
+		button.onclick = () => {
+			// The comment that is being typed goes with it.
+			if (!commentForm.hidden) commentForm.requestSubmit();
+			void save();
+		};
 	publishButton.onclick = () => void publish();
 	for (const name of ["pending-edits", "history"])
 		byId(name).addEventListener("click", (event) => {
