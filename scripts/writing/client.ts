@@ -103,6 +103,7 @@ function writer(root: HTMLElement, viewer: string) {
 	/** The text of a Save that is on its way. */
 	let saving: Fields | null = null;
 	const inputs = { title, summary, topic };
+	const names = ["title", "summary", "topic"] as const;
 	/**
 	 * A title, summary or topic without blanks at its ends: phone keyboards add one after a word
 	 * they suggest, and "Design " would be another topic. A text that the field was given (its
@@ -113,14 +114,30 @@ function writer(root: HTMLElement, viewer: string) {
 		return value === defaultValue ? value : value.trim();
 	}
 	function fill(next: Fields) {
-		for (const name of ["title", "summary", "topic"] as const) {
+		for (const name of names) {
 			// The blank before the next word stays while somebody types.
 			const shown = trimmed(name) === next[name];
 			inputs[name].defaultValue = next[name];
 			if (!shown) inputs[name].value = next[name];
 		}
 	}
-	fill(state.fields);
+	/** What somebody typed before this script came. After a reload or Back, it is old text that the browser put there. */
+	const early: Partial<Fields> = {};
+	const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+	if (visit?.type === "navigate")
+		for (const name of names)
+			if (inputs[name].value !== inputs[name].defaultValue) early[name] = trimmed(name);
+	const initial = state.fields;
+	/** The early text replaces what the page showed at first, not what a copy from this device has there. */
+	const withEarly = (text: Fields) => swap(text, initial, early);
+	const withoutEarly = (text: Fields) => swap(text, early, initial);
+	function swap(text: Fields, from: Partial<Fields>, to: Partial<Fields>) {
+		const next = { ...text };
+		for (const name of names)
+			if (text[name] === from[name]) next[name] = to[name] ?? text[name];
+		return next;
+	}
+	fill(withEarly(initial));
 
 	/** Also fills the line of an open dialog, which hides the notice behind it. */
 	function notify(message: string) {
@@ -1719,7 +1736,7 @@ function writer(root: HTMLElement, viewer: string) {
 
 	// Recovery of unsynchronized edits from this device.
 	function restoreCopy(copy: ReturnType<typeof store.list>[number]) {
-		const local = copy.current;
+		const local = withEarly(copy.current);
 		let known = copy.acked,
 			knownRevision = copy.revision;
 		if (
@@ -1735,15 +1752,16 @@ function writer(root: HTMLElement, viewer: string) {
 			autosave.adopt(state.revision, state.fields, copy.base);
 		} else {
 			const result = reconcile(known, local, state.fields);
+			const merged = withEarly(result.merged);
 			if (result.conflicts.length) {
 				apply(local);
 				// Until that is answered the text builds on the older one, so nothing sends it unasked.
 				autosave.adopt(knownRevision, known, copy.base);
 				autosave.base = 0;
-				review(known, local, state, result.merged, result.conflicts);
+				review(known, local, state, merged, result.conflicts);
 				return true;
 			}
-			if (!apply(result.merged)) return false;
+			if (!apply(merged)) return false;
 			autosave.adopt(state.revision, state.fields);
 		}
 		if (copy.unsent && copy.unsent.revision === autosave.revision)
@@ -1833,11 +1851,16 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	recover();
 	catchUp();
+	if (Object.keys(early).length) keepEarly();
+	function keepEarly() {
+		if (dialog.open) dialog.addEventListener("close", keepEarly, { once: true });
+		else changed();
+	}
 	if (wanted && state.id && !dialog.open)
 		void request<Fields>("version", undefined, "&version=" + wanted)
 			.then((text) => replace(text, "Version " + wanted + " is in the editor", "Save to keep it."))
 			.catch(report);
-	else if (state.head && unsaved() && !dialog.open)
+	else if (state.head && !same(withoutEarly(fields()), state.headFields) && !dialog.open)
 		toast.show("Your unsaved changes are back", {
 			tone: "info",
 			stay: 12_000,
@@ -1846,7 +1869,8 @@ function writer(root: HTMLElement, viewer: string) {
 				{ label: "Discard", run: discard },
 			],
 		});
-	if (!dialog.open && !state.id) title.focus({ preventScroll: true });
+	if (!dialog.open && !state.id && !root.contains(document.activeElement))
+		title.focus({ preventScroll: true });
 	if (new URLSearchParams(location.search).get("view") === "settings")
 		openSettings(false);
 }
