@@ -36,7 +36,16 @@ CREATE TRIGGER tp_version_fixed BEFORE UPDATE OF post,version,actor,title,summar
 WHEN NOT (NEW.post=OLD.post AND NEW.version=OLD.version AND NEW.actor=OLD.actor AND NEW.title=OLD.title
  AND NEW.summary=OLD.summary AND NEW.topic=OLD.topic AND NEW.assets=OLD.assets AND NEW.live=OLD.live AND (
   (OLD.in_git=0 AND NEW.in_git=1 AND EXISTS(SELECT 1 FROM tp_old_texts WHERE seq=OLD.seq))
-  OR (OLD.in_git=1 AND NEW.in_git=0)))
+  OR (OLD.in_git=1 AND NEW.in_git=0 AND NEW.body!='')))
 BEGIN
  SELECT RAISE(ABORT,'immutable');
+END
+-- next
+-- A commit is noted as long as it is the only place with the text of a version that stays.
+CREATE TRIGGER tp_commit_text BEFORE DELETE ON tp_commits
+WHEN EXISTS(SELECT 1 FROM tp_versions v WHERE v.post=OLD.post AND v.version=OLD.version AND v.in_git=1
+ AND NOT EXISTS(SELECT 1 FROM tp_erasing e JOIN tp_posts p ON p.id=e.post
+  WHERE e.post=v.post AND (e.whole=1 OR v.version>p.published)))
+BEGIN
+ SELECT RAISE(ABORT,'text only in Git');
 END

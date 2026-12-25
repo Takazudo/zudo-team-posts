@@ -4,7 +4,7 @@
 - History reads a removed text from Git, and says so when Git doesn't answer. In `/server`, `read()` of an old version and `snapshotOf()` then throw an `ArticleError` with the code `unread`.
 - Setup explains how to back up and restore the database, the images and the Git repositories together.
 
-**Upgrade from 0.19:** apply migration 0019 (combined up/down SHA-256 `a28a9228a439ba55e058567dc2148465f8ad848920b684912cf2e279ba3b545b`), then deploy the app right after it. It drops the unused table `tp_git_intents`. To go back, bring removed texts back from Git first; the down migration refuses to run before that.
+**Upgrade from 0.19:** apply migration 0019 (combined up/down SHA-256 `13eb78352ab1f8e329e6c2cdfa6ac228136d366d2a09253b7054e7e79c7715b3`), then deploy the app right after it. It drops the unused table `tp_git_intents`. To go back, bring removed texts back from Git first; the down migration refuses to run before that.
 
 # 0.19.0
 

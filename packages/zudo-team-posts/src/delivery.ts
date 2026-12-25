@@ -218,7 +218,10 @@ class Copy {
 			: this.change("lease=NULL,leased=NULL");
 	}
 	/** Leaves the repository as it is and starts again in a new one. */
-	private restart() {
+	private async restart() {
+		// The new repository is made from the texts in the database.
+		if (!(await bringTextsBack(this.env, this.post)))
+			throw new ArtifactsStoreError("transient", "remote-read-failed");
 		return this.change(startAgain, [], [
 			this.sql(
 				"DELETE FROM tp_commits WHERE post=?1 AND EXISTS(SELECT 1 FROM tp_repositories WHERE post=?1 AND lease=?2)",
@@ -325,18 +328,19 @@ class Copy {
 			if (!sending && last > copied && characters > CHUNK_CHARACTERS) break;
 			last = version;
 		}
-		return (
-			await this.sql(
-				`SELECT v.version,v.actor,v.title,v.summary,v.topic,v.body,v.assets,v.recorded,c.name,c.notes,g.message,g.trailers,
+		const { results } = await this.sql(
+			`SELECT v.version,v.actor,v.title,v.summary,v.topic,v.body,v.in_git,v.assets,v.recorded,c.name,c.notes,g.message,g.trailers,
  EXISTS(SELECT 1 FROM tp_requests q WHERE q.post=v.post AND q.version=v.version AND q.client!='') agent
  FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq
  LEFT JOIN tp_commits g ON g.post=v.post AND g.version=v.version
  WHERE v.post=? AND v.version BETWEEN ? AND ? ORDER BY v.version`,
-				this.post,
-				copied,
-				last,
-			).all<VersionRow>()
-		).results;
+			this.post,
+			copied,
+			last,
+		).all<VersionRow & StoredText>();
+		// Never commits an empty text for one that is only in Git.
+		await fillTexts(this.env, this.post, results);
+		return results;
 	}
 	/** One commit for each version whose text differs from the version before it. */
 	private async requests(repo: Repository, rows: VersionRow[]) {
@@ -379,13 +383,14 @@ class Copy {
 	/** Reads the next copied versions back and compares them with the database. */
 	private async check(repo: Repository) {
 		const { results } = await this.sql(
-			`SELECT v.version,v.title,v.summary,v.topic,v.body,g.commit_oid,g.digest,g.trailers
+			`SELECT v.version,v.title,v.summary,v.topic,v.body,v.in_git,g.commit_oid,g.digest,g.trailers
  FROM tp_versions v JOIN tp_commits g ON g.post=v.post AND g.version=v.version
  WHERE v.post=? AND v.version>? AND v.version<=? ORDER BY v.version LIMIT 16`,
 			this.post,
 			repo.checked,
 			repo.copied,
-		).all<Fields & { version: number; commit_oid: string; digest: string; trailers: string }>();
+		).all<StoredText & { commit_oid: string; digest: string; trailers: string }>();
+		await fillTexts(this.env, this.post, results);
 		const repository = repositoryOf(this.namespace, repo);
 		const verdicts: { version: number; same: boolean }[] = [];
 		let last: { commit: string; fields: Fields | null } | undefined;

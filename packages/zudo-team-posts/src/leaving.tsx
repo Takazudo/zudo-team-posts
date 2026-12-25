@@ -13,6 +13,7 @@ import { ArticleError } from "./content.js";
 import { startAgain } from "./githistory.js";
 import { report } from "./report.js";
 import { formerMember, StudioMark } from "./studio.js";
+import { bringTextsBack } from "./texts.js";
 
 /** What deleting the account of a member would affect. */
 export interface Leaving {
@@ -145,7 +146,13 @@ const eraseMember = [
 	`UPDATE tp_members SET role='revoked',introduction='',avatar=NULL,theme=NULL,changed_by=?1,deleted=unixepoch() WHERE id=?1`,
 	"INSERT INTO tp_audit(actor,subject,event) VALUES(?1,?1,'deleted')",
 ];
-export type LeavingProblem = "changed" | "lastAdmin";
+/**
+ * Posts that stay and get a new repository, with versions whose text is only in the old one. `?2` is 1 when
+ * the posts of the member `?1` go too.
+ */
+const textsToKeep = `SELECT DISTINCT p.id FROM tp_posts p JOIN tp_versions v ON v.post=p.id
+ WHERE v.in_git=1 AND v.version<=p.published AND ((?2=0 AND p.owner=?1 AND NOT ${coEdited}) OR (${lastHands}))`;
+export type LeavingProblem = "changed" | "lastAdmin" | "unread";
 /** Deletes the member's account for good. `email` is what the member typed. */
 export async function leave(
 	env: Bindings,
@@ -154,6 +161,9 @@ export async function leave(
 	posts: PostsChoice,
 ): Promise<LeavingProblem | null> {
 	const { DB: db } = env;
+	const whole = posts === "delete" ? 1 : 0;
+	const { results } = await db.prepare(textsToKeep).bind(member, whole).all<{ id: string }>();
+	for (const { id } of results) if (!(await bringTextsBack(env, id))) return "unread";
 	try {
 		await db.batch([
 			// A post without an id is refused, which stops the whole transaction.
@@ -165,13 +175,15 @@ export async function leave(
 				.prepare(`INSERT INTO tp_erasing(post,whole)
  SELECT p.id,?2 OR p.published IS NULL FROM tp_posts p WHERE p.owner=?1 AND (?2 OR NOT ${coEdited})
  UNION ALL SELECT p.id,p.published IS NULL FROM tp_posts p WHERE ${lastHands}`)
-				.bind(member, posts === "delete" ? 1 : 0),
+				.bind(member, whole),
 			...erasePosts.map((step) => db.prepare(step)),
 			...eraseMember.map((step) => db.prepare(step).bind(member)),
 			...eraseLeftovers.map((step) => db.prepare(step)),
 		]);
 	} catch (error) {
 		if (String(error).includes("last admin")) return "lastAdmin";
+		// An operator removed texts again since they were brought back.
+		if (String(error).includes("text only in Git")) return "unread";
 		if (/NOT NULL constraint failed: tp_erasing/.test(String(error)))
 			return "changed";
 		throw error;

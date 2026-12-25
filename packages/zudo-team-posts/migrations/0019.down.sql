@@ -5,6 +5,8 @@ INSERT INTO tp_text_check SELECT count(*) FROM tp_versions WHERE in_git=1
 -- next
 DROP TABLE tp_text_check
 -- next
+DROP TRIGGER tp_commit_text
+-- next
 DROP TRIGGER tp_version_fixed
 -- next
 DROP VIEW tp_old_autosaves

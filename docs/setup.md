@@ -276,7 +276,15 @@ The data of an installation is in three places. A backup needs all three, in thi
 
 These copies hold unpublished posts and personal data. Keep them private, and delete them when somebody who deleted their account must be gone from backups too.
 
-To restore, stop writing first and try it on separate resources. Restore the database, with Time Travel or by running the export on an empty database with `npx wrangler d1 execute <database> --remote --file=team-posts.sql`. Put back missing images, and push missing repositories back under the same names with `git push --mirror`. Deploy the app version that fits the migrations in that database. Then open **Team settings → Saved versions** and choose **Try again**: versions that are only in Git come back. A post that was created after the backup isn't in the database, so its repository stays without a post.
+To restore, stop writing first and try it on separate resources. Then:
+
+1. Restore the database. **Time Travel** is the exact way as long as it reaches back far enough. An export goes into an empty database in two steps, because D1 refuses SQL statements over 100,000 bytes and a long post makes one: download [split-export.mjs](https://github.com/Takazudo/zudo-team-posts/blob/main/ops/split-export.mjs), run `node split-export.mjs team-posts.sql > restore.sql` with Node 24 or newer, and then `npx wrangler d1 execute <database> --remote --file=restore.sql`.
+2. Put back missing images.
+3. Put back missing repositories. For each, create it under its old name with `cf artifacts namespaces repos create <namespace> --name <name>`, create a token as above but with `--scope write`, and push the clone with `git -c http.extraHeader="Authorization: Bearer <token>" push --mirror <remote>`.
+4. Deploy the app version that fits the migrations in that database.
+5. Open **Team settings → Saved versions** and choose **Try again**: versions that are only in Git come back.
+
+An export writes line breaks as `\n`. A text that contains these two characters itself, such as a code sample, can come back with a line break there. The exact text is in Git. A post that was created after the backup isn't in the database, so its repository stays without a post.
 
 ### Make the database smaller
 
@@ -295,13 +303,13 @@ The two views list only what may go. An autosave stays while somebody has unsave
 
 On a large installation, add `LIMIT 1000` inside the brackets and repeat the command until it changes nothing.
 
-Afterwards History reads those texts from Git, which takes a moment longer. When Git doesn't answer, History says so, and everything else goes on. From then on the repositories are the only place with those texts, so back them up.
+Afterwards History reads those texts from Git, which takes a moment longer. When Git doesn't answer, History says so, and everything else goes on. From then on the repositories are the only place with those texts, so back them up. Deleting an account first brings back the texts of posts that stay, and is refused while Git doesn't answer.
 
 **To bring the texts back**, run `INSERT OR IGNORE INTO tp_text_return VALUES(1)`. The app copies them from Git after its responses, or in `scheduledGitDelivery`. It is done when `SELECT count(*) FROM tp_versions WHERE in_git=1` answers 0. No text can be removed until you run `DELETE FROM tp_text_return`.
 
 ### Upgrade from 0.19
 
-Apply migration 0019 (combined up/down SHA-256 `a28a9228a439ba55e058567dc2148465f8ad848920b684912cf2e279ba3b545b`) and deploy the app right after it. In between, deleting an account or the whole team fails without deleting anything. The migration removes the unused queue of the optional Git copies, and prepares the commands above. It deletes no autosave and no text.
+Apply migration 0019 (combined up/down SHA-256 `13eb78352ab1f8e329e6c2cdfa6ac228136d366d2a09253b7054e7e79c7715b3`) and deploy the app right after it. In between, deleting an account or the whole team fails without deleting anything. The migration removes the unused queue of the optional Git copies, and prepares the commands above. It deletes no autosave and no text.
 
 To go back, bring all texts back first, as above. Then apply the down migration 0019 and deploy the earlier app. The down migration fails, and changes nothing, while a text is only in Git. The queue comes back empty.
 
