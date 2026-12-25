@@ -5,7 +5,7 @@ import { googleStart, googleStatus } from "./google.js";
 import {
 	canReturn,
 	othersReturn,
-	hasPassword,
+	ownSignIn,
 	passwordSignIn,
 	resetPassword,
 	signInMethods,
@@ -90,6 +90,7 @@ import {
 	redeem,
 	revokedWriter,
 	sameOrigin,
+	signOutElsewhere,
 	validEmail,
 	viewer,
 } from "./auth.js";
@@ -278,7 +279,7 @@ async function renderAccount(
 		request.method === "GET" && url.searchParams.get("section") === "revoked";
 	const changed =
 		request.method === "GET" ? url.searchParams.get("changed") : null;
-	const [list, people, admins, revoked, mails, google, password, facts, frame] = await Promise.all([
+	const [list, people, admins, revoked, mails, google, own, facts, frame] = await Promise.all([
 		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
 		// A refused invitation does not show whose address it was.
 		admin && status < 409 ? roster(env) : [],
@@ -293,7 +294,7 @@ async function renderAccount(
 			: undefined,
 		admin ? invitationMails(request, env, admin) : undefined,
 		methods.google ? googleStatus(env, me) : undefined,
-		me && methods.password ? hasPassword(env, me.id) : undefined,
+		me ? ownSignIn(env, me.id) : undefined,
 		me && status < 409 ? leaving(env, me.id) : undefined,
 		me && !custom && step !== "reset"
 			? memberFrame(request, env, me, "account").catch((error) => {
@@ -306,7 +307,8 @@ async function renderAccount(
 		viewer: me,
 		methods,
 		step,
-		hasPassword: password,
+		hasPassword: methods.password ? own?.hasPassword : undefined,
+		sessions: own?.sessions,
 		setup: !!me && url.searchParams.has("setup"),
 		...(google
 			? {
@@ -593,7 +595,9 @@ async function settings(
 	return withMember(
 		request,
 		env,
-		["profile", "theme", "leave"].includes(action) ? "member" : "admin",
+		["profile", "theme", "leave", "logout-elsewhere"].includes(action)
+			? "member"
+			: "admin",
 		async (me) => {
 			const db = env.DB;
 			if (action === "profile") {
@@ -646,6 +650,9 @@ async function settings(
 					env,
 					facts?.published || facts?.sharedDrafts ? posts : "none",
 				);
+			} else if (action === "logout-elsewhere") {
+				await signOutElsewhere(request, env);
+				return redirect("/account#sign-in");
 			} else if (action === "theme") {
 				const theme = themeValue(get("theme"), get("mode"));
 				if (!theme) return reply(400);

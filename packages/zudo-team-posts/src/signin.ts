@@ -146,12 +146,15 @@ async function verifyPassword(stored: string, password: string) {
 		node().timingSafeEqual(actual, expected)
 	);
 }
-export async function hasPassword(env: Bindings, member: string) {
-	return !!(await env.DB.prepare(
-		"SELECT 1 FROM account WHERE providerId='credential' AND userId=? AND password IS NOT NULL",
+/** Whether a member has a password, and in how many browsers they are signed in. */
+export async function ownSignIn(env: Bindings, member: string) {
+	const row = await env.DB.prepare(
+		`SELECT EXISTS(SELECT 1 FROM account WHERE providerId='credential' AND userId=?1 AND password IS NOT NULL) password,
+ (SELECT count(*) FROM session WHERE userId=?1 AND julianday(expiresAt)>julianday('now')) sessions`,
 	)
 		.bind(member)
-		.first());
+		.first<{ password: number; sessions: number }>();
+	return { hasPassword: !!row?.password, sessions: row?.sessions ?? 1 };
 }
 
 const attemptWindow = 900;

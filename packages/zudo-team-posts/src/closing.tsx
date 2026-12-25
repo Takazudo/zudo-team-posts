@@ -5,7 +5,13 @@ import {
 	opener,
 } from "./administration.js";
 import { typographyLink } from "./assets.js";
-import { type Bindings, type Identity, identity, sameOrigin } from "./auth.js";
+import {
+	type Bindings,
+	type Identity,
+	identity,
+	renewing,
+	sameOrigin,
+} from "./auth.js";
 import { formFields } from "./body.js";
 import { readable } from "./failure.js";
 import { type SiteGateBindings, siteGate } from "./gate.js";
@@ -350,21 +356,18 @@ export function enter(
 	next: () => Promise<Response>,
 	mcp?: () => Promise<Response>,
 ) {
-	return siteGate(
-		request,
-		env,
-		() => whileOpen(request, env, next),
-		mcp && (() => whileOpen(request, env, mcp)),
-	);
+	const open = (page: typeof next) => () =>
+		renewing(request, () => whileOpen(request, env, page));
+	return siteGate(request, env, open(next), mcp && open(mcp));
 }
 /** The same for a page of the host's own, which is closed to visitors as well. */
-export const enterHosted: typeof siteGate = (request, env, next, mcp) =>
-	siteGate(
-		request,
-		env,
-		() => whileOpen(request, env as Bindings, next, true),
-		mcp && (() => whileOpen(request, env as Bindings, mcp, true)),
-	);
+export const enterHosted: typeof siteGate = (request, env, next, mcp) => {
+	const open = (page: typeof next) => () =>
+		renewing(request, () =>
+			whileOpen(request, env as Bindings, page, true),
+		);
+	return siteGate(request, env, open(next), mcp && open(mcp));
+};
 
 const dialog = "close-dialog";
 /** The last box of Team settings. Opens `CloseTeam`, which must be on the page. */
