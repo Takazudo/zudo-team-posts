@@ -275,6 +275,17 @@ try {
 		.waitFor();
 	await state(lone.page, "synced");
 
+	// A firewall in front of the site refuses a text. That says nothing about the post either.
+	const syncing = "**/*action=sync*";
+	await lone.page.route(syncing, (route) =>
+		route.fulfill({ status: 403, contentType: "text/html", body: "<h1>Blocked</h1>" }),
+	);
+	await lone.page.fill("#summary", "Words that a firewall doesn’t like");
+	await lone.page.locator('#backup[title*="The server refused this change."]').waitFor();
+	await lone.page.unroute(syncing);
+	await lone.page.fill("#summary", "Other words");
+	await state(lone.page, "synced");
+
 	// A post that is deleted elsewhere takes its backup along, so the page has the only copy.
 	const { origin, searchParams } = new URL(lone.page.url());
 	await lone.context.request.post(origin + "/?view=drafts", {
@@ -285,6 +296,12 @@ try {
 	await answer
 		.filter({ hasText: "Access lost. Copy your changes before you leave this page." })
 		.waitFor();
+	// No connection doesn't make the copy on the device any better.
+	await lone.context.setOffline(true);
+	await lone.page.click("#save");
+	await answer.filter({ hasText: "Access lost." }).waitFor();
+	await state(lone.page, "error");
+	await lone.context.setOffline(false);
 	// The member's own images are there as before, which says nothing about the post.
 	await Promise.all([
 		lone.page.waitForResponse((r) => r.url().includes("action=assets") && r.ok()),

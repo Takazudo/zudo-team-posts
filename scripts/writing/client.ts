@@ -221,13 +221,14 @@ function writer(root: HTMLElement, viewer: string) {
 			},
 		});
 	async function refusal(response: Response): Promise<SyncRefusal> {
-		const error = await response.json().catch(() => ({}));
+		const error = await response.json().catch(() => null);
 		if (response.status >= 500 || [408, 429].includes(response.status))
 			return "network";
 		if (response.status === 401) return "signed-out";
-		if (error.code === "stale" || error.code === "other") return error.code;
-		// A sentence is about an image, a person or a version. Without one the post is gone.
-		return [403, 404].includes(response.status) && error.message === error.code
+		if (error?.code === "stale" || error?.code === "other") return error.code;
+		// A sentence is about an image, a person or a version, not about the post.
+		// Without JSON something in front of the site refused, such as a firewall.
+		return error && [403, 404].includes(response.status) && error.message === error.code
 			? "denied"
 			: "invalid";
 	}
@@ -266,7 +267,11 @@ function writer(root: HTMLElement, viewer: string) {
 			},
 			present: async () => {
 				try {
-					const response = await send("session");
+					const response = await send(
+						autosave.halted === "denied" && autosave.id
+							? "draft&id=" + encodeURIComponent(autosave.id)
+							: "session",
+					);
 					const reason = response.ok ? "" : await refusal(response);
 					return reason === "stale" || reason === "invalid" ? "denied" : reason;
 				} catch {
@@ -375,16 +380,16 @@ function writer(root: HTMLElement, viewer: string) {
 			throw new Failure(
 				error.code ?? String(response.status),
 				error.message ?? "Request failed",
+				reason === "denied",
 			);
 		}
-		// The member has access again. Images don't belong to a post, so they don't tell.
-		if (autosave.halted === "denied" && !["upload", "assets"].includes(action)) autosave.resume();
 		return response.json();
 	}
 	class Failure extends Error {
 		constructor(
 			readonly code: string,
 			message: string,
+			readonly lost = false,
 		) {
 			super(message);
 		}
@@ -401,10 +406,7 @@ function writer(root: HTMLElement, viewer: string) {
 		notify(explain(error));
 	}
 	const sentence = (text: string) => text + (/[.!?]$/.test(text) ? "" : ".");
-	const lost = (error: unknown) =>
-		error instanceof Failure &&
-		(["403", "404"].includes(error.code) ||
-			(error.code === "unavailable" && error.message === error.code));
+	const lost = (error: unknown) => error instanceof Failure && error.lost;
 	function explain(error: unknown) {
 		if (lost(error)) return lostAccess;
 		if (error instanceof Failure) {
@@ -701,7 +703,7 @@ function writer(root: HTMLElement, viewer: string) {
 		let unanswered = false;
 		try {
 			for (let tries = 0; ; tries++) {
-				if (["denied", "rejected", "stale"].includes(autosave.halted)) autosave.resume();
+				if (["rejected", "stale"].includes(autosave.halted)) autosave.resume();
 				const { head } = state;
 				const kept = await autosave.capture();
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
@@ -952,7 +954,7 @@ function writer(root: HTMLElement, viewer: string) {
 			const { head } = state;
 			if (!(await autosave.capture())) {
 				if (autosave.away) askToSignIn(heading);
-				else failed("Your text couldn’t be backed up.");
+				else failed(autosave.halted === "denied" ? lostAccess : "Your text couldn’t be backed up.");
 				return;
 			}
 			await confirmed("publish", { head, key: keyFor("publish", head) });
@@ -1085,11 +1087,8 @@ function writer(root: HTMLElement, viewer: string) {
 	};
 	byId("sync-now").onclick = async () => {
 		notify("");
-		const { halted, pending } = autosave;
-		// Sending the text tells whether the post is there again. Without any, the draft does.
-		if (halted === "denied" && pending) autosave.resume();
 		// Asks once more which text to keep.
-		else if (halted === "denied" || halted === "conflict") await refresh(true).catch(report);
+		if (autosave.halted === "conflict") await refresh(true).catch(report);
 		void autosave.retryNow();
 	};
 	addEventListener("online", () => void autosave.retryNow());

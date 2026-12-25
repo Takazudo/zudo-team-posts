@@ -77,7 +77,7 @@ When a post is deleted or no longer shared, or its writer is revoked, backing up
 stops with Access lost. What they typed stays in the editor, and the browser asks
 before they leave the page. On iPhones and iPads only New draft and History can
 ask. The copy on the device can only be opened again when the access comes back.
-In an editor that stayed open, Save or Back up now go on then.
+An editor that stayed open then goes on with the next change, Save or Back up now.
 
 A session ends 30 days after the last visit, or when somebody signs out. When it
 ends while they write, the editor says so, keeps the edits on the device and
