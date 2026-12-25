@@ -1,3 +1,7 @@
+# 0.19.0
+
+Generate a private app pinned to runtime 0.19.0, where Save is one click and makes a commit in Git, and migration 0018. The template is otherwise unchanged. An existing app needs the migration and a new build.
+
 # 0.18.0
 
 Generate a private app pinned to runtime 0.18.0.
