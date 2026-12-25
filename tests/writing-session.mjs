@@ -382,6 +382,79 @@ try {
 	await write("Short enough.");
 	await page.click("#save");
 	await message.filter({ hasText: "Saved as version" }).waitFor();
+
+	// Save during a Save or an Update waits for it, and then takes what was typed meanwhile.
+	const versions = async () =>
+		(
+			await f.db
+				.prepare("SELECT version, body FROM tp_versions WHERE post=? ORDER BY version")
+				.bind(f.id)
+				.all()
+		).results;
+	const saveButton = page.locator("#save");
+	const { length: earlier } = await versions();
+	let words = "Short enough.";
+	const add = async (more) => {
+		words += more;
+		await body.click();
+		await page.keyboard.press("ControlOrMeta+End");
+		await page.keyboard.insertText(more);
+	};
+	const during = async (action, start, more) => {
+		let release;
+		const held = new Promise((resolve) => (release = resolve));
+		await page.route(
+			`**/?view=write&action=${action}**`,
+			async (route) => {
+				await held;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		const sent = page.waitForRequest((r) => r.url().includes("action=" + action));
+		await start();
+		await sent;
+		await add(more);
+		await page.keyboard.press("ControlOrMeta+s");
+		assert.equal(await saveButton.getAttribute("aria-busy"), "true");
+		release();
+	};
+	await add(" One.");
+	await during("checkpoint", () => page.click("#save"), " Two.");
+	await message.filter({ hasText: "Saved as version " + (earlier + 2) }).waitFor();
+	await during("publish", () => page.click("#publish"), " Three.");
+	await message.filter({ hasText: "Saved as version " + (earlier + 3) }).waitFor();
+	assert.equal(await saveButton.getAttribute("aria-busy"), "false");
+	assert.deepEqual(
+		(await versions()).slice(earlier).map((v) => v.body),
+		["Short enough. One.", "Short enough. One. Two.", words],
+	);
+
+	// "Try again" after a failed Update and more typing says what comes first.
+	await page.route(
+		"**/?view=write&action=publish**",
+		(route) => route.fulfill({ status: 400, json: { code: "invalid", message: "Not now." } }),
+		{ times: 1 },
+	);
+	await page.click("#publish");
+	await message.filter({ hasText: "Couldn’t update" }).waitFor();
+	await add(" Four.");
+	await message.getByRole("button", { name: "Try again" }).click();
+	await notice(page).filter({ hasText: "Save first, then you can update." }).waitFor();
+
+	// A double click on Save makes one version, and one message when it is refused.
+	const requests = [];
+	const count = (r) => r.url().includes("action=checkpoint") && requests.push(r);
+	page.on("request", count);
+	await saveButton.dblclick();
+	await message.filter({ hasText: "Saved as version " + (earlier + 4) }).waitFor();
+	await write(":::note\nFive.");
+	await saveButton.dblclick();
+	await message.filter({ hasText: ":::note is not closed" }).waitFor();
+	await page.waitForTimeout(500);
+	assert.equal(requests.length, 2);
+	assert.equal(await saveButton.getAttribute("aria-busy"), "false");
+	page.off("request", count);
 	await context.close();
 
 	// The autosave panel stays inside the window on phones.
@@ -397,7 +470,7 @@ try {
 	}
 	assert.deepEqual(errors, []);
 	console.log(
-		"Passed a session that ends while writing, another member, revoked access, refused saves and the autosave panel on phones.",
+		"Passed a session that ends while writing, another member, revoked access, refused and repeated saves and the autosave panel on phones.",
 	);
 } finally {
 	await browser.close();

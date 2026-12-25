@@ -686,13 +686,30 @@ function writer(root: HTMLElement, viewer: string) {
 		go(href);
 	}
 
-	/** A Save that waits for an image on its way into the text. */
-	let afterUpload: { name: string; note: string } | null = null;
+	/** A Save that waits for an image on its way into the text, or for the Save or Update before it. */
+	let later: { name: string; note: string } | null = null;
+	async function saveLater() {
+		// What the person opened meanwhile comes first.
+		while (later && !uploading && (busy || composing || dialog.open))
+			await pause(200);
+		if (!later || uploading) return;
+		const { name, note } = later;
+		later = null;
+		render();
+		void save(name, note);
+	}
+	/** After a Save or an Update. An error or a question is for the person to answer first. */
+	function finished(well: boolean) {
+		busy = saving = updating = false;
+		if (!well) later = null;
+		render();
+		void saveLater();
+	}
 	async function save(name = "", note = "") {
-		if (uploading) {
+		if (uploading || saving || updating) {
 			// Pressing Save once more doesn't take the comment of the first one away.
-			const { name: given = "", note: said = "" } = afterUpload ?? {};
-			afterUpload = { name: name || given, note: said + note };
+			const { name: given = "", note: said = "" } = later ?? {};
+			later = { name: name || given, note: said + note };
 			render();
 			return;
 		}
@@ -705,6 +722,7 @@ function writer(root: HTMLElement, viewer: string) {
 		busy = saving = true;
 		notify("");
 		render();
+		let well = false;
 		let unanswered = false;
 		try {
 			for (let tries = 0; ; tries++) {
@@ -722,6 +740,7 @@ function writer(root: HTMLElement, viewer: string) {
 							key: keyFor("save", state.head, kept.revision, name),
 						});
 						saved(version, kept.fields, name, note);
+						well = true;
 						return;
 					} catch (error) {
 						if (!(error instanceof Failure) || error.code !== "stale" || tries > 3) throw error;
@@ -774,8 +793,7 @@ function writer(root: HTMLElement, viewer: string) {
 				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
 			});
 		} finally {
-			busy = saving = false;
-			render();
+			finished(well);
 		}
 	}
 	function saved(version: number, text: Fields, name: string, note: string) {
@@ -946,6 +964,7 @@ function writer(root: HTMLElement, viewer: string) {
 		busy = updating = true;
 		notify("");
 		render();
+		let well = false;
 		const heading = live ? "Couldn’t update" : "Couldn’t publish";
 		const failed = (text: string) =>
 			toast.show(heading, {
@@ -953,7 +972,16 @@ function writer(root: HTMLElement, viewer: string) {
 				stay: 0,
 				text:
 					text + (state.published === null ? "" : " " + audience("still") + " version " + state.published + "."),
-				actions: [{ label: "Try again", run: () => void publish() }],
+				actions: [
+					{
+						label: "Try again",
+						// After more typing the button is off, and its title says what comes first.
+						run: () =>
+							publishButton.getAttribute("aria-disabled") === "true"
+								? notify(publishButton.title + ".")
+								: void publish(),
+					},
+				],
 			});
 		try {
 			const { head } = state;
@@ -965,6 +993,7 @@ function writer(root: HTMLElement, viewer: string) {
 			await confirmed("publish", { head, key: keyFor("publish", head) });
 			last.sent = "";
 			state = { ...state, published: head, publishedFields: state.headFields };
+			well = true;
 			toast.show(live ? "Post updated" : "Post published", {
 				text: audience("now") + " version " + head + ".",
 				actions: [
@@ -981,8 +1010,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (!dialog.open) failed("There is a newer version. Look at it first.");
 			} else failed(explain(error));
 		} finally {
-			busy = updating = false;
-			render();
+			finished(well);
 		}
 	}
 	function openWithdraw() {
@@ -1233,7 +1261,7 @@ function writer(root: HTMLElement, viewer: string) {
 		byId("view-published").hidden = !live;
 		byId("view-published-menu").hidden = !live;
 		byId("compare-menu").hidden = !behind;
-		const working = saving || !!afterUpload;
+		const working = saving || !!later;
 		for (const button of saveButtons) {
 			button.setAttribute("aria-disabled", String(working || !dirty));
 			button.setAttribute("aria-busy", String(working));
@@ -1585,14 +1613,14 @@ function writer(root: HTMLElement, viewer: string) {
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
 				].filter(Boolean);
-				if (!inserted) afterUpload = null;
+				if (!inserted) later = null;
 				// A Save clears the notice, so its own message says this.
-				else if (afterUpload) afterUpload.note += [...notes, ""].join(" ");
+				else if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
 				else if (notes.length) notify(notes.join(" "));
 			}
 		} catch (error) {
-			afterUpload = null;
+			later = null;
 			if (!signal.aborted)
 				report(
 					error instanceof Failure && error.code === "invalid"
@@ -1603,15 +1631,7 @@ function writer(root: HTMLElement, viewer: string) {
 			range.dispose();
 			uploading--;
 			render();
-			// What the person opened meanwhile comes first.
-			while (afterUpload && !uploading && (busy || composing || dialog.open))
-				await pause(200);
-			if (!uploading) {
-				const next = afterUpload;
-				afterUpload = null;
-				render();
-				if (next) void save(next.name, next.note);
-			}
+			void saveLater();
 		}
 	}
 	function acceptImages(files?: FileList, offset?: number | null) {
