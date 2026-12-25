@@ -73,6 +73,38 @@ test("history diff skips word marks when a long rewrite exceeds the edit limit",
 	assert.ok(diff.lines.every((l) => l.parts.every((p) => !p.mark)));
 });
 
+test("history diff marks words until a fixed amount of work is done, whatever the clock says", (t) => {
+	// On Cloudflare the clock stands still while a page is computed.
+	t.mock.method(Date, "now", () => 0);
+	const signs = (start, count) =>
+		Array.from({ length: count }, (_, i) =>
+			String.fromCodePoint(0x4e00 + ((start * 641 + i) % 20000)),
+		).join("");
+	const marked = (before, after) =>
+		compareFields(article(before.join("\n")), article(after.join("\n")))
+			.lines.filter((l) => l.sign === "+")
+			.map((l) => marks(l).length);
+
+	const kept = signs(1, 1300);
+	assert.deepEqual(
+		marked(
+			[signs(2, 1300), signs(3, 1300), kept + "old end"],
+			[signs(4, 1300), signs(5, 1300), kept + "new end"],
+		),
+		[0, 0, "new".length],
+	);
+
+	const paragraphs = Array.from({ length: 120 }, (_, i) => signs(i, 300));
+	const halves = marked(
+		paragraphs,
+		paragraphs.map((p, i) => p.slice(0, 150) + signs(i + 500, 150)),
+	);
+	assert.equal(halves.length, 120);
+	assert.equal(halves[0], 150);
+	const count = halves.filter(Boolean).length;
+	assert.ok(count < 100, `${count} of 120 paragraphs marked`);
+});
+
 test("History lists the versions, and only a member with access changes them", async (t) => {
 	const f = await historyFixture();
 	t.after(() => f.mf.dispose());
