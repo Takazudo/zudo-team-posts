@@ -219,6 +219,11 @@ export interface AccountProps {
 			| "#delete-account" | "#profile" | "#members";
 	} | null;
 }
+/** What the built-in page gets besides. */
+export interface OwnAccountProps extends AccountProps {
+	/** Somebody tried to sign in, although this browser was signed in. */
+	already?: boolean;
+}
 export interface TeamViews {
 	home(props: {
 		viewer: Readonly<Identity>;
@@ -515,10 +520,9 @@ export function accountSettings(
 		siteGate,
 		feedback,
 		back,
-	}: AccountProps,
+		already,
+	}: OwnAccountProps,
 	me: Identity,
-	/** Whether somebody tried to sign in, although this browser was signed in. */
-	already = false,
 ) {
 	return (
 		<div class="personal account">
@@ -689,7 +693,7 @@ export function accountTitle(props: AccountProps) {
 			: "Your account";
 }
 // Signed in, this plain frame only stands in when the member frame is unavailable.
-function account(props: AccountProps) {
+function account(props: OwnAccountProps) {
 	const {
 		viewer: me,
 		methods = { google: !!props.google, password: false, code: true },

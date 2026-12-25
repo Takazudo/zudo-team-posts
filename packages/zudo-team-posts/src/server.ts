@@ -67,6 +67,7 @@ export { memberMedia } from "./media.js";
 import {
 	type AccountError,
 	type AccountProps,
+	type OwnAccountProps,
 	accountSettings,
 	accountTitle,
 	codeScript,
@@ -269,7 +270,7 @@ async function renderAccount(
 	// Another tab has signed in since this page was opened, so the wanted page can
 	// be read. Who tried to sign in here may be somebody else, and has to know.
 	const late =
-		me && !custom && wanted !== null && step !== "reset" && request.method === "GET";
+		!!me && !custom && wanted !== null && step !== "reset" && request.method === "GET";
 	const already =
 		late && ["already", "google"].some((key) => url.searchParams.has(key));
 	if (late && !already) return redirect(safeReturn(wanted));
@@ -310,8 +311,9 @@ async function renderAccount(
 				})
 			: undefined,
 	]);
-	const props: AccountProps = {
+	const props: OwnAccountProps = {
 		viewer: me,
+		already,
 		methods,
 		step,
 		hasPassword: methods.password ? own?.hasPassword : undefined,
@@ -378,7 +380,7 @@ async function renderAccount(
 	const title = accountTitle(props);
 	let response =
 		me && frame
-			? frame.render(accountSettings(props, me, !!already), { title, status })
+			? frame.render(accountSettings(props, me), { title, status })
 			: html(
 					page((custom ?? teamViews.account)(props), {
 						title,
