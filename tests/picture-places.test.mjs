@@ -82,7 +82,7 @@ test("a picture goes where it was pasted, and what is typed there comes after it
 		["one|", (e) => e.insert("\ntwo\nthree"), "one[a]\ntwo\nthree"],
 		["one| two", (e) => e.select(0).type("zero "), "zero one[a] two"],
 		["one| two", (e) => e.select(7).type(" three"), "one[a] two three"],
-		["one| two", (e) => e.type("!").select(0).type("zero ").select(9).type("?"), "zero one[a]!? two"],
+		["one| two", (e) => e.type("!").select(0).type("zero ").select(8).type("?"), "zero one[a]?! two"],
 		["one| two", (e) => e.command(""), "[a]"],
 	])
 		assert.equal(landed(start, steps), end);
@@ -98,6 +98,10 @@ test("a picture stays behind the word before it, also when that is corrected", (
 		["晴れた|", (e) => e.back().type("でした。次は雨"), "晴れでした。[a]次は雨"],
 		// Without its line there is no word before it any more.
 		["one\ntwo|", (e) => e.back(3).type("## New"), "one\n[a]## New"],
+		["one tow|", (e) => e.back(2).type("w").select(5).back().type("t"), "one tw[a]"],
+		// What was typed before the correction still comes after it.
+		["one tow|", (e) => e.type("Next words").select(7).back(2).type("wo"), "one two[a]Next words"],
+		["今日は晴れた|", (e) => e.type("次の文です").select(6).back().type("る"), "今日は晴れる[a]次の文です"],
 		// One step of an input method or of a spelling correction.
 		["one tow|", (e) => e.select(4, 7).insert("two").type(" x"), "one two[a] x"],
 		// Blanks and line breaks before it aren't a word.
@@ -177,6 +181,19 @@ test("pictures for the same place keep the order in which they were chosen", () 
 			for (const name of order) editor.arrive(chosen[name], name);
 			assert.equal(editor.text(), end, order);
 		}
+	// The second one goes further up.
+	const both = pad("one tow|");
+	const [first, second] = [both.paste(), both.select(3).paste()];
+	both.select(7).back(2).type("wo").arrive(first, "a");
+	both.arrive(second, "b");
+	assert.equal(both.text(), "one[b] two[a]");
+	// Or into the word that is being corrected before the first one.
+	for (const order of ["ab", "ba"]) {
+		const editor = pad("晴れた|");
+		const chosen = { a: editor.paste(), b: editor.back().type("でした次").select(5).paste() };
+		for (const name of order) editor.arrive(chosen[name], name);
+		assert.equal(editor.text(), "晴れでした[a][b]次", order);
+	}
 });
 
 test("a picture that replaces a selection leaves the others where they are", () => {
@@ -208,6 +225,10 @@ test("edits from another device keep the place between them", () => {
 		{ from: 3, to: 5, insert: "" },
 	]);
 	assert.deepEqual(places.take(place, "[a]"), { from: 6, to: 6 });
+	// Without its text a picture has no place.
+	const gone = places.add(2);
+	places.clear();
+	assert.equal(places.take(gone, "[b]"), null);
 });
 
 test("the text and the cursor say as much as the edits themselves", () => {

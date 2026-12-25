@@ -900,6 +900,7 @@ function writer(root: HTMLElement, viewer: string) {
 		const before = { text: fields(), base: state.base, unsaved: unsaved() };
 		const { head } = state;
 		if (!apply(text)) return;
+		places.clear();
 		// Nothing of the newer version is lost, because it isn't combined with this text.
 		if (before.base !== head) autosave.adopt(autosave.revision, autosave.acked, head);
 		autosave.resume();
@@ -913,6 +914,7 @@ function writer(root: HTMLElement, viewer: string) {
 							label: "Undo",
 							run: () => {
 								if (!apply(before.text)) return;
+								places.clear();
 								changed();
 								if (before.base !== head) void rebase(state, before.base).catch(report);
 							},
@@ -1605,7 +1607,9 @@ function writer(root: HTMLElement, viewer: string) {
 		const label = asset.label.replace(/[\[\]<>{}]/g, "").trim() || "Image";
 		const text = "\n![" + label + "](asset:" + asset.id + ")\n";
 		const { anchor, head } = editor.getSelection();
-		const { from, to } = places.take(place, text);
+		const at = places.take(place, text);
+		if (!at) return false;
+		const { from, to } = at;
 		const below = from + text.length;
 		// Whoever didn't move on writes below the image.
 		const stayed = Math.min(anchor, head) === from && Math.max(anchor, head) === to;
@@ -1619,6 +1623,7 @@ function writer(root: HTMLElement, viewer: string) {
 			scrollIntoView: stayed,
 		});
 		if (!document.activeElement?.matches("input, textarea")) editor.focus();
+		return true;
 	}
 	async function upload(file: File, place: Place, more = false) {
 		const signal = editor.signal;
@@ -1642,9 +1647,11 @@ function writer(root: HTMLElement, viewer: string) {
 			while (composing && !signal.aborted) await pause(50);
 			if (!signal.aborted) {
 				mention();
-				insertImage(asset, place);
+				const added = insertImage(asset, place);
+				if (!added) withoutImage();
 				const { resized } = picture;
 				const notes = [
+					!added && "The text was replaced meanwhile, so the image wasn’t added. Choose it with Insert image.",
 					resized &&
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
@@ -1653,7 +1660,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
 				else if (notes.length)
-					notify([late && byId("notice").textContent, ...notes].filter(Boolean).join(" "), more || late > 0);
+					notify([late && byId("notice").textContent, ...notes].filter(Boolean).join(" "), !added || more || late > 0);
 			}
 		} catch (error) {
 			withoutImage();

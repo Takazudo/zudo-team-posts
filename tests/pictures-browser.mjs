@@ -672,6 +672,19 @@ try {
 	await quick.keyboard.press("ControlOrMeta+s");
 	await quick.locator("#messages .toast", { hasText: "Saved as version 2" }).waitFor();
 	assert.equal(await told.textContent(), "");
+	// With the text that is discarded goes the picture on its way to it, and "Undo" stays.
+	const last = await written();
+	await quick.keyboard.insertText(" A mistake");
+	const [mistake] = await held("mistake.png");
+	await quick.click("#more");
+	await quick.click('#more-menu [data-command="discard"]');
+	const discarded = quick.locator("#messages .toast", { hasText: "Autosaved changes discarded" });
+	await discarded.waitFor();
+	mistake.resolve();
+	await told.filter({ hasText: "so the image wasn’t added" }).waitFor();
+	assert.deepEqual(await written(), last);
+	await discarded.getByRole("button", { name: "Undo" }).click();
+	assert.match((await written()).join("\n"), /A mistake/);
 	await quick.context().close();
 
 	// Firefox can give a page noise instead of pixels, against tracking.

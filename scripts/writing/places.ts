@@ -6,10 +6,10 @@ export type Place = {
 	from: number;
 	/** Differs from `from` if the picture replaces a selection. */
 	to: number;
-	/** The end of what was typed right at the place. */
-	tail: number;
 	/** The word right before the place was taken back, so what is typed there first ends that word. */
 	open: boolean;
+	/** The end of what was typed there since then. */
+	tail: number;
 };
 
 /**
@@ -74,7 +74,7 @@ export function keepPlaces(
 				parts ??= compare(text, now) ?? whole;
 				edits = parts;
 			}
-			const { from: at, to: end } = place;
+			const { from: at, to: end, open } = place;
 			if (at === end && edits.some(({ from, to }) => from < to && to === at && /\S/.test(text.charAt(at - 1))))
 				place.open = true;
 			// If the words around the place were replaced, it goes in front of their line and cuts none of them.
@@ -83,6 +83,7 @@ export function keepPlaces(
 				place.from = place.to = place.tail = text.slice(0, edits[i].from).lastIndexOf("\n") + 1;
 			}
 			shift(place, edits);
+			if (!open) place.tail = place.from;
 			if (/^\n?$/.test(now.charAt(place.from - 1))) place.open = false;
 		}
 		text = now;
@@ -94,19 +95,29 @@ export function keepPlaces(
 	return {
 		follow,
 		drop,
+		/** When the text was replaced. The pictures belong to the one that is gone. */
+		clear() {
+			waiting.length = 0;
+		},
 		add(from: number, to = from): Place {
 			text = editor().getText();
-			const place = { from, to, tail: from, open: false };
+			const place = { from, to, open: false, tail: from };
 			waiting.push(place);
 			return place;
 		},
-		/** Says where the picture goes in, right before that. The ones that were chosen later come after it. */
+		/**
+		 * Says where the picture goes in, right before that. The ones that were chosen later come after it.
+		 * Null if its text was replaced.
+		 */
 		take(place: Place, insert: string) {
-			for (const each of waiting) {
+			if (!waiting.includes(place)) return null;
+			for (let i = waiting.length - 1; i >= 0; i--) {
+				const each = waiting[i];
 				if (!each.open) continue;
 				// The word ends at a blank or with the sentence, and in Japanese a comma ends it too.
 				const after = text.slice(each.from, each.tail).replace(/^[^\s。、！？]*[。、！？]?/, "");
-				each.from = each.to = each.tail - after.length;
+				const next = waiting.slice(i + 1).map(({ from }) => from).filter((from) => from >= each.from);
+				each.from = each.to = Math.min(each.tail - after.length, ...next);
 				each.open = false;
 			}
 			const { from, to } = place;

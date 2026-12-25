@@ -2994,6 +2994,9 @@ html.writing-full {
 	border-top: 1px solid var(--rule);
 	gap: 12px;
 }
+.writer #position {
+	flex: none;
+}
 .writer #notice {
 	color: var(--key);
 	font-weight: 600;
