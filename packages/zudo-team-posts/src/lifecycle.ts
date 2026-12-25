@@ -8,6 +8,7 @@ import { ArticleError, check, identifier, parseArticle } from "./content.js";
 import { describeEdits, type Edits } from "./edits.js";
 import { type SavingOptions, settle, submit } from "./saving.js";
 import { orphaned } from "./leaving.js";
+import { fillTexts, type StoredText } from "./texts.js";
 import { type Fields, fieldNames, sameFields } from "./fields.js";
 export { type Fields, sameFields };
 
@@ -677,11 +678,17 @@ export function memberLifecycle(
 		const missing = versions.filter((v) => v.edits === null).slice(0, 20);
 		if (!missing.length) return;
 		const { results } = await sql(
-			`SELECT version,title,summary,topic,body FROM tp_versions WHERE post=?1
+			`SELECT version,title,summary,topic,body,in_git FROM tp_versions WHERE post=?1
  AND version IN (SELECT value FROM json_each(?2) UNION SELECT value-1 FROM json_each(?2))`,
 			id,
 			JSON.stringify(missing.map((v) => v.version)),
-		).all<Fields & { version: number }>();
+		).all<StoredText>();
+		const known = await fillTexts(env, id, results).then(
+			() => true,
+			() => false,
+		);
+		// Without an answer from Git, History works and says less.
+		if (!known) return;
 		const texts = new Map(results.map((row) => [row.version, row]));
 		const until = Date.now() + 200;
 		const updates = [];
@@ -699,13 +706,15 @@ export function memberLifecycle(
 	/** The text of a saved version. */
 	async function snapshotOf(id: string, ref: { version: number }): Promise<Fields> {
 		await draft(id);
-		return (
-			(await sql(
-				"SELECT title,summary,topic,body FROM tp_versions WHERE post=? AND version=?",
-				id,
-				count(ref.version),
-			).first<Fields>()) ?? deny()
-		);
+		const row = await sql(
+			"SELECT version,title,summary,topic,body,in_git FROM tp_versions WHERE post=? AND version=?",
+			id,
+			count(ref.version),
+		).first<StoredText>();
+		if (!row) deny();
+		await fillTexts(env, id, [row]);
+		const { title, summary, topic, body } = row;
+		return { title, summary, topic, body };
 	}
 	async function comments(id: string) {
 		const member = await me();

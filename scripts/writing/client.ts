@@ -375,7 +375,7 @@ function writer(root: HTMLElement, viewer: string) {
 			if (error.code === "codec") return "Choose an 8-bit RGB or RGBA PNG.";
 			if (error.code === "413") return "Choose an image up to 5 MiB.";
 			if (
-				["invalid", "stale", "setup", "unsaved", "checking", "stopped"].includes(error.code) &&
+				["invalid", "stale", "setup", "unsaved", "checking", "stopped", "unread"].includes(error.code) &&
 				error.message !== "Request failed"
 			)
 				return error.message.replace(/^Not saved\. /, "");

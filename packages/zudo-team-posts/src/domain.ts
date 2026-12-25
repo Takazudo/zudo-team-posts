@@ -6,6 +6,7 @@ import {
 } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
 import { type SavingOptions, settle, submit } from "./saving.js";
+import { fillTexts } from "./texts.js";
 import {
 	searchPageSize,
 	searchTerm,
@@ -327,7 +328,7 @@ function service(
 		}
 		const row = await sql(
 			projection +
-				",v.body" +
+				",v.body,v.in_git" +
 				tables +
 				"WHERE p.id=? AND v.version=" +
 				(revision === undefined ? "p.published" : "? AND " + editor) +
@@ -339,8 +340,11 @@ function service(
 			id,
 			...(revision === undefined ? [] : [revision, member, member]),
 			member,
-		).first<Article>();
-		return row ?? deny();
+		).first<Article & { in_git: number }>();
+		if (!row) deny();
+		await fillTexts(env, id, [row]);
+		const { in_git: _, ...article } = row;
+		return article;
 	}
 	// Member-only discovery. Apply both the document ACL and account check in the read.
 	async function drafts(cursor = "") {

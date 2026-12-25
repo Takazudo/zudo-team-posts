@@ -101,7 +101,7 @@ export async function ready(request: Request, env: Bindings) {
  EXISTS(SELECT 1 FROM tp_public_site WHERE singleton=1) AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_publish','tp_draft_open','tp_draft_edit','tp_checkpoint_notice','tp_publication_notice','tp_comment_post'))=6 AND
  EXISTS(SELECT 1 FROM tp_git_settings WHERE singleton=1) AND
- (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_version_fixed','tp_version_kept','tp_intent_fixed','tp_intent_kept','tp_asset_hash_fixed','tp_asset_hash_drop','tp_editor_change'))=7 AND
+ (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_version_fixed','tp_version_kept','tp_asset_hash_fixed','tp_asset_hash_drop','tp_editor_change'))=5 AND
  EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_connections')`).first<{
 			enrolled: number;
 			hasAdmin: number;

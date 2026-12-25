@@ -95,7 +95,6 @@ const erasePosts = [
 	`DELETE FROM tp_editor_changes WHERE post IN ${gone}`,
 	repositoriesToTrash,
 	`DELETE FROM tp_git_tokens WHERE repository_key IN (SELECT repository_key FROM tp_repositories WHERE post IN ${touched})`,
-	`DELETE FROM tp_git_intents WHERE post IN ${touched}`,
 	`DELETE FROM tp_git_repos WHERE post IN ${touched}`,
 	`DELETE FROM tp_commits WHERE post IN ${touched}`,
 	`DELETE FROM tp_repositories WHERE post IN ${gone}`,

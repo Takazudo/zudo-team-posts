@@ -10,7 +10,6 @@ import {
 	ensureRepository,
 	issueToken,
 	prepareCommits,
-	readCommittedFile,
 	type RemoteObjectReader,
 	repositoryPresence,
 	requestRepositoryDeletion,
@@ -34,10 +33,9 @@ import {
 	versionCommit,
 } from "./commits.js";
 import { type Fields, sameFields } from "./fields.js";
+import { bringTextsBack, committedFields, fillTexts, type StoredText } from "./texts.js";
 import {
-	ARTICLE_PATH,
 	type AssetHash,
-	parseArticleFile,
 	renderArticle,
 	snapshotManifest,
 	startAgain,
@@ -395,24 +393,7 @@ class Copy {
 			if (last?.commit !== row.commit_oid)
 				last = {
 					commit: row.commit_oid,
-					fields: await readCommittedFile({
-						remote: this.remote,
-						repository,
-						commit: row.commit_oid,
-						path: ARTICLE_PATH,
-						sha256: row.digest,
-					}).then(
-						(bytes) =>
-							parseArticleFile(
-								new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes),
-								JSON.parse(row.trailers),
-							),
-						(error) => {
-							if (error instanceof ArtifactsStoreError && error.errorClass === "integrity")
-								return null;
-							throw error;
-						},
-					),
+					fields: await committedFields(this.remote, repository, row),
 				};
 			verdicts.push({ version: row.version, same: sameFields(last.fields, row) });
 		}
@@ -455,6 +436,7 @@ export async function deliverGitHistory(
 		report("deleted Git repositories", error),
 	);
 	await settleAll(env, options);
+	await bringTextsBack(env);
 	const now = options.now ?? (() => Date.now());
 	const started = Date.now();
 	const over = () =>
@@ -506,13 +488,14 @@ async function exportVersion(env: GitHistoryBindings, me: Identity, post: string
 	if (!(await editableRepository(env, me, post))) return null;
 	// Only versions already in Git are exported, so an export always matches the repository.
 	const row = await env.DB.prepare(
-		`SELECT v.title,v.summary,v.topic,v.body,v.assets,v.recorded,g.trailers FROM tp_versions v
+		`SELECT v.version,v.title,v.summary,v.topic,v.body,v.in_git,v.assets,v.recorded,g.trailers FROM tp_versions v
  JOIN tp_commits g ON g.post=v.post AND g.version=v.version
  JOIN tp_repositories r ON r.post=v.post AND r.copied>=v.version WHERE v.post=? AND v.version=?`,
 	)
 		.bind(post, version)
-		.first<Fields & { assets: string; recorded: number; trailers: string }>();
+		.first<StoredText & { assets: string; recorded: number; trailers: string }>();
 	if (!row) return null;
+	await fillTexts(env, post, [row]);
 	const lost = new Set(
 		(JSON.parse(row.trailers) as CommitTrailer[])
 			.filter(({ key }) => key === trailer.lostImage)
@@ -601,7 +584,8 @@ interface WaitUntil {
 async function outstanding(env: GitHistoryBindings, now: number) {
 	return !!(await env.DB.prepare(
 		`SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR EXISTS(SELECT 1 ${due})
- OR EXISTS(${abandoned})`,
+ OR EXISTS(${abandoned})
+ OR EXISTS(SELECT 1 FROM tp_versions WHERE in_git=1 AND EXISTS(SELECT 1 FROM tp_text_return))`,
 	)
 		.bind(now)
 		.first());
