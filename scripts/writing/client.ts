@@ -802,11 +802,6 @@ function writer(root: HTMLElement, viewer: string) {
 		const before = { text: fields(), base: state.base, unsaved: unsaved() };
 		const { head } = state;
 		if (!apply(text)) return;
-		// Another text than the two that are in question answers that, too.
-		if (autosave.halted === "conflict") {
-			autosave.adopt(state.revision, state.fields);
-			autosave.base = state.base;
-		}
 		// Nothing of the newer version is lost, because it isn't combined with this text.
 		if (before.base !== head) autosave.adopt(autosave.revision, autosave.acked, head);
 		autosave.resume();
@@ -828,7 +823,11 @@ function writer(root: HTMLElement, viewer: string) {
 				: [],
 		});
 	}
-	function discard() {
+	/** An open question comes first: "Undo" could bring back only one of its two texts. */
+	const answered = async () =>
+		autosave.halted !== "conflict" || !!(await refresh(true).catch(report));
+	async function discard() {
+		if (state.headFields && !(await answered())) return;
 		if (state.headFields)
 			return replace(
 				state.headFields,
@@ -960,12 +959,12 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 	});
 	const moreMenu = byId("more-menu");
-	menu(byId("more"), moreMenu, ({ dataset }) => {
+	menu(byId("more"), moreMenu, async ({ dataset }) => {
 		if (busy || dialog.open) return;
 		if (dataset.command === "comment") openComment(null);
 		else if (dataset.command === "see") compare();
-		else if (dataset.command === "discard") discard();
-		else if (state.publishedFields)
+		else if (dataset.command === "discard") await discard();
+		else if ((await answered()) && state.publishedFields)
 			replace(
 				state.publishedFields,
 				"Back to version " + state.published + ", the published one",

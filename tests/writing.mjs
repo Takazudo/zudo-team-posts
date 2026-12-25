@@ -711,25 +711,23 @@ try {
 	await page.getByText("Use this text").click();
 	await synced(page);
 	assert.equal((await draftRow(id)).title, "Page again");
-	// Giving up the changes answers it as well.
+	// Giving up the changes asks it first.
 	await tab.reload();
 	await tab.waitForSelector(".cm-content");
 	await tab.fill("#title", "Tab at last");
 	await synced(tab);
 	await page.fill("#title", "Page at last");
 	await page.getByLabel("Resolve title").waitFor();
-	await page.reload();
-	await page.getByLabel("Resolve title").waitFor();
 	await cancel();
 	await menu(page, "discard");
+	await page.getByLabel("Resolve title").selectOption("remote");
+	await page.getByText("Use this text").click();
+	await synced(page);
+	assert.equal(await page.inputValue("#title"), "Tab at last");
+	await menu(page, "discard");
 	await message(page, "Autosaved changes discarded");
-	const reached = await page.inputValue("#title");
-	assert.doesNotMatch(reached, /at last/);
 	await synced(page);
-	await page.fill("#summary", "Written after that");
-	await synced(page);
-	assert.equal(await page.inputValue("#title"), reached);
-	assert.equal((await draftRow(id)).title, reached);
+	assert.doesNotMatch((await draftRow(id)).title, /at last/);
 	// Text that gets shorter behind the settings leaves the cursor in it.
 	await body.click();
 	await page.keyboard.press(docEnd);
