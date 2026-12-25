@@ -1,10 +1,11 @@
 /** Runs in the head of every page, for people who double-click buttons. */
-export const clickCode: string = String.raw`// The second click must not press a button of the dialog that the first one opened, such as "Delete".
+export const clickCode: string = String.raw`// The second click must not press what the first one uncovered: a button of
+	// the dialog that it opened, such as "Delete", or the page under one that it closed.
 	let last = {};
 	addEventListener("click", (event) => {
 		const { clientX: x, clientY: y, timeStamp: at } = event;
 		const dialog = event.target.closest("dialog");
-		if (event.detail && dialog && dialog !== last.dialog && at - last.at < 500 && Math.hypot(x - last.x, y - last.y) < 20) {
+		if (event.detail && dialog !== last.dialog && at - last.at < 500 && Math.hypot(x - last.x, y - last.y) < 20) {
 			event.preventDefault();
 			event.stopImmediatePropagation();
 		} else last = { dialog, x, y, at };

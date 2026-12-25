@@ -27,7 +27,7 @@ function page() {
 	};
 }
 
-test("a second click doesn't press a button of the dialog that the first one opened", () => {
+test("a second click doesn't press what the first one uncovered", () => {
 	const dialog = {};
 	const within = (found) => ({ target: { closest: () => found } });
 	const click = (send, timeStamp, found, more) =>
@@ -48,8 +48,10 @@ test("a second click doesn't press a button of the dialog that the first one ope
 		click(other, 1000, null);
 		assert.equal(click(other, 1100, dialog, more), false, what);
 	}
-	// Closing a dialog and going on with the page is not held up.
-	assert.equal(click(send, 1600, null), false);
+
+	// The page under the button that closed the dialog.
+	assert.equal(click(send, 1600, null), true);
+	assert.equal(click(send, 1700, null, { clientY: 300 }), false);
 });
 
 test("a form is not sent twice by a second click", () => {
