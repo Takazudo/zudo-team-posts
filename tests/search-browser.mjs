@@ -372,6 +372,44 @@ const tests = {
 		assert.equal(await field(page).inputValue(), "");
 	},
 
+	async "the tools never cover the result that has the focus"() {
+		for (const width of [1280, 390]) {
+			const page = await open("admin", "/?view=feed", {
+				viewport: { width, height: 720 },
+			});
+			if (width === 390) await page.locator("[data-search-open]").click();
+			await field(page).fill("paging");
+			await total(page, "60 posts");
+			await panel(page).locator("[data-hits] h3 a").nth(20).focus();
+			for (let stop = 0; stop < 30; stop++) {
+				await page.keyboard.press("Shift+Tab");
+				assert.ok(
+					await page.evaluate(() => {
+						const tools = document.querySelector(".search-tools");
+						const { top } = document.activeElement.getBoundingClientRect();
+						return (
+							tools.contains(document.activeElement) ||
+							top >= tools.getBoundingClientRect().bottom
+						);
+					}),
+					`${await focused(page)} at ${width}`,
+				);
+			}
+			// The tools stay in place, so that their focus moves nothing.
+			assert.equal(
+				await panel(page).evaluate((node) => {
+					node.scrollTop = 900;
+					for (const tool of node.querySelectorAll(
+						".search-tools :is(button, select)",
+					))
+						tool.focus();
+					return node.scrollTop;
+				}),
+				900,
+			);
+		}
+	},
+
 	async "opening a result and Back"() {
 		for (const [who, path, swapped] of [
 			["admin", "/?view=starred", true],
