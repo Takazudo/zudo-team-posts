@@ -268,20 +268,22 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				return;
 			}
 			const starred = button.value === "star";
-			const count = Number(button.textContent) + (starred ? 1 : -1);
+			// Not counted from the text: a browser that translates the page may change
+			// its digits, and puts an element around them.
+			const count = (node) =>
+				(node.dataset.count = Number(node.dataset.count) + (starred ? 1 : -1));
 			button.value = starred ? "unstar" : "star";
 			button.setAttribute("aria-pressed", String(starred));
 			button.setAttribute(
 				"aria-label",
-				(starred ? "Unstar" : "Star") + " · " + count,
+				(starred ? "Unstar" : "Star") + " · " + count(button),
 			);
-			button.lastChild.data = " " + count;
+			button.lastChild.replaceWith(" " + button.dataset.count);
 			// Under "Starred" the post keeps its place too. Only their number follows.
 			const total = form
 				.closest('[data-outlet="starred"]')
 				?.querySelector("h1 small");
-			if (total)
-				total.textContent = Number(total.textContent) + (starred ? 1 : -1);
+			if (total) total.textContent = count(total);
 		},
 		{ signal },
 	);
