@@ -1104,7 +1104,7 @@ export async function articlePage(
 			return await notFound(request, refusalFrame);
 		return problemPage(
 			await refusalFrame(),
-			error.code === "invalid" ? 400 : 409,
+			error.code === "invalid" ? 400 : error.code === "unread" ? 503 : 409,
 			"Could not complete the request",
 			error.message,
 			toFeed,

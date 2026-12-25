@@ -97,6 +97,24 @@ test("History works while Git doesn't answer, and says which text is missing", a
 	plug();
 	const versions = (await s.kit.timeline(id)).filter((e) => e.kind === "version");
 	assert.ok(versions.every((v) => v.edits));
+
+	// The app of this fixture has no repositories at all.
+	const page = async (query) => {
+		const response = await s.mf.dispatchFetch(new URL("/?id=" + id + query, s.url), {
+			headers: { cookie: s.admin },
+		});
+		return { status: response.status, html: await response.text() };
+	};
+	const missing = /in Git, which doesn’t answer right now/;
+	for (const query of ["&view=history&at=v3", "&view=history&at=v5&with=v3&mode=changes"]) {
+		const { status, html } = await page(query);
+		assert.equal(status, 200);
+		assert.match(html, missing);
+	}
+	assert.doesNotMatch((await page("&view=history&at=v5")).html, missing);
+	const old = await page("&view=post&revision=3");
+	assert.equal(old.status, 503);
+	assert.match(old.html, /can’t be read from Git right now/);
 });
 
 test("an operator can have all texts back, even with interruptions", async (t) => {
