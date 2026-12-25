@@ -713,14 +713,15 @@ function service(
 		change:
 			// With `post`, the collection starts with it or is not created.
 			| { action: "create"; name: string; shared?: boolean; post?: string }
+			| { action: "rename"; collection: string; name: string }
 			| { action: "visibility"; collection: string; shared: boolean }
+			| { action: "delete"; collection: string }
 			| { action: "star"; post: string; add: boolean }
 			| { action: "bookmark"; post: string; collection: string; add: boolean },
 	) {
 		write();
 		const { member } = await actor("personal");
-		if (change.action === "create") {
-			const { post } = change;
+		if (change.action === "create" || change.action === "rename") {
 			check(
 				change.name.trim() && change.name.length <= 80,
 				"Enter a collection name (80 characters maximum)",
@@ -729,6 +730,9 @@ function service(
 				readableName(change.name.trim()),
 				"Choose a collection name with a visible character and no control characters",
 			);
+		}
+		if (change.action === "create") {
+			const { post } = change;
 			const id = newId();
 			const [made] = await db.batch([
 				sql(
@@ -756,19 +760,38 @@ function service(
 			if (!made.meta.changes) deny();
 			return id;
 		}
-		if (change.action === "visibility") {
+		if (change.action === "visibility" || change.action === "rename") {
+			const rename = change.action === "rename";
 			if (
 				!(
 					await sql(
-						"UPDATE tp_collections SET shared=? WHERE id=? AND owner=? AND EXISTS(" +
-							active +
-							")",
-						Number(change.shared),
+						`UPDATE tp_collections SET ${rename ? "name" : "shared"}=? WHERE id=? AND owner=? AND EXISTS(${active})`,
+						rename ? change.name.trim() : Number(change.shared),
 						change.collection,
 						member,
 						member,
 					).run()
 				).meta.changes
+			)
+				deny();
+			return change.collection;
+		}
+		if (change.action === "delete") {
+			const own = `id=? AND owner=? AND EXISTS(${active})`;
+			const args = [change.collection, member, member];
+			await db.batch([
+				sql(
+					`DELETE FROM tp_bookmarks WHERE collection=(SELECT id FROM tp_collections WHERE ${own})`,
+					...args,
+				),
+				sql("DELETE FROM tp_collections WHERE " + own, ...args),
+			]);
+			// A second click finds the collection gone. A hidden one looks the same.
+			if (
+				await sql(
+					"SELECT 1 FROM tp_collections WHERE id=? AND shared=1",
+					change.collection,
+				).first()
 			)
 				deny();
 			return change.collection;

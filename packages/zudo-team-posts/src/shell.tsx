@@ -47,17 +47,22 @@ export function pagePolicy(...scripts: string[]) {
 	);
 }
 
-/** The form of a new collection. Without `action` it goes to the page it is on. */
+/**
+ * The form of a new collection, or of the new name for the collection `renamed`.
+ * Without `action` it goes to the page it is on.
+ */
 function CollectionForm({
 	id,
 	action,
 	name,
 	shared = true,
+	renamed,
 }: {
 	id: string;
 	action?: string;
 	name?: string;
 	shared?: boolean;
+	renamed?: string;
 }) {
 	return (
 		<form method="post" action={action} class="collection-form">
@@ -73,14 +78,23 @@ function CollectionForm({
 				/>
 				<small id={id}>Up to 80 characters</small>
 			</div>
-			<select name="visibility" aria-label="Visibility">
-				<option value="public">Public · team only</option>
-				<option value="private" selected={!shared}>
-					Private
-				</option>
-			</select>
-			<button type="submit" class="primary" name="action" value="create">
-				Create
+			{renamed ? (
+				<input type="hidden" name="id" value={renamed} />
+			) : (
+				<select name="visibility" aria-label="Visibility">
+					<option value="public">Public · team only</option>
+					<option value="private" selected={!shared}>
+						Private
+					</option>
+				</select>
+			)}
+			<button
+				type="submit"
+				class="primary"
+				name="action"
+				value={renamed ? "rename" : "create"}
+			>
+				{renamed ? "Rename" : "Create"}
 			</button>
 		</form>
 	);
@@ -100,20 +114,21 @@ export function creation(place: "menu" | "profile" | "post") {
 		</details>
 	);
 }
-/** A refused collection, with what was typed. */
+/** A refused collection name, with what was typed. */
 export function refusedCollection(
+	title: string,
 	problem: string,
-	{ name, shared }: { name: string; shared: boolean },
+	typed: { name: string; shared: boolean; renamed?: string },
 	link: { href: string; label: string },
 ) {
 	return (
 		<section aria-labelledby="problem">
 			<BackLink {...link} />
-			<h1 id="problem">New collection</h1>
+			<h1 id="problem">{title}</h1>
 			<p role="alert" tabindex={-1} autofocus>
 				{problem}
 			</p>
-			<CollectionForm id="collection-name" name={name} shared={shared} />
+			<CollectionForm id="collection-name" {...typed} />
 		</section>
 	);
 }

@@ -77,7 +77,7 @@ function articleHead({ title = "", origin = "", article }: Head) {
 export const markup = (content: Parameters<typeof renderToString>[0]) =>
 	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
 	renderToString(content).replace(
-		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown|leave|close)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32}|delete-[A-Za-z0-9_-]{1,80})" data-operation="(show-modal|close)"/g,
+		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown|leave|close)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32}|(?:delete|rename)-[A-Za-z0-9_-]{1,80})" data-operation="(show-modal|close)"/g,
 		'$1commandfor="$2" command="$3"',
 	);
 export function page(

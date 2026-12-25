@@ -34,6 +34,7 @@ import {
 import { DeletePost, deletePost, orphaned, takeOver } from "./leaving.js";
 import { signInSettings } from "./signinsettings.js";
 import { commentRequest, inboxRequest, wantsJson } from "./inbox.js";
+import { CollectionTools } from "./collections.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
 import { readerTimes } from "./time.js";
@@ -262,9 +263,14 @@ export async function articlePage(
 				location = "/?" + back + "#reader:saved";
 			};
 			switch (action) {
-				case "create": {
+				case "create":
+				case "rename": {
 					const name = get("name");
 					try {
+						if (action === "rename") {
+							await api.organize({ action, name, collection: target });
+							break;
+						}
 						const made = await api.organize({
 							action,
 							name,
@@ -276,21 +282,33 @@ export async function articlePage(
 					} catch (error) {
 						if (!(error instanceof ArticleError) || error.code !== "invalid")
 							throw error;
+						const renamed = action === "rename" ? target : undefined;
+						const title = renamed ? "Rename collection" : "New collection";
 						return (await framed()).render(
 							refusedCollection(
+								title,
 								error.message,
-								{ name, shared },
-								view === "post"
-									? { href: href("post", id), label: "Back to the post" }
-									: toFeed,
+								{ name, shared, renamed },
+								renamed
+									? {
+											href: href("collection", renamed),
+											label: "Back to the collection",
+										}
+									: view === "post"
+										? { href: href("post", id), label: "Back to the post" }
+										: toFeed,
 							),
-							{ title: "New collection", status: 400 },
+							{ title, status: 400 },
 						);
 					}
 					break;
 				}
 				case "visibility":
 					await api.organize({ action, collection: target, shared });
+					break;
+				case "delete-collection":
+					await api.organize({ action: "delete", collection: target });
+					location = href("profile", me.id);
 					break;
 				case "star":
 				case "unstar":
@@ -1025,7 +1043,15 @@ export async function articlePage(
 				) : collection ? (
 					<>
 						<h1>{collection.name}</h1>
-						{collection.owner === me.id && visibility(id, collection.shared)}
+						{collection.owner === me.id && (
+							<CollectionTools
+								id={id}
+								name={collection.name}
+								shared={!!collection.shared}
+							>
+								{visibility(id, collection.shared)}
+							</CollectionTools>
+						)}
 					</>
 				) : alone || starred ? null : (
 					<Hero

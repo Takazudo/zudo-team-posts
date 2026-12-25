@@ -187,6 +187,10 @@ async function applyState(page, { state, query, layout }) {
 		if (await menu.isVisible()) await menu.click();
 		await page.locator("nav summary", { hasText: "New collection" }).click();
 	}
+	if (state === "rename-collection") {
+		await page.getByRole("button", { name: "Rename", exact: true }).click();
+		await page.getByRole("dialog", { name: "Rename this collection" }).waitFor();
+	}
 	if (state === "invite" || state === "sent-email") {
 		// Invitations keep real times, which must not show in a baseline.
 		await page.evaluate(() => {

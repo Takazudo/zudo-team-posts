@@ -337,3 +337,109 @@ test("a team without posts is told how to get one, a search without results is n
 		"No posts yet. Press the bookmark on a post to keep it here. Open the team feed",
 	);
 });
+
+test("a collection is renamed and deleted by its owner, and nobody else", async () => {
+	const { member, editor, admin } = cookies;
+	const page = "/?view=collection&id=" + collection;
+	const rename = (name, cookie = member) =>
+		send(page, cookie, { action: "rename", id: collection, name });
+	const remove = (cookie = member) =>
+		send(page, cookie, { action: "delete-collection", id: collection });
+	const stored = () =>
+		db
+			.prepare("SELECT name,shared FROM tp_collections WHERE id=?")
+			.bind(collection)
+			.first();
+	const tools = /value="(rename|delete-collection|visibility)"/;
+	assert.match(main(await read(page, member)), tools);
+	assert.doesNotMatch(main(await read(page, editor)), tools);
+
+	const renamed = await rename("  印刷 Studio ");
+	assert.equal(renamed.status, 303);
+	assert.equal(renamed.headers.get("location"), page);
+	assert.deepEqual(await stored(), { name: "印刷 Studio", shared: 1 });
+	// The page itself, the menu of any page, the profile and a post to be saved.
+	for (const [path, cookie] of [
+		[page, member],
+		["/?view=feed", member],
+		["/?view=profile&id=" + ids.member, editor],
+		["/?view=post&id=" + posts.harbour + "&save=1", member],
+	]) {
+		const html = await read(path, cookie);
+		assert.match(html, /印刷 Studio/, path);
+		assert.doesNotMatch(html, /Print shop/, path);
+	}
+
+	// A refused name comes back in its field.
+	for (const [name, problem] of [
+		["x".repeat(81), "Enter a collection name (80 characters maximum)"],
+		["   ", "Enter a collection name (80 characters maximum)"],
+		["\u200b", "Choose a collection name with a visible character"],
+	]) {
+		const refused = await rename(name);
+		assert.equal(refused.status, 400);
+		const text = main(await refused.text());
+		assert.match(text, /<h1 id="problem">Rename collection<\/h1>/);
+		assert.ok(text.includes(problem));
+		assert.equal(text.match(/name="name" value="([^"]*)"/)[1], name);
+		assert.ok(text.includes(`name="id" value="${collection}"`));
+		assert.match(text, /value="rename">Rename</);
+		assert.match(text, /Back to the collection/);
+		assert.doesNotMatch(text, /name="visibility"/);
+	}
+
+	// Not even an administrator, and shared or not. Deleting a private one is
+	// answered like deleting one that is gone, so nobody learns that it exists.
+	for (const visibility of ["public", "private"]) {
+		await send(page, member, { action: "visibility", id: collection, visibility });
+		for (const cookie of [editor, admin]) {
+			assert.equal((await rename("Taken", cookie)).status, 404);
+			assert.equal(
+				(await remove(cookie)).status,
+				visibility === "public" ? 404 : 303,
+			);
+		}
+		assert.equal((await rename("Taken", "")).status, 401);
+		assert.equal((await remove("")).status, 401);
+	}
+	assert.deepEqual(await stored(), { name: "印刷 Studio", shared: 0 });
+
+	// The posts, their stars and the other collections stay.
+	const rest = async () =>
+		(
+			await db.batch(
+				[
+					"SELECT id,published FROM tp_posts ORDER BY id",
+					"SELECT * FROM tp_stars ORDER BY member,post",
+					"SELECT * FROM tp_collections WHERE id!=?1 ORDER BY id",
+					"SELECT * FROM tp_bookmarks WHERE collection!=?1 ORDER BY collection,post",
+				].map((query) =>
+					query.includes("?1") ? db.prepare(query).bind(collection) : db.prepare(query),
+				),
+			)
+		).map(({ results }) => results);
+	const [{ post }] = (
+		await db
+			.prepare("SELECT post FROM tp_bookmarks WHERE collection=?")
+			.bind(collection)
+			.all()
+	).results;
+	await send("/?view=post&id=" + post, member, { action: "create", name: "Also here" });
+	const before = await rest();
+	assert.equal(before.at(-1).filter((row) => row.post === post).length, 1);
+	// A second click finds the collection gone.
+	for (const _ of [1, 2]) {
+		const answer = await remove();
+		assert.equal(answer.status, 303);
+		assert.equal(
+			answer.headers.get("location"),
+			"/?view=profile&id=" + ids.member,
+		);
+	}
+	assert.equal(await stored(), null);
+	assert.deepEqual(await rest(), before);
+	assert.equal((await rename("Back")).status, 404);
+	const profile = await read("/?view=profile&id=" + ids.member, member);
+	assert.doesNotMatch(profile, /印刷 Studio/);
+	assert.match(profile, /Also here/);
+});

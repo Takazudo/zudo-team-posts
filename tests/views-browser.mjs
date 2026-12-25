@@ -281,6 +281,37 @@ try {
 	}
 	assert.equal(await mina.evaluate(() => window.kept), true);
 
+	// Rename with the keyboard. Typing replaces the old name, and the button has the focus again.
+	const tool = (name) => mina.getByRole("button", { name, exact: true });
+	await tool("Rename").focus();
+	await mina.keyboard.press("Enter");
+	const naming = mina.getByRole("dialog", { name: "Rename this collection" });
+	await naming.waitFor();
+	await mina.keyboard.type("Night proofs");
+	assert.equal(
+		await naming.getByLabel("Collection name").inputValue(),
+		"Night proofs",
+	);
+	await mina.keyboard.press("Enter");
+	await mina.getByRole("heading", { level: 1, name: "Night proofs" }).waitFor();
+	assert.match(await marked.innerText(), /^Night proofs/);
+	assert.match(await mina.title(), /^Night proofs/);
+	assert.equal(await mina.locator(":focus").innerText(), "Rename");
+
+	// Deleting asks first, and leads to the other collections.
+	await tool("Delete").click();
+	const doomed = mina.getByRole("dialog", { name: "Delete this collection?" });
+	await doomed.waitFor();
+	assert.equal(await mina.locator(":focus").innerText(), "Keep collection");
+	await mina.keyboard.press("Enter");
+	await doomed.waitFor({ state: "hidden" });
+	await tool("Delete").click();
+	await submit(mina, tool("Delete collection"));
+	await mina.getByRole("heading", { level: 1, name: people.member.name }).waitFor();
+	profile = await text(mina);
+	assert.doesNotMatch(profile, /Night proofs/);
+	assert.match(profile, /Reading for the train/);
+
 	// A topic is named above its posts, and one click leads back to all of them.
 	await mina.goto(origin + "/?view=feed");
 	await mina

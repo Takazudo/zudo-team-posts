@@ -240,6 +240,22 @@ const forms = [
 		() => ["/?view=public", { action: "disable", generation: 99, ack: "yes" }],
 		member({ revoked: 401, anonymous: 401, admin: 409, member: 403 }),
 	],
+	[
+		"rename a collection (its owner only)",
+		(i) => [
+			"/?view=collection&id=" + i.collection,
+			{ action: "rename", id: i.collection, name: "Shelf" },
+		],
+		member({ revoked: 401, anonymous: 401, admin: 404, member: 204 }),
+	],
+	[
+		"delete a collection (its owner only)",
+		(i) => [
+			"/?view=collection&id=" + i.collection,
+			{ action: "delete-collection", id: i.collection },
+		],
+		member({ revoked: 401, anonymous: 401, admin: 404, member: 204 }),
+	],
 ];
 
 matrix(
