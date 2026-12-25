@@ -39,7 +39,7 @@ const pages = [
 		(i) => "/?view=write&id=" + i.draft,
 		member({ admin: 404 }),
 	],
-	["personal settings", () => "/?view=settings", member()],
+	["editor settings", () => "/?view=settings", member()],
 	["search", () => "/?view=search&q=Studio", member()],
 	["starred", () => "/?view=starred", member()],
 	["assets", () => "/?view=assets", member()],

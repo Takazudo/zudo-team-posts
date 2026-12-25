@@ -170,7 +170,7 @@ async function applyState(page, { state, query, layout }) {
 	if (state === "search") {
 		const icon = page.locator("[data-search-open]");
 		if (await icon.isVisible()) await icon.click();
-		await page.getByLabel("Search posts").fill(query);
+		await page.getByRole("textbox", { name: "Search posts" }).fill(query);
 		await page.locator("[data-total]", { hasText: /post/ }).waitFor();
 		if (layout)
 			await page

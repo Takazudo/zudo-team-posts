@@ -51,6 +51,7 @@ export async function worker(
 	}
 	for (let attempt = 0; attempt < 8; attempt++) {
 		const port = await unusedPort();
+		const origin = extra.BETTER_AUTH_URL ?? "http://127.0.0.1:" + port;
 		const opts = convertV4MiniflareOptions({
 			host: "127.0.0.1",
 			port,
@@ -75,7 +76,7 @@ export async function worker(
 				...(googleFixture?.secret
 					? { GOOGLE_CLIENT_SECRET: googleFixture.secret }
 					: {}),
-				BETTER_AUTH_URL: "http://127.0.0.1:" + port,
+				BETTER_AUTH_URL: origin,
 				BETTER_AUTH_SECRET: secret,
 				BOOTSTRAP_EMAIL: "admin@example.test",
 				AGENT_CLIENTS: JSON.stringify(clients),
@@ -107,7 +108,7 @@ export async function worker(
 				MAIL: async (request) => {
 					const message = await request.json();
 					if (
-						message.origin !== "http://127.0.0.1:" + port ||
+						message.origin !== origin ||
 						!message.email.endsWith("@example.test") ||
 						// The mail Worker contract: a ready-made mail that holds the code.
 						!["subject", "text", "html"].every(

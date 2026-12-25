@@ -20,6 +20,7 @@ const roles = {
 		feed: paths.feed,
 		article: paths.article,
 		list: "/?view=feed",
+		account: "/account",
 	},
 	admin: { cookie: cookies.admin },
 	guest: {
@@ -27,6 +28,7 @@ const roles = {
 		feed: "/public",
 		article: "/public/articles/" + posts.harbour,
 		list: "/public",
+		account: "/account?back=" + encodeURIComponent("/?view=feed"),
 	},
 };
 const cover = ".tp-loading";
@@ -247,9 +249,9 @@ async function inPlace(role) {
 	loads.length = 0;
 	await page.goto(origin + roles[role].feed);
 	loads.length = 0;
-	await page.locator('.tp a[href="/account"]:visible').first().click();
+	await page.locator('.tp a[href^="/account"]:visible').first().click();
 	await page.waitForURL(/\/account/);
-	assert.deepEqual(loads, ["document /account"]);
+	assert.deepEqual(loads, ["document " + roles[role].account]);
 	assert.deepEqual(errors, []);
 	await context.close();
 }

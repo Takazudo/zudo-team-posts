@@ -144,14 +144,21 @@ test("one team setting decides whether every published post is public", async (t
 			assert.equal(api.status, 401);
 			assert.deepEqual(await api.json(), { error: "unauthorized" });
 		}
-		const missing = await (await browse("/public/articles/none")).text();
-		assert.match(missing, /<h1>Not found<\/h1>.*action="\/account"/s);
-		assert.doesNotMatch(visible(missing), secret);
-		for (const path of ["/public", ...paths]) {
+		// The button to sign in repeats the address, whether it exists or not.
+		const refused = async (path) => {
 			const res = await browse(path);
 			assert.equal(res.status, 404, path);
-			assert.equal(await res.text(), missing, path);
-		}
+			const post = path.match(/^\/public\/articles\/(.+)$/)?.[1];
+			const back = post ? "/?view=post&amp;id=" + post : "/?view=feed";
+			const parts = (await res.text()).split(`name="back" value="${back}"`);
+			assert.equal(parts.length, 2, path);
+			return parts.join("");
+		};
+		const missing = await refused("/public/articles/none");
+		assert.match(missing, /<h1>Not found<\/h1>.*action="\/account"/s);
+		assert.doesNotMatch(visible(missing), secret);
+		for (const path of ["/public", ...paths])
+			assert.equal(await refused(path), missing, path);
 	};
 	await closed([]);
 	assert.match(await (await browse("/", member)).text(), /Studio journal/);
@@ -207,8 +214,8 @@ test("one team setting decides whether every published post is public", async (t
 		assert.doesNotMatch(
 			shown
 				.replace(/<link rel="stylesheet"[^>]*>/g, "")
-				.replace('<a class="sign-in" href="/account">', "")
-				.replace('<a href="/account">Sign in</a>', "")
+				.replace(/<a class="sign-in" href="\/account\?back=[^"]*">/, "")
+				.replace(/<a href="\/account\?back=[^"]*">Sign in<\/a>/, "")
 				.replace(/<script src="\/\?view=navigation[^>]*>/g, "")
 				.split('<script id="reader:script" data-zfb-rerun>')[0],
 			/Hidden draft|example.test|Private label|Hidden folder|view=|\/account|\/connections|method="post"|class="reaction"|comment|collection|New post|Your account|Team settings/i,

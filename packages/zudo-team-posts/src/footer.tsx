@@ -11,12 +11,12 @@ const help: Link[] = [
 	["Article notation", site + "notation"],
 	["GitHub", source],
 ];
-const guestGroups: [string, Link[]][] = [
+const guestGroups = (signIn: string): [string, Link[]][] => [
 	[
 		"Posts",
 		[
 			["Team feed", "/public"],
-			["Sign in", "/account"],
+			["Sign in", signIn],
 		],
 	],
 	["Help", help],
@@ -43,7 +43,7 @@ const memberGroups = ({
 						["Members", "/account#members"],
 					] satisfies Link[])
 				: []),
-			["AI companions", "/?view=assets"],
+			["AI companions", "/?view=assets#companions"],
 		],
 	],
 	[
@@ -59,8 +59,14 @@ const memberGroups = ({
 ];
 
 /** Without `me` it shows what a guest of a public team can open. */
-export function SiteFooter({ me }: { me?: Pick<Identity, "id" | "role"> }) {
-	const groups = me ? memberGroups(me) : guestGroups;
+export function SiteFooter({
+	me,
+	signIn = "/account",
+}: {
+	me?: Pick<Identity, "id" | "role">;
+	signIn?: string;
+}) {
+	const groups = me ? memberGroups(me) : guestGroups(signIn);
 	return (
 		<footer class="site-footer">
 			<div class="inner">

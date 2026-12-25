@@ -141,6 +141,7 @@ function InboxPanel({
 	next,
 	extra,
 	times,
+	alone,
 	failed,
 }: {
 	items: Notice[];
@@ -149,8 +150,11 @@ function InboxPanel({
 	next: string | null;
 	extra: Map<number, Detail>;
 	times: Times;
+	/** Whether it is the page itself, not the menu under the bell. */
+	alone: boolean;
 	failed?: boolean;
 }) {
+	const Heading = alone ? "h1" : "h2";
 	const filter = (unreadOnly: boolean) =>
 		inboxPath + (unreadOnly ? "&filter=unread" : "");
 	return (
@@ -160,7 +164,7 @@ function InboxPanel({
 			data-unread={String(unread)}
 		>
 			<div class="pophead between">
-				<h2 id="inbox-title">Notifications</h2>
+				<Heading id="inbox-title">Notifications</Heading>
 			</div>
 			<div class="subhead between">
 				<div class="switch">
@@ -359,6 +363,7 @@ export async function inboxRequest(
 			next={list.next}
 			extra={await details(env, me.id, list.items)}
 			times={readerTimes(request)}
+			alone={!params.has("panel")}
 			failed={params.has("missing")}
 		/>
 	);

@@ -129,10 +129,28 @@ export function authOptions(env: Bindings) {
 			disableSessionRefresh: true,
 			cookieCache: { enabled: false },
 		},
+		databaseHooks: {
+			session: { create: { after: () => forgetExpired(env) } },
+		},
 		// Every request builds this anew, and the check reads the whole database
 		// schema. /ready already verifies it by the migration checksums.
 		advanced: { database: { validateSchema: false } },
 	};
+}
+/** Each sign-in deletes the codes and sessions that ended over a day ago. */
+async function forgetExpired(env: Bindings) {
+	try {
+		await env.DB.batch([
+			env.DB.prepare("DELETE FROM tp_codes WHERE expires<unixepoch()-86400"),
+			...["session", "verification"].map((table) =>
+				env.DB.prepare(
+					`DELETE FROM ${table} WHERE julianday(expiresAt)<julianday('now')-1`,
+				),
+			),
+		]);
+	} catch (error) {
+		report("expired codes and sessions", error);
+	}
 }
 export function auth(env: Bindings, verifiedEmail?: string) {
 	return betterAuth({
@@ -245,16 +263,28 @@ export function codeMail(
 	});
 }
 export type IssuanceOutcome = "accepted" | "suppressed" | "failed" | "unknown";
+export interface CodeOptions {
+	/** Who invites. Without it the code signs an existing member in. */
+	issuer?: Pick<Identity, "id" | "name">;
+	/** The invitation that this one replaces, and the status it must have. */
+	generation?: string;
+	expected?: string;
+	/** The page that asked is waiting for the code, see `MailInput`. */
+	waiting?: boolean;
+	/** The code is for a new password, and the mail says so. */
+	reset?: boolean;
+}
 export async function issueCode(
 	env: Bindings,
 	email: string,
 	language: MailLanguage,
-	issuer?: Pick<Identity, "id" | "name">,
-	generation?: string,
-	expected = "pending",
-	waiting = false,
-	/** The code is for a new password, and the mail says so. */
-	reset = false,
+	{
+		issuer,
+		generation,
+		expected = "pending",
+		waiting,
+		reset,
+	}: CodeOptions = {},
 ): Promise<IssuanceOutcome> {
 	if (!validEmail(email)) return "suppressed";
 	try {
@@ -265,12 +295,18 @@ export async function issueCode(
 			: env.BOOTSTRAP_EMAIL?.trim().toLowerCase() === email
 				? "bootstrap"
 				: "login";
+		// Anyone can ask for a code to any address. After three unused ones within
+		// an hour the next waits until the last has expired: that ends a flood, and
+		// a member always has a code that works or can get one.
 		const issue = env.DB.prepare(`
  INSERT INTO tp_codes(digest,email,kind,issuer,expires)
  SELECT ?1,?2,
  CASE WHEN ?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation) THEN 'bootstrap'
       WHEN ?4 IS NULL THEN 'login' ELSE 'invite' END,?4,unixepoch()+?7
- WHERE (?4 IS NOT NULL OR NOT EXISTS(SELECT 1 FROM tp_codes WHERE email=?2 AND expires>unixepoch()+?7-60 AND consumed IS NULL))
+ WHERE (?4 IS NOT NULL OR (
+   SELECT coalesce(max(expires),0)<=unixepoch()+?7-60 AND (count(*)<3 OR max(expires)<=unixepoch())
+   FROM tp_codes WHERE email=?2 AND kind!='invite' AND consumed IS NULL AND expires>unixepoch()+?7-3600
+ ))
  AND (
    (?4 IS NULL AND (
      (?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation))
@@ -339,6 +375,20 @@ export async function issueCode(
 				: !response.ok && handoff === "rejected"
 					? "failed"
 					: "unknown";
+		if (outcome !== "accepted" && !issuer) {
+			// The page never tells a guest, so the log has to.
+			report(
+				"a sign-in email",
+				Error("The mail service answered " + response.status),
+			);
+			// Nobody has this code, so it must not hold the next one back for long.
+			if (outcome === "failed")
+				await env.DB.prepare(
+					"UPDATE tp_codes SET expires=unixepoch()+60 WHERE digest=?",
+				)
+					.bind(digest)
+					.run();
+		}
 		// New generations already start unknown. Never retry an ambiguous send.
 		if (outcome === "unknown") return outcome;
 		// A late provider reply belongs only to the code we actually sent.
@@ -356,6 +406,36 @@ export async function issueCode(
 		report("a sign-in or invitation email", error);
 		return "unknown";
 	}
+}
+/** Lets `work` go on after the answer, where the runtime can do that. */
+function afterAnswer(work: Promise<unknown>) {
+	const { waitUntil } = (process.getBuiltinModule("cloudflare:workers") ??
+		{}) as { waitUntil?(work: Promise<unknown>): void };
+	return waitUntil ? waitUntil(work) : work;
+}
+/** Milliseconds until a guest who asked for a code gets an answer. */
+const guestWait = 2000;
+/**
+ * Mails a code to the address that a guest typed. The guest learns nothing
+ * about the outcome: every address is answered alike and after the same time,
+ * even while the mail service is slower than that.
+ */
+export async function guestCode(
+	env: Bindings,
+	email: string,
+	language: MailLanguage,
+	options?: Pick<CodeOptions, "waiting" | "reset">,
+) {
+	const work = issueCode(env, email, language, options);
+	// A local installation has no strangers, and its tests ask for many codes.
+	if (new URL(env.BETTER_AUTH_URL).hostname === "127.0.0.1") {
+		await work;
+		return;
+	}
+	await Promise.all([
+		new Promise((done) => setTimeout(done, guestWait)),
+		afterAnswer(work),
+	]);
 }
 /**
  * Which emailed codes an action takes: "member" refuses invitation and

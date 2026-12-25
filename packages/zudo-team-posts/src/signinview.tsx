@@ -122,6 +122,18 @@ export function PasswordForm({ action, back }: FormProps) {
 		</form>
 	);
 }
+/** The page that guests read at this address, as members see it. */
+export function memberPage({ pathname, searchParams }: URL) {
+	const post = /^\/public\/articles\/([\w-]{1,80})$/.exec(pathname)?.[1];
+	if (post) return "/?view=post&id=" + post;
+	const query = new URLSearchParams({ view: "feed" });
+	if (pathname === "/public")
+		for (const key of ["q", "topic", "kind", "sort"]) {
+			const value = searchParams.get(key);
+			if (value) query.set(key, value);
+		}
+	return "/?" + query;
+}
 const link = (step: "code" | "reset" | "", back: string) =>
 	"/account?" +
 	(step && "step=" + step + "&") +
@@ -282,7 +294,7 @@ export function ResetPassword({
 				)}
 				<p class="hint">
 					<a href={signedIn ? "/account" : link("", back)}>
-						{signedIn ? "Back to Personal settings" : "Back to sign-in"}
+						{signedIn ? "Back to your account" : "Back to sign-in"}
 					</a>
 				</p>
 			</div>
@@ -290,7 +302,7 @@ export function ResetPassword({
 	);
 }
 
-/** The Sign-in section of Personal settings. */
+/** The Sign-in section of Your account. */
 export function SignInRows({
 	google,
 	password,

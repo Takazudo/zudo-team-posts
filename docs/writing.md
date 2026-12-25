@@ -79,9 +79,9 @@ Leaving the page stores the local copy and, for an existing post, sends the
 pending backup with `keepalive`. Navigation that would lose unsynced edits without
 a local copy is refused (`beforeunload` and `zfb:before-preparation`).
 
-## Personal settings
+## Your account
 
-Personal settings has two sections. General is the existing `/account` page.
+"Your account" has two sections. General is the `/account` page.
 Editor is `/?view=settings&section=editor`, linked from General and from the
 gear in the writer toolbar. Inside the writer the gear opens the same panel in
 place and pushes its address, so Back to editor (or the browser Back button)

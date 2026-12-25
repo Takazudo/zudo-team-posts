@@ -4281,7 +4281,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	}
 }
 
-/* Personal settings > Editor */
+/* Your account > Editor */
 .tp .personal {
 	max-width: 1100px;
 	margin: 0 auto;
@@ -5707,7 +5707,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 .tp .inbox .pophead {
 	padding: 16px 48px 6px 22px;
 }
-.tp .inbox h2 {
+.tp .inbox :is(h1, h2) {
 	margin: 0;
 	font-size: 20px;
 }
@@ -6306,7 +6306,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	}
 }
 
-/* Private images upload form and collection visibility toggle. */
+/* The form for images, and the visibility of a collection. */
 .tp main form[data-upload] {
 	display: flex;
 	flex-wrap: wrap;
@@ -6795,8 +6795,12 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding-top: 0;
 }
 
+.tp main > h1:has(+ h2) {
+	margin-bottom: 28px;
+}
 .tp main .library + h2 {
 	margin-top: 36px;
+	scroll-margin-top: calc(var(--bar) + 20px);
 }
 /* Images and companions: picture, text and actions in one row each. */
 .tp .library article {

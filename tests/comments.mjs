@@ -442,7 +442,7 @@ try {
 		/Posted without scripts/,
 	);
 	await fallback.goto(url.href + "?view=notifications");
-	await fallback.locator(".inbox h2").waitFor();
+	await fallback.locator(".inbox h1").waitFor();
 	assert.deepEqual(errors, []);
 	console.log("Comment composer, thread and notification history passed");
 } finally {

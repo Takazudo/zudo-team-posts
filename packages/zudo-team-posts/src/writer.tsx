@@ -317,7 +317,7 @@ const heights = [
 	"2.4",
 ];
 
-/** Personal settings > Editor. Values live in this browser and load in the client. */
+/** Your account > Editor. Values live in this browser and load in the client. */
 export function EditorSettings({
 	from,
 	inline,
@@ -335,7 +335,7 @@ export function EditorSettings({
 		>
 			<div class="prefs-heading">
 				<h1 id="personal-title" tabindex={-1}>
-					Personal settings
+					Your account
 				</h1>
 				{(from || inline) && (
 					<a
@@ -350,7 +350,7 @@ export function EditorSettings({
 					</a>
 				)}
 			</div>
-			<nav class="pref-tabs" aria-label="Personal settings sections">
+			<nav class="pref-tabs" aria-label="Sections of your account">
 				<a href="/account">
 					<Icon name="settings" />
 					General

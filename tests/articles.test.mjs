@@ -530,7 +530,7 @@ test("assets count referencing posts; hidden and missing views share one not-fou
 		return res.body;
 	};
 	// Empty states for a member with no images and no companions.
-	assert.match(await assets(other), /No private images yet\./);
+	assert.match(await assets(other), /No images yet\./);
 	assert.match(await assets(other), /No AI companions yet\./);
 	const png = new File(
 		[readFileSync("scripts/studio/zudo-team-posts-slack.png")],
@@ -542,7 +542,7 @@ test("assets count referencing posts; hidden and missing views share one not-fou
 		(await media.list()).assets.find((a) => a.id === asset).uses;
 	assert.equal(await uses(), 0);
 	assert.match(await assets(), /Work<\/bdi> · Not used/);
-	assert.doesNotMatch(await assets(), /No private images yet/);
+	assert.doesNotMatch(await assets(), /No images yet/);
 	const body = "![Logo](asset:" + asset + ")";
 	const first = await api.save({ ...article, body }, fresh(false));
 	await api.save(

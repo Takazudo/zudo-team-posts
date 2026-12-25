@@ -3,10 +3,10 @@ import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { StudioMark } from "./studio.js";
 import {
 	type Bindings,
+	guestCode,
 	hasSecret,
 	type Identity,
 	identity,
-	issueCode,
 	redeem,
 	sameOrigin,
 } from "./auth.js";
@@ -236,7 +236,6 @@ function redirect(location: string, source?: Response) {
 		response.headers.append("Set-Cookie", cookie);
 	return response;
 }
-const codeRequestFloor = 2000;
 // Your account is behind the site password, so a member who arrives through the
 // MCP flow signs in on the authorization page itself. Existing members only.
 // Google and password resets need pages behind the site password.
@@ -281,20 +280,12 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 			: redirect(back, result);
 	}
 	if (action === "request" && methods.code) {
-		// Only an eligible address reaches the mail service. Anyone can post here,
-		// so hold every answer long enough that its timing does not name members.
-		await Promise.all([
-			issueCode(
-				env,
-				fields?.get("email")?.trim().toLowerCase() ?? "",
-				requestLanguage(request),
-				undefined,
-				undefined,
-				undefined,
-				true,
-			),
-			new Promise((done) => setTimeout(done, codeRequestFloor)),
-		]);
+		await guestCode(
+			env,
+			fields?.get("email")?.trim().toLowerCase() ?? "",
+			requestLanguage(request),
+			{ waiting: true },
+		);
 		return redirect(back + "&sent=1");
 	}
 	if (action !== "verify" || !methods.code) return error(401, "unauthorized");
@@ -520,7 +511,7 @@ export async function authorization(
 	const consent = (message = "") => {
 		return page(
 			"Connect an app",
-			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for up to 30 days? The app renews its access on its own during that time. You can revoke it at any time under Connections${access === "mcp" ? ", behind the site password" : ""}.</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
+			`<p>Grant ${escapeHtml(client.id)} access as ${escapeHtml(member.name)} for up to 30 days? The app renews its access on its own during that time. You can revoke it at any time under Connected apps${access === "mcp" ? ", behind the site password" : ""}.</p><p>${escapeHtml(audience ?? "")}</p><form method="post">${message ? `<p role="alert" id="feedback" tabindex="-1" autofocus>${message}</p>` : ""}<fieldset${message ? ' aria-describedby="feedback"' : ""}><legend>Select permissions</legend>${requested.map((s) => `<p><label><input type="checkbox" name="${s}" value="yes"> ${descriptions[s]}</label></p>`).join("")}</fieldset><div class="line"><button class="primary" name="decision" value="allow">Allow selected</button> <button name="decision" value="deny">Deny</button></div></form>`,
 			message ? 400 : 200,
 		);
 	};

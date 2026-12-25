@@ -46,7 +46,7 @@ test("every member page and refusal has the same frame and only allowed scripts"
 		for (const [part, count] of [
 			['class="rail"', 1],
 			['data-zfb-transition-persist="tp-header:', 1],
-			['aria-label="Search posts"', 1],
+			['<input name="q" aria-label="Search posts"', 1],
 			['<main id="content"', 1],
 			["<main", 1],
 		])

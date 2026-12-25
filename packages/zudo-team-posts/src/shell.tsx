@@ -203,7 +203,7 @@ export async function memberFrame(
 					</a>
 					<SearchField action="/" view="feed" query={query} />
 					<Bell unread={unread} />
-					<a href="/?view=assets" aria-label="Assets">
+					<a href="/?view=assets" aria-label="Images">
 						<Icon name="images" />
 					</a>
 					<ThemeButton />
@@ -287,7 +287,10 @@ export async function memberFrame(
 								Your account
 							</a>
 						)}
-						<a href="/?view=assets" aria-current={current("assets")}>
+						<a
+							href="/?view=assets#companions"
+							aria-current={current("assets")}
+						>
 							<Icon name="bot" />
 							AI companions
 						</a>
@@ -312,7 +315,7 @@ export async function memberFrame(
 								</a>
 								<a href="/account">
 									<Icon name="settings" />
-									Personal settings
+									Your account
 								</a>
 							</>
 						)}
