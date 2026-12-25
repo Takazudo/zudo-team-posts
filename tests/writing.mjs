@@ -665,19 +665,23 @@ try {
 	await tab.waitForSelector(".cm-content");
 	await tab.fill("#title", "Tab again");
 	await synced(tab);
-	const front = Promise.withResolvers();
-	await page.route(
-		"**/?view=write&action=sync**",
-		async (route) => {
-			await front.promise;
-			await route.continue();
-		},
-		{ times: 1 },
-	);
-	await page.fill("#title", "Page again");
-	await page.click("#editor-settings");
-	await page.waitForSelector("#editor-settings-panel:not([hidden])");
-	front.resolve();
+	/** The answer to a backup arrives when the settings are in front. */
+	async function behindSettings(change) {
+		const front = Promise.withResolvers();
+		await page.route(
+			"**/?view=write&action=sync**",
+			async (route) => {
+				await front.promise;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await change();
+		await page.click("#editor-settings");
+		await page.waitForSelector("#editor-settings-panel:not([hidden])");
+		front.resolve();
+	}
+	await behindSettings(() => page.fill("#title", "Page again"));
 	await page.getByLabel("Resolve title").waitFor();
 	await page.waitForURL("**/?view=write&id=" + id);
 	assert.ok(await page.evaluate(() => document.querySelector("#choices").contains(document.activeElement)));
@@ -689,6 +693,11 @@ try {
 	await page.reload();
 	await page.getByLabel("Resolve title").waitFor();
 	await cancel();
+	await page.context().setOffline(true);
+	await page.click("#save");
+	await message(page, "Couldn’t save");
+	await message(page, "Your text is kept on this device.");
+	await page.context().setOffline(false);
 	await page.click("#save");
 	await page.getByLabel("Resolve title").waitFor();
 	assert.equal((await draftRow(id)).title, "Tab again");
@@ -702,6 +711,40 @@ try {
 	await page.getByText("Use this text").click();
 	await synced(page);
 	assert.equal((await draftRow(id)).title, "Page again");
+	// Giving up the changes answers it as well.
+	await tab.reload();
+	await tab.waitForSelector(".cm-content");
+	await tab.fill("#title", "Tab at last");
+	await synced(tab);
+	await page.fill("#title", "Page at last");
+	await page.getByLabel("Resolve title").waitFor();
+	await page.reload();
+	await page.getByLabel("Resolve title").waitFor();
+	await cancel();
+	await menu(page, "discard");
+	await message(page, "Autosaved changes discarded");
+	const reached = await page.inputValue("#title");
+	assert.doesNotMatch(reached, /at last/);
+	await synced(page);
+	await page.fill("#summary", "Written after that");
+	await synced(page);
+	assert.equal(await page.inputValue("#title"), reached);
+	assert.equal((await draftRow(id)).title, reached);
+	// Text that gets shorter behind the settings leaves the cursor in it.
+	await body.click();
+	await page.keyboard.press(docEnd);
+	await tab.reload();
+	await tab.waitForSelector(".cm-content");
+	await tab.locator("#mount .cm-content").click();
+	await tab.keyboard.press(docEnd);
+	for (let i = 0; i < 4; i++) await tab.keyboard.press("Backspace");
+	await synced(tab);
+	const shorter = (await draftRow(id)).body;
+	await behindSettings(() => page.fill("#summary", "Written on the page"));
+	await page.waitForSelector('#backup[data-state="synced"]', { state: "attached" });
+	await page.click("#back-to-editor");
+	await page.keyboard.type("!");
+	assert.equal(await body.innerText(), shorter + "!");
 	await tab.close();
 
 	// A version recorded elsewhere while the draft has edits is combined with it by a save.

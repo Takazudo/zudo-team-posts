@@ -670,6 +670,7 @@ function writer(root: HTMLElement, viewer: string) {
 		busy = saving = true;
 		notify("");
 		render();
+		let unanswered = false;
 		try {
 			for (let tries = 0; ; tries++) {
 				if (["rejected", "stale"].includes(autosave.halted)) autosave.resume();
@@ -678,6 +679,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
 				if (kept && state.base === state.head) {
 					try {
+						unanswered = true;
 						const { version } = await confirmed<{ version: number }>("checkpoint", {
 							head: state.head,
 							revision: kept.revision,
@@ -688,6 +690,7 @@ function writer(root: HTMLElement, viewer: string) {
 						return;
 					} catch (error) {
 						if (!(error instanceof Failure) || error.code !== "stale" || tries > 3) throw error;
+						unanswered = false;
 					}
 				} else if (autosave.away) {
 					askToSignIn("Couldn’t save");
@@ -722,13 +725,17 @@ function writer(root: HTMLElement, viewer: string) {
 				askToSignIn("Couldn’t save");
 				return;
 			}
-			const late = !(error instanceof Failure) || error.code === "checking";
+			const late = unanswered && (!(error instanceof Failure) || error.code === "checking");
 			toast.show(late ? "Not confirmed yet" : "Couldn’t save", {
 				tone: late ? "info" : "danger",
 				stay: 0,
 				text:
 					(late ? "The answer is late, so it isn’t clear whether this was saved." : explain(error)) +
-					(lost(error) ? "" : " Your text is still backed up."),
+					(lost(error)
+						? ""
+						: autosave.pending
+							? " Your text is kept on this device."
+							: " Your text is still backed up."),
 				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
 			});
 		} finally {
@@ -795,6 +802,11 @@ function writer(root: HTMLElement, viewer: string) {
 		const before = { text: fields(), base: state.base, unsaved: unsaved() };
 		const { head } = state;
 		if (!apply(text)) return;
+		// Another text than the two that are in question answers that, too.
+		if (autosave.halted === "conflict") {
+			autosave.adopt(state.revision, state.fields);
+			autosave.base = state.base;
+		}
 		// Nothing of the newer version is lost, because it isn't combined with this text.
 		if (before.base !== head) autosave.adopt(autosave.revision, autosave.acked, head);
 		autosave.resume();
@@ -1006,13 +1018,11 @@ function writer(root: HTMLElement, viewer: string) {
 		configure();
 	});
 	let resumeExpanded = false,
-		resumeSelection = editor.getSelection(),
 		resumeScroll = 0;
 	const scroller = () =>
 		byId("mount").querySelector<HTMLElement>(".cm-scroller");
 	function openSettings(push: boolean) {
 		resumeExpanded = view.maximized;
-		resumeSelection = editor.getSelection();
 		resumeScroll = scroller()?.scrollTop ?? 0;
 		autosave.persist();
 		if (resumeExpanded) view.maximize(false);
@@ -1034,7 +1044,6 @@ function writer(root: HTMLElement, viewer: string) {
 		panel.hidden = true;
 		root.hidden = false;
 		if (resumeExpanded) view.maximize(true);
-		editor.setSelection(resumeSelection);
 		const node = scroller();
 		if (node) node.scrollTop = resumeScroll;
 		editor.focus();
