@@ -5541,7 +5541,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 .tp .composer textarea {
 	display: block;
 	width: 100%;
-	min-height: 84px;
+	height: 84px;
 	padding: 4px 0;
 	border: 0;
 	resize: vertical;
@@ -5658,6 +5658,14 @@ html[data-zfb-transition] [data-arriving="2"] {
 .tp .comment-bar [data-over] {
 	color: var(--red);
 	font-weight: 600;
+}
+/* The editor needs more room than the plain field that it replaces. Its place is kept, so that Back finds the page as tall as it was. */
+@media (scripting: enabled) {
+	.tp .composer:has(.comment-mount[hidden])
+		:is(.comment-modes, .comment-bar)[hidden] {
+		display: flex;
+		visibility: hidden;
+	}
 }
 .tp .composer .between {
 	margin-top: 10px;

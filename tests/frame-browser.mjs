@@ -626,6 +626,27 @@ const tests = {
 		assert.ok((await page.evaluate(() => scrollY)) < 100);
 	},
 
+	async "Back returns to the end of a post"() {
+		const page = await open("member", paths.article);
+		// The editor takes the place of a plain field when the scripts have started.
+		const editor = page.locator("#answer .cm-content");
+		await editor.waitFor();
+		await page.keyboard.press("End");
+		const end = () =>
+			page.waitForFunction(
+				() =>
+					scrollY > 0 &&
+					scrollY === history.state?.scrollY &&
+					scrollY + innerHeight === document.documentElement.scrollHeight,
+			);
+		await end();
+		await footer(page).getByRole("link", { name: "Starred" }).click();
+		await page.getByRole("heading", { level: 1, name: /^Starred/ }).waitFor();
+		await page.goBack();
+		await editor.waitFor();
+		await end();
+	},
+
 	async "the count covers more than one page and follows the stars"() {
 		const { api, ids } = await publish("admin", "Kept", 12);
 		for (const post of ids)
