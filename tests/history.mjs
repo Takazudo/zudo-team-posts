@@ -94,7 +94,7 @@ try {
 		);
 		await page.click(".event:has(.live) .point");
 		await page.click(".switch >> text=Changes");
-		await page.selectOption("#history-compare", "draft");
+		await page.selectOption("#historyCompare", "draft");
 		await page.click(".comparehead button");
 		const legend = await page.locator(".legend").textContent();
 		assert.match(legend, /Edited the title or summary and 2 sections.*Unsaved changes/);
@@ -106,9 +106,9 @@ try {
 		);
 		// Choose another comparison target without JavaScript.
 		const target = await page
-			.locator("#history-compare option", { hasText: "Test the second proof" })
+			.locator("#historyCompare option", { hasText: "Test the second proof" })
 			.getAttribute("value");
-		await page.selectOption("#history-compare", target);
+		await page.selectOption("#historyCompare", target);
 		await page.click(".comparehead button");
 		assert.match(
 			await page.locator(".legend").textContent(),
@@ -152,7 +152,7 @@ try {
 		const { page, context } = await open(f.cookies.admin, "", { width });
 		const pane = await page.locator("#historyPane").boundingBox();
 		assert.equal(
-			await visible(page, "#timeline"),
+			await visible(page, "#historyTimeline"),
 			split,
 			width + " px timeline",
 		);
@@ -162,7 +162,7 @@ try {
 			width + " px strip",
 		);
 		if (split) {
-			const rail = await page.locator("#timeline").boundingBox();
+			const rail = await page.locator("#historyTimeline").boundingBox();
 			assert.ok(rail.x >= pane.x + pane.width - 1, width + " px side by side");
 			assert.ok(
 				rail.width >= 330 && rail.width <= 386,
@@ -177,7 +177,7 @@ try {
 		if (!split) {
 			await page.click(".mobileVer");
 			await page.waitForURL(/list=1/);
-			await page.locator("#timeline").waitFor({ state: "visible" });
+			await page.locator("#historyTimeline").waitFor({ state: "visible" });
 			assert.equal(await visible(page, "#historyPane"), false);
 			await shot(page, "history-list-" + width);
 			await page.click(".event:has-text('Move the fold east') .point");
@@ -198,7 +198,7 @@ try {
 			"&layout=rows&at=v4",
 			{ scheme: "dark" },
 		);
-		assert.equal(await page.locator("#inline").count(), 1);
+		assert.equal(await page.locator("#historyInline").count(), 1);
 		assert.match(
 			await page.locator(".event.chosen .event-note").textContent(),
 			/ferry marker/,
@@ -206,7 +206,7 @@ try {
 		await shot(page, "rows-dark");
 		await page.click(".event.chosen .point");
 		await page.waitForURL(/fold=1/);
-		await page.locator("#inline").waitFor({ state: "detached" });
+		await page.locator("#historyInline").waitFor({ state: "detached" });
 		await context.close();
 	}
 
@@ -234,6 +234,41 @@ try {
 		assert.deepEqual(after.fields, before.fields);
 		assert.equal(after.head, before.head);
 		assert.equal(after.published, before.published);
+		await context.close();
+	}
+
+	// The text of a version looks as it does in the post.
+	{
+		const { id } = await f.kit.sync(undefined, {
+			revision: 0,
+			fields: {
+				title: "Large headings",
+				summary: "",
+				topic: "",
+				body: "Read [the plan](https://example.test/plan).\n\n# A heading as large as they get",
+			},
+			key: crypto.randomUUID(),
+		});
+		const { head, revision } = await f.kit.draft(id);
+		const key = crypto.randomUUID();
+		await f.kit.checkpoint(id, { head, revision, name: "", notes: "", key });
+		await f.kit.publish(id, { head: 1, key: crypto.randomUUID() });
+		const { page, context } = await open(f.cookies.admin);
+		const look = async (view) => {
+			await page.goto(f.url.href + "?view=" + view + "&id=" + id);
+			return page
+				.locator(".article-body :is(a, h1)")
+				.evaluateAll((nodes) =>
+					nodes.map((node) => {
+						const style = getComputedStyle(node);
+						return [style.textDecorationLine, style.fontSize, style.fontWeight, style.margin];
+					}),
+				);
+		};
+		const post = await look("post");
+		assert.equal(post[0][0], "underline");
+		assert.equal(post.length, 2);
+		assert.deepEqual(await look("history"), post);
 		await context.close();
 	}
 

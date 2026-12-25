@@ -4591,9 +4591,6 @@ html[data-zfb-transition] [data-arriving="2"] {
 #historyBody {
 	flex: 1;
 }
-#historyScreen a {
-	text-decoration: none;
-}
 #historyScreen :is(.fill, .outline, .quiet, .plain, .backedit) {
 	display: inline-flex;
 	align-items: center;
@@ -4704,7 +4701,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	margin: auto;
 	padding: clamp(28px, 3vw, 48px) clamp(30px, 3.6vw, 64px) 80px;
 }
-#historyScreen .snapshot h1 {
+#historyScreen .reading h1 {
 	font-size: clamp(30px, 2.85vw, 42px);
 	font-weight: 685;
 	line-height: 1.16;
@@ -5322,7 +5319,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	#historyScreen .proof-page {
 		padding: 26px 24px 60px;
 	}
-	#historyScreen .snapshot h1 {
+	#historyScreen .reading h1 {
 		font-size: clamp(27px, 5vw, 34px);
 	}
 	#historyScreen .event-type {
@@ -5514,6 +5511,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 	flex-wrap: wrap;
 	row-gap: 2px;
 	min-width: 0;
+}
+.tp .comment-head > .account {
+	flex: none;
 }
 .tp .comment-head .icon-button {
 	margin: -6px -8px -6px 0;
@@ -7637,6 +7637,9 @@ html.searching {
 		outline: 3px solid;
 		outline-offset: -3px;
 	}
+	.tp :is(.box input[type="checkbox"], .pref-row input.switch)::before {
+		background: CanvasText;
+	}
 }
 
 /* The fixed header would cover the top of every sheet, and paper doesn't scroll sideways. */
@@ -7658,6 +7661,9 @@ html.searching {
 	.tp .code-block pre {
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
+	}
+	.tp :is(h1, h2, h3, h4, h5, h6, figcaption, .admonition-title) {
+		break-after: avoid;
 	}
 }
 

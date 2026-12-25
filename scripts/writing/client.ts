@@ -1412,7 +1412,6 @@ function writer(root: HTMLElement, viewer: string) {
 		if (!leave() && autosave.pending) event.preventDefault();
 	});
 	byId("fresh").onclick = () => {
-		if (uploading && !confirm("Discard pending image insertions?")) return;
 		leave();
 		location.assign("/?view=write");
 	};

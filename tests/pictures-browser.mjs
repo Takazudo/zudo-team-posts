@@ -538,6 +538,17 @@ try {
 	});
 	await paste(as("pending.jpg", jpeg));
 	await notice("Preparing image…");
+	// "New draft" is no exception, and one question is enough.
+	const kinds = [];
+	const stay = (question) => {
+		kinds.push(question.type());
+		return question.dismiss();
+	};
+	page.on("dialog", stay);
+	await page.click("#fresh");
+	await page.waitForTimeout(300);
+	page.off("dialog", stay);
+	assert.deepEqual(kinds, ["beforeunload"]);
 	const asked = page.waitForEvent("dialog");
 	const leaving = page.close({ runBeforeUnload: true });
 	const question = await asked;
