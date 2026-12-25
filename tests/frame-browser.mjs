@@ -418,7 +418,7 @@ const tests = {
 
 	async "a star keeps the place in a long feed"() {
 		const { ids } = await publish("editor", "Far down", 12);
-		const page = await open("member", paths.feed);
+		const page = await open("member", "/");
 		await page.locator("[data-more]").scrollIntoViewIfNeeded();
 		const button = page
 			.locator("article", { has: page.locator(`a[href*="${ids[0]}"]`) })
