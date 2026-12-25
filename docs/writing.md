@@ -70,6 +70,9 @@ A Save first backs up the text, then asks for the version. If the answer is late
 the same request is sent up to three more times. After that the message says that
 it isn't clear whether it was saved, and "Check again" finds out.
 
+While a Save, Publish, Update or comment is on its way, the browser asks before
+the page closes. What was already sent is finished even then.
+
 When somebody else saved a newer version, Save combines both texts and goes on.
 Overlapping edits open a dialog, and Save goes on after "Use this text".
 
@@ -93,7 +96,8 @@ state. Copies from other tabs are offered with Recover and Discard. A copy is
 removed once the server acknowledged everything it holds.
 
 Leaving the page stores the local copy and, for an existing post, sends the
-pending backup with `keepalive`. Navigation that would lose unsynced edits without
+pending backup. It arrives even when the page is closed, unless the text has more
+than 64 KB. Navigation that would lose unsynced edits without
 a local copy is refused (`beforeunload` and `zfb:before-preparation`).
 
 ## Your account

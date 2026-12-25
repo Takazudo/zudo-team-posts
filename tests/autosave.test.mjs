@@ -454,7 +454,7 @@ test("nothing of a deleted post is kept or sent, also when the page is left", as
 	answer({ ok: false, reason: "denied" });
 	await settle();
 	h.autosave.persist();
-	assert.equal(await h.autosave.flush(true), true);
+	assert.equal(await h.autosave.flush(), true);
 	t.mock.timers.tick(maxDelay);
 	await settle();
 	const later = h.log.slice(length).map(([name]) => name);

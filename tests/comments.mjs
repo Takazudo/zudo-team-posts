@@ -7,6 +7,7 @@ import {
 	memberLifecycle,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { modEnter, redo, selectAll, undo } from "./browser-keys.mjs";
+import { slowLine } from "./slow-line.mjs";
 
 const fixtures = JSON.parse(
 	readFileSync(new URL("./fixtures/comment-cases.json", import.meta.url)),
@@ -582,14 +583,15 @@ try {
 		};
 	});
 	const unkept = await full.newPage();
-	const asks = async (leave) => {
-		const asked = unkept.waitForEvent("dialog").then(async (question) => {
+	const asks = async (leave, words = "Kept nowhere else") => {
+		const page = leave.page();
+		const asked = page.waitForEvent("dialog").then(async (question) => {
 			await question.dismiss();
 			return question.type();
 		});
 		await leave.click();
 		assert.equal(await asked, "beforeunload");
-		assert.equal(await text(unkept), "Kept nowhere else");
+		assert.equal(await text(page), words);
 	};
 	await unkept.goto(talkUrl);
 	await editor(unkept).click();
@@ -606,6 +608,60 @@ try {
 	assert.ok(!(await comments()).includes("Goes now"));
 	await unkept.keyboard.press("Escape");
 	await asks(unkept.locator(".article-tools").getByRole("link", { name: "Back" }));
+
+	// So does one that is posting a comment. Another post opens in the same page meanwhile.
+	const posting = await (await context(ren)).newPage();
+	const empty = (page) =>
+		page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.includes(":comment:")));
+	await posting.goto(article);
+	let release;
+	const held = new Promise((resolve) => (release = resolve));
+	await posting.route(posts, async (route) => {
+		if (route.request().method() === "POST") await held;
+		await route.continue();
+	});
+	await editor(posting).click();
+	await posting.keyboard.insertText("Held");
+	await posting.getByRole("button", { name: "Post comment" }).click();
+	await asks(posting.getByRole("banner").getByRole("link", { name: "New post" }), "Held");
+	await posting.locator(".article-tools").getByRole("link", { name: "Back" }).click();
+	await posting.getByRole("main").getByRole("link", { name: "Deleting comments" }).first().click();
+	await posting.waitForURL(talkUrl);
+	const total = await posting.locator("[data-comment-count]").allInnerTexts();
+	release();
+	await empty(posting);
+	assert.deepEqual(await posting.locator("[data-comment-count]").allInnerTexts(), total);
+	assert.ok((await comments()).includes("Held"));
+
+	// A page that is closed doesn't stop it either, and the text isn't offered again.
+	const far = article.replace(url.href, await slowLine(url));
+	const arrived = async (body) => {
+		for (let i = 0; i < 50 && !(await comments()).includes(body); i++)
+			await deleting.waitForTimeout(100);
+		assert.ok((await comments()).includes(body));
+	};
+	const closing = await posting.context().newPage();
+	await closing.goto(far);
+	await editor(closing).click();
+	await closing.keyboard.insertText("Closed");
+	closing.on("request", (r) => r.method() === "POST" && closing.close());
+	await closing.keyboard.press("Control+Enter").catch(() => {});
+	await arrived("Closed");
+	await posting.goto(far);
+	await editor(posting).waitFor();
+	assert.equal(await text(posting), "");
+	await empty(posting);
+	// On the way back browsers fill the field by themselves, Safari before the script runs.
+	await editor(posting).click();
+	await posting.keyboard.insertText("Left");
+	posting.once("dialog", (question) => question.accept());
+	await posting.keyboard.press("Control+Enter");
+	await posting.goto(new URL("/account", far).href);
+	await arrived("Left");
+	await posting.goBack();
+	await editor(posting).waitFor();
+	assert.equal(await editor(posting).locator(".cm-line").textContent(), "");
+	await empty(posting);
 
 	// An administrator without JavaScript.
 	const bare = await open(await context(kit, { javaScriptEnabled: false }), talkUrl);
