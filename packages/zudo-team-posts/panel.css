@@ -255,7 +255,8 @@ html[data-theme-pack]
 	:is(a, summary, .line button):focus-visible {
 	outline-offset: -3px;
 }
-.tp button:disabled {
+.tp button:disabled,
+.writer #sync-now[aria-disabled="true"] {
 	opacity: 0.6;
 	cursor: default;
 }

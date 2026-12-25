@@ -86,12 +86,16 @@ export interface DeliveryOptions {
 	fetch?: typeof fetch;
 }
 
-/** Every request for a deletion is billed, and each autosave comes here, so one repository has to wait. */
-const trashed = "tp_trash WHERE kind='repository' AND tried<=unixepoch()-600";
+/**
+ * Each autosave comes here, and Cloudflare counts every request for a deletion: 1,000 operations
+ * a day are free. So a repository is asked for at once, and again when it is settled.
+ */
+const trashed = `tp_trash WHERE kind='repository'
+ AND (tried=0 OR (queued<unixepoch()-3600 AND tried<=unixepoch()-600))`;
 /**
  * Asks for the deletion of the repositories of deleted posts. A push that
  * started before the deletion may create its repository again, so each one
- * stays listed and is asked for again until such a push has ended.
+ * stays listed and is asked for once more when such a push has ended.
  */
 async function deleteRepositories(env: GitHistoryBindings) {
 	if (!env.ARTIFACTS) return;

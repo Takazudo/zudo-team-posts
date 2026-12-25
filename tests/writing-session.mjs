@@ -150,6 +150,11 @@ try {
 		await state(page, "synced");
 		assert.equal((await draft()).summary, text);
 	}
+	// The button is off now, but it keeps the focus, so the keyboard still closes the panel.
+	assert.equal(await page.locator("#sync-now").getAttribute("aria-disabled"), "true");
+	assert.equal(await page.evaluate(() => document.activeElement.id), "sync-now");
+	await page.keyboard.press("Escape");
+	assert.ok(await page.locator("#sync-panel").isHidden());
 
 	// Somebody else signs in: nothing is stored under that name, and the text waits.
 	const drafts = () =>
