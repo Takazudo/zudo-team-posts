@@ -86,6 +86,8 @@ export interface DeliveryOptions {
 	fetch?: typeof fetch;
 }
 
+/** Every request for a deletion is billed, and each autosave comes here, so one repository has to wait. */
+const trashed = "tp_trash WHERE kind='repository' AND tried<=unixepoch()-600";
 /**
  * Asks for the deletion of the repositories of deleted posts. A push that
  * started before the deletion may create its repository again, so each one
@@ -94,7 +96,7 @@ export interface DeliveryOptions {
 async function deleteRepositories(env: GitHistoryBindings) {
 	if (!env.ARTIFACTS) return;
 	const { results } = await env.DB.prepare(
-		"SELECT name,queued<unixepoch()-3600 settled FROM tp_trash WHERE kind='repository' ORDER BY tried,queued LIMIT 4",
+		`SELECT name,queued<unixepoch()-3600 settled FROM ${trashed} ORDER BY tried,queued LIMIT 4`,
 	).all<{ name: string; settled: number }>();
 	for (const { name, settled } of results) {
 		// Noted first, so that one that fails does not hold up the others.
@@ -591,7 +593,7 @@ interface WaitUntil {
 }
 async function outstanding(env: GitHistoryBindings, now: number, posts: string) {
 	return !!(await env.DB.prepare(
-		`SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR EXISTS(SELECT 1 ${due(posts)})
+		`SELECT 1 WHERE EXISTS(SELECT 1 FROM ${trashed}) OR EXISTS(SELECT 1 ${due(posts)})
  OR EXISTS(${abandoned})
  OR EXISTS(SELECT 1 FROM tp_text_return CROSS JOIN tp_versions WHERE in_git=1)`,
 	)

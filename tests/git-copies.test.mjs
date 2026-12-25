@@ -15,6 +15,7 @@ import {
 } from "@takazudo/zudo-artifacts-store";
 import { copies, copyAgain } from "../packages/zudo-team-posts/dist/copies.js";
 import { afterGitWrites } from "../packages/zudo-team-posts/dist/delivery.js";
+import { deletePost } from "../packages/zudo-team-posts/dist/leaving.js";
 import {
 	agentArticles,
 	memberMedia,
@@ -508,9 +509,56 @@ test("the repositories of a deleted account's posts are deleted, also when a pus
 	await s.copy();
 	assert.deepEqual(await present(), ["absent", "absent"]);
 	assert.equal(await listed(), 4, "a push under way may still create one again");
-	await s.run("UPDATE tp_trash SET queued=queued-3601");
+	await s.run("UPDATE tp_trash SET queued=queued-3601,tried=tried-3601");
 	await s.copy();
 	assert.equal(await listed(), 0);
+});
+
+test("autosaves after a deletion don't ask for the same repository every time", async (t) => {
+	const s = await setup(t);
+	const gone = await s.commit(undefined, "Gone");
+	await deletePost(s.request(s.admin), s.env, { id: s.owner }, gone);
+	const asked = [];
+	const { ARTIFACTS } = s.env;
+	const env = {
+		...s.env,
+		ARTIFACTS: {
+			...ARTIFACTS,
+			delete(name) {
+				asked.push(name);
+				return ARTIFACTS.delete(name);
+			},
+		},
+	};
+	const autosaves = async () => {
+		asked.length = 0;
+		for (let i = 0; i < 5; i++) {
+			const waits = [];
+			afterGitWrites(
+				new Request(s.url, { method: "POST" }),
+				new Response(null),
+				env,
+				{ waitUntil: (work) => waits.push(work) },
+				{ fetch: s.git },
+			);
+			await Promise.all(waits);
+		}
+		return asked.length;
+	};
+	const later = (seconds) =>
+		s.run("UPDATE tp_trash SET queued=queued-?1,tried=tried-?1", seconds);
+	const listed = async () => (await s.all("SELECT name FROM tp_trash")).length;
+	const each = await listed();
+	assert.ok(each > 0);
+	assert.equal(await autosaves(), each);
+	await later(300);
+	assert.equal(await autosaves(), 0);
+	await later(300);
+	assert.equal(await autosaves(), each, "a push that was under way may have made it again");
+	await later(3600);
+	assert.equal(await autosaves(), each);
+	assert.equal(await listed(), 0);
+	assert.equal(await autosaves(), 0);
 });
 
 test("a closed team is not copied, and copying goes on once it is open again", async (t) => {
