@@ -665,9 +665,19 @@ try {
 	await tab.waitForSelector(".cm-content");
 	await tab.fill("#title", "Tab again");
 	await synced(tab);
+	const front = Promise.withResolvers();
+	await page.route(
+		"**/?view=write&action=sync**",
+		async (route) => {
+			await front.promise;
+			await route.continue();
+		},
+		{ times: 1 },
+	);
 	await page.fill("#title", "Page again");
 	await page.click("#editor-settings");
 	await page.waitForSelector("#editor-settings-panel:not([hidden])");
+	front.resolve();
 	await page.getByLabel("Resolve title").waitFor();
 	await page.waitForURL("**/?view=write&id=" + id);
 	assert.ok(await page.evaluate(() => document.querySelector("#choices").contains(document.activeElement)));
