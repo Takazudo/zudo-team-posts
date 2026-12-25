@@ -281,13 +281,20 @@ try {
 	}
 	assert.equal(await mina.evaluate(() => window.kept), true);
 
-	// Rename with the keyboard. Typing replaces the old name, and the button has the focus again.
+	// Rename with the keyboard. Typing replaces the old name, also while the page is busy and
+	// its timers come late, and the button has the focus again.
 	const tool = (name) => mina.getByRole("button", { name, exact: true });
+	await mina.evaluate(() => {
+		const later = window.setTimeout;
+		window.setTimeout = (run, ms, ...rest) => later(run, ms || 100, ...rest);
+	});
 	await tool("Rename").focus();
 	await mina.keyboard.press("Enter");
 	const naming = mina.getByRole("dialog", { name: "Rename this collection" });
 	await naming.waitFor();
-	await mina.keyboard.type("Night proofs");
+	await mina.keyboard.type("Night");
+	await mina.waitForTimeout(150);
+	await mina.keyboard.type(" proofs");
 	assert.equal(
 		await naming.getByLabel("Collection name").inputValue(),
 		"Night proofs",
