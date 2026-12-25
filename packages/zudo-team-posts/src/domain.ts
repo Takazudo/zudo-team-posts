@@ -786,10 +786,10 @@ function service(
 				),
 				sql("DELETE FROM tp_collections WHERE " + own, ...args),
 			]);
-			// A second click finds the collection gone.
+			// A second click finds the collection gone. A hidden one looks the same.
 			if (
 				await sql(
-					"SELECT 1 FROM tp_collections WHERE id=?",
+					"SELECT 1 FROM tp_collections WHERE id=? AND shared=1",
 					change.collection,
 				).first()
 			)

@@ -388,17 +388,19 @@ test("a collection is renamed and deleted by its owner, and nobody else", async 
 		assert.doesNotMatch(text, /name="visibility"/);
 	}
 
-	// Not even an administrator, and shared or not.
+	// Not even an administrator, and shared or not. Deleting a private one is
+	// answered like deleting one that is gone, so nobody learns that it exists.
 	for (const visibility of ["public", "private"]) {
 		await send(page, member, { action: "visibility", id: collection, visibility });
-		for (const [cookie, status] of [
-			[editor, 404],
-			[admin, 404],
-			["", 401],
-		]) {
-			assert.equal((await rename("Taken", cookie)).status, status);
-			assert.equal((await remove(cookie)).status, status);
+		for (const cookie of [editor, admin]) {
+			assert.equal((await rename("Taken", cookie)).status, 404);
+			assert.equal(
+				(await remove(cookie)).status,
+				visibility === "public" ? 404 : 303,
+			);
 		}
+		assert.equal((await rename("Taken", "")).status, 401);
+		assert.equal((await remove("")).status, 401);
 	}
 	assert.deepEqual(await stored(), { name: "印刷 Studio", shared: 0 });
 
