@@ -274,11 +274,19 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		{ signal },
 	);
 
-	// The old name of a collection is selected, so typing replaces it. Safari sets the cursor after this event.
+	// The old name of a collection is selected, so typing replaces it.
 	const renamed = document.querySelector(".collection-tools [name=name]");
-	renamed?.addEventListener("focus", () => setTimeout(() => renamed.select()), {
-		once: true,
-	});
+	renamed?.addEventListener(
+		"focus",
+		() => {
+			renamed.select();
+			// Safari sets the cursor after this event. What was typed by then stays.
+			setTimeout(() => {
+				if (renamed.value === renamed.defaultValue) renamed.select();
+			});
+		},
+		{ once: true },
+	);
 
 	for (const form of document.querySelectorAll("form[data-upload]")) {
 		const field = form.querySelector("input[type=file]");
