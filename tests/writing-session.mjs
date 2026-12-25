@@ -387,10 +387,12 @@ try {
 	const versions = async () =>
 		(
 			await f.db
-				.prepare("SELECT body FROM tp_versions WHERE post=? ORDER BY version")
+				.prepare(
+					"SELECT v.body, c.name FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq WHERE v.post=? ORDER BY v.version",
+				)
 				.bind(f.id)
 				.all()
-		).results.map((v) => v.body);
+		).results.map((v) => (v.name ? v.name + ": " : "") + v.body);
 	const { length: earlier } = await versions();
 	const saved = (count) =>
 		message.filter({ hasText: "Saved as version " + (earlier + count) }).waitFor();
@@ -441,7 +443,7 @@ try {
 		},
 		refuse,
 	);
-	await message.filter({ hasText: /Couldn’t update\. .+ until you update/ }).waitFor();
+	await message.filter({ hasText: /Couldn’t update\. Not now\. .+ until you update/ }).waitFor();
 	await saved(4);
 	assert.deepEqual((await versions()).slice(earlier), [
 		"Short enough. One.",
@@ -463,14 +465,21 @@ try {
 	assert.equal(await saveButton.getAttribute("aria-disabled"), "false");
 	assert.match((await versions()).at(-1), / Five\.$/);
 
-	// A text that is refused can be corrected and saved before the answer is there.
+	// A text that is refused can be corrected and saved before the answer is there. It keeps the comment.
 	await write(":::note\nSix.");
-	await during("checkpoint", saveKey, async () => {
-		await write("Six.");
-		await saveKey();
-	});
+	await page.click("#more");
+	await page.click('#more-menu [data-command="comment"]');
+	await page.fill("#comment-form input", "Half a dozen");
+	await during(
+		"checkpoint",
+		() => page.keyboard.press("Enter"),
+		async () => {
+			await write("Six.");
+			await saveKey();
+		},
+	);
 	await saved(6);
-	assert.equal((await versions()).at(-1), "Six.");
+	assert.equal((await versions()).at(-1), "Half a dozen: Six.");
 
 	// "Try again" after a failed Update and more typing says what comes first.
 	await page.route("**/?view=write&action=publish**", refuse, { times: 1 });
@@ -479,6 +488,25 @@ try {
 	await add(" Seven.");
 	await message.getByRole("button", { name: "Try again" }).click();
 	await notice(page).filter({ hasText: "Save first, then you can update." }).waitFor();
+
+	// When the Update ends in a question, its answer goes on with the Save.
+	await saveKey();
+	await saved(7);
+	const second = await open(await signIn("admin@example.test"), editor + "&id=" + f.id);
+	await during("publish", update, async () => {
+		await second.page.locator("#mount .cm-content").click();
+		await second.page.keyboard.press("ControlOrMeta+a");
+		await second.page.keyboard.insertText("Something else.");
+		await second.page.click("#save");
+		await second.page.getByText("Saved as version " + (earlier + 8)).waitFor();
+		await write("Eight.");
+		await saveKey();
+	});
+	await second.context.close();
+	await page.getByLabel("Resolve body").selectOption("mine");
+	await page.getByRole("button", { name: "Use this text" }).click();
+	await saved(9);
+	assert.deepEqual((await versions()).slice(-2), ["Something else.", "Eight."]);
 	await context.close();
 
 	// The autosave panel stays inside the window on phones.

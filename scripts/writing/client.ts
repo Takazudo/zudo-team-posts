@@ -699,12 +699,19 @@ function writer(root: HTMLElement, viewer: string) {
 		render();
 		void save(name, note);
 	}
-	/** After a Save or an Update, whichever way it went. */
-	function finished() {
+	/** After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost. */
+	function finished(comment = "") {
 		busy = updating = false;
 		saving = null;
-		// The answer to a question goes on with the whole text.
-		if (autosave.halted === "conflict") later = null;
+		if (later) {
+			later.name ||= comment;
+			// The answer to a question goes on with the whole text, and "Cancel" with nothing.
+			if (autosave.halted === "conflict") {
+				const { name, note } = later;
+				afterReview ??= () => void save(name, note);
+				later = null;
+			}
+		}
 		render();
 		void saveLater();
 	}
@@ -746,6 +753,7 @@ function writer(root: HTMLElement, viewer: string) {
 							key: keyFor("save", state.head, kept.revision, name),
 						});
 						saved(version, kept.fields, name, note);
+						name = "";
 						return;
 					} catch (error) {
 						if (!(error instanceof Failure) || error.code !== "stale" || tries > 3) throw error;
@@ -798,7 +806,7 @@ function writer(root: HTMLElement, viewer: string) {
 				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
 			});
 		} finally {
-			finished();
+			finished(name);
 		}
 	}
 	function saved(version: number, text: Fields, name: string, note: string) {
@@ -971,8 +979,8 @@ function writer(root: HTMLElement, viewer: string) {
 		render();
 		const heading = live ? "Couldn’t update" : "Couldn’t publish";
 		const failed = (text: string) => {
-			// The message of a Save that waits replaces this one, so it says it too.
-			if (later) later.note += heading + ". ";
+			// The message of a Save that waits replaces this one, so it says the same.
+			if (later) later.note += heading + ". " + text + " ";
 			toast.show(heading, {
 				tone: "danger",
 				stay: 0,
