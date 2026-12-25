@@ -11,10 +11,6 @@ if (bellOf()) {
 	let loading = 0;
 
 	const badge = (unread: number) => {
-		for (const link of document.querySelectorAll('.inbox .switch [href$="unread"]'))
-			link.textContent = "Unread " + unread;
-		for (const all of document.querySelectorAll<HTMLButtonElement>(".inbox [value=read-all]"))
-			all.disabled = !unread;
 		const bell = bellOf();
 		if (!bell) return;
 		bell.setAttribute("aria-label", "Notifications, " + unread + " unread");
@@ -150,12 +146,17 @@ if (bellOf()) {
 		void load(new URL(link.href));
 	});
 	/** The line keeps its place. A new list would lead back to its top, and the next press to another post. */
-	const markRead = (mark: HTMLButtonElement) => {
+	const markRead = (mark: HTMLButtonElement, unread: number) => {
 		mark.type = "button";
 		mark.setAttribute("aria-disabled", "true");
 		mark.setAttribute("aria-label", mark.getAttribute("aria-label")?.replace("Mark as read", "Read") ?? "Read");
 		mark.title = "Read";
 		mark.closest(".noti")?.classList.remove("unread");
+		const panel = mark.closest(".inbox");
+		const filter = panel?.querySelector('.switch [href$="unread"]');
+		if (filter) filter.textContent = "Unread " + unread;
+		const all = panel?.querySelector<HTMLButtonElement>("[value=read-all]");
+		if (all) all.disabled = !unread;
 	};
 	// Several can be under way at once. Each answer says how many are left, so the lowest one is right.
 	let underWay = 0;
@@ -167,6 +168,7 @@ if (bellOf()) {
 		event.stopPropagation();
 		if (form.hasAttribute("aria-busy")) return;
 		form.setAttribute("aria-busy", "true");
+		const inMenu = menu.contains(form);
 		const body = new URLSearchParams(
 			new FormData(form, button) as unknown as Record<string, string>,
 		);
@@ -191,9 +193,11 @@ if (bellOf()) {
 			if (!response.ok) throw Error(String(status));
 			left = Math.min(left, ((await response.json()) as { unread: number }).unread);
 			badge(left);
-			if (button?.value === "read") return markRead(button);
+			// Another list that was asked for meanwhile may not know it yet.
+			const outdated = inMenu && (!menu.contains(form) || menu.hasAttribute("aria-busy"));
+			if (button?.value === "read" && !outdated) return markRead(button, left);
 		} catch {
-			if (menu.contains(form)) return failed("Couldn’t update notifications.", status);
+			if (inMenu) return failed("Couldn’t update notifications.", status);
 			// Sent the normal way, the answer says what is wrong.
 			form.dataset.plain = "";
 			return form.requestSubmit(button);

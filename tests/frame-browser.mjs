@@ -938,6 +938,24 @@ const tests = {
 			assert.equal(await lines.count(), count);
 			assert.equal(await scrolled(), place);
 			assert.equal(await page.locator("#notificationsBell .badge").innerText(), String(now.length));
+			if (!menu || filter) continue;
+
+			// A list that the server made before the notification was read is corrected.
+			await page.unroute("**/*");
+			let listed;
+			const list = new Promise((done) => (listed = done));
+			await page.route("**/*", async (route) => {
+				if (route.request().method() === "POST") await list;
+				await route.continue();
+			});
+			const line = page.locator(`[data-notice="${await lines.nth(11).getAttribute("data-notice")}"]`);
+			await line.getByRole("button").click();
+			await inbox.getByRole("link", { name: /^Unread/ }).click();
+			await inbox.getByRole("link", { name: /^Unread/ }).and(page.locator("[aria-current]")).waitFor();
+			await line.waitFor();
+			listed();
+			await line.waitFor({ state: "detached" });
+			await inbox.getByRole("link", { name: "Unread " + (now.length - 1), exact: true }).waitFor();
 		}
 		await db.prepare("DELETE FROM tp_inbox WHERE subject LIKE 'many-%'").run();
 	},
