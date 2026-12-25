@@ -514,8 +514,11 @@ export function accountSettings(
 		googleError,
 		siteGate,
 		feedback,
+		back,
 	}: AccountProps,
 	me: Identity,
+	/** Whether somebody tried to sign in, although this browser was signed in. */
+	already = false,
 ) {
 	return (
 		<div class="personal account">
@@ -524,6 +527,13 @@ export function accountSettings(
 				googleError={googleError}
 				feedback={feedback}
 			/>
+			{already && (
+				<p id="feedback" role="alert" tabindex={-1} autofocus>
+					You are already signed in as {me.name}.{" "}
+					<a href={back}>Go on to the page you wanted</a>, or sign out to sign
+					in as somebody else.
+				</p>
+			)}
 			{reopened && (
 				<output class="done-note">The team is open again.</output>
 			)}

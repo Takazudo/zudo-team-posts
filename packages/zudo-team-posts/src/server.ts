@@ -265,15 +265,14 @@ async function renderAccount(
 				? asked
 				: undefined;
 	const custom = customAccount(views);
-	// Signed in meanwhile, in another tab: the page that led here can be read now.
-	if (
-		me &&
-		!custom &&
-		step !== "reset" &&
-		request.method === "GET" &&
-		url.searchParams.has("back")
-	)
-		return redirect(safeReturn(url.searchParams.get("back") ?? ""));
+	const wanted = url.searchParams.get("back");
+	// Another tab has signed in since this page was opened, so the wanted page can
+	// be read. Who tried to sign in here may be somebody else, and has to know.
+	const late =
+		me && !custom && wanted !== null && step !== "reset" && request.method === "GET";
+	const already =
+		late && ["already", "google"].some((key) => url.searchParams.has(key));
+	if (late && !already) return redirect(safeReturn(wanted));
 	const notice =
 		request.method === "GET" &&
 		/(?:^|;\s*)tp-invitation=(accepted|cancelled)(?:;|$)/.exec(
@@ -321,7 +320,8 @@ async function renderAccount(
 		...(google
 			? {
 					google,
-					googleError: url.searchParams.get("google") === "failed",
+					googleError:
+						!already && url.searchParams.get("google") === "failed",
 				}
 			: {}),
 		members:
@@ -341,7 +341,7 @@ async function renderAccount(
 		back:
 			returnPath ??
 			safeReturn(
-				url.searchParams.get("back") ??
+				wanted ??
 					(listing
 						? invitationPath + "#members"
 						: former
@@ -378,7 +378,7 @@ async function renderAccount(
 	const title = accountTitle(props);
 	let response =
 		me && frame
-			? frame.render(accountSettings(props, me), { title, status })
+			? frame.render(accountSettings(props, me, !!already), { title, status })
 			: html(
 					page((custom ?? teamViews.account)(props), {
 						title,
@@ -484,10 +484,14 @@ async function settings(
 	const action = get("action"),
 		back = safeReturn(get("back"));
 	// The sign-in page can stay open in one tab while another one signs in.
-	const signedIn = async () =>
-		!customAccount(views) && !!(await identity(request, env));
-	if (["google", "request"].includes(action) && (await signedIn()))
-		return redirect(back);
+	const already = async () =>
+		!customAccount(views) &&
+		(await identity(request, env)) &&
+		redirect("/account?already=1&back=" + encodeURIComponent(back));
+	if (["google", "request"].includes(action)) {
+		const answer = await already();
+		if (answer) return answer;
+	}
 	if (action === "google" || action === "connect-google")
 		return googleStart(request, env, action === "connect-google", back);
 	const methods = await signInMethods(env);
@@ -508,9 +512,10 @@ async function settings(
 			methods.code ? "any" : "enroll",
 		);
 		if (!session?.response.ok)
-			return (await signedIn())
-				? redirect(back)
-				: renderAccount(views, request, env, "code", 400, back);
+			return (
+				(await already()) ||
+				renderAccount(views, request, env, "code", 400, back)
+			);
 		return redirect(
 			session.enrolled && !methods.code ? "/account?setup=1#sign-in" : back,
 			session.response,
@@ -527,18 +532,19 @@ async function settings(
 				password,
 			);
 			if (typeof result !== "string") return redirect(back, result);
-			return (await signedIn())
-				? redirect(back)
-				: renderAccount(
-						views,
-						request,
-						env,
-						result,
-						result === "limited" ? 429 : 401,
-						back,
-						undefined,
-						get("email"),
-					);
+			return (
+				(await already()) ||
+				renderAccount(
+					views,
+					request,
+					env,
+					result,
+					result === "limited" ? 429 : 401,
+					back,
+					undefined,
+					get("email"),
+				)
+			);
 		}
 		if (action === "reset-request") {
 			const me = await identity(request, env);

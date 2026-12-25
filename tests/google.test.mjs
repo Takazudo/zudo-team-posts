@@ -212,10 +212,9 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 	const late = await other(false, undefined, cookie(success));
 	const next = late.headers.get("location");
 	assert.equal(next, failure + "&back=%2F%3Fview%3Dteam");
-	assert.equal(
-		(await get(next, cookie(success))).headers.get("location"),
-		"/?view=team",
-	);
+	const told = await (await get(next, cookie(success))).text();
+	assert.match(told, /You are already signed in as .*href="\/\?view=team"/s);
+	assert.doesNotMatch(told, /Google sign-in was not completed/);
 	assert.equal(exchanges, before + 1);
 	assert.equal(
 		(await (await start("", "//example.org"))()).headers.get("location"),

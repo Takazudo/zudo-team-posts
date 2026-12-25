@@ -1,6 +1,7 @@
 # Unreleased
 
-- After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed. A sign-in page that stayed open in another tab leads to its page too, once you are signed in. It showed "Your account", or said that Google sign-in was not completed or that the code is invalid.
+- After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed.
+- A sign-in page that stayed open while you signed in in another tab leads to its page when you load it again. It showed "Your account". Its buttons say who is signed in already, instead of "Google sign-in was not completed" or that the code is invalid.
 
 # 0.21.0
 
