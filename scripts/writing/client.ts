@@ -410,8 +410,8 @@ function writer(root: HTMLElement, viewer: string) {
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
 							body: JSON.stringify({ action, ...data }),
-							// These two go on, too. Phones don't ask before a page is closed.
-							keepalive: action === "checkpoint" || action === "publish",
+							// These go on, too. Phones don't ask before a page is closed.
+							keepalive: ["checkpoint", "publish", "comment"].includes(action),
 						}
 					: {},
 		);
@@ -868,10 +868,7 @@ function writer(root: HTMLElement, viewer: string) {
 	// The comment on a version. Without one, saves with a comment.
 	const commentForm = byId<HTMLFormElement>("comment-form");
 	const commentInput = commentForm.querySelector("input") as HTMLInputElement;
-	/** The version that the open form is for. */
-	let commented: number | null = null;
 	function openComment(version: number | null) {
-		commented = version;
 		const part = (selector: string) => commentForm.querySelector(selector) as HTMLElement;
 		part("[data-title]").textContent =
 			version === null ? "What changed?" : "Comment for version " + version;
@@ -881,28 +878,19 @@ function writer(root: HTMLElement, viewer: string) {
 		commentForm.hidden = false;
 		placeUnder(commentForm, saveButtons[view.maximized ? 1 : 0]);
 		commentInput.focus();
+		commentForm.onsubmit = (event) => {
+			event.preventDefault();
+			const name = commentInput.value.trim();
+			closeComment();
+			if (version === null) return void save(name);
+			if (name) void addComment(version, name);
+		};
 	}
-	/** Takes what was typed in the form, if it is open. `saving` is the Save button or Ctrl+S. */
-	async function takeComment(saving: boolean) {
-		if (commentForm.hidden) return save();
-		const name = commentInput.value.trim();
-		closeComment();
-		if (commented === null) return save(name);
-		// One after the other, because the message of a Save replaces the one of a failed comment.
-		const added = !name || (await addComment(commented, name));
-		if (saving && added) void save();
-	}
-	commentForm.onsubmit = (event) => {
-		event.preventDefault();
-		void takeComment(false);
-	};
-	/** Returns whether the comment was added. */
 	async function addComment(version: number, name: string) {
 		const again = () => void addComment(version, name);
 		try {
 			await request("comment", { version, name, notes: "" });
 			toast.show("Comment added", { stay: 3000 });
-			return true;
 		} catch (error) {
 			const heading = "Couldn’t add the comment";
 			if (autosave.away) askToSignIn(heading, again);
@@ -913,7 +901,6 @@ function writer(root: HTMLElement, viewer: string) {
 					text: explain(error),
 					actions: [{ label: "Try again", run: again }],
 				});
-			return false;
 		}
 	}
 	function closeComment() {
@@ -1525,7 +1512,15 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 		editor.focus();
 	};
-	for (const button of saveButtons) button.onclick = () => void takeComment(true);
+	for (const button of saveButtons)
+		button.onclick = () => {
+			// A comment that was typed isn't left behind.
+			if (!commentForm.hidden && commentInput.value.trim()) commentForm.requestSubmit();
+			else {
+				commentForm.hidden = true;
+				void save();
+			}
+		};
 	publishButton.onclick = () => void publish();
 	for (const name of ["pending-edits", "history"])
 		byId(name).addEventListener("click", (event) => {
@@ -1546,8 +1541,8 @@ function writer(root: HTMLElement, viewer: string) {
 				(event.target === document.body || root.contains(event.target as Node))
 			) {
 				event.preventDefault();
-				// A word that an input method still converts would be cut off.
-				if (commentForm.hidden || !event.isComposing) void takeComment(true);
+				if (commentForm.hidden) void save();
+				else if (!event.isComposing) commentForm.requestSubmit();
 			}
 		},
 		true,
