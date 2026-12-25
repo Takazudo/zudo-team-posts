@@ -1323,9 +1323,16 @@ function writer(root: HTMLElement, viewer: string) {
 		};
 	byId("undo").onclick = () => editor.undo();
 	byId("redo").onclick = () => editor.redo();
-	const picked = () => {
+	const selected = () => {
 		const { anchor, head } = editor.getSelection();
 		return [Math.min(anchor, head), Math.max(anchor, head)] as const;
+	};
+	/** The words in the selection, without the line break that a triple click selects too. */
+	const picked = () => {
+		const [from, to] = selected();
+		const text = editor.getText().slice(from, to);
+		const start = to - text.trimStart().length;
+		return [start, start + text.trim().length] as const;
 	};
 	byId("heading").onclick = () => {
 		const { anchor, head } = editor.getSelection();
@@ -1340,17 +1347,23 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 		editor.focus();
 	};
+	/** What a line has before its words: quote signs, a bullet or number, the signs of a heading. */
+	const lead = /^(?:[^\S\n]|>|(?:[-*+]|\d+[.)]|#{1,6})[^\S\n])*/;
 	for (const [id, mark] of [
 		["bold", "**"],
 		["italic", "*"],
 	])
 		byId(id).onclick = () => {
-			const [from, to] = picked();
-			const text = editor.getText().slice(from, to);
-			editor.replace(from, to, mark + text + mark, {
+			const [start, to] = picked();
+			const text = editor.getText();
+			const line = text.slice(0, start).lastIndexOf("\n") + 1;
+			const before = lead.exec(text.slice(line, to))?.[0].length ?? 0;
+			const from = Math.max(start, line + before);
+			const words = text.slice(from, to);
+			editor.replace(from, to, mark + words + mark, {
 				selection: {
 					anchor: from + mark.length,
-					head: from + mark.length + text.length,
+					head: from + mark.length + words.length,
 				},
 			});
 			editor.focus();
@@ -1359,15 +1372,17 @@ function writer(root: HTMLElement, viewer: string) {
 		const [start, to] = picked();
 		const text = editor.getText();
 		const from = text.slice(0, start).lastIndexOf("\n") + 1;
-		const items = text.slice(from, to).replace(/^/gm, "- ");
+		const lines = text.slice(from, to);
+		const items = lines.trim() ? lines.replace(/^(?=.*\S)/gm, "- ") : "- " + lines;
 		editor.replace(from, to, items, {
 			selection: { anchor: from + items.length, head: from + items.length },
 		});
 		editor.focus();
 	};
 	byId("code").onclick = () => {
-		const [from, to] = picked();
-		const text = editor.getText().slice(from, to);
+		const [from, to] = selected();
+		// The first line keeps its indent.
+		const text = editor.getText().slice(from, to).trimEnd().replace(/^(?:[^\S\n]*\n)+/, "");
 		// Longer than any fence inside, which would close the block.
 		const runs = (text.match(/\x60{3,}/g) ?? []).map((run) => run.length + 1);
 		const fence = "\x60".repeat(Math.max(3, ...runs));

@@ -309,6 +309,29 @@ try {
 	]);
 	await buttons.locator("#paper .code-block").waitFor();
 	assert.equal(await buttons.locator(".preview-problem").count(), 0);
+	// A triple click also selects the line break after the line, and the bullet in front of it.
+	for (const [line, button, ...wanted] of [
+		["a whole line", "bold", "**a whole line**"],
+		["a whole line", "italic", "*a whole line*"],
+		["a whole line", "list", "- a whole line"],
+		["  indented code", "code", "", "```", "  indented code", "```"],
+		["- an item", "bold", "- **an item**"],
+		["> 2. a quoted number", "italic", "> 2. *a quoted number*"],
+	]) {
+		await write(buttons, `First line\n\n${line}\n\nLast line`);
+		await buttons.locator("#mount .cm-line").nth(2).click({ clickCount: 3 });
+		await buttons.click("#" + button);
+		assert.deepEqual(await lines(buttons), ["First line", "", ...wanted, "", "Last line"]);
+	}
+	await write(buttons, "on 3. October");
+	for (const _ of "3. October") await buttons.keyboard.press("Shift+ArrowLeft");
+	await buttons.click("#bold");
+	assert.deepEqual(await lines(buttons), ["on **3. October**"]);
+	await buttons.locator("#paper strong", { hasText: "3. October" }).waitFor();
+	await write(buttons, "One\n\nTwo\n");
+	await buttons.keyboard.press("ControlOrMeta+a");
+	await buttons.click("#list");
+	assert.deepEqual(await lines(buttons), ["- One", "", "- Two", ""]);
 	await buttons.context().close();
 
 	assert.deepEqual(errors, []);
