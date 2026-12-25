@@ -11,9 +11,19 @@
 - If the database is restored to an earlier point, administrators can bring back newer versions from Git in Team settings.
 - Administrators can take care of posts that a deleted account left behind. Such a post, once published, has "Edit" and "Delete" for them. "Edit" makes the administrator a co-editor, who can also move the post to draft.
 
+Smaller changes:
+
+- Every page has its own title, and links to public articles show the title and summary in previews.
+- Times are in your own time zone, and "Today" and "Yesterday" follow your day. History says who can read each version.
+- Every place has one name: "Your account", "Connected apps", "Images and AI companions" and "Search posts". Signing in leads back to the page you were reading.
+- The feed names the chosen topic and offers the way back to all posts. "Save to collection" shows where a post already is, and a collection made inside a post holds that post.
+- When your session ends while you write, the editor says so and goes on after you sign in again, without a reload. It never saves a text under the name of somebody else who signed in.
+- The preview keeps the last good article while a block is still open, and long articles type as fast as short ones. "Heading" and "Code" no longer replace the selected words.
+- Asking for a code by email takes about two seconds for every address, and the page says the same in every case. An address gets at most three unused codes in an hour, and after that a new one when the last has expired.
+
 Migration 0018 is required. Apply it, then deploy the app right away: the earlier app can't back up typing after it. A draft that several people shared goes to the member who edited it last. Versions that aren't copied to Git yet don't stop the upgrade.
 
-REST and MCP writes can answer 503 `checking` (send the same request again) or `unsaved`, and 409 `stopped`. Co-editors are notified about versions with a comment. In `/server`, `checkpoint()` of `memberLifecycle` needs no name, `publish()` takes `{ head, key }` and needs a saved version, `restore()` is gone, and `annotate()` and `discard()` are new.
+REST and MCP writes can answer 503 `checking` (send the same request again) or `unsaved`, and 409 `stopped`. Co-editors are notified about versions with a comment. In `/server`, `checkpoint()` of `memberLifecycle` needs no name, `publish()` takes `{ head, key }` and needs a saved version, `restore()` is gone, and `annotate()` and `discard()` are new. A custom `account` view gets `times`, which writes times in the reader's zone.
 
 # 0.18.0
 
