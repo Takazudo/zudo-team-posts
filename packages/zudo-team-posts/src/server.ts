@@ -67,6 +67,7 @@ export { memberMedia } from "./media.js";
 import {
 	type AccountError,
 	type AccountProps,
+	type OwnAccountProps,
 	accountSettings,
 	accountTitle,
 	codeScript,
@@ -240,6 +241,8 @@ async function farewell(request: Request, env: Bindings, posts: string) {
 	);
 	return response;
 }
+const customAccount = ({ account }: Partial<TeamViews>) =>
+	account === teamViews.account ? undefined : account;
 async function renderAccount(
 	views: Partial<TeamViews>,
 	request: Request,
@@ -262,10 +265,15 @@ async function renderAccount(
 			: asked === "code" && methods.code
 				? asked
 				: undefined;
-	const custom =
-		views.account && views.account !== teamViews.account
-			? views.account
-			: undefined;
+	const custom = customAccount(views);
+	const wanted = url.searchParams.get("back");
+	// Another tab has signed in since this page was opened, so the wanted page can
+	// be read. Who tried to sign in here may be somebody else, and has to know.
+	const late =
+		!!me && !custom && wanted !== null && step !== "reset" && request.method === "GET";
+	const already =
+		late && ["already", "google"].some((key) => url.searchParams.has(key));
+	if (late && !already) return redirect(safeReturn(wanted));
 	const notice =
 		request.method === "GET" &&
 		/(?:^|;\s*)tp-invitation=(accepted|cancelled)(?:;|$)/.exec(
@@ -303,8 +311,9 @@ async function renderAccount(
 				})
 			: undefined,
 	]);
-	const props: AccountProps = {
+	const props: OwnAccountProps = {
 		viewer: me,
+		already,
 		methods,
 		step,
 		hasPassword: methods.password ? own?.hasPassword : undefined,
@@ -313,7 +322,8 @@ async function renderAccount(
 		...(google
 			? {
 					google,
-					googleError: url.searchParams.get("google") === "failed",
+					googleError:
+						!already && url.searchParams.get("google") === "failed",
 				}
 			: {}),
 		members:
@@ -333,7 +343,7 @@ async function renderAccount(
 		back:
 			returnPath ??
 			safeReturn(
-				url.searchParams.get("back") ??
+				wanted ??
 					(listing
 						? invitationPath + "#members"
 						: former
@@ -475,6 +485,15 @@ async function settings(
 	const get = (key: string) => form.get(key)?.trim() ?? "";
 	const action = get("action"),
 		back = safeReturn(get("back"));
+	// The sign-in page can stay open in one tab while another one signs in.
+	const already = async () =>
+		!customAccount(views) &&
+		(await identity(request, env)) &&
+		redirect("/account?already=1&back=" + encodeURIComponent(back));
+	if (["google", "request"].includes(action)) {
+		const answer = await already();
+		if (answer) return answer;
+	}
 	if (action === "google" || action === "connect-google")
 		return googleStart(request, env, action === "connect-google", back);
 	const methods = await signInMethods(env);
@@ -495,7 +514,10 @@ async function settings(
 			methods.code ? "any" : "enroll",
 		);
 		if (!session?.response.ok)
-			return renderAccount(views, request, env, "code", 400, back);
+			return (
+				(await already()) ||
+				renderAccount(views, request, env, "code", 400, back)
+			);
 		return redirect(
 			session.enrolled && !methods.code ? "/account?setup=1#sign-in" : back,
 			session.response,
@@ -511,18 +533,20 @@ async function settings(
 				get("email"),
 				password,
 			);
-			return typeof result === "string"
-				? renderAccount(
-						views,
-						request,
-						env,
-						result,
-						result === "limited" ? 429 : 401,
-						back,
-						undefined,
-						get("email"),
-					)
-				: redirect(back, result);
+			if (typeof result !== "string") return redirect(back, result);
+			return (
+				(await already()) ||
+				renderAccount(
+					views,
+					request,
+					env,
+					result,
+					result === "limited" ? 429 : 401,
+					back,
+					undefined,
+					get("email"),
+				)
+			);
 		}
 		if (action === "reset-request") {
 			const me = await identity(request, env);
