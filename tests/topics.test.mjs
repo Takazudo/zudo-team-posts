@@ -232,7 +232,7 @@ test("a collection made inside a post holds it", async () => {
 		[...open.matchAll(/<a [^>]*aria-current="page"[^>]*>(.*?)<\/a>/gs)].map(
 			([, text]) => text.replace(/<[^>]*>/g, ""),
 		),
-		["週末に読む1"],
+		["週末に読む 1"],
 	);
 
 	// Elsewhere the new collection opens, still empty.
