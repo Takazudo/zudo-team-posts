@@ -89,6 +89,12 @@ export class ArticleError extends Error {
 		super(message);
 	}
 }
+/** For a text with an image that its writer may not use. Doesn't tell whether the image exists. */
+export const unusableImage = () =>
+	new ArticleError(
+		"unavailable",
+		"An image in this text belongs to somebody else or was deleted. Insert it yourself or remove it",
+	);
 export function check(value: unknown, field: string): asserts value {
 	if (!value) throw new ArticleError("invalid", field);
 }

@@ -190,20 +190,140 @@ try {
 	assert.equal(owner, f.ids.owner);
 	await fresh.context.close();
 
-	// Access that was taken away stays lost, however often the page asks.
+	// Somebody who typed nothing leaves without a question when a post isn't shared any more.
 	const mina = await open(f.cookies.coeditor, editor + "&id=" + f.id);
+	const shared = (yes) =>
+		f.db
+			.prepare(
+				yes
+					? "INSERT INTO tp_editors VALUES(?,?)"
+					: "DELETE FROM tp_editors WHERE post=? AND member=?",
+			)
+			.bind(f.id, f.ids.coeditor)
+			.run();
+	const lost = mina.page.locator('#backup[title*="Access lost"]');
+	await shared(false);
+	await mina.page.click("#share");
+	await lost.waitFor();
+	await mina.page.reload();
+
+	// The same page goes on once the post is shared again.
+	await shared(true);
+	await mina.page.goto(editor + "&id=" + f.id);
+	await mina.page.waitForSelector(".cm-content");
+	await shared(false);
+	await mina.page.fill("#summary", "Between two shares");
+	await lost.waitFor();
+	await shared(true);
+	await mina.page.click("#backup");
+	await mina.page.click("#sync-now");
+	await state(mina.page, "synced");
+	await mina.page.click("#backup");
+
+	// Access that was taken away stays lost, however often the page asks.
 	await mina.page.fill("#summary", "Mina’s words");
 	await post(f.mf, { action: "revoked", id: f.ids.coeditor }, await signIn("admin@example.test"));
-	await mina.page
-		.locator('#backup[title*="Access lost"]')
-		.waitFor();
+	await lost.waitFor();
 	await mina.page.evaluate(() => dispatchEvent(new Event("focus")));
 	await mina.page.click("#backup");
 	await mina.page.click("#sync-now");
 	await mina.page.waitForTimeout(500);
-	assert.match(await mina.page.locator("#sync-caption").innerText(), /^Access lost/);
+	assert.match(
+		await mina.page.locator("#sync-caption").innerText(),
+		/^Access lost\. Copy your changes before you leave/,
+	);
+	// The copy on the device can't be opened any more.
+	const asked = mina.page.waitForEvent("dialog");
+	const leaving = mina.page.reload().catch(() => {});
+	const question = await asked;
+	assert.equal(question.type(), "beforeunload");
+	await question.dismiss();
+	await leaving;
+	assert.equal(await mina.page.inputValue("#summary"), "Mina’s words");
 	assert.equal(await mina.page.getByRole("link", { name: "Sign in" }).count(), 0);
 	await mina.context.close();
+
+	// A refusal about a person or an image says so, and nothing of the text is at risk.
+	const lone = await open(await signIn("admin@example.test"), editor);
+	await lone.page.fill("#title", "Deleted elsewhere");
+	await lone.page.locator("#mount .cm-content").click();
+	await lone.page.keyboard.insertText("All of this was backed up.");
+	await state(lone.page, "synced");
+	const left = f.db.prepare("UPDATE tp_members SET role=? WHERE id='left'");
+	await f.db.batch([
+		f.db.prepare(
+			"INSERT INTO user(id,name,email,emailVerified,createdAt,updatedAt) VALUES('left','Nao Ito','nao@example.test',1,0,0)",
+		),
+		f.db.prepare("INSERT INTO tp_members(id,role,changed_by) VALUES('left','member','left')"),
+	]);
+	await lone.page.click("#share");
+	const invite = lone.page.getByRole("button", { name: "Invite Nao Ito" });
+	await invite.waitFor();
+	await left.bind("revoked").run();
+	await invite.click();
+	await notice(lone.page)
+		.filter({ hasText: "This person isn’t in the team any more." })
+		.waitFor();
+	const answer = lone.page.locator("#messages .toast");
+	await lone.page.locator("#mount .cm-content").click();
+	await lone.page.keyboard.press("Control+End");
+	await lone.page.keyboard.insertText("\n\n![Theirs](asset:theirs)");
+	await state(lone.page, "synced");
+	await lone.page.click("#save");
+	await answer
+		.filter({ hasText: /An image in this text belongs to somebody else.+ still backed up\./s })
+		.waitFor();
+	await state(lone.page, "synced");
+
+	// A firewall in front of the site refuses a text. That says nothing about the post either.
+	const syncing = "**/*action=sync*";
+	await lone.page.route(syncing, (route) =>
+		route.fulfill({ status: 403, contentType: "text/html", body: "<h1>Blocked</h1>" }),
+	);
+	await lone.page.fill("#summary", "Words that a firewall doesn’t like");
+	await lone.page.locator('#backup[title*="The server refused this change."]').waitFor();
+	await lone.page.unroute(syncing);
+	await lone.page.fill("#summary", "Other words");
+	await state(lone.page, "synced");
+
+	// A post that is deleted elsewhere takes its backup along, so the page has the only copy.
+	const { origin, searchParams } = new URL(lone.page.url());
+	await lone.context.request.post(origin + "/?view=drafts", {
+		form: { action: "delete-post", id: searchParams.get("id") },
+		headers: { origin },
+	});
+	await lone.page.click("#save");
+	await answer
+		.filter({ hasText: "Access lost. Copy your changes before you leave this page." })
+		.waitFor();
+	// No connection doesn't make the copy on the device any better.
+	await lone.context.setOffline(true);
+	await lone.page.click("#save");
+	await answer.filter({ hasText: "Access lost." }).waitFor();
+	await state(lone.page, "error");
+	await lone.context.setOffline(false);
+	// The member's own images are there as before, which says nothing about the post.
+	await Promise.all([
+		lone.page.waitForResponse((r) => r.url().includes("action=assets") && r.ok()),
+		lone.page.click("#assets"),
+	]);
+	await lone.page.keyboard.press("Escape");
+	await lone.page.waitForTimeout(200);
+	await state(lone.page, "error");
+	// iPhones have no question before leaving, so the page asks itself.
+	await lone.page.evaluate(() =>
+		addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), true),
+	);
+	const kinds = [];
+	lone.page.on("dialog", (dialog) => {
+		kinds.push(dialog.type());
+		return kinds.length === 1 ? dialog.dismiss() : dialog.accept();
+	});
+	await lone.page.click("#fresh");
+	assert.deepEqual(kinds, ["confirm"]);
+	await Promise.all([lone.page.waitForEvent("load"), lone.page.click("#fresh")]);
+	assert.deepEqual(kinds, ["confirm", "confirm"]);
+	await lone.context.close();
 
 	// A Save that is refused says why, and can be tried again.
 	await context.addCookies([jar(await signIn("admin@example.test"))]);

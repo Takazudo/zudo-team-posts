@@ -288,19 +288,36 @@ test("an ended session sends no text until the same member is signed in again", 
 	);
 });
 
-test("access that was taken away stays lost, also after the session ended", async () => {
-	const h = harness();
+test("access that was taken away stays lost until the server says otherwise", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({ delay: 1 });
 	h.responses.push({ ok: false, reason: "signed-out" });
 	h.edit("mine");
 	await h.autosave.flush();
-	h.present = "denied";
-	assert.equal(await h.autosave.retryNow(), false);
-	assert.equal(h.autosave.halted, "denied");
-	assert.match(h.autosave.detail, /^Access lost\./);
+	for (const answer of ["denied", "denied", "network"]) {
+		h.present = answer;
+		const before = h.asked();
+		h.edit("mine, " + before);
+		t.mock.timers.tick(1000);
+		await settle();
+		assert.equal(h.asked(), before + 1, "typing asks for the post");
+		assert.equal(await h.autosave.retryNow(), false);
+		assert.equal(await h.autosave.capture(), null);
+		assert.equal(h.autosave.halted, "denied");
+		assert.match(h.autosave.detail, /^Access lost\./);
+		assert.equal(h.sends().length, 1, "and sends no text: " + answer);
+	}
 	h.present = "";
-	assert.equal(await h.autosave.retryNow(), false);
-	assert.equal(h.sends().length, 1);
-	assert.equal(h.asked(), 1);
+	assert.equal(await h.autosave.retryNow(), true);
+	assert.equal(h.sends().at(-1)[3], h.autosave.acked.body);
+	assert.equal(h.autosave.status, "synced");
+
+	// A Save can be what finds out, with everything backed up. The backup went with the post.
+	h.autosave.halt("denied");
+	h.present = "denied";
+	assert.equal(await h.autosave.capture(), null);
+	h.present = "";
+	assert.equal((await h.autosave.capture()).fields, h.autosave.acked);
 });
 
 test("requests that meet while the member is away ask once and send once", async () => {

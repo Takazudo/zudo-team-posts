@@ -347,6 +347,37 @@ test("each co-editor has their own draft", async (t) => {
 	assert.equal((await mina.draft(id)).fields.body, "Mina goes on");
 });
 
+test("a refusal says when it is about an image, a person or a version", async (t) => {
+	const { as, articles, cookies, db, ids } = await setup(t);
+	const kit = as(cookies.admin),
+		mina = as(cookies.coeditor);
+	const refused = (message) => ({ code: "unavailable", message });
+	await db
+		.prepare(
+			"INSERT INTO tp_assets(id,owner,label,folder,mime,bytes,purpose) VALUES('theirs',?,'','','image/png',1,'article')",
+		)
+		.bind(ids.coeditor)
+		.run();
+	for (const image of ["theirs", "nowhere"]) {
+		const text = fields(`![Harbour](asset:${image})`);
+		const { id } = await kit.sync(undefined, { revision: 0, fields: text, key: key() });
+		for (const attempt of [
+			() => kit.checkpoint(id, { head: 0, revision: 1, key: key() }),
+			() => articles(cookies.admin).save(text, { expected: 0, publish: false, key: key() }),
+		])
+			await assert.rejects(attempt, refused(/^An image in this text belongs to somebody else or was/));
+	}
+	const { id } = await kit.sync(undefined, { revision: 0, fields: fields("One"), key: key() });
+	await kit.checkpoint(id, { head: 0, revision: 1, key: key() });
+	await assert.rejects(kit.snapshotOf(id, { version: 2 }), refused(/^This version/));
+	await db.prepare("UPDATE tp_members SET role='revoked' WHERE id=?").bind(ids.reader).run();
+	const share = (cookie) => articles(cookie).share(id, ids.reader, true, 0);
+	await assert.rejects(share(cookies.admin), refused(/^This person/));
+	// Who can't edit the post learns nothing about it.
+	await assert.rejects(share(cookies.coeditor), refused("unavailable"));
+	await assert.rejects(mina.snapshotOf(id, { version: 2 }), refused("unavailable"));
+});
+
 test("only a post that was never saved can be discarded", async (t) => {
 	const { as, cookies, count } = await setup(t);
 	const kit = as(cookies.admin);

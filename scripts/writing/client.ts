@@ -25,7 +25,7 @@ import {
 	position,
 } from "./editor-settings.js";
 import { isDark, watchDark } from "./scheme.js";
-import { Autosave, type SyncRefusal, type SyncState } from "./sync.js";
+import { Autosave, lostAccess, type SyncRefusal, type SyncState } from "./sync.js";
 import { messages } from "./messages.js";
 import { menu, placeUnder } from "./popup.js";
 import { isNewDraft, newDraftId, recovery } from "./recovery.js";
@@ -221,12 +221,16 @@ function writer(root: HTMLElement, viewer: string) {
 			},
 		});
 	async function refusal(response: Response): Promise<SyncRefusal> {
-		const error = await response.json().catch(() => ({}));
+		const error = await response.json().catch(() => null);
 		if (response.status >= 500 || [408, 429].includes(response.status))
 			return "network";
 		if (response.status === 401) return "signed-out";
-		if (error.code === "stale" || error.code === "other") return error.code;
-		return [403, 404].includes(response.status) ? "denied" : "invalid";
+		if (error?.code === "stale" || error?.code === "other") return error.code;
+		// A sentence is about an image, a person or a version, not about the post.
+		// Without JSON something in front of the site refused, such as a firewall.
+		return error && [403, 404].includes(response.status) && error.message === error.code
+			? "denied"
+			: "invalid";
 	}
 
 	// Autosave.
@@ -263,7 +267,11 @@ function writer(root: HTMLElement, viewer: string) {
 			},
 			present: async () => {
 				try {
-					const response = await send("session");
+					const response = await send(
+						autosave.halted === "denied" && autosave.id
+							? "draft&id=" + encodeURIComponent(autosave.id)
+							: "session",
+					);
 					const reason = response.ok ? "" : await refusal(response);
 					return reason === "stale" || reason === "invalid" ? "denied" : reason;
 				} catch {
@@ -366,11 +374,13 @@ function writer(root: HTMLElement, viewer: string) {
 		);
 		if (!response.ok) {
 			const reason = await refusal(response.clone());
-			if (reason === "signed-out" || reason === "other") autosave.halt(reason);
+			if (reason === "signed-out" || reason === "other" || reason === "denied")
+				autosave.halt(reason);
 			const error = await response.json().catch(() => ({}));
 			throw new Failure(
 				error.code ?? String(response.status),
 				error.message ?? "Request failed",
+				reason === "denied",
 			);
 		}
 		return response.json();
@@ -379,6 +389,7 @@ function writer(root: HTMLElement, viewer: string) {
 		constructor(
 			readonly code: string,
 			message: string,
+			readonly lost = false,
 		) {
 			super(message);
 		}
@@ -395,17 +406,25 @@ function writer(root: HTMLElement, viewer: string) {
 		notify(explain(error));
 	}
 	const sentence = (text: string) => text + (/[.!?]$/.test(text) ? "" : ".");
-	const lost = (error: unknown) =>
-		error instanceof Failure && ["403", "unavailable", "404"].includes(error.code);
+	const lost = (error: unknown) => error instanceof Failure && error.lost;
 	function explain(error: unknown) {
-		if (lost(error)) return "Access lost. Your changes are still here.";
+		if (lost(error)) return lostAccess;
 		if (error instanceof Failure) {
 			if (error.code === "codec") return "Choose an 8-bit RGB or RGBA PNG.";
 			if (error.code === "413") return "Choose an image up to 5 MiB.";
 			if (error.code === "stale" && error.message === "stale")
 				return "Somebody else changed this post meanwhile. Check it and try again.";
 			if (
-				["invalid", "stale", "setup", "unsaved", "checking", "stopped", "unread"].includes(error.code) &&
+				[
+					"unavailable",
+					"invalid",
+					"stale",
+					"setup",
+					"unsaved",
+					"checking",
+					"stopped",
+					"unread",
+				].includes(error.code) &&
 				error.message !== "Request failed"
 			)
 				return sentence(error.message.replace(/^Not saved\. /, ""));
@@ -588,7 +607,7 @@ function writer(root: HTMLElement, viewer: string) {
 				autosave.away
 					? ""
 					: autosave.halted === "denied"
-						? "Access lost. Your changes are still here."
+						? lostAccess
 						: autosave.halted === "rejected" || autosave.halted === "stale"
 							? "Backing up stopped. Open Autosave and try again."
 							: "Reconnect to continue. " + autosave.kept,
@@ -659,7 +678,7 @@ function writer(root: HTMLElement, viewer: string) {
 	const compare = () => void leaveFor("/?view=history&mode=changes&id=" + encodeURIComponent(state.id));
 	async function leaveFor(href: string) {
 		await autosave.capture();
-		location.assign(href);
+		go(href);
 	}
 
 	/** A Save that waits for an image on its way into the text. */
@@ -712,7 +731,7 @@ function writer(root: HTMLElement, viewer: string) {
 						stay: 0,
 						text:
 							autosave.halted === "denied"
-								? "Access lost. Your changes are still here."
+								? lostAccess
 								: (autosave.why + " " + autosave.kept).trim(),
 						actions: [{ label: "Try again", run: () => void save(name, note) }],
 					});
@@ -935,7 +954,7 @@ function writer(root: HTMLElement, viewer: string) {
 			const { head } = state;
 			if (!(await autosave.capture())) {
 				if (autosave.away) askToSignIn(heading);
-				else failed("Your text couldn’t be backed up.");
+				else failed(autosave.halted === "denied" ? lostAccess : "Your text couldn’t be backed up.");
 				return;
 			}
 			await confirmed("publish", { head, key: keyFor("publish", head) });
@@ -1067,6 +1086,7 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 	};
 	byId("sync-now").onclick = async () => {
+		notify("");
 		// Asks once more which text to keep.
 		if (autosave.halted === "conflict") await refresh(true).catch(report);
 		void autosave.retryNow();
@@ -1383,11 +1403,15 @@ function writer(root: HTMLElement, viewer: string) {
 	// Lifecycle: keep a local copy and push what we can before the page goes away.
 	/** Returns false when leaving would lose edits; decided before the keepalive flush changes the status. */
 	function leave() {
-		if (!autosave.pending) return true;
-		autosave.persist();
+		if (autosave.ended) return true;
+		const { pending, halted } = autosave;
+		if (pending) autosave.persist();
+		// Nobody can open the backup of a post that is gone, or its copy on the device.
+		if (halted === "denied") return !unsaved();
+		if (!pending) return true;
 		const safe =
 			!autosave.unstored &&
-			(autosave.status !== "error" || autosave.halted !== "");
+			(autosave.status !== "error" || halted !== "");
 		if (state.id) void autosave.flush(true);
 		return safe;
 	}
@@ -1401,26 +1425,30 @@ function writer(root: HTMLElement, viewer: string) {
 		if (document.visibilityState === "hidden") leave();
 		else returned();
 	});
-	// "New draft" asks itself, because iPhones and iPads have no question before leaving.
+	const risk = () => {
+		if (autosave.ended) return "";
+		if (!leave()) return "Leave without your changes?";
+		return uploading ? "Discard pending image insertions?" : "";
+	};
 	let asked = false;
+	/** Asks itself, because iPhones and iPads have no question before leaving. */
+	function go(href: string) {
+		const question = risk();
+		if (question && !confirm(question)) return;
+		asked = true;
+		location.assign(href);
+	}
 	addEventListener("beforeunload", (event) => {
-		const dropped = asked;
-		asked = false;
-		if (autosave.ended) return;
-		if ((!leave() && autosave.pending) || (uploading && !dropped)) {
+		if (risk() && !asked) {
 			event.preventDefault();
 			event.returnValue = true;
 		}
+		asked = false;
 	});
 	document.addEventListener("zfb:before-preparation", (event) => {
-		if (!leave() && autosave.pending) event.preventDefault();
+		if (!leave()) event.preventDefault();
 	});
-	byId("fresh").onclick = () => {
-		if (uploading && !confirm("Discard pending image insertions?")) return;
-		asked = true;
-		leave();
-		location.assign("/?view=write");
-	};
+	byId("fresh").onclick = () => go("/?view=write");
 
 	// Co-editors.
 	async function sharing() {

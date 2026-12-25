@@ -10,11 +10,13 @@
 - AI apps can read and list the drafts they created, with the changes that people saved in them, and can update them without losing the pictures. This also applies to apps that are connected already. In ChatGPT, choose Refresh in the settings of the connection to get the new tool.
 - Dialogs open in Safari before 26.2, Firefox before 144 and Chrome before 135 too. Until now nobody could edit a profile, invite somebody or delete anything there.
 - When a save fails, the editor says whether your text is kept on this device or only on the page. A browser that can't store anything asks before an unsent comment is lost.
+- When a post is deleted or no longer shared while you write in it, the editor says that you should copy your text, and the browser asks before you leave. It said that the text is kept on this device, where you could not open it any more. When you have access again, the open editor goes on.
+- When a text has an image of somebody else, for example copied from their post, the editor says that this image is the reason why it can't be saved. It said "Access lost".
 - A browser that hides canvas data from pages stored noise instead of a photo. It now says why it can't convert the picture.
 - On a public team, links to posts and to the feed that members copy from the address bar open for guests too. They asked guests to sign in.
 - A heading called "Comments", "Timeline" or "Answer" is no longer mixed up with a part of the page. The link to the comments led to that heading, "Timeline" was missing in History on phones, and "Answer" was not printed.
 - "What changed" in History could take many seconds on Cloudflare after a long post was rewritten. Now it takes less than half a second.
-- History underlines links and shows large headings as large as in the post. In high contrast themes, switches show whether they are on. A printed page no longer ends with a heading.
+- History underlines links and shows large headings as large as in the post. In high contrast themes, switches show whether they are on. A printed page no longer ends with a heading. On phones, "99+" on the bell no longer covers the next icon.
 - Pages, backups while typing and AI apps read far fewer database rows. On Cloudflare's free plan a team of ten with 300 posts used up the daily limit with about 80 visits, and the site then failed until midnight UTC. Now that takes about 580.
 - After a post or an account was deleted, every backup while typing asked Cloudflare again to delete its Git repositories, for an hour. That could use up the 1,000 operations a day of the free plan. Now each repository is asked for every ten minutes at most.
 - The Cloudflare guide says why a team should take the Workers Paid plan. On the free one, mail only reaches addresses that are verified in your account.
