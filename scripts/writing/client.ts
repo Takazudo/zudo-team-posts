@@ -145,11 +145,24 @@ function writer(root: HTMLElement, viewer: string) {
 		answers.append(b);
 		return b;
 	}
+	const inputs = { title, summary, topic };
+	/**
+	 * A title, summary or topic without blanks at its ends: phone keyboards add one after a word
+	 * they suggest, and "Design " would be another topic. What was saved with them stays.
+	 */
+	function trimmed(name: keyof typeof inputs) {
+		const { value } = inputs[name];
+		return [state.fields, state.headFields, state.publishedFields].some(
+			(known) => known?.[name] === value,
+		)
+			? value
+			: value.trim();
+	}
 	function fields(): Fields {
 		return {
-			title: title.value,
-			summary: summary.value,
-			topic: topic.value,
+			title: trimmed("title"),
+			summary: trimmed("summary"),
+			topic: trimmed("topic"),
 			body: editor.getText(),
 		};
 	}
@@ -408,9 +421,9 @@ function writer(root: HTMLElement, viewer: string) {
 			});
 			if (result !== "applied") return false;
 		}
-		title.value = next.title;
-		summary.value = next.summary;
-		topic.value = next.topic;
+		// The blank before the next word stays while somebody types.
+		for (const name of ["title", "summary", "topic"] as const)
+			if (trimmed(name) !== next[name]) inputs[name].value = next[name];
 		return true;
 	}
 

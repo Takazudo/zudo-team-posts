@@ -153,7 +153,7 @@ try {
 	const draftRow = (post, member = null) =>
 		db
 			.prepare(
-				"SELECT revision,base,title,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
+				"SELECT revision,base,title,topic,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
 			)
 			.bind(post, member)
 			.first();
@@ -661,6 +661,22 @@ try {
 	await synced(page);
 	assert.equal((await draftRow(id)).title, "Page title");
 	await tab.close();
+
+	// Phone keyboards add a blank after a word they suggest. It is no part of a topic or title.
+	const topicField = page.locator("#topic");
+	await topicField.fill("Design ");
+	await synced(page);
+	assert.equal((await draftRow(id)).topic, "Design");
+	await topicField.press("End");
+	await page.keyboard.type("Review ");
+	await synced(page);
+	assert.equal((await draftRow(id)).topic, "Design Review");
+	assert.equal(await topicField.inputValue(), "Design Review ");
+	await page.fill("#title", " \u3000");
+	await synced(page);
+	assert.equal((await draftRow(id)).title, "");
+	await page.fill("#title", "Page title");
+	await synced(page);
 
 	// A version recorded elsewhere while the draft has edits is combined with it by a save.
 	await post(mf, { action: "invite", email: "peer@example.test" }, admin);
