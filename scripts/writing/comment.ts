@@ -52,7 +52,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		"team-posts:" + location.origin + ":" + member + ":comment:" + post;
 	const attributes = {
 		"aria-label": "Write a comment",
-		"aria-describedby": "comment-help",
+		"aria-describedby": "commentHelp",
 		"aria-multiline": "true",
 	};
 

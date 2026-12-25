@@ -433,9 +433,9 @@ export async function historyView(
 					<input type="hidden" name="at" value={selected.ref} />
 					{rows && <input type="hidden" name="layout" value="rows" />}
 					<input type="hidden" name="mode" value="changes" />
-					<label for="history-compare">Compare with</label>
+					<label for="historyCompare">Compare with</label>
 					<span class="selectwrap">
-						<select id="history-compare" name="with">
+						<select id="historyCompare" name="with">
 							{options.map((p) => (
 								<option value={p.ref} selected={p === pair}>
 									{p.version === published
@@ -453,7 +453,7 @@ export async function historyView(
 						Compare
 					</button>
 				</form>
-				<div id="delta">
+				<div>
 					<div class="legend">
 						<b>{older.label}</b>
 						<Icon name="chevron-right" />
@@ -603,7 +603,7 @@ export async function historyView(
 				</a>
 			)}
 			<div
-				id="histbody"
+				id="historyBody"
 				data-outlet="version"
 				data-query="at with mode compare"
 			>
@@ -630,7 +630,7 @@ export async function historyView(
 		<>
 			<div class="time-head">
 				<div class="between">
-					<h2 id="timeline-title">Post history</h2>
+					<h2 id="historyTitle">Post history</h2>
 					<div class="history-tools">
 						<a
 							class="plain"
@@ -655,7 +655,7 @@ export async function historyView(
 			</div>
 			<ol
 				class="rail-scroll"
-				aria-labelledby="timeline-title"
+				aria-labelledby="historyTitle"
 				data-outlet="timeline"
 				data-query="comment"
 			>
@@ -766,7 +766,7 @@ export async function historyView(
 											<Glyph name="pencil" />
 										</a>
 									))}
-								{rows && open && <div id="inline">{pane}</div>}
+								{rows && open && <div id="historyInline">{pane}</div>}
 							</li>
 						</>
 					);
@@ -807,7 +807,7 @@ export async function historyView(
 					{pane}
 				</section>
 			)}
-			<section id="timeline" aria-labelledby="timeline-title">
+			<section id="historyTimeline" aria-labelledby="historyTitle">
 				{rows && (
 					<div class="listback">
 						{back}

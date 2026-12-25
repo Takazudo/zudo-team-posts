@@ -327,7 +327,7 @@ test("a long discussion shows its newest comments and leads to the older ones", 
 			last: numbers.at(-1),
 			inOrder: numbers.every((n, i) => !i || n === numbers[i - 1] + 1),
 			counts: [...html.matchAll(/data-comment-count="">(\d+)</g)].map((m) => m[1]),
-			links: [...html.matchAll(/href="([^"]*)#comments">\s*(Older|Newer) comments/g)].map(
+			links: [...html.matchAll(/href="([^"]*)#postComments">\s*(Older|Newer) comments/g)].map(
 				(m) => m[2] + " " + m[1].replaceAll("&amp;", "&").slice(path.length),
 			),
 			composer: html.includes("data-comment-form"),
@@ -441,7 +441,7 @@ test("a comment is deleted by its author or an administrator, and nobody else", 
 		const answer = await remove(rens, cookies.ren, headers);
 		assert.equal(answer.status, headers === json ? 204 : 303);
 		if (headers !== json)
-			assert.equal(answer.headers.get("location"), path + "#comments");
+			assert.equal(answer.headers.get("location"), path + "#postComments");
 	}
 	assert.deepEqual(await left(), [second, minas, kits]);
 	assert.equal(await notices(rens), 0);
@@ -480,7 +480,7 @@ test("a comment is deleted by its author or an administrator, and nobody else", 
 	const older = "&comments=2";
 	assert.match(await (await get(path + older, cookies.mina)).text(), /Mina’s own/);
 	const answer = await remove(minas, cookies.mina, {}, older);
-	assert.equal(answer.headers.get("location"), path + older + "#comments");
+	assert.equal(answer.headers.get("location"), path + older + "#postComments");
 	const page = await (await get(path + older, cookies.mina)).text();
 	assert.match(page, /<p>Later 500<\/p>/);
 	assert.match(page, /data-comment-form/);

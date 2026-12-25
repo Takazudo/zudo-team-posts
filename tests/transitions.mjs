@@ -140,7 +140,7 @@ async function inPlace(role) {
 	);
 	assert.equal(await page.evaluate(() => scrollY), 0);
 	if (role === "member") {
-		const editor = page.locator("#answer .cm-editor");
+		const editor = page.locator("#newComment .cm-editor");
 		await editor.waitFor();
 		assert.equal(await editor.count(), 1);
 		assert.equal(
@@ -148,10 +148,10 @@ async function inPlace(role) {
 			"flex",
 			"The editor's own styles apply after a swap from the feed",
 		);
-		await page.locator("#answer .cm-content").click();
+		await page.locator("#newComment .cm-content").click();
 		await page.keyboard.insertText("After a swap");
 		assert.equal(
-			await page.locator("#answer textarea").inputValue(),
+			await page.locator("#newComment textarea").inputValue(),
 			"After a swap",
 		);
 		await page.keyboard.press("Control+a");
@@ -388,7 +388,7 @@ async function released() {
 		},
 	);
 	await title(page, "member", posts.harbour).click();
-	await page.locator("#answer .cm-editor").waitFor();
+	await page.locator("#newComment .cm-editor").waitFor();
 	assert.equal(await page.evaluate(() => !!window.trace), false);
 	assert.deepEqual(errors, []);
 	await context.close();
@@ -728,7 +728,7 @@ async function views(role) {
 	if (role === "admin") {
 		await saveMore(posts.harbour, 4);
 		await visit(paths.history);
-		const timeline = page.locator("#timeline");
+		const timeline = page.locator("#historyTimeline");
 		assert.equal(await parts(timeline.locator(".chosen .add-comment")), "timeline");
 		assert.equal(
 			await page.evaluate(() => document.activeElement.getAttribute("name")),
@@ -1043,14 +1043,14 @@ async function targets() {
 	await mark(page);
 	await page
 		.locator(
-			`.posts a.reaction[href="/?view=post&id=${posts.harbour}#comments"]`,
+			`.posts a.reaction[href="/?view=post&id=${posts.harbour}#postComments"]`,
 		)
 		.first()
 		.click();
 	await swapped(page, 1);
-	assert.match(page.url(), /#comments$/);
+	assert.match(page.url(), /#postComments$/);
 	await page.waitForFunction(() => {
-		const { top } = document.querySelector("#comments").getBoundingClientRect();
+		const { top } = document.querySelector("#postComments").getBoundingClientRect();
 		return top >= 0 && top < innerHeight;
 	});
 	assert.equal(await kept(page), "true,true,true");

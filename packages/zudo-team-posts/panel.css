@@ -4570,25 +4570,25 @@ html[data-zfb-transition] [data-arriving="2"] {
 	grid-row: 1;
 }
 #historyPane,
-#timeline {
+#historyTimeline {
 	grid-row: 2;
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
 }
-#timeline {
+#historyTimeline {
 	border-left: 1px solid var(--rule);
 	overflow: hidden;
 	background: var(--sheet);
 }
-#histbody,
+#historyBody,
 #historyScreen .rail-scroll {
 	overflow: auto;
 	overscroll-behavior: contain;
 	scrollbar-width: thin;
 	scrollbar-color: var(--edge) transparent;
 }
-#histbody {
+#historyBody {
 	flex: 1;
 }
 #historyScreen a {
@@ -5022,7 +5022,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	display: block;
 	overflow: auto;
 }
-#historyScreen.rows #timeline {
+#historyScreen.rows #historyTimeline {
 	margin: auto;
 	border: 0;
 	max-width: 930px;
@@ -5053,7 +5053,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	color: var(--sub);
 	padding: 3px 9px;
 }
-#historyScreen.rows #inline {
+#historyScreen.rows #historyInline {
 	border: 1px solid var(--line);
 	margin: 12px 0 16px 48px;
 	overflow: hidden;
@@ -5065,7 +5065,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	min-height: 58px;
 	justify-items: start;
 }
-#historyScreen.rows #histbody {
+#historyScreen.rows #historyBody {
 	max-height: 65dvh;
 }
 #historyScreen.rows .proof-page {
@@ -5282,7 +5282,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	#historyScreen {
 		grid-template-columns: 1fr;
 	}
-	#historyScreen:not(.rows):not(.is-list) #timeline,
+	#historyScreen:not(.rows):not(.is-list) #historyTimeline,
 	#historyScreen.is-list:not(.rows) #historyPane {
 		display: none;
 	}
@@ -5310,7 +5310,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 		color: var(--key);
 		gap: 4px;
 	}
-	#historyScreen #timeline {
+	#historyScreen #historyTimeline {
 		border-left: 0;
 	}
 	#historyScreen .time-head {
@@ -5328,7 +5328,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	#historyScreen .event-type {
 		display: none;
 	}
-	#historyScreen.rows #timeline {
+	#historyScreen.rows #historyTimeline {
 		padding: 10px;
 	}
 	#historyScreen.rows .listback,
@@ -5338,7 +5338,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	#historyScreen.rows .rail-scroll {
 		padding: 0;
 	}
-	#historyScreen.rows #inline {
+	#historyScreen.rows #historyInline {
 		position: relative;
 		z-index: 2;
 		margin-left: 8px;
@@ -5477,7 +5477,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	width: 14px;
 }
 .tp .message,
-.tp #answer {
+.tp #newComment {
 	display: flex;
 	align-items: start;
 	gap: 14px;
@@ -5498,7 +5498,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	min-width: 0;
 }
 .tp .message .portrait,
-.tp #answer .portrait {
+.tp #newComment .portrait {
 	width: 35px;
 	height: 35px;
 	flex: none;
@@ -5544,7 +5544,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	color: var(--sub);
 	padding: 18px 0;
 }
-.tp #answer {
+.tp #newComment {
 	border: 0;
 	padding-top: 24px;
 }
@@ -5945,14 +5945,14 @@ html[data-zfb-transition] [data-arriving="2"] {
 	.tp .comments small {
 		font-size: 12px;
 	}
-	.tp #comment-help {
+	.tp #commentHelp {
 		display: none;
 	}
 	.tp .composer .between {
 		justify-content: flex-end;
 	}
 	.tp .message,
-	.tp #answer {
+	.tp #newComment {
 		gap: 11px;
 	}
 	.tp .comment-body {
@@ -7651,7 +7651,7 @@ html.searching {
 	.tp > :is(header, .skip, .rail, button, footer),
 	.tp main > :is(button, aside, details),
 	.tp .reading > :is(.article-tools, details),
-	.tp #answer,
+	.tp #newComment,
 	.tp .code-block button {
 		display: none;
 	}
