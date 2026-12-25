@@ -563,7 +563,8 @@ function writer(root: HTMLElement, viewer: string) {
 			return false;
 		}
 		if (!apply(result.merged)) return false;
-		autosave.adopt(remote.revision, remote.fields, remote.head);
+		// Backups go on during the wait above, so `remote` can be older than the last one.
+		autosave.adopt(autosave.revision, autosave.acked, remote.head);
 		changed();
 		return true;
 	}
@@ -644,8 +645,10 @@ function writer(root: HTMLElement, viewer: string) {
 					autosave.resume();
 					return;
 				}
-				autosave.adopt(state.revision, state.fields, rebaseTo);
-				if (rebaseTo === null) autosave.base = state.base;
+				if (rebaseTo === null) {
+					autosave.adopt(state.revision, state.fields);
+					autosave.base = state.base;
+				} else autosave.adopt(autosave.revision, autosave.acked, rebaseTo);
 				autosave.resume();
 				notify("Combined with the newer version.");
 				if (next) void save(next.name, next.note);

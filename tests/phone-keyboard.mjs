@@ -2,6 +2,7 @@
 // or the text of another device often comes while a word is open, and the word must stay as typed.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { agentArticles } from "../packages/zudo-team-posts/dist/server.js";
 import { worker } from "../scripts/local.mjs";
 import { people, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { quickSignIn } from "../scripts/fixtures/quick-signin.mjs";
@@ -156,6 +157,50 @@ try {
 	await laptop.reload();
 	await laptop.waitForSelector("#mount .cm-content");
 	assert.equal(await text(laptop), both);
+
+	// An app saved a newer version since the last visit. The editor fetches the older one to
+	// compare, and what is typed and backed up until then is no edit of somebody else.
+	const db = await mf.getD1Database("DB");
+	const app = agentArticles(await mf.getBindings(), async () => ({
+		member: await db.prepare("SELECT id FROM user WHERE email=?1").bind(people.member.email).first("id"),
+		client: "notes",
+		scopes: ["draft"],
+		expiresAt: Date.now() + 60000,
+	}));
+	const { id } = await app.save(
+		{ title: "From an app", body: "Top\n\nEnd", agentName: "Notebook" },
+		{ key: "first", expected: 0, publish: false },
+	);
+	await phone.goto(origin + "/?view=write&id=" + id);
+	await phone.tap("#mount .cm-content");
+	await phone.keyboard.press(docEnd);
+	await finish(" and");
+	await state(phone, "synced");
+	await app.save(
+		{ title: "From an app", body: "New top\n\nEnd" },
+		{ id, key: "second", expected: 1, publish: false },
+	);
+	let compares;
+	await phone.route(/action=version/, async (route) => {
+		await new Promise((resolve) => (compares = resolve));
+		await route.continue();
+	});
+	await phone.reload();
+	while (!compares) await phone.waitForTimeout(20);
+	await phone.tap("#mount .cm-content");
+	await phone.keyboard.press(docEnd);
+	const backup = phone.waitForResponse(/action=sync/);
+	await spell("m", "mo", "mor", "more");
+	compares();
+	assert.equal((await backup).status(), 200);
+	await state(phone, "synced");
+	assert.equal(await text(phone), "Top\n\nEnd and more");
+	await finish("more");
+	await phone.waitForFunction(() => document.querySelector("#mount .cm-line").textContent === "New top");
+	await state(phone, "synced");
+	assert.equal(await text(phone), "New top\n\nEnd and more ");
+	assert.equal(await db.prepare("SELECT base FROM tp_drafts WHERE post=?1").bind(id).first("base"), 2);
+	assert.equal(await phone.locator("dialog[open]").count(), 0);
 
 	assert.deepEqual(errors, []);
 	console.log("Passed the editor with the keyboard of an Android phone.");
