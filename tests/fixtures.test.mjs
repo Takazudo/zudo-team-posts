@@ -335,7 +335,10 @@ test("outbound requests fail closed unless a test supplies a simulated provider"
 			},
 		},
 	);
-	assert.equal(callback.headers.get("location"), "/account?google=failed");
+	assert.equal(
+		callback.headers.get("location"),
+		"/account?google=failed&back=%2F",
+	);
 	assert.ok(
 		mf.blocked.includes("oauth2.googleapis.com"),
 		JSON.stringify(mf.blocked),
@@ -371,7 +374,7 @@ test("dev-server Google simulation connects, then signs in, through the helper",
 	);
 	assert.equal(
 		(await via("/google/as/admin")).headers.get("location"),
-		"/account?google=failed",
+		"/account?google=failed&back=%2F",
 	);
 	assert.equal(
 		(await via("/google/connect/admin", admin)).headers.get("location"),

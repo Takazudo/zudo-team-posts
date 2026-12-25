@@ -118,6 +118,11 @@ test("every member page and refusal has the same frame and only allowed scripts"
 		await db.prepare("SELECT id FROM tp_connections").first(),
 		null,
 	);
+	const account = await (
+		await get("/account?already=1&back=%2F%3Fview%3Ddrafts", member)
+	).text();
+	assert.doesNotMatch(account, /class="rail"/);
+	assert.match(account, /You are already signed in as .*href="\/\?view=drafts"/);
 	await db.prepare("ALTER TABLE tp_away RENAME TO tp_collections").run();
 	// Consent and sign-in stand alone.
 	assert.doesNotMatch(await (await get("/account", "")).text(), /class="rail"/);
