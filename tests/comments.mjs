@@ -613,15 +613,25 @@ try {
 	const posting = await (await context(ren)).newPage();
 	const empty = (page) =>
 		page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.includes(":comment:")));
-	await posting.goto(article);
+	// What somebody types before the script has come stays, and typing goes on in its editor.
+	const { promise: comes, resolve: come } = Promise.withResolvers();
+	await posting.route("**/*asset=comment*", async (route) => {
+		await comes;
+		await route.continue();
+	});
+	await posting.goto(article, { waitUntil: "commit" });
+	await posting.locator("#newComment textarea").click();
+	await posting.keyboard.type("He");
+	come();
+	await editor(posting).waitFor();
+	await posting.keyboard.type("ld");
+	assert.equal(await text(posting), "Held");
 	let release;
 	const held = new Promise((resolve) => (release = resolve));
 	await posting.route(posts, async (route) => {
 		if (route.request().method() === "POST") await held;
 		await route.continue();
 	});
-	await editor(posting).click();
-	await posting.keyboard.insertText("Held");
 	await posting.getByRole("button", { name: "Post comment" }).click();
 	await asks(posting.getByRole("banner").getByRole("link", { name: "New post" }), "Held");
 	const next = async () => {
