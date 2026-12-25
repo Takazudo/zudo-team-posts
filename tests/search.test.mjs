@@ -6,6 +6,7 @@ import {
 	memberArticles,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { searchWords } from "../packages/zudo-team-posts/dist/query.js";
+import { plainText } from "../packages/zudo-team-posts/dist/inbox.js";
 import { excerpt } from "../packages/zudo-team-posts/dist/search.js";
 
 test("queries split into words on any white space", () => {
@@ -40,6 +41,18 @@ test("quotes from long articles stay quick and start at a match in the text", ()
 	])
 		quote(body, "a");
 	assert.ok(performance.now() - start < 500);
+});
+
+test("short texts from a post or comment leave out the notation, and nothing else", () => {
+	for (const [text, words] of [
+		["## Friday\n\n- **one** [two](https://example.test)\n> *three* ~~four~~", "Friday one two three four"],
+		["***both*** and **a *nested* word**", "both and a nested word"],
+		["3 * 4 = 12 and `SELECT * FROM t`", "3 * 4 = 12 and SELECT * FROM t"],
+		[":::note[Hint]\nPrint twice\n:::", "Print twice"],
+		["| Ink | Price |\n| --- | ---: |\n| Green | 12 |", "Ink Price Green 12"],
+		["```js\nconst a = 1;\n```\n<Info title=\"x\">\nText\n</Info>", "const a = 1; Text"],
+	])
+		assert.equal(plainText(text), words);
 });
 
 test("the search panel finds published posts by every word, for members and guests", async (t) => {

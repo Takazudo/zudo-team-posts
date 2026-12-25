@@ -95,7 +95,7 @@ async function details(env: Bindings, member: string, items: Notice[]) {
 	const rows = await env.DB.prepare(
 		`SELECT n.id,p.published IS NOT NULL live,
  CASE n.kind
-  WHEN 'comment' THEN (SELECT substr(c.body,1,240) FROM tp_comments c WHERE c.id=n.subject AND p.published IS NOT NULL)
+  WHEN 'comment' THEN (SELECT substr(c.body,1,1000) FROM tp_comments c WHERE c.id=n.subject AND p.published IS NOT NULL)
   WHEN 'checkpoint' THEN (SELECT k.name FROM tp_checkpoints k JOIN tp_versions v ON v.seq=k.revision WHERE k.revision=CAST(n.subject AS INTEGER) AND v.post=n.post)
  END excerpt,
  CASE WHEN n.kind='checkpoint' THEN (SELECT v.version FROM tp_versions v WHERE v.seq=CAST(n.subject AS INTEGER) AND v.post=n.post) END version,
@@ -110,18 +110,23 @@ async function details(env: Bindings, member: string, items: Notice[]) {
 	for (const row of rows.results) map.set(row.id, row);
 	return map;
 }
-/** Text on one line, without headings, links and code marks. */
-export const flatten = (text: string) =>
+/** The words of a piece of Markdown on one line, without its notation. */
+export const plainText = (text: string) =>
 	text
-		.replace(/^#{1,6}\s+/gm, "")
+		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|-]+)$/gm, "")
+		.replace(/<\/?[A-Z][^>]*>/g, " ")
+		.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/`+/g, "")
-		.replace(/\s+/g, " ")
+		.replace(/[\s|]+/g, " ")
+		.replace(/(\*\*|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+		.replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
 		.trim();
-const brief = (text: string, size = 98) => {
-	const flat = flatten(text);
-	return flat.length > size ? flat.slice(0, size - 1).trimEnd() + "…" : flat;
-};
+const brief = (text: string, size = 98) =>
+	text.length > size
+		? // A cut can fall inside a surrogate pair.
+			text.slice(0, size - 1).replace(/[\ud800-\udbff]$/, "").trimEnd() + "…"
+		: text;
 
 /** Where a notification leads, if the member may still follow it. */
 function target(n: Notice, detail: Detail | undefined) {
@@ -215,9 +220,9 @@ function InboxPanel({
 					const excerpt =
 						n.kind === "withdraw" || (n.kind !== "checkpoint" && !detail?.live)
 							? "Post is now a draft"
-							: detail?.excerpt
-								? brief(detail.excerpt)
-								: "";
+							: n.kind === "comment"
+								? brief(plainText(detail?.excerpt ?? ""))
+								: brief(detail?.excerpt ?? "");
 					return (
 						<div class={"noti" + (n.seen ? "" : " unread")} data-notice={n.id}>
 							<Portrait

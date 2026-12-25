@@ -2,7 +2,7 @@
 // server-rendered results it loads.
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { Icon } from "./icons.js";
-import { flatten } from "./inbox.js";
+import { plainText } from "./inbox.js";
 import { fold, searchWords, type Topics } from "./query.js";
 import type { Times } from "./time.js";
 import { paths, searchHash } from "./writerbundle.js";
@@ -55,17 +55,6 @@ function Marked({ text, words }: { text: string; words: string[] }) {
 }
 
 const around = 1000;
-/** Drops the notation of a piece of an article's body. */
-const plainText = (body: string) =>
-	flatten(
-		body
-			.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|-]+)$/gm, "")
-			.replace(/<\/?[A-Z][^>]*>/g, " ")
-			.replace(/^[ \t]*(?:>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
-			.replace(/\*+|~~/g, "")
-			.replace(/\|/g, " "),
-	);
-
 /** Body text around the first match, when title and summary show none. */
 export function excerpt(post: Found, words: string[]) {
 	if (
