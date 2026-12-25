@@ -575,6 +575,25 @@ try {
 		(await versions.all()).results.slice(2).map((v) => v.body.match(/Once.*/)?.[0]),
 		["Once.", "Once. Twice."],
 	);
+
+	// A comment that is being typed comes first too. The Save button of the bar takes it.
+	await steps.unrouteAll();
+	await steps.click("#mount .cm-content");
+	await steps.keyboard.insertText("A picture: ");
+	arrive = await late([as("typed.png", png())]);
+	await steps.keyboard.press("ControlOrMeta+s");
+	await steps.click("#more");
+	await steps.click('#more-menu [data-command="comment"]');
+	await steps.keyboard.type("What it ");
+	arrive();
+	await steps.getByRole("img", { name: "typed.png" }).first().waitFor();
+	await steps.waitForTimeout(500);
+	assert.equal((await versions.all()).results.length, 4);
+	await steps.keyboard.type("shows");
+	// It is shown as busy, which Playwright takes for disabled.
+	await steps.click("#save", { force: true });
+	await saved(5).waitFor();
+	assert.equal((await versions.all()).results[4].name, "What it shows");
 	await steps.context().close();
 
 	// Whoever writes on in the same place, or adds the next picture there, loses none.

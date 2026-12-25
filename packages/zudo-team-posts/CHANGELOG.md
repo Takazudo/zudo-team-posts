@@ -33,6 +33,7 @@
 - A comment on a saved version isn't lost when it can't be sent. The message stays with "Try again", and if your session had ended, the comment is added when you have signed in again.
 - Somebody who pressed Save, Publish or "Post comment" and closed the page a moment later cut it off without a word. The text was kept, but nothing was saved, published or posted. Now the browser asks before the page is left, and what was already sent is finished even when the page is closed.
 - "Save" is no longer ignored when you press it again during a save or an update, or press Ctrl+S while an input method still converts a word. It saves what you typed meanwhile, or after the word. "Try again" after a failed update did nothing when you had typed more. Now it says that you have to save first.
+- A comment that you type for a version is no longer lost when you press "Save" in the bar instead of Enter, or when a Save that waited for a picture goes through in the meantime.
 - "Co-editors" opens on a new post as soon as something is written, and while a picture is uploaded. Until the first backup, up to ten seconds after typing, it said "Write something first."
 - Somebody who posted a comment and went on to another page at once found it in the box again, as unsent. Posting it again made a second one.
 - Every post that opened in the same tab left a copy of the comment editor in the browser's memory. After 80 posts that was 60 MB.
