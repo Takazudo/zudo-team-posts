@@ -214,6 +214,116 @@ const tests = {
 		await db.prepare("DELETE FROM tp_assets WHERE id LIKE 'many-%'").run();
 	},
 
+	async "the header covers neither the focus nor what a link leads to"() {
+		const db = await mf.getD1Database("DB");
+		const comment = await db
+			.prepare("SELECT id FROM tp_comments WHERE post=? ORDER BY recorded LIMIT 1")
+			.bind(fixture.posts.harbour)
+			.first();
+		for (const width of [1280, 390]) {
+			const page = await open("member", paths.feed, {
+				viewport: { width, height: 500 },
+			});
+			const covered = (selector) =>
+				page.evaluate((selector) => {
+					const node = document.querySelector(selector);
+					const bar = document.querySelector(".tp > header");
+					return (
+						!bar.contains(node) &&
+						node.getBoundingClientRect().top < bar.getBoundingClientRect().bottom
+					);
+				}, selector);
+			await footer(page).getByRole("link").last().focus();
+			let stops = 0;
+			while (!(await page.locator(".tp > header :focus").count())) {
+				await page.keyboard.press("Shift+Tab");
+				assert.equal(await covered(":focus"), false, `stop ${stops++} at ${width}`);
+			}
+			assert.ok(stops > 20);
+			const address = paths.article + "#comment-" + comment.id;
+			await page.goto(origin + address);
+			await page.locator(".message:target").waitFor();
+			assert.equal(await covered(".message:target"), false, `loaded at ${width}`);
+			// The same link inside the app, as from a notification.
+			await page.goto(origin + paths.notifications);
+			await page.evaluate((href) => {
+				const link = document.createElement("a");
+				link.href = href;
+				document.querySelector("main").append(link);
+				link.click();
+			}, address);
+			await page.locator(".message:target").waitFor();
+			await page.waitForFunction(() => scrollY > 0);
+			assert.equal(await covered(".message:target"), false, `followed at ${width}`);
+		}
+	},
+
+	async "a printed post has no header over its text"() {
+		const page = await open("member", paths.notation);
+		await page.evaluate(() => {
+			document.documentElement.dataset.colorMode = "dark";
+		});
+		await page.emulateMedia({ media: "print" });
+		assert.equal(await page.locator(".tp > header").isVisible(), false);
+		assert.equal(await page.locator(".tp > .rail").isVisible(), false);
+		assert.equal(await page.locator(".article-body").isVisible(), true);
+		assert.equal(
+			await page.evaluate(
+				() => getComputedStyle(document.documentElement).colorScheme,
+			),
+			"light",
+		);
+		// Long lines of code wrap, because paper doesn't scroll sideways.
+		assert.deepEqual(
+			await page.locator(".code-block pre").evaluateAll((blocks) =>
+				blocks.filter((pre) => pre.scrollWidth > pre.clientWidth).length,
+			),
+			0,
+		);
+	},
+
+	async "fields are large enough that iPhones don't zoom into them"() {
+		for (const [who, path] of [
+			["member", paths.feed],
+			["member", paths.editor],
+			["member", paths.article],
+			["member", paths.history],
+			["member", paths.assets],
+			["member", paths.searchForm],
+			["admin", paths.account],
+			["admin", paths.invitations],
+			["admin", paths.settings],
+			["admin", paths.slack],
+			["admin", paths.team],
+			["guest", "/account"],
+		]) {
+			const page = await open(who, path, {
+				viewport: { width: 390, height: 800 },
+			});
+			// Only Safari on phones and tablets applies these rules, so do it here.
+			const small = await page.evaluate(() => {
+				let rules = 0;
+				for (const sheet of document.styleSheets)
+					for (const rule of Array.from(sheet.cssRules))
+						if (rule.conditionText?.includes("-webkit-touch-callout"))
+							for (const { cssText } of rule.cssRules) {
+								sheet.insertRule(cssText, sheet.cssRules.length);
+								rules++;
+							}
+				if (!rules) return ["no rule"];
+				return Array.from(
+					document.querySelectorAll(
+						"input:not([type=hidden],[type=checkbox],[type=radio],[type=file]), select, textarea, .cm-content",
+					),
+				)
+					.filter((node) => Number.parseFloat(getComputedStyle(node).fontSize) < 16)
+					.map((node) => node.name || node.id || node.className);
+			});
+			assert.deepEqual(small, [], `${who} ${path}`);
+			await page.context().close();
+		}
+	},
+
 	async "a guest's way to sign in follows the page"() {
 		const page = await open("guest", "/public");
 		await page.evaluate(() => {
@@ -514,6 +624,27 @@ const tests = {
 		await complete();
 		await page.waitForTimeout(200);
 		assert.ok((await page.evaluate(() => scrollY)) < 100);
+	},
+
+	async "Back returns to the end of a post"() {
+		const page = await open("member", paths.article);
+		// The editor takes the place of a plain field when the scripts have started.
+		const editor = page.locator("#answer .cm-content");
+		await editor.waitFor();
+		await page.keyboard.press("End");
+		const end = () =>
+			page.waitForFunction(
+				() =>
+					scrollY > 0 &&
+					scrollY === history.state?.scrollY &&
+					scrollY + innerHeight === document.documentElement.scrollHeight,
+			);
+		await end();
+		await footer(page).getByRole("link", { name: "Starred" }).click();
+		await page.getByRole("heading", { level: 1, name: /^Starred/ }).waitFor();
+		await page.goBack();
+		await editor.waitFor();
+		await end();
 	},
 
 	async "the count covers more than one page and follows the stars"() {

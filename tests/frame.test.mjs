@@ -77,6 +77,15 @@ test("every member page and refusal has the same frame and only allowed scripts"
 			);
 		}
 	}
+	// A form about something that has just gone answers in the frame as well.
+	const gone = await mf.dispatchFetch(origin + "/?view=feed", {
+		method: "POST",
+		headers: { cookie: member, origin, accept: "text/html" },
+		body: new URLSearchParams({ action: "star", id: "missing" }),
+		redirect: "manual",
+	});
+	assert.equal(gone.status, 404);
+	assert.match(await gone.text(), /class="rail"[\s\S]*Not available/);
 	// Access can be reviewed and revoked even when the frame has no data.
 	const db = await mf.getD1Database("DB");
 	const { id } = await db
