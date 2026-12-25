@@ -798,11 +798,13 @@ export function memberLifecycle(
 		// A second click finds the comment gone.
 		if (await sql("SELECT 1 FROM tp_comments WHERE id=?", id).first()) deny();
 	}
+	const visible = `FROM tp_inbox n JOIN tp_posts p ON p.id=n.post
+ WHERE n.member=?1 AND EXISTS(${active}) AND (${editor} OR (n.kind='comment' AND p.published IS NOT NULL))`;
+	const unreadCount = (member: string) =>
+		sql(`SELECT count(*) unread ${visible} AND n.seen IS NULL`, member);
 	async function notices(unread = false, cursor = "") {
 		const member = await me();
 		check(!cursor || /^[1-9]\d{0,15}$/.test(cursor), "Invalid cursor");
-		const visible = `FROM tp_inbox n JOIN tp_posts p ON p.id=n.post
- WHERE n.member=?1 AND EXISTS(${active}) AND (${editor} OR (n.kind='comment' AND p.published IS NOT NULL))`;
 		const [rows, total] = await db.batch([
 			sql(
 				`SELECT n.id,n.kind,n.post,coalesce((SELECT title FROM tp_versions v WHERE v.post=p.id AND v.version=coalesce(p.published,p.head)),'') title,
@@ -811,7 +813,7 @@ export function memberLifecycle(
 				member,
 				cursor ? Number(cursor) : Number.MAX_SAFE_INTEGER,
 			),
-			sql(`SELECT count(*) unread ${visible} AND n.seen IS NULL`, member),
+			unreadCount(member),
 		]);
 		const items = (rows.results as Notice[]).slice(0, 30);
 		return {
@@ -821,7 +823,8 @@ export function memberLifecycle(
 		};
 	}
 	async function unread() {
-		return (await notices(true)).unread;
+		const row = await unreadCount(await me()).first<{ unread: number }>();
+		return row?.unread ?? 0;
 	}
 	async function markRead(ids: number[] | "all") {
 		const member = await me(true);

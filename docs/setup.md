@@ -309,6 +309,12 @@ Afterwards History reads those texts from Git, which takes a moment longer. When
 
 **To bring the texts back**, run `INSERT OR IGNORE INTO tp_text_return VALUES(1)`. The app copies them from Git after its responses, or in `scheduledGitDelivery`. It is done when `SELECT count(*) FROM tp_versions WHERE in_git=1` answers 0. No text can be removed until you run `DELETE FROM tp_text_return`.
 
+### Upgrade from 0.20
+
+Apply migration 0020 (combined up/down SHA-256 `241904947fac288379be5d6cb89c6058adc76f8b1ee426a3613e2a45045dad85`) and deploy the app. The migration only adds indexes, so the site works in between, and the earlier app works with them too.
+
+Pages and autosaves then read far fewer rows. This matters most on Cloudflare's free plan: once the [daily limit of D1](https://developers.cloudflare.com/d1/platform/pricing/) is used up, the site doesn't work until midnight UTC.
+
 ### Upgrade from 0.19
 
 Apply migration 0019 (combined up/down SHA-256 `13eb78352ab1f8e329e6c2cdfa6ac228136d366d2a09253b7054e7e79c7715b3`) and deploy the app right after it. In between, deleting an account or the whole team fails without deleting anything. The migration removes the unused queue of the optional Git copies, and prepares the commands above. It deletes no autosave and no text.

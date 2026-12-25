@@ -498,7 +498,7 @@ test("migration 0018 gives a shared draft to its last editor, and back", async (
 		readFileSync(`packages/zudo-team-posts/migrations/${step}.down.sql`, "utf8")
 			.split("\n-- next\n")
 			.map((sql) => s.db.prepare(sql));
-	const down = () => [...steps("0019"), ...steps("0018")];
+	const down = () => [...steps("0020"), ...steps("0019"), ...steps("0018")];
 	await s.db.batch([
 		...down(),
 		s.db.prepare("DELETE FROM tp_migrations WHERE id>='0018'"),

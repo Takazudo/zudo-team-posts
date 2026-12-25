@@ -469,6 +469,23 @@ test("copying starts after the response: after a write, in History and in Team s
 	await complete(s, id, ["After"]);
 });
 
+test("a Save of a post from before Git was needed copies all its versions after the response", async (t) => {
+	const s = await setup(t);
+	const id = await s.save(undefined, "One", "One");
+	await s.commit(id, "Two", "Two");
+	assert.equal((await s.state(id)).copied, 0);
+	const waits = [];
+	afterGitWrites(
+		new Request(s.url, { method: "POST" }),
+		new Response(null),
+		s.env,
+		{ waitUntil: (work) => waits.push(work) },
+		{ fetch: s.git },
+	);
+	await Promise.all(waits);
+	await complete(s, id, ["One", "Two"]);
+});
+
 test("the repositories of a deleted account's posts are deleted, also when a push is under way", async (t) => {
 	const s = await setup(t);
 	const done = await s.save(undefined, "Copied", "Copied", s.coeditor);
@@ -535,7 +552,7 @@ test("migration 0017 on a site with optional copies, and back", async (t) => {
 	await complete(s, "never");
 	assert.equal(await repositoryPresence(s.env.ARTIFACTS, copied), "absent");
 
-	for (const step of ["0019", "0018", "0017"]) {
+	for (const step of ["0020", "0019", "0018", "0017"]) {
 		const down = readFileSync(`packages/zudo-team-posts/migrations/${step}.down.sql`, "utf8");
 		await s.db.batch([
 			...down.split("\n-- next\n").map((sql) => s.db.prepare(sql)),

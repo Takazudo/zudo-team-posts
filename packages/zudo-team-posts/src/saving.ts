@@ -380,8 +380,8 @@ class Saver {
  FROM tp_pending n JOIN tp_versions v ON v.post=n.post AND v.version=n.version WHERE n.operation=?1 AND n.name!=''`,
 				`INSERT INTO tp_requests(owner,client,request_key,digest,post,version)
  SELECT n.member,n.client,n.request_key,n.digest,n.post,n.version ${pending} AND n.kind!='import'`,
-				`DELETE FROM tp_saves WHERE EXISTS(SELECT 1 ${pending} AND n.post=tp_saves.post
- AND n.member=tp_saves.actor AND tp_saves.revision<=n.revision)`,
+				`DELETE FROM tp_saves WHERE post=(SELECT n.post ${pending}) AND actor=(SELECT n.member ${pending})
+ AND revision<=(SELECT n.revision ${pending})`,
 				"DELETE FROM tp_pending WHERE operation=?1",
 			].map((step) => this.sql(step, row.operation)),
 		);

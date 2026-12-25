@@ -19,7 +19,7 @@ import { font } from "./inter.js";
 import { paths, typographyCode } from "./writerbundle.js";
 import { memberMedia } from "./media.js";
 import { notificationSettings } from "./notificationview.js";
-import { released } from "./publication.js";
+import { credited, released } from "./publication.js";
 import { report, views } from "./report.js";
 import { publicSettings } from "./publicview.js";
 import {
@@ -939,7 +939,7 @@ export async function articlePage(
 			one || starred || alone
 				? null
 				: env.DB.prepare(`SELECT u.name,m.id,m.avatar,count(*) OVER() total,
-   (SELECT COUNT(DISTINCT p.companion) FROM tp_posts p JOIN tp_members a ON a.id=p.owner WHERE a.role!='revoked' AND p.published IS NOT NULL) agents
+   (SELECT count(*) FROM tp_companions c JOIN tp_members a ON a.id=c.owner WHERE a.role!='revoked' AND ${credited}) agents
     FROM tp_members m JOIN user u USING(id) WHERE m.role!='revoked' AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked') ORDER BY m.id=? DESC,u.name,m.id LIMIT 5`)
 							.bind(me.id, me.id)
 							.all<{
