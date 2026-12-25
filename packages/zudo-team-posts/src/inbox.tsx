@@ -402,6 +402,13 @@ export async function commentRequest(
 		body = String(form.get("body") ?? ""),
 		key = String(form.get("key") ?? "");
 	const asJson = wantsJson(request);
+	// A comment must never go out under the name of whoever signed in since.
+	if ((form.get("as") || me) !== me) {
+		const message = "Someone else is signed in now. Your comment is kept here.";
+		return asJson
+			? json({ error: "other", message }, 403)
+			: { draft: body, problem: message, status: 403 };
+	}
 	try {
 		if (!identifier.test(post)) throw new ArticleError("unavailable");
 		const result = await postComment(env, request, me, post, body, key);

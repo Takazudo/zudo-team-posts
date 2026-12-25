@@ -148,6 +148,7 @@ export function CommentSection({
 								</button>
 							</div>
 							<input type="hidden" name="id" value={post} />
+							<input type="hidden" name="as" value={me.id} />
 							<input type="hidden" name="key" value={crypto.randomUUID()} />
 						</div>
 					</form>

@@ -92,8 +92,8 @@ try {
 	page.on("request", (request) => {
 		if (request.url().includes("action=upload")) uploads.push(request);
 	});
-	const source = () =>
-		page
+	const source = (on = page) =>
+		on
 			.locator("#mount .cm-line")
 			.evaluateAll((lines) => lines.map((line) => line.textContent));
 	const notice = (expected) =>
@@ -135,8 +135,8 @@ try {
 		await page.click("#assets");
 		await page.getByLabel("Upload image").setInputFiles(file);
 	};
-	const transfer = (file) =>
-		page.evaluateHandle(
+	const transfer = (file, on = page) =>
+		on.evaluateHandle(
 			({ name, mimeType, data }) => {
 				const value = new DataTransfer();
 				const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
@@ -145,9 +145,9 @@ try {
 			},
 			{ ...file, buffer: undefined, data: file.buffer.toString("base64") },
 		);
-	const paste = async (file) => {
-		const data = await transfer(file);
-		await body.evaluate(
+	const paste = async (file, on = page) => {
+		const data = await transfer(file, on);
+		await on.locator("#mount .cm-content").evaluate(
 			(node, clipboardData) =>
 				node.dispatchEvent(
 					new ClipboardEvent("paste", {
@@ -338,6 +338,61 @@ try {
 	await notice(unreadable);
 	assert.equal(uploads.length, count + 1);
 	assert.deepEqual(await source(), text);
+
+	// Words and pictures that take turns keep their order.
+	const steps = await open("member", "/?view=write");
+	const upload = "**/?view=write&action=upload**";
+	await steps.fill("#title", "Steps");
+	await steps.click("#mount .cm-content");
+	for (const word of ["one", "two"]) {
+		await steps.keyboard.insertText("Step " + word);
+		await paste(as(word + ".png", png()), steps);
+		await steps.getByRole("img", { name: word + ".png" }).waitFor();
+	}
+	await steps.keyboard.insertText("The end");
+	assert.deepEqual(
+		(await source(steps)).map((line) => line.replace(/\(asset:.+\)/, "")),
+		["Step one", "![one.png]", "Step two", "![two.png]", "The end"],
+	);
+
+	// A picture that arrives while the title is written leaves the cursor there,
+	// and a Save that was asked for meanwhile contains it.
+	const arrives = Promise.withResolvers();
+	await steps.route(
+		upload,
+		async (route) => {
+			await arrives.promise;
+			await route.continue();
+		},
+		{ times: 1 },
+	);
+	await paste(as("late.png", png()), steps);
+	await steps.locator("#notice", { hasText: "Uploading…" }).waitFor();
+	await steps.click("#title");
+	await steps.keyboard.press("End");
+	await steps.keyboard.press("ControlOrMeta+s");
+	const busy = () => steps.locator("#save").getAttribute("aria-busy");
+	assert.equal(await busy(), "true");
+	arrives.resolve();
+	await steps.getByRole("img", { name: "late.png" }).waitFor();
+	await steps.keyboard.insertText(" of the day");
+	assert.equal(await steps.inputValue("#title"), "Steps of the day");
+	await steps
+		.locator("#messages .toast", { hasText: "Saved as version 1" })
+		.waitFor();
+	const versions = (await mf.getD1Database("DB")).prepare(
+		"SELECT version,body FROM tp_versions WHERE post=? ORDER BY version",
+	).bind(new URL(steps.url()).searchParams.get("id"));
+	assert.match((await versions.all()).results[0].body, /late\.png/);
+
+	// Without its picture, nothing is saved by itself.
+	await steps.route(upload, (route) => route.abort(), { times: 1 });
+	await paste(as("lost.png", png()), steps);
+	await steps.keyboard.press("ControlOrMeta+s");
+	await steps.locator("#notice", { hasText: "Connection interrupted" }).waitFor();
+	assert.equal(await busy(), "false");
+	assert.equal((await versions.all()).results.length, 1);
+	await steps.context().close();
 
 	// Leaving asks first while a picture is still being prepared.
 	await page.waitForSelector(

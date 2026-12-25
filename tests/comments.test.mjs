@@ -230,6 +230,24 @@ test("comment posting is member-only, idempotent and validated on the server", a
 		/role="alert"[^>]*>Keep comments to 3,000 characters or fewer/,
 	);
 
+	// A page that somebody else opened: the comment waits for its author.
+	const total = await count("SELECT count(*) n FROM tp_comments");
+	assert.match(html, new RegExp(`name="as" value="${ids.ren}"`));
+	for (const [headers, read] of [
+		[json, async (response) => (await response.json()).error],
+		[{}, async (response) => /role="alert"[^>]*>([^<]+)/.exec(await response.text())[1]],
+	]) {
+		const swapped = await send(
+			postPath,
+			{ action: "comment", id, as: ids.ren, body: "Ren’s own words", key: key() },
+			cookies.mina,
+			headers,
+		);
+		assert.equal(swapped.status, 403);
+		assert.match(await read(swapped), /^other$|^Someone else is signed in now/);
+	}
+	assert.equal(await count("SELECT count(*) n FROM tp_comments"), total);
+
 	// Plain-textarea CRLF line breaks count once against the limit.
 	const crlf = Array.from({ length: 1000 }, () => "ab").join("\r\n");
 	assert.equal(crlf.length, 3998);

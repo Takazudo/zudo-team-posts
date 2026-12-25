@@ -5675,6 +5675,12 @@ html[data-zfb-transition] [data-arriving="2"] {
 .tp .composer output[role="alert"] {
 	color: var(--red);
 }
+.tp .composer output a {
+	color: inherit;
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	white-space: nowrap;
+}
 .tp .fill {
 	display: inline-flex;
 	align-items: center;
