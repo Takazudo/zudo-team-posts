@@ -587,7 +587,7 @@ try {
 	});
 	const held = async (...names) => {
 		const from = requests.length;
-		for (const name of names) await paste(as(name, png()), quick);
+		for (const name of names) await paste([name].flat().map((one) => as(one, png())), quick);
 		while (requests.length < from + names.length) await quick.waitForTimeout(20);
 		return requests.slice(from);
 	};
@@ -635,16 +635,18 @@ try {
 	await shownIn("d.png");
 	assert.equal(await told.textContent(), "");
 	// Whoever writes on still learns that a picture is missing, also after a Save and after the next picture.
-	const [e, f] = await held("e.png", "f.png");
+	const [e, f] = await held("e.png", ["f.png", "left out.png"]);
 	e.resolve("lost");
 	const failed = "The image wasn’t added. Connection interrupted. Retry when ready.";
 	await told.filter({ hasText: failed }).waitFor();
 	await quick.keyboard.insertText("On and on");
 	f.resolve();
 	await shownIn("f.png");
+	const both = failed + " Only the first image was added. Add the others one by one.";
+	assert.equal(await told.textContent(), both);
 	await quick.keyboard.press("ControlOrMeta+s");
 	await quick.locator("#messages .toast", { hasText: "Saved as version 1" }).waitFor();
-	assert.equal(await told.textContent(), failed);
+	assert.equal(await told.textContent(), both);
 	const [again, other] = await held("e.png", "g.png");
 	again.resolve();
 	await shownIn("e.png");

@@ -40,11 +40,19 @@ test("a picture goes where it was pasted, whatever is written meanwhile", () => 
 		["both, one after the other", "one| two", ["one two three", "zero one two three"], "zero one[a] two three"],
 		["less before it", "one two|", ["one tw", "one t", "one "], "one [a]"],
 		["another last word", "one tow| three", ["one two three"], "one two[a] three"],
+		["the last word anew", "one tow|", ["one to", "one t", "one tw", "one two", "one two now"], "one two[a] now"],
+		["another word before it", "one two|", ["one tw", "one t", "one ", "one n", "one new"], "one new[a]"],
+		["no blank before it", "one |", ["one", "oneT", "oneTwo"], "one[a]Two"],
+		["the words around it", "a\nThe picture| below.", ["a\nThe p.", "a\nThe plot."], "a\n[a]The plot."],
 		["all of it anew", "one| two", ["x", "xyz"], "[a]xyz"],
+		["all lines indented", "one\ntwo|\nthree", ["  one\n  two\n  three"], "  one\n  two[a]\n  three"],
+		["a word everywhere", "a b| a\na b", ["xy b xy\nxy b"], "[a]xy b xy\nxy b"],
+		["a word in every other line", "a\nb|\na", ["xyz\nb\nxyz"], "xyz\nb[a]\nxyz"],
+		["fewer lines around it", "one\ntwo\nthr|ee\nfour", ["one\ntwelve"], "one\n[a]twelve"],
 		["nothing at all any more", "one| two", [""], "[a]"],
 		["another half of an emoji", "😀| x", ["😁 x"], "😁[a] x"],
 		["another emoji with the same end", "\u{1f600}| x", ["\u{1fa00} x"], "\u{1fa00}[a] x"],
-		["an emoji around it", "a\u{1f600}|b\u{1f600}", ["a\u{1f601}"], "a[a]\u{1f601}"],
+		["an emoji around it", "a\u{1f600}|b\u{1f600}", ["a\u{1f601}"], "[a]a\u{1f601}"],
 	]) {
 		const edit = editor(start);
 		const place = edit.pick();
@@ -65,6 +73,7 @@ test("a picture replaces the selection, but never what was written instead", () 
 		["into the selection", "one |two| three", ["one t.wo three"], "one [a]t.wo three"],
 		["right in front of it", "one |two| three", ["one xtwo three"], "one x[a] three"],
 		["right behind it", "one |two| three", ["one twox three"], "one [a]x three"],
+		["the end of the word before it", "one|two| three", ["ontwo three", "onetwo three"], "one[a] three"],
 	]) {
 		const edit = editor(start);
 		const place = edit.pick();
@@ -83,6 +92,14 @@ test("pictures for the same place keep the order in which they were chosen", () 
 			for (const name of order) edit.arrive(chosen[name], name);
 			assert.equal(edit.text(), "one[a][b][c] more", start + " " + order);
 		}
+	// Also behind a word that was typed anew.
+	for (const order of ["ab", "ba"]) {
+		const edit = editor("on|");
+		const chosen = { a: edit.pick(), b: edit.pick() };
+		typed(edit, "o", "", "t", "tw", "two", "two.\n");
+		for (const name of order) edit.arrive(chosen[name], name);
+		assert.equal(edit.text(), "two.[a][b]\n", order);
+	}
 	// The second one replaces what was selected after the first one.
 	for (const order of ["ab", "ba"]) {
 		const edit = editor("one| two");

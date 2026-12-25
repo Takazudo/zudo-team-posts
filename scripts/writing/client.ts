@@ -468,13 +468,11 @@ function writer(root: HTMLElement, viewer: string) {
 		if (composing) return false;
 		const body = editor.getText();
 		if (body !== next.body) {
-			const changes = edits(body, next.body) ?? [
-				{ from: 0, to: body.length, insert: next.body },
-			];
+			const changes = edits(body, next.body);
 			const result = editor.applyExternalChanges({
 				signal: editor.signal,
 				base: body,
-				changes,
+				changes: changes ?? [{ from: 0, to: body.length, insert: next.body }],
 			});
 			if (result !== "applied") return false;
 			places.follow(changes);
@@ -1654,7 +1652,8 @@ function writer(root: HTMLElement, viewer: string) {
 				// A Save clears the notice, so its own message says this.
 				if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
-				else if (notes.length && !late) notify(notes.join(" "), more);
+				else if (notes.length)
+					notify([late && byId("notice").textContent, ...notes].filter(Boolean).join(" "), more || late > 0);
 			}
 		} catch (error) {
 			withoutImage();
