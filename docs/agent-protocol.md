@@ -15,7 +15,7 @@ Configure the client on the server. Give each integration a stable unique ID, on
 | draft | POST /api/v1/update | update | Replace the editing head without publishing |
 | publish | POST /api/v1/publish | publish | Explicitly publish new or replacement content |
 
-Set the server-only AGENT_CLIENTS text binding to a JSON array. The default empty list accepts no clients. Invalid registrations make readiness fail. For a generated local preview, put a synthetic example on one line in the ignored .dev.vars file and restart the preview.
+Set the server-only AGENT_CLIENTS text binding to a JSON array. The default empty list accepts no clients. A list with a mistake admits no client and makes readiness fail. The log of the Worker, or the local terminal, names the entry and the field. For a generated local preview, put a synthetic example on one line in the ignored .dev.vars file and restart the preview.
 
 ```text
 AGENT_CLIENTS=[{"id":"notes","redirect":"https://client.example.test/callback","scopes":["read","draft"]}]
