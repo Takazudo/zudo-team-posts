@@ -14,6 +14,7 @@
 - When a text has an image of somebody else, for example copied from their post, the editor says that this image is the reason why it can't be saved. It said "Access lost".
 - "Delete" under Images no longer ends on an error page that only says "in-use". That happened with an image that was already gone, for example in a second tab, and with an image in a draft whose Markdown is unfinished, which was listed as "Not used". If the storage can't delete the file at that moment, it is deleted later.
 - Images that you delete one after the other keep their lines until the next visit. The list moved up as soon as the first one was gone, so the next press could delete another image than you meant. Under "Starred", a post keeps its place too when you take its star away.
+- "Mark as read" on a notification keeps your place in the list. The list went back to its top each time, and a quick press on the next one could open another post.
 - A browser that hides canvas data from pages stored noise instead of a photo. It now says why it can't convert the picture.
 - On a public team, links to posts and to the feed that members copy from the address bar open for guests too. They asked guests to sign in.
 - A heading called "Comments", "Timeline" or "Answer" is no longer mixed up with a part of the page. The link to the comments led to that heading, "Timeline" was missing in History on phones, and "Answer" was not printed.
