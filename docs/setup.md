@@ -258,7 +258,7 @@ Every installation needs a namespace in [Cloudflare Artifacts](https://developer
 3. Give the credential that deploys the Worker the right **Account → Artifacts → Write**.
 4. Use the exact text of `routeSource("home")` for `pages/index.tsx` and of `gitRouteSource` for `pages/git.tsx`, both from `@takazudo/zudo-team-posts/routes`. New projects have them, and `npm run routes:check` compares them.
 
-Saving takes about half a second longer than the database alone. Versions from before Git was needed are copied after the response when somebody writes, opens a post's History or opens Team settings. This takes several such visits. A host with its own Worker entry can also call `scheduledGitDelivery(env)` from a `scheduled` handler, so that copying goes on, and Saves that were cut off are finished, while nobody is there.
+Saving takes about half a second longer than the database alone. Versions from before Git was needed are copied after the response when somebody opens the editor, a post's History or Team settings. This takes several such visits. A host with its own Worker entry can also call `scheduledGitDelivery(env)` from a `scheduled` handler, so that copying goes on, and Saves that were cut off are finished, while nobody is there.
 
 **Team settings → Saved versions** shows administrators how many versions are in Git and checked. Each one is read back and compared with the database. A problem is shown there with the id of the post, and is tried again after a while or with **Try again**.
 
@@ -308,6 +308,12 @@ On a large installation, add `LIMIT 1000` inside the brackets and repeat the com
 Afterwards History reads those texts from Git, which takes a moment longer. When Git doesn't answer, History says so, and everything else goes on. From then on the repositories are the only place with those texts, so back them up. Deleting an account first brings back the texts of posts that stay, and is refused while Git doesn't answer.
 
 **To bring the texts back**, run `INSERT OR IGNORE INTO tp_text_return VALUES(1)`. The app copies them from Git after its responses, or in `scheduledGitDelivery`. It is done when `SELECT count(*) FROM tp_versions WHERE in_git=1` answers 0. No text can be removed until you run `DELETE FROM tp_text_return`.
+
+### Upgrade from 0.20
+
+Apply migration 0020 (combined up/down SHA-256 `241904947fac288379be5d6cb89c6058adc76f8b1ee426a3613e2a45045dad85`) and deploy the app. The migration only adds indexes, so the site works in between, and 0.20 works with them too. To go back to a version before 0.20, apply the down migration 0020 first: the one of 0018 is refused while the indexes exist.
+
+Pages and autosaves then read far fewer rows. This matters most on Cloudflare's free plan: once the [daily limit of D1](https://developers.cloudflare.com/d1/platform/pricing/) is used up, the site doesn't work until midnight UTC.
 
 ### Upgrade from 0.19
 

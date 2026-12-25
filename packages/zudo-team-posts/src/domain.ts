@@ -564,7 +564,8 @@ function service(
 				member,
 			);
 		if (owner) add("p.owner=?", owner);
-		if (topic) add("v.topic=?", topic);
+		// Without the plus, SQLite starts with all versions instead of the newest posts.
+		if (topic) add("+v.topic=?", topic);
 		if (kind) add(kind === "agent" ? "p.client!=''" : "p.client=''");
 		if (q) {
 			check(q.length <= 200, "Shorten search");
@@ -653,10 +654,9 @@ function service(
 		const [{ items, next }, topics] = await Promise.all([
 			list<Article>(filters, searchPageSize, ",v.body"),
 			sql(
-				"SELECT v.topic,count(*) n" +
-					tables +
-					where +
-					" GROUP BY v.topic ORDER BY n DESC,v.topic",
+				// CROSS JOIN makes SQLite start with the posts, which are fewer than the versions.
+				`SELECT v.topic,count(*) n FROM tp_posts p CROSS JOIN tp_versions v ON v.post=p.id JOIN user u ON u.id=p.owner
+ ${where} GROUP BY v.topic ORDER BY n DESC,v.topic`,
 				...params,
 			).all<Topics[number]>(),
 		]);

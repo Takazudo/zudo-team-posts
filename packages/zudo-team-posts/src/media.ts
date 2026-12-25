@@ -8,6 +8,7 @@ import { asked } from "./assets.js";
 import { ArticleError, check, identifier } from "./content.js";
 import { sha256Hex } from "@takazudo/zudo-artifacts-store";
 import { cleanImage, type ImageDecoder, smallCopy } from "./images.js";
+import { credited } from "./publication.js";
 import { report } from "./report.js";
 interface Bucket {
 	put(key: string, data: ArrayBuffer): Promise<unknown>;
@@ -130,7 +131,7 @@ export function memberMedia(
 		const picture = await db
 			.prepare(`SELECT a.id,a.mime FROM tp_assets a WHERE a.id=? AND EXISTS(
  SELECT 1 FROM tp_members WHERE id=? AND role!='revoked') AND (
- a.owner=? OR EXISTS(SELECT 1 FROM tp_companions c JOIN tp_posts p ON p.companion=c.id WHERE c.image=a.id AND p.published IS NOT NULL)
+ a.owner=? OR EXISTS(SELECT 1 FROM tp_companions c WHERE c.image=a.id AND ${credited})
  OR EXISTS(SELECT 1 FROM tp_references r JOIN tp_versions v ON v.seq=r.revision JOIN tp_posts p ON p.id=v.post
  WHERE r.asset=a.id AND (v.version=p.published OR p.owner=? OR EXISTS(
  SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?))))`)

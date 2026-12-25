@@ -17,6 +17,7 @@ import { SiteFooter } from "./footer.js";
 import { Icon } from "./icons.js";
 import { pictureResponse } from "./media.js";
 import {
+	credited,
 	currentPublication,
 	decide,
 	publicReading,
@@ -397,8 +398,8 @@ export async function guest(request: Request, env: Bindings) {
 			const title = narrowed(params);
 			const team = await db
 				.prepare(
-					"SELECT count(DISTINCT p.owner) people,count(DISTINCT p.companion) agents FROM " +
-						released,
+					`SELECT (SELECT count(*) FROM tp_members m WHERE EXISTS(SELECT 1 FROM tp_posts p WHERE p.owner=m.id AND p.published IS NOT NULL)) people,
+ (SELECT count(*) FROM tp_companions c WHERE ${credited}) agents FROM tp_public_site WHERE enabled=1`,
 				)
 				.first<{ people: number; agents: number }>();
 			const people = team?.people ?? 0;

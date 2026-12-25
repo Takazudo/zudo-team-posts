@@ -150,8 +150,11 @@ interface CommitRow extends FrozenCommit {
 class Superseded extends Error {}
 
 const unfinished = "(r.post IS NULL OR r.copied<p.head OR r.checked<r.copied OR (r.switched=0 AND r.problem IS NULL))";
-/** Posts with something to copy or check that nobody works on. `?1` is the time in milliseconds. */
-const due = `FROM tp_posts p LEFT JOIN tp_repositories r ON r.post=p.id
+const allPosts = "tp_posts p LEFT JOIN tp_repositories r ON r.post=p.id";
+/** Leaves out posts from before Git was needed whose copying has not started. */
+const startedPosts = "tp_repositories r JOIN tp_posts p ON p.id=r.post AND r.switched=0";
+/** Those with something to copy or check that nobody works on. `?1` is the time in milliseconds. */
+const due = (posts: string) => `FROM ${posts}
  WHERE p.head>0 AND ${unfinished} AND coalesce(r.leased,0)<=?1 AND coalesce(r.retry,0)<=?1
  AND NOT EXISTS(SELECT 1 FROM tp_closure)`;
 
@@ -447,7 +450,7 @@ export async function deliverGitHistory(
 	const over = () =>
 		options.signal?.aborted || Date.now() - started >= (options.maxMs ?? 20_000);
 	const { results } = await env.DB.prepare(
-		`SELECT p.id ${due} ORDER BY coalesce(r.attempts,0),p.rowid LIMIT ?2`,
+		`SELECT p.id ${due(allPosts)} ORDER BY coalesce(r.attempts,0),p.rowid LIMIT ?2`,
 	)
 		.bind(now(), options.maxRepositories ?? 25)
 		.all<{ id: string }>();
@@ -586,20 +589,26 @@ function gitHistoryMember(request: Request, env: GitHistoryBindings) {
 interface WaitUntil {
 	waitUntil(promise: Promise<unknown>): void;
 }
-async function outstanding(env: GitHistoryBindings, now: number) {
+async function outstanding(env: GitHistoryBindings, now: number, posts: string) {
 	return !!(await env.DB.prepare(
-		`SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR EXISTS(SELECT 1 ${due})
+		`SELECT 1 WHERE EXISTS(SELECT 1 FROM tp_trash WHERE kind='repository') OR EXISTS(SELECT 1 ${due(posts)})
  OR EXISTS(${abandoned})
- OR EXISTS(SELECT 1 FROM tp_versions WHERE in_git=1 AND EXISTS(SELECT 1 FROM tp_text_return))`,
+ OR EXISTS(SELECT 1 FROM tp_text_return CROSS JOIN tp_versions WHERE in_git=1)`,
 	)
 		.bind(now)
 		.first());
 }
+async function deliverOutstanding(env: GitHistoryBindings, options: DeliveryOptions, posts: string) {
+	if (!env.ARTIFACTS || !env.ARTIFACTS_NAMESPACE) return null;
+	if (!(await outstanding(env, (options.now ?? Date.now)(), posts))) return null;
+	return deliverGitHistory(env, options);
+}
 
 /**
  * Copies new versions to Git after the response, never before it: after a
- * successful write, and when someone opens a post's history or Team settings,
- * which also picks up what is left from earlier. Returns the response unchanged.
+ * successful write, and when someone opens the editor, a post's history or Team
+ * settings, which also finds posts that nothing was copied of yet. Returns the
+ * response unchanged.
  */
 export function afterGitWrites(
 	request: Request,
@@ -617,9 +626,10 @@ export function afterGitWrites(
 		["history", "team", "write"].includes(new URL(request.url).searchParams.get("view") ?? "");
 	if (wrote || viewing)
 		ctx.waitUntil(
+			// Every autosave comes here, so it must not read all posts.
 			// Whatever fails is still in the database for the next run.
-			scheduledGitDelivery(env, options).catch((error) =>
-				report("copying to Git", error),
+			deliverOutstanding(env, options, wrote ? startedPosts : allPosts).catch(
+				(error) => report("copying to Git", error),
 			),
 		);
 	return response;
@@ -627,7 +637,5 @@ export function afterGitWrites(
 
 /** For hosts with their own Worker entry: call from a `scheduled` handler (for example every 15 minutes). */
 export async function scheduledGitDelivery(env: GitHistoryBindings, options: DeliveryOptions = {}) {
-	if (!env.ARTIFACTS || !env.ARTIFACTS_NAMESPACE) return null;
-	if (!(await outstanding(env, (options.now ?? Date.now)()))) return null;
-	return deliverGitHistory(env, options);
+	return deliverOutstanding(env, options, allPosts);
 }

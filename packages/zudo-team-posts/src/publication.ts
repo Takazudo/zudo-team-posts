@@ -3,11 +3,15 @@ import { formFields } from "./body.js";
 
 // The pointer is authoritative. Publishing can reuse an immutable named
 // checkpoint originally recorded as a draft (v.live=0).
+// CROSS JOIN makes SQLite start with the posts, which are fewer than the versions.
 export const currentPublication =
-	"tp_versions v JOIN tp_posts p ON p.id=v.post AND p.published=v.version";
+	"tp_posts p CROSS JOIN tp_versions v ON v.post=p.id AND v.version=p.published";
 /** With public reading on, every published version is open to everyone. */
 export const released =
 	currentPublication + " JOIN tp_public_site s ON s.enabled=1";
+/** Whether a published post names the AI companion `c`. */
+export const credited =
+	"EXISTS(SELECT 1 FROM tp_posts p WHERE p.companion=c.id AND p.published IS NOT NULL)";
 
 export const publicReading = async (env: Bindings) =>
 	!!(await env.DB.prepare(
