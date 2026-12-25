@@ -182,7 +182,8 @@ const forms = [
 	[
 		"star a published post",
 		(i) => ["/?view=feed", { action: "star", id: i.published }],
-		member({ revoked: 401, anonymous: 401, admin: 303, member: 303 }),
+		// The page keeps its place and gets no other one.
+		member({ revoked: 401, anonymous: 401, admin: 204, member: 204 }),
 	],
 	[
 		"save to a collection",
@@ -191,7 +192,7 @@ const forms = [
 			{ action: "save", id: i.published, collection: i.collection },
 		],
 		// Only the collection's owner can add to it, even when it is shared.
-		member({ revoked: 401, anonymous: 401, admin: 404, member: 303 }),
+		member({ revoked: 401, anonymous: 401, admin: 404, member: 204 }),
 	],
 	[
 		"create a collection",
@@ -199,7 +200,7 @@ const forms = [
 			"/?view=feed",
 			{ action: "create", name: "Shelf", visibility: "private" },
 		],
-		member({ revoked: 401, anonymous: 401, admin: 303, member: 303 }),
+		member({ revoked: 401, anonymous: 401, admin: 204, member: 204 }),
 	],
 	[
 		"comment",

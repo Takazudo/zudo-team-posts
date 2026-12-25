@@ -1081,8 +1081,30 @@ export async function articlePage(
 									<p>No starred post matches.</p>
 									<a href="/?view=starred">Show all starred posts</a>
 								</div>
-							) : (
+							) : title || filters.kind || filters.cursor ? (
 								<p>No posts found.</p>
+							) : profile || (collection && collection.owner !== me.id) ? (
+								<p>No posts yet.</p>
+							) : (
+								<div class="empty-list">
+									{collection ? (
+										<>
+											<p>
+												No posts yet. Press the bookmark on a post to keep it
+												here.
+											</p>
+											<a href="/?view=feed">Open the team feed</a>
+										</>
+									) : (
+										<>
+											<p>No posts yet.</p>
+											<a href="/?view=write">
+												<Icon name="plus" />
+												Write the first post
+											</a>
+										</>
+									)}
+								</div>
 							))}
 						<div data-pages="" class="line">
 							<label hidden>

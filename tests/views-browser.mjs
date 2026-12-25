@@ -133,7 +133,7 @@ try {
 		await mina.locator("main h1").first().innerText(),
 		"夜の校正 proofs",
 	);
-	assert.match(await text(mina), /No posts found\./);
+	assert.match(await text(mina), /No posts yet\./);
 	assert.ok(
 		await mina.getByRole("button", { name: "Share with team" }).isVisible(),
 	);
@@ -251,7 +251,7 @@ try {
 	);
 	await told("Removed from “夜の校正 proofs”.");
 	await mina.goto(`${origin}/?view=collection&id=${privateId}`);
-	assert.match(await text(mina), /No posts found\./);
+	assert.match(await text(mina), /No posts yet\./);
 
 	// A collection made inside a post holds it, and the post stays open.
 	await mina.setViewportSize({ width: 390, height: 800 });

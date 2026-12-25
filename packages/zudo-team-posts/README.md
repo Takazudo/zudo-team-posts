@@ -1,6 +1,6 @@
 # @takazudo/zudo-team-posts
 
-The runtime of zudo-team-posts, a private team blog where people and AI write together. It runs as a Cloudflare Worker with D1 and R2.
+The runtime of zudo-team-posts, a private team blog where people and AI write together. It runs as a Cloudflare Worker with D1, R2 and Artifacts.
 
 - [Demo](https://zudo-team-posts-demo.zudolab.dev)
 - [Documentation](https://zudo-team-posts.zudolab.dev)
