@@ -5330,6 +5330,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 		padding: 0;
 	}
 	#historyScreen.rows #inline {
+		position: relative;
+		z-index: 2;
 		margin-left: 8px;
 	}
 	#historyScreen.rows .proof-page {
