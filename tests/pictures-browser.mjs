@@ -719,7 +719,9 @@ try {
 		[
 			owner,
 			async () => {
-				await owner.getByRole("button", { name: "Sign out" }).click();
+				await owner
+					.getByRole("button", { name: "Sign out", exact: true })
+					.click();
 				await owner.getByRole("heading", { name: "Sign in" }).waitFor();
 			},
 			2,
