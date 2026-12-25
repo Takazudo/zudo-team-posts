@@ -1,4 +1,4 @@
-# Unreleased
+# 0.20.0
 
 Generate a private app pinned to runtime 0.20.0, and migration 0019. The template's code is unchanged. Its README now asks for Git 2.32 or newer, and tells you to compare `local.mjs` and `cloudflare.config.ts` with those of a newly generated project when you upgrade. An existing app needs the migration and a new build.
 
