@@ -93,8 +93,8 @@ try {
 		await page.goto(href);
 		return page;
 	}
-	const editor = (page) => page.locator("#answer .cm-content");
-	const text = (page) => page.locator("#answer textarea").inputValue();
+	const editor = (page) => page.locator("#newComment .cm-content");
+	const text = (page) => page.locator("#newComment textarea").inputValue();
 
 	// Article preferences apply, with line numbers forced off.
 	const ctx = await context(ren);
@@ -112,8 +112,8 @@ try {
 	);
 	const page = await open(ctx);
 	await editor(page).waitFor();
-	assert.equal(await page.locator("#answer textarea").isHidden(), true);
-	assert.equal(await page.locator("#answer .cm-gutters").count(), 0);
+	assert.equal(await page.locator("#newComment textarea").isHidden(), true);
+	assert.equal(await page.locator("#newComment .cm-gutters").count(), 0);
 	const style = () =>
 		editor(page).evaluate((el) => ({
 			size: getComputedStyle(el).fontSize,
@@ -126,13 +126,13 @@ try {
 		{ size: "20px", family: "Inter", spell: "true", label: "Write a comment" },
 	);
 	const modeButton = (name) => page.getByRole("button", { name, exact: true });
-	const bar = () => page.locator("#answer .comment-bar").boundingBox();
+	const bar = () => page.locator("#newComment .comment-bar").boundingBox();
 	assert.equal(await bar(), null);
 	await modeButton("Preview").click();
 	assert.equal(await bar(), null);
 	await modeButton("Write").click();
 	assert.equal(
-		await page.locator("#answer .composer").getAttribute("data-spacing"),
+		await page.locator("#newComment .composer").getAttribute("data-spacing"),
 		"compact",
 	);
 
@@ -156,11 +156,11 @@ try {
 	await other.close();
 	await page.waitForFunction(
 		() =>
-			getComputedStyle(document.querySelector("#answer .cm-content"))
+			getComputedStyle(document.querySelector("#newComment .cm-content"))
 				.fontSize === "14px",
 	);
-	assert.equal(await page.locator("#answer .cm-gutters").count(), 0);
-	assert.equal(await page.locator("#answer .comment-bar").isVisible(), true);
+	assert.equal(await page.locator("#newComment .cm-gutters").count(), 0);
+	assert.equal(await page.locator("#newComment .comment-bar").isVisible(), true);
 
 	// Write and Preview keep text, selection, focus and undo history.
 	await editor(page).click();
@@ -176,7 +176,7 @@ try {
 	});
 	assert.equal(before, "r)");
 	await page.getByRole("button", { name: "Preview", exact: true }).click();
-	const preview = await page.locator("#answer .comment-preview").innerHTML();
+	const preview = await page.locator("#newComment .comment-preview").innerHTML();
 	assert.match(preview, /Friday at the pier/);
 	assert.equal(
 		await page.evaluate(() => document.activeElement.className),
@@ -227,12 +227,12 @@ try {
 	assert.equal(await page.evaluate(() => window.__example), undefined);
 	await page.getByRole("button", { name: "Preview", exact: true }).click();
 	assert.equal(
-		await page.locator("#answer .comment-preview script").count(),
+		await page.locator("#newComment .comment-preview script").count(),
 		0,
 	);
 	assert.equal(
 		await page
-			.locator('#answer .comment-preview a[href^="javascript"]')
+			.locator('#newComment .comment-preview a[href^="javascript"]')
 			.count(),
 		0,
 	);
@@ -242,12 +242,12 @@ try {
 	await page.keyboard.press(selectAll);
 	await page.keyboard.insertText(cases.roundtrip);
 	await page.getByRole("button", { name: "Preview", exact: true }).click();
-	const shown = await page.locator("#answer .comment-preview").innerHTML();
+	const shown = await page.locator("#newComment .comment-preview").innerHTML();
 	await page.keyboard.press(modEnter);
 	await page
 		.locator("[data-comment-status]", { hasText: "Comment posted." })
 		.waitFor();
-	const posted = page.locator("#thread .message").last();
+	const posted = page.locator("[data-thread] .message").last();
 	assert.equal(await posted.locator(".comment-body").innerHTML(), shown);
 	assert.equal(await text(page), "");
 	assert.equal(
@@ -257,7 +257,7 @@ try {
 	await page.reload();
 	assert.equal(
 		await page
-			.locator("#thread .message")
+			.locator("[data-thread] .message")
 			.last()
 			.locator(".comment-body")
 			.innerHTML(),
@@ -285,7 +285,7 @@ try {
 		.locator("[data-comment-status]", { hasText: "Comment posted." })
 		.waitFor();
 	assert.deepEqual(await comments(), [cases.roundtrip, cases.retry].sort());
-	assert.equal(await page.locator("#thread .message").count(), 3);
+	assert.equal(await page.locator("[data-thread] .message").count(), 3);
 	await page.unroute(posts);
 
 	// Vim :w never posts.
@@ -325,14 +325,14 @@ try {
 		]) {
 			await page.setViewportSize({ width, height: 900 });
 			await page.emulateMedia({ colorScheme });
-			await page.goto(article + "#comments");
+			await page.goto(article + "#postComments");
 			await editor(page).waitFor();
 			assert.equal(
 				await page.evaluate(() => document.documentElement.scrollWidth),
 				width,
 				"overflow at " + width,
 			);
-			const box = await page.locator("#answer .composer").boundingBox();
+			const box = await page.locator("#newComment .composer").boundingBox();
 			assert.ok(
 				box.x >= 0 && box.x + box.width <= width,
 				"composer at " + width,
@@ -347,7 +347,7 @@ try {
 	// Bell, filters, per-item and bulk read state, deep links.
 	const owner = await context(kit, { viewport: { width: 1280, height: 900 } });
 	const inbox = await open(owner, url.href + "?view=feed");
-	const bell = inbox.locator("#bell");
+	const bell = inbox.locator("#notificationsBell");
 	assert.equal(
 		await bell.getAttribute("aria-label"),
 		"Notifications, 3 unread",
@@ -371,7 +371,7 @@ try {
 		.click();
 	await inbox.waitForFunction(() =>
 		document
-			.querySelector("#bell")
+			.querySelector("#notificationsBell")
 			.getAttribute("aria-label")
 			.includes("2 unread"),
 	);
@@ -381,7 +381,7 @@ try {
 	);
 	await inbox.keyboard.press("Escape");
 	assert.equal(await menu.isVisible(), false);
-	assert.equal(await inbox.evaluate(() => document.activeElement.id), "bell");
+	assert.equal(await inbox.evaluate(() => document.activeElement.id), "notificationsBell");
 	await bell.click();
 	await menu.locator(".noti-link").first().click();
 	await inbox.waitForURL(/view=post/);
@@ -389,7 +389,7 @@ try {
 	await inbox.locator(".message:target").waitFor();
 	await bell.click();
 	await menu.getByRole("button", { name: "Mark all as read" }).click();
-	await inbox.waitForFunction(() => !document.querySelector("#bell .badge"));
+	await inbox.waitForFunction(() => !document.querySelector("#notificationsBell .badge"));
 	await menu.getByRole("link", { name: "Unread 0" }).waitFor();
 	assert.equal(await menu.locator(".noti.unread").count(), 0);
 
@@ -404,7 +404,7 @@ try {
 		{ expected: 0, key: crypto.randomUUID(), publish: true },
 	);
 	await inbox.goto(article);
-	await inbox.locator("#answer .cm-content").waitFor();
+	await inbox.locator("#newComment .cm-content").waitFor();
 	await inbox.evaluate(() => {
 		window.__samePage = true;
 	});
@@ -416,33 +416,33 @@ try {
 	await inbox.waitForURL(/view=feed/);
 	await inbox.waitForFunction(
 		() =>
-			document.querySelector("#bell")?.getAttribute("aria-label") ===
+			document.querySelector("#notificationsBell")?.getAttribute("aria-label") ===
 			"Notifications, 1 unread",
 	);
-	assert.equal(await inbox.locator("#bell .badge").innerText(), "1");
+	assert.equal(await inbox.locator("#notificationsBell .badge").innerText(), "1");
 	await inbox
 		.getByRole("link", { name: "Walking the west path", exact: true })
 		.click();
 	await inbox.waitForURL(new RegExp("id=" + second));
-	await inbox.locator("#answer .cm-content").waitFor();
-	assert.equal(await inbox.locator("#answer textarea").isHidden(), true);
-	assert.equal(await inbox.locator("#answer .cm-editor").count(), 1);
+	await inbox.locator("#newComment .cm-content").waitFor();
+	assert.equal(await inbox.locator("#newComment textarea").isHidden(), true);
+	assert.equal(await inbox.locator("#newComment .cm-editor").count(), 1);
 	assert.equal(
 		await inbox.evaluate(() => window.__samePage === true),
 		true,
 		"in-place navigation",
 	);
 	const focused = () => inbox.evaluate(() => document.activeElement.id);
-	await inbox.locator("#bell").click();
+	await inbox.locator("#notificationsBell").click();
 	await menu.locator(".inbox").waitFor();
 	// New content keeps the focus inside, so Escape still closes the menu.
 	await menu.getByRole("button", { name: "Mark all as read" }).press("Enter");
 	await menu.getByRole("link", { name: "Unread 0" }).waitFor();
 	await inbox.keyboard.press("Escape");
 	assert.equal(await menu.isVisible(), false);
-	assert.equal(await focused(), "bell");
+	assert.equal(await focused(), "notificationsBell");
 	await owner.clearCookies();
-	await inbox.locator("#bell").click();
+	await inbox.locator("#notificationsBell").click();
 	await menu.getByText("Your session has ended.").waitFor();
 	assert.equal(
 		await menu.getByRole("link", { name: "Sign in" }).getAttribute("href"),
@@ -450,16 +450,16 @@ try {
 	);
 	await inbox.keyboard.press("Escape");
 	assert.equal(await menu.isVisible(), false);
-	assert.equal(await focused(), "bell");
+	assert.equal(await focused(), "notificationsBell");
 
 	// Without JavaScript the thread, form and notifications still work.
 	const plain = await context(ren, { javaScriptEnabled: false });
 	const fallback = await open(plain);
-	await fallback.locator("#answer textarea").fill("Posted without scripts");
+	await fallback.locator("#newComment textarea").fill("Posted without scripts");
 	await fallback.getByRole("button", { name: "Post comment" }).click();
 	await fallback.waitForURL(/#comment-/);
 	assert.match(
-		await fallback.locator("#thread").innerText(),
+		await fallback.locator("[data-thread]").innerText(),
 		/Posted without scripts/,
 	);
 	await fallback.goto(url.href + "?view=notifications");
@@ -510,7 +510,7 @@ try {
 	const deleting = await open(await context(ren), talkUrl);
 	const thread = () =>
 		deleting
-			.locator("#thread .comment-body")
+			.locator("[data-thread] .comment-body")
 			.allInnerTexts()
 			.then((all) => all.map((words) => words.trim()));
 	const bins = deleting.getByRole("button", { name: "Delete your comment" });
@@ -557,7 +557,7 @@ try {
 	assert.equal(await nearest(), "Comment 8");
 	await erase();
 	assert.equal(await bins.count(), 0);
-	assert.equal(await nearest(), "comments-title");
+	assert.equal(await nearest(), "commentsTitle");
 
 	// A comment that was just posted has the button too. With the mouse, nothing gets the focus.
 	await deleting.getByRole("button", { name: "Post comment" }).click();
@@ -613,7 +613,7 @@ try {
 	const question = bare.getByRole("dialog", { name: "Delete this comment?" });
 	assert.match(await question.innerText(), /Not here\s+Ren Ito wrote it\. It goes for everybody/);
 	await question.getByRole("button", { name: "Delete comment" }).click();
-	await bare.waitForURL(/#comments$/);
+	await bare.waitForURL(/#postComments$/);
 	assert.equal(await bare.getByText("Not here").count(), 0);
 	assert.deepEqual(errors, []);
 	console.log("Comment composer, thread and notification history passed");

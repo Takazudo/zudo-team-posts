@@ -70,7 +70,7 @@ The browser entry exports TeamPanel. Use `/server` for request handling, `/route
 
 Register the literal `routeSource("account")` wrapper alongside home and ready. Use `withMember(request, env, "member" | "admin", async identity => response)` from `@takazudo/zudo-team-posts/server` **before** private reads, rendering or object access. `Identity` supplies id, current role, name, introduction and optional avatar key. Admin includes member access. Check resource ownership in each domain query and repeat permissions inside mutations. The example has no generic Better Auth endpoint or sign-up route.
 
-Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. The email code flow issues a signed Better Auth cookie with an eight-hour absolute session. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
+Migrations 0001 and 0002 establish preview and identity. For a current installation, apply the full [ordered migration sequence](article-contract.md) with its checksum ledger. The SQL delimiter is a line containing `-- next`; keep each trigger intact. Preview cookies have no authority. Signing in sets a signed Better Auth cookie. The session ends 30 days after the last visit. Revocation drops sessions and each private request rechecks membership. Never cache protected or redirect responses.
 
 An isolated installation needs these additional Worker bindings. The local runner injects temporary values. The example deployment config deliberately has no live mail or secrets.
 
@@ -190,7 +190,7 @@ The private mail service returns 2xx for accepted requests. Only a non-2xx with 
 
 The default TeamViews use Studio’s shared mark, portrait, icons and CSS. Both wrappers already receive them from `handle`. Keep `prerender = false` and leave readiness independent. The optional fourth argument is for server-only overrides. Never mount the preview editor on the authenticated forms.
 
-Use a browser with native dialog command support. Open Edit profile or Invite member with Enter. Escape and Cancel close without submitting and restore focus. Unsaved fields remain until navigation or reload. The profile dialog shows the current role and offers an avatar preset. Invitations always start as Member. Change roles separately from the roster.
+Open Edit profile or Invite member with Enter. Escape and Cancel close without submitting and restore focus. Unsaved fields remain until navigation or reload. The profile dialog shows the current role and offers an avatar preset. Invitations always start as Member. Change roles separately from the roster.
 
 To review locally, run `pnpm verify` with Chromium installed. Inspect `dist/evidence` for profile and invite captures, focused errors, and member and administrator states. For manual review run `pnpm db:migrate:local`, then `pnpm dev`. Use only the printed loopback address, `admin@example.test` and the synthetic code printed locally. Navigate from Your account to Edit profile or Invite member. The local fixture accepts only example.test mail and never forwards delivery.
 

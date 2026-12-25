@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { parseArticle } from "../packages/zudo-team-posts/dist/content.js";
 import { matrixFixture } from "./matrix-fixture.mjs";
 
 // Every table runs twice: open site, and behind the site password gate with a
@@ -664,4 +665,38 @@ test("gate on, without a pass: every matrix route is closed, machine paths get J
 	});
 	if (restToken.status !== 401) failures.push("MCP " + restToken.status);
 	assert.deepEqual(failures, []);
+});
+
+// A heading's id is its text. If the page used the same id, its links, labels and
+// styles would mean the heading: "Comments" led there, "Timeline" was hidden.
+test("no heading in a post can take the id of something on the page around it", async (t) => {
+	const { ids, cookies, request } = await matrixFixture(t);
+	const post = "/?view=post&id=" + ids.published;
+	const history = "/?view=history&id=" + ids.published;
+	const given = [];
+	for (const [path, ...readers] of [
+		[post, "admin", "member"],
+		[post + "&save=1", "member"],
+		[post + "&comments=2", "member"],
+		["/public/articles/" + ids.published, ""],
+		[history, "member"],
+		[history + "&mode=changes&with=published", "member"],
+		[history + "&layout=rows&comment=1", "member"],
+	])
+		for (const reader of readers) {
+			const page = await request(path, { cookie: cookies[reader] });
+			assert.equal(page.status, 200, path);
+			for (const [, id] of (await page.text()).matchAll(/ id="([^"]+)"/g))
+				given.push([id, reader + " " + path]);
+		}
+	assert.ok(given.some(([id]) => id === "historyScreen") && given.length > 40);
+	// No heading gets the first two. Links to the comments that people saved lead to the third.
+	const known = ["content", "save", "comments"];
+	const taken = given.filter(
+		([id]) =>
+			!known.includes(id) &&
+			!/[0-9a-f]{8}-[0-9a-f]{4}-/.test(id) &&
+			parseArticle("# " + id).outline[0]?.id === id,
+	);
+	assert.deepEqual(taken, []);
 });

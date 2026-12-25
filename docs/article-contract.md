@@ -80,6 +80,11 @@ Before sending anything, check the visibility, author filter, policy version and
 | replay | Reject changes to an existing request key |
 | in-use | Keep referenced media |
 | codec | Offer a supported format and preserve the current image |
+| setup | Set the Artifacts bindings. Nothing can be saved without them |
+| unsaved | Send the same request again. Nothing was saved |
+| checking | Send the same request with the same key again. It finds out whether the version was saved |
+| stopped | Ask an administrator. Git holds versions that the database doesn't know, see **Team settings → Saved versions** |
+| unread | Try again later. The text of this old version is only in Git, which didn't answer |
 
 ## Reader pages
 

@@ -17,6 +17,8 @@ import { commentHash, paths } from "./writerbundle.js";
 const avatar = (id: string, image: string | null) =>
 	image ? "/account?image=" + encodeURIComponent(id) : undefined;
 
+/** Headings in a post have ids in lower case, so ids around it need a capital letter. */
+export const commentsPlace = "#postComments";
 /** A post with its newest comments, or with those that many parts before them. */
 export const discussion = (post: string, part = 1) =>
 	"/?view=post&id=" +
@@ -37,7 +39,7 @@ function DeleteComment({ c, own }: { c: Comment; own: boolean }) {
 				<Icon name="discard" />
 			</button>
 			<dialog id={dialog} class="ask" aria-labelledby={dialog + "-title"}>
-				<form method="post" data-stay="comments-title">
+				<form method="post" data-stay="commentsTitle">
 					<DialogHeading id={dialog} title="Delete this comment?" />
 					<input type="hidden" name="id" value={c.id} />
 					<div class="fields">
@@ -133,15 +135,16 @@ export function CommentSection({
 	const total = comments[0]?.total ?? 0;
 	const other = (to: number, label: string) => (
 		<p class="more-comments">
-			<a class="outlined" href={discussion(post, to) + "#comments"}>
+			<a class="outlined" href={discussion(post, to) + commentsPlace}>
 				{label}
 			</a>
 		</p>
 	);
 	return (
-		<section id="comments" class="comments" aria-labelledby="comments-title">
-			<div class="between">
-				<h2 id="comments-title" tabindex={-1}>
+		<section id="postComments" class="comments" aria-labelledby="commentsTitle">
+			{/* Links to the comments that people saved earlier lead here. */}
+			<div id="comments" class="between">
+				<h2 id="commentsTitle" tabindex={-1}>
 					Comments <span data-comment-count="">{total}</span>
 				</h2>
 				<small>
@@ -149,7 +152,7 @@ export function CommentSection({
 				</small>
 			</div>
 			{part * commentPart < total && other(part + 1, "Older comments")}
-			<div id="thread" data-thread="">
+			<div data-thread="">
 				{comments.map((c) => (
 					<CommentItem c={c} times={times} me={me} />
 				))}
@@ -160,9 +163,9 @@ export function CommentSection({
 			) : (
 				<>
 					<form
-						id="answer"
+						id="newComment"
 						method="post"
-						action={"/?view=post&id=" + encodeURIComponent(post) + "#answer"}
+						action={"/?view=post&id=" + encodeURIComponent(post) + "#newComment"}
 						data-comment-form=""
 						data-member={me.id}
 						data-post={post}
@@ -186,7 +189,7 @@ export function CommentSection({
 								required
 								maxlength={commentLimit}
 								aria-label="Write a comment"
-								aria-describedby="comment-help"
+								aria-describedby="commentHelp"
 								placeholder="Write a comment…"
 							>
 								{draft}
@@ -203,7 +206,7 @@ export function CommentSection({
 								<span data-comment-length="">0 / 3,000</span>
 							</div>
 							<div class="between">
-								<small id="comment-help">Markdown · ⌘ / Ctrl + Enter to post</small>
+								<small id="commentHelp">Markdown · ⌘ / Ctrl + Enter to post</small>
 								<output data-comment-status="" role={problem ? "alert" : undefined}>
 									{problem}
 								</output>

@@ -133,7 +133,7 @@ try {
 
 	// Comments use the same notation and the preview matches the post.
 	await kit.goto(article);
-	const composer = kit.locator("#comments");
+	const composer = kit.locator("#postComments");
 	await composer.locator(".cm-content").click();
 	await kit.keyboard.insertText(
 		":::tip\nUse **this**:\n\n```js\nconst a = 1;\n```\n:::",
@@ -154,7 +154,7 @@ try {
 		);
 		await page.goto(origin + "/public/articles/" + posts.notation);
 		assert.equal(await page.locator(".admonition").count(), 6, name);
-		assert.equal(await page.locator("#comments").count(), 0, name);
+		assert.equal(await page.locator("#postComments").count(), 0, name);
 		await fits(page);
 		assert.equal(
 			await page.getByText("Grey stock keeps the blue.").isVisible(),

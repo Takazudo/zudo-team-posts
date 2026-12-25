@@ -544,6 +544,25 @@ try {
 	assert.equal(question.type(), "beforeunload");
 	await Promise.all([page.waitForEvent("close"), question.accept(), leaving]);
 
+	// "New draft" asks itself, for iPhones, and then the browser doesn't ask again.
+	const next = await open("member", "/?view=write");
+	await next.evaluate(() => {
+		window.createImageBitmap = () => new Promise(() => {});
+	});
+	await next.click("#mount .cm-content");
+	await paste(as("pending.jpg", jpeg), next);
+	await next.locator("#notice", { hasText: "Preparing image…" }).waitFor();
+	const kinds = [];
+	next.on("dialog", (dialog) => {
+		kinds.push(dialog.type());
+		return kinds.length === 1 ? dialog.dismiss() : dialog.accept();
+	});
+	await next.click("#fresh");
+	assert.deepEqual(kinds, ["confirm"]);
+	await Promise.all([next.waitForEvent("load"), next.click("#fresh")]);
+	assert.deepEqual(kinds, ["confirm", "confirm"]);
+	await next.context().close();
+
 	// The Assets page.
 	const kit = await open("admin", "/?view=assets");
 	const form = () => kit.locator("main form[data-upload]").first();

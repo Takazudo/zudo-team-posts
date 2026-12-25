@@ -45,7 +45,7 @@ export function Bell({ unread }: { unread: number }) {
 	return (
 		<>
 			<a
-				id="bell"
+				id="notificationsBell"
 				class="push bell"
 				href={inboxPath}
 				aria-label={"Notifications, " + unread + " unread"}

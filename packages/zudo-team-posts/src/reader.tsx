@@ -35,7 +35,7 @@ import { DeletePost, deletePost, orphaned, takeOver } from "./leaving.js";
 import { signInSettings } from "./signinsettings.js";
 import { commentRequest, inboxRequest, wantsJson } from "./inbox.js";
 import { CollectionTools } from "./collections.js";
-import { CommentSection, commentCounts } from "./comments.js";
+import { commentCounts, CommentSection, commentsPlace } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
 import { readerTimes } from "./time.js";
 import { memberLifecycle, type PostFilter } from "./lifecycle.js";
@@ -364,7 +364,7 @@ export async function articlePage(
 				}
 				case "delete-comment":
 					await lifecycle.uncomment(target);
-					location += "#comments";
+					location += commentsPlace;
 					break;
 				default:
 					return new Response(null, { status: 400 });
@@ -794,7 +794,7 @@ export async function articlePage(
 						<div class="line article-byline">
 							{credit(p)} {times.timestamp(p.recorded)}
 							{discussion && (
-								<a class="commentlink push" href="#comments">
+								<a class="commentlink push" href={commentsPlace}>
 									<Icon name="message-square" />
 									<span>
 										<span data-comment-count="">{talk}</span>{" "}
@@ -825,7 +825,7 @@ export async function articlePage(
 					)}
 					<OutlineRail outline={outline}>
 						{discussion && (
-							<a class="outline-comments" href="#comments">
+							<a class="outline-comments" href={commentsPlace}>
 								<Icon name="message-square" />
 								Comments <span data-comment-count="">{talk}</span>
 							</a>
@@ -1115,7 +1115,7 @@ export async function articlePage(
 										<div class="push line">
 											<a
 												class="reaction"
-												href={href("post", p.id) + "#comments"}
+												href={href("post", p.id) + commentsPlace}
 												aria-label={
 													"Comments · " +
 													(talk.get(p.id) ?? 0) +

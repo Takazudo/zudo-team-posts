@@ -291,6 +291,15 @@ const tests = {
 			),
 			"light",
 		);
+		// No title is alone at the end of a page.
+		assert.deepEqual(
+			await page
+				.locator(".article-body :is(h2, figcaption, .admonition-title)")
+				.evaluateAll((titles) => [
+					...new Set(titles.map((title) => getComputedStyle(title).breakAfter)),
+				]),
+			["avoid"],
+		);
 		// Long lines of code wrap, because paper doesn't scroll sideways.
 		assert.deepEqual(
 			await page.locator(".code-block pre").evaluateAll((blocks) =>
@@ -298,6 +307,23 @@ const tests = {
 			),
 			0,
 		);
+	},
+
+	async "a switch shows whether it is on in high contrast themes"() {
+		for (const path of [paths.account, paths.settings]) {
+			const page = await open("member", path, {
+				forcedColors: "active",
+				colorScheme: "dark",
+			});
+			const colors = await page
+				.locator("main input[type=checkbox]")
+				.first()
+				.evaluate((input) => [
+					getComputedStyle(input).backgroundColor,
+					getComputedStyle(input, "::before").backgroundColor,
+				]);
+			assert.deepEqual(colors, ["rgb(0, 0, 0)", "rgb(255, 255, 255)"], path);
+		}
 	},
 
 	async "fields are large enough that iPhones don't zoom into them"() {
@@ -547,7 +573,7 @@ const tests = {
 			const lines = await page.evaluate(() => {
 				const bell = document.createElement("span");
 				bell.className = "badge";
-				document.querySelector("#bell").append(bell);
+				document.querySelector("#notificationsBell").append(bell);
 				const total = Array.from(document.querySelectorAll("nav a"))
 					.find((link) => link.textContent.includes("Spring risograph"))
 					.querySelector(".push");
@@ -706,7 +732,7 @@ const tests = {
 	async "Back returns to the end of a post"() {
 		const page = await open("member", paths.article);
 		// The editor takes the place of a plain field when the scripts have started.
-		const editor = page.locator("#answer .cm-content");
+		const editor = page.locator("#newComment .cm-content");
 		await editor.waitFor();
 		await page.keyboard.press("End");
 		const end = () =>

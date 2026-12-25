@@ -135,11 +135,11 @@ export function ThemeDialog({ member }: { member: boolean }) {
 		<dialog
 			class="theme-picker"
 			data-themes=""
-			aria-labelledby="appearance-title"
+			aria-labelledby="appearanceTitle"
 		>
 			<div class="theme-head">
 				<div class="line">
-					<h2 id="appearance-title">Appearance</h2>
+					<h2 id="appearanceTitle">Appearance</h2>
 					<button
 						type="button"
 						class="push"
