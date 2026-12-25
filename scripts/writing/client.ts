@@ -365,9 +365,13 @@ function writer(root: HTMLElement, viewer: string) {
 		away = autosave.away;
 		// Really disabled it would lose the focus, and Escape no longer closed the panel.
 		byId("sync-now").setAttribute("aria-disabled", String(value === "synced"));
-		if (value === "synced") delete root.dataset.unsynced;
-		else root.dataset.unsynced = "";
+		if (value === "synced") {
+			delete root.dataset.unsynced;
+			resend();
+		} else root.dataset.unsynced = "";
 	}
+	/** Sends a comment that the connection or the end of a session cut off, with the next backup that arrives. */
+	let resend = () => {};
 	/** Closes a message whose "Undo" would drop what is typed now. */
 	let endUndo = () => {};
 	function changed() {
@@ -677,12 +681,13 @@ function writer(root: HTMLElement, viewer: string) {
 			try {
 				return await request<T>(action, data);
 			} catch (error) {
-				const unknown =
-					!(error instanceof Failure) || error.code === "checking" || /^5\d\d$/.test(error.code);
-				if (!unknown || tries === 3) throw error;
+				if (!unknown(error) || tries === 3) throw error;
 				await pause(1000 * 2 ** tries);
 			}
 	}
+	/** Whether a request got through is open. */
+	const unknown = (error: unknown) =>
+		!(error instanceof Failure) || error.code === "checking" || /^5\d\d$/.test(error.code);
 	/** The key of a request stays the same while it asks for the same and its outcome isn't known. */
 	const last = { sent: "", key: "" };
 	function keyFor(...content: unknown[]) {
@@ -866,20 +871,28 @@ function writer(root: HTMLElement, viewer: string) {
 			if (name) void addComment(version, name);
 		};
 	}
-	async function addComment(version: number, name: string) {
+	async function addComment(version: number, name: string, byItself = false) {
+		resend = () => {};
 		try {
 			await request("comment", { version, name, notes: "" });
-			toast.show("Comment added", { stay: 3000 });
+			// Another message may have a button that is still needed.
+			if (!byItself || !toast.showing()) toast.show("Comment added", { stay: 3000 });
 		} catch (error) {
 			const heading = "Couldn’t add the comment";
+			let close = () => {};
 			if (autosave.away) askToSignIn(heading);
 			else
-				toast.show(heading, {
+				close = toast.show(heading, {
 					tone: "danger",
 					stay: 0,
 					text: explain(error),
 					actions: [{ label: "Try again", run: () => void addComment(version, name) }],
 				});
+			if (autosave.away || unknown(error))
+				resend = () => {
+					close();
+					void addComment(version, name, true);
+				};
 		}
 	}
 	function closeComment() {
@@ -1008,10 +1021,10 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 
 	// Publication.
-	async function publish() {
+	/** What the button said counts, also for "Try again": an update never publishes for the first time. */
+	async function publish(live = state.published !== null) {
 		if (publishButton.getAttribute("aria-disabled") === "true" || busy || dialog.open) return;
-		const live = state.published !== null;
-		const { head } = state;
+		const { head, published } = state;
 		busy = updating = true;
 		notify("");
 		render();
@@ -1032,12 +1045,15 @@ function writer(root: HTMLElement, viewer: string) {
 								run: () =>
 									publishButton.getAttribute("aria-disabled") === "true"
 										? notify(publishButton.title + ".")
-										: void publish(),
+										: void publish(live),
 							},
 						]
 					: [],
 			});
 		};
+		// Whoever moved it to draft had a reason, so only a new press of the button undoes that.
+		const withdrawn = () => live && state.published === null;
+		const draft = "This post was moved to draft meanwhile. Publish it if your readers should see it again.";
 		const done = () =>
 			toast.show(live ? "Post updated" : "Post published", {
 				text: audience("now") + " version " + head + ".",
@@ -1054,7 +1070,8 @@ function writer(root: HTMLElement, viewer: string) {
 				else failed(autosave.halted === "denied" ? lostAccess : "Your text couldn’t be backed up.");
 				return;
 			}
-			await confirmed("publish", { head, key: keyFor("publish", head), published: state.published });
+			if (withdrawn()) return failed(draft, false);
+			await confirmed("publish", { head, key: keyFor("publish", head), published });
 			last.sent = "";
 			state = { ...state, published: head, publishedFields: state.headFields };
 			done();
@@ -1065,9 +1082,7 @@ function writer(root: HTMLElement, viewer: string) {
 				// Somebody else, or another tab, was faster.
 				if (state.published === head) done();
 				else if (dialog.open) return;
-				// Whoever moved it to draft had a reason, so only a new press of the button undoes that.
-				else if (live && state.published === null)
-					failed("This post was moved to draft meanwhile. Publish it if your readers should see it again.", false);
+				else if (withdrawn()) failed(draft, false);
 				else failed("There is a newer version. Look at it first.");
 			} else failed(explain(error));
 		} finally {

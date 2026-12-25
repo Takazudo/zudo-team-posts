@@ -161,6 +161,27 @@ try {
 	await page.keyboard.press("Escape");
 	assert.ok(await page.locator("#sync-panel").isHidden());
 
+	// A comment that the member couldn't add any more is added when they are back.
+	await page.click("#save");
+	const add = message.getByRole("button", { name: "Add comment" });
+	await add.waitFor();
+	await endSessions(f.ids.owner);
+	await add.click();
+	await page.fill("#comment-form input", "Kept while signed out");
+	await page.keyboard.press("Enter");
+	await message.filter({ hasText: "Couldn’t add the comment" }).waitFor();
+	await context.addCookies([jar(await signIn("admin@example.test"))]);
+	await page.evaluate(() => dispatchEvent(new Event("focus")));
+	await message.filter({ hasText: "Comment added" }).waitFor();
+	assert.ok(
+		await f.db
+			.prepare(
+				"SELECT 1 FROM tp_checkpoints c JOIN tp_versions v ON v.seq=c.revision WHERE v.post=? AND c.name=?",
+			)
+			.bind(f.id, "Kept while signed out")
+			.first(),
+	);
+
 	// Somebody else signs in: nothing is stored under that name, and the text waits.
 	const drafts = () =>
 		f.db.prepare("SELECT count(*) AS n FROM tp_drafts").first("n");

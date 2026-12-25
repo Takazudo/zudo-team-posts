@@ -1181,34 +1181,58 @@ try {
 	await late.click("#publish");
 	await message(late, "Post published");
 	assert.equal(await status(), "published");
-	// Only an update must not bring a post back that somebody moved to draft.
+	// "Update" must not bring a post back that somebody moved to draft.
+	const refused = async () => {
+		await elsewhere.withdraw(both, { published: (await elsewhere.draft(both)).published });
+		await late.click("#publish");
+		const why = late.locator("#messages .toast", { hasText: "This post was moved to draft meanwhile." });
+		await why.waitFor();
+		assert.equal(await why.getByRole("button", { name: "Try again" }).count(), 0);
+		assert.equal(await status(), "draft");
+		await assert.rejects(api.read(both), { code: "unavailable" });
+		await late.click("#publish");
+		await message(late, "Post published");
+	};
 	await saves(2, " two");
-	await elsewhere.withdraw(both, { published: 1 });
-	await late.click("#publish");
-	const refused = late.locator("#messages .toast", { hasText: "This post was moved to draft meanwhile." });
-	await refused.waitFor();
-	assert.equal(await refused.getByRole("button", { name: "Try again" }).count(), 0);
-	assert.equal(await status(), "draft");
-	await assert.rejects(api.read(both), { code: "unavailable" });
-	await late.click("#publish");
-	await message(late, "Post published");
-	await elsewhere.withdraw(both, { published: 2 });
+	await refused();
+	// Also when this page learns of it only while it backs up what was typed and taken back.
+	await saves(3, " three");
+	await late.keyboard.insertText("x");
+	await late.keyboard.press("Backspace");
+	const { revision, fields: unchanged } = await elsewhere.draft(both);
+	for (const [i, topic] of ["Meanwhile", ""].entries())
+		await elsewhere.sync(both, {
+			revision: revision + i,
+			fields: { ...unchanged, topic },
+			key: crypto.randomUUID(),
+		});
+	await refused();
+	await elsewhere.withdraw(both, { published: 3 });
 	await late.click("#state");
 	await late.getByRole("menuitemradio", { name: /Draft/ }).click();
 	await late.getByRole("button", { name: "Move to draft" }).click();
 	await notice(late, "Moved to draft");
 	assert.equal(await status(), "draft");
-	// A comment that can't be sent isn't lost.
-	await saves(3, " three");
-	await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
-	await late.getByRole("button", { name: "Add comment" }).click();
-	await late.fill("#comment-form input", "Kept");
-	await late.keyboard.press("Enter");
-	await message(late, "Couldn’t add the comment");
+	// A comment that can't be sent isn't lost, also when the next message replaces the one about it.
+	const commented = async (version, name) => {
+		await saves(version, " more");
+		await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
+		await late.getByRole("button", { name: "Add comment" }).click();
+		await late.fill("#comment-form input", name);
+		await late.keyboard.press("Enter");
+		await message(late, "Couldn’t add the comment");
+	};
+	const comments = async () =>
+		(await elsewhere.timeline(both)).filter((entry) => entry.comment).map((entry) => entry.comment);
+	await commented(4, "Sent again");
 	await late.getByRole("button", { name: "Try again" }).click();
 	await message(late, "Comment added");
-	const [third] = (await elsewhere.timeline(both)).filter((entry) => entry.version === 3);
-	assert.equal(third.comment, "Kept");
+	assert.deepEqual(await comments(), ["Sent again"]);
+	await commented(5, "Goes along");
+	await saves(6, " and more");
+	for (let i = 0; i < 50 && (await comments()).length < 2; i++) await late.waitForTimeout(100);
+	assert.deepEqual((await comments()).sort(), ["Goes along", "Sent again"]);
+	await message(late, "Saved as version 6");
 	// A draft that was never saved.
 	await late.goto(endpoint);
 	await delay(late, 1);
