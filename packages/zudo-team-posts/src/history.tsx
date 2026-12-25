@@ -96,57 +96,51 @@ const brief = (text: string, size: number) =>
 export function compareFields(older: Fields, newer: Fields) {
 	const before = articleLines(older),
 		after = articleLines(newer);
-	const exact = diffLines(before, after, {
-		timeout: 150,
-		maxEditLength: 750,
-	});
-	// Bound word marking so long rewrites stay within the Worker CPU budget.
-	let wordBudget = exact ? 200 : 0;
-	const deadline = Date.now() + 250;
+	const exact = diffLines(before, after, { maxEditLength: 750 });
 	const parts = exact ?? [
 		{ removed: true, added: false, value: before, count: 0 },
 		{ added: true, removed: false, value: after, count: 0 },
 	];
+	// Limited by work, not by time: on Cloudflare the clock stands still while a page is computed.
+	let work = exact ? 5_000_000 : 0;
+	const compareWords = (line: string, twin?: string) => {
+		if (!line || !twin || line.length >= 1400 || twin.length >= 1400 || work < 1)
+			return undefined;
+		const most = Math.min(800, Math.floor(Math.sqrt(work)));
+		const words = diffWordsWithSpace(line, twin, { maxEditLength: most });
+		const edits =
+			words?.reduce((sum, w) => sum + (w.added || w.removed ? w.count : 0), 0) ?? most;
+		// The comparison tries about the square of the number of edits.
+		work -= edits ** 2;
+		return words;
+	};
 	const lines: DiffLine[] = [];
+	let words: ReturnType<typeof compareWords>[] = [];
 	let old = 0,
 		now = 0,
 		plus = 0,
 		minus = 0;
 	parts.forEach((part, k) => {
 		const rows = part.value.replace(/\n$/, "").split("\n");
-		const other = parts[k + (part.added ? -1 : 1)];
-		const paired =
-			(part.removed && other?.added) || (part.added && other?.removed)
-				? other.value.split("\n")
-				: null;
+		const next = parts[k + 1];
+		// The added lines after removed ones share their comparison.
+		if (!part.added) {
+			const twins = part.removed && next?.added ? next.value.split("\n") : [];
+			words = rows.map((line, i) => compareWords(line, twins[i]));
+		}
 		rows.forEach((line, i) => {
 			const sign = part.removed ? "-" : part.added ? "+" : " ";
 			if (part.removed) minus++;
 			if (part.added) plus++;
-			let pieces = [{ text: line, mark: false }];
-			const twin = paired?.[i];
-			if (
-				twin &&
-				line.length < 1400 &&
-				twin.length < 1400 &&
-				wordBudget-- > 0 &&
-				Date.now() < deadline
-			) {
-				const words = diffWordsWithSpace(
-					part.removed ? line : twin,
-					part.removed ? twin : line,
-					{ timeout: 40 },
-				);
-				if (words)
-					pieces = words
-						.filter((w) => !(part.removed ? w.added : w.removed))
-						.map((w) => ({ text: w.value, mark: w.added || w.removed }));
-			}
 			lines.push({
 				sign,
 				old: part.added ? null : ++old,
 				now: part.removed ? null : ++now,
-				parts: pieces,
+				parts: words[i]
+					?.filter((w) => !(part.removed ? w.added : w.removed))
+					.map((w) => ({ text: w.value, mark: w.added || w.removed })) ?? [
+					{ text: line, mark: false },
+				],
 			});
 		});
 	});
