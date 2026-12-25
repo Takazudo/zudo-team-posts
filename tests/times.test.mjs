@@ -114,6 +114,7 @@ test("the browser tells its zone once", () => {
 			"Intl",
 			"localStorage",
 			"HTMLButtonElement",
+			"addEventListener",
 			headScript,
 		)(
 			{
@@ -133,6 +134,7 @@ test("the browser tells its zone once", () => {
 			},
 			{},
 			{ prototype: { commandForElement: null } },
+			() => {},
 		);
 	run("a=1; tp-zone=Asia/Tokyo; b=2", "Asia/Tokyo");
 	assert.deepEqual(written, []);

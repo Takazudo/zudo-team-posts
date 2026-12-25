@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
+import { post } from "../scripts/local.mjs";
 import { signedIn, visualFixture } from "./visual/fixture.mjs";
 
 const fixture = await visualFixture();
@@ -853,6 +854,46 @@ const tests = {
 		await plain.getByRole("button", { name: "Delete the post" }).click();
 		await plain.getByRole("button", { name: "Delete Old note 4" }).waitFor({ state: "detached" });
 		assert.equal(new URL(plain.url()).search, "?view=drafts");
+	},
+
+	async "a double click signs in, and doesn't delete a post"() {
+		// A code works only once, so the site would refuse a second request.
+		await (await mf.getD1Database("DB")).exec("DELETE FROM tp_codes");
+		await post(mf, { action: "request", email: "mina@example.test" });
+		const guest = await open("guest", "/account?sent=1");
+		const sent = [];
+		guest.on("request", (request) => request.method() === "POST" && sent.push(request.url()));
+		await guest.getByLabel("Sign-in or invitation code").fill(mf.messages.at(-1).code);
+		await guest.getByRole("button", { name: "Continue" }).dblclick();
+		await guest.waitForURL(origin + "/");
+		await guest.getByRole("link", { name: "My posts" }).first().waitFor();
+		assert.equal(sent.length, 1);
+
+		// On a phone the button of the dialog can lie where "Delete" was tapped.
+		await publish("member", "Twice", 7);
+		const phone = await open("member", "/?view=drafts", {
+			viewport: { width: 390, height: 844 },
+			hasTouch: true,
+		});
+		const remove = phone.getByRole("button", { name: "Delete Twice 3" });
+		const dialog = phone.getByRole("dialog", { name: "Delete this post?" });
+		const box = (button) => button.boundingBox();
+		await remove.tap();
+		const { y } = await box(dialog.getByRole("button", { name: "Delete the post" }));
+		await phone.keyboard.press("Escape");
+		await dialog.waitFor({ state: "hidden" });
+		await phone.evaluate((by) => scrollBy(0, by), (await box(remove)).y - y);
+		const place = await box(remove);
+		assert.ok(Math.abs(place.y - y) < 2);
+		const tap = () => phone.touchscreen.tap(place.x + 18, place.y + 18);
+		await tap();
+		await tap();
+		await dialog.waitFor();
+		await phone.waitForTimeout(600);
+		await remove.waitFor();
+		// Later the same place is a click on that button.
+		await tap();
+		await remove.waitFor({ state: "detached" });
 	},
 };
 

@@ -24,6 +24,8 @@
 - A topic that an AI app sends with a blank at its end is no longer a second topic with the same name.
 - Text that you select and copy from a post no longer has the word "Copy" of the button beside code in it. Lines copied from "What changed" come without line numbers and signs.
 - Text keeps its size when you turn an iPhone sideways. Safari enlarged long texts, but not the rest of the page.
+- A double click on "Continue" signs you in. It used the sign-in code up and then said that the code is invalid. A double click on "Create" makes one collection, not two.
+- Two quick taps on a phone could revoke somebody's access without the question, because the button in the dialog can lie under the one that opens it. The second tap no longer counts.
 - Links to the site with http lead to https. They showed an empty page with an error (403), unless the Cloudflare zone redirects them. Some chat apps make such a link when somebody types only the address.
 - The Cloudflare guide says why a team should take the Workers Paid plan. On the free one, mail only reaches addresses that are verified in your account.
 
