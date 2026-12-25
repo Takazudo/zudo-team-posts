@@ -72,8 +72,8 @@ Overlapping edits open a dialog, and Save goes on after "Use this text".
 
 When a post is deleted or no longer shared, or its writer is revoked, backing up
 stops with Access lost. What they typed stays in the editor, and the browser asks
-before they leave the page. The copy on the device can only be opened again when
-the access comes back.
+before they leave the page. Browsers on iPhones and iPads can't ask. The copy on
+the device can only be opened again when the access comes back.
 
 A session ends 30 days after the last visit, or when somebody signs out. When it
 ends while they write, the editor says so, keeps the edits on the device and

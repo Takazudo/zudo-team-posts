@@ -367,6 +367,10 @@ function writer(root: HTMLElement, viewer: string) {
 		if (!response.ok) {
 			const reason = await refusal(response.clone());
 			if (reason === "signed-out" || reason === "other") autosave.halt(reason);
+			// It can also be about a person, an image or a version. Only the draft tells.
+			else if (reason === "denied")
+				if (action === "draft") autosave.halt(reason);
+				else await request("draft").catch(() => {});
 			const error = await response.json().catch(() => ({}));
 			throw new Failure(
 				error.code ?? String(response.status),
@@ -398,7 +402,8 @@ function writer(root: HTMLElement, viewer: string) {
 	const lost = (error: unknown) =>
 		error instanceof Failure && ["403", "unavailable", "404"].includes(error.code);
 	function explain(error: unknown) {
-		if (lost(error)) return lostAccess;
+		if (lost(error))
+			return autosave.halted === "denied" ? lostAccess : "This isn’t available any more.";
 		if (error instanceof Failure) {
 			if (error.code === "codec") return "Choose an 8-bit RGB or RGBA PNG.";
 			if (error.code === "413") return "Choose an image up to 5 MiB.";
@@ -1382,8 +1387,9 @@ function writer(root: HTMLElement, viewer: string) {
 
 	// Lifecycle: keep a local copy and push what we can before the page goes away.
 	/** Returns false when leaving would lose edits; decided before the keepalive flush changes the status. */
+	/** Keeps what is typed. False when it is lost together with this page. */
 	function leave() {
-		if (!autosave.pending) return true;
+		if (!autosave.pending) return autosave.ended || autosave.halted !== "denied";
 		autosave.persist();
 		const safe =
 			!autosave.unstored &&
@@ -1401,24 +1407,27 @@ function writer(root: HTMLElement, viewer: string) {
 		if (document.visibilityState === "hidden") leave();
 		else returned();
 	});
+	const risk = () => {
+		if (autosave.ended) return "";
+		if (!leave()) return "Leave without your changes?";
+		return uploading ? "Discard pending image insertions?" : "";
+	};
 	// "New draft" asks itself, because iPhones and iPads have no question before leaving.
 	let asked = false;
 	addEventListener("beforeunload", (event) => {
-		const dropped = asked;
-		asked = false;
-		if (autosave.ended) return;
-		if ((!leave() && autosave.pending) || (uploading && !dropped)) {
+		if (risk() && !asked) {
 			event.preventDefault();
 			event.returnValue = true;
 		}
+		asked = false;
 	});
 	document.addEventListener("zfb:before-preparation", (event) => {
-		if (!leave() && autosave.pending) event.preventDefault();
+		if (!leave()) event.preventDefault();
 	});
 	byId("fresh").onclick = () => {
-		if (uploading && !confirm("Discard pending image insertions?")) return;
+		const question = risk();
+		if (question && !confirm(question)) return;
 		asked = true;
-		leave();
 		location.assign("/?view=write");
 	};
 
@@ -1457,7 +1466,10 @@ function writer(root: HTMLElement, viewer: string) {
 						await refresh(false);
 						notify("Editors updated.");
 					} catch (error) {
-						if (error instanceof Failure && error.code === "stale")
+						if (
+							error instanceof Failure &&
+							(error.code === "stale" || (lost(error) && autosave.halted !== "denied"))
+						)
 							notify("Editors changed. Open Co-editors again.");
 						else report(error);
 					} finally {
