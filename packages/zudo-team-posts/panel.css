@@ -7568,11 +7568,13 @@ html.searching {
 	line-height: 1.5;
 	color: var(--text);
 }
+.tp[data-reader] .reading .ask .line {
+	color: inherit;
+}
 .tp[data-reader] .reading .ask h2 {
 	margin: 0;
 	font-size: 20px;
 	line-height: 27px;
-	color: inherit;
 }
 .tp .article-tools button.edit {
 	min-height: 39px;

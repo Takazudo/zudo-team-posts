@@ -53,7 +53,7 @@ function DeleteComment({ c, own }: { c: Comment; own: boolean }) {
 					</div>
 					<div class="line dialog-actions">
 						<button {...closer(dialog)} autofocus>
-							Keep the comment
+							Keep comment
 						</button>
 						<button
 							class="danger-fill"
@@ -61,7 +61,7 @@ function DeleteComment({ c, own }: { c: Comment; own: boolean }) {
 							name="action"
 							value="delete-comment"
 						>
-							Delete the comment
+							Delete comment
 						</button>
 					</div>
 				</form>

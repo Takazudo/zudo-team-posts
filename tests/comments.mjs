@@ -535,7 +535,7 @@ try {
 	await deleting.keyboard.press("Enter");
 	await ask.waitFor();
 	assert.match(await ask.innerText(), /Comment 16\s+It goes for everybody/);
-	assert.equal(await deleting.locator("dialog :focus").innerText(), "Keep the comment");
+	assert.equal(await deleting.locator("dialog :focus").innerText(), "Keep comment");
 	await deleting.keyboard.press("Enter");
 	await ask.waitFor({ state: "hidden" });
 	assert.equal(await nearest(), "Comment 16");
@@ -566,7 +566,7 @@ try {
 		.waitFor();
 	assert.equal((await thread()).at(-1), "Still writing");
 	await bins.click();
-	await reloaded(() => ask.getByRole("button", { name: "Delete the comment" }).click());
+	await reloaded(() => ask.getByRole("button", { name: "Delete comment" }).click());
 	assert.equal((await thread()).length, 21);
 	assert.equal(await text(deleting), "");
 	assert.equal(await deleting.evaluate(() => document.activeElement.tagName), "BODY");
@@ -581,7 +581,7 @@ try {
 	await bare.getByRole("button", { name: "Delete the comment by Ren Ito" }).click();
 	const question = bare.getByRole("dialog", { name: "Delete this comment?" });
 	assert.match(await question.innerText(), /Not here\s+Ren Ito wrote it\. It goes for everybody/);
-	await question.getByRole("button", { name: "Delete the comment" }).click();
+	await question.getByRole("button", { name: "Delete comment" }).click();
 	await bare.waitForURL(/#comments$/);
 	assert.equal(await bare.getByText("Not here").count(), 0);
 	assert.deepEqual(errors, []);
