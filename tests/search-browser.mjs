@@ -414,6 +414,7 @@ const tests = {
 		for (const [who, path, swapped] of [
 			["admin", "/?view=starred", true],
 			["admin", "/account", false],
+			["admin", "/?view=post&id=" + fixture.posts.tide, true],
 			["", "/public", true],
 		]) {
 			const page = await open(who, path);
@@ -432,6 +433,11 @@ const tests = {
 			const top = await panel(page).evaluate((node) => node.scrollTop);
 			assert.ok(top > 100);
 			const start = await page.evaluate(() => performance.timeOrigin);
+			// Longer than the pause after which a scroll is remembered.
+			await page.route(/view=post/, async (route) => {
+				await new Promise((resolve) => setTimeout(resolve, 400));
+				await route.continue();
+			});
 			await link.click();
 			await page
 				.getByRole("heading", { level: 1, name: "Paging 4" })
@@ -443,7 +449,12 @@ const tests = {
 				swapped,
 				path,
 			);
-			await page.goBack();
+			if (swapped)
+				await page
+					.locator(".article-tools")
+					.getByRole("link", { name: "Back" })
+					.click();
+			else await page.goBack();
 			await page.waitForFunction(
 				() =>
 					document.querySelectorAll("[data-hits] li").length === 30 &&

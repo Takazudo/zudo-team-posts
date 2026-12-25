@@ -256,6 +256,87 @@ async function inPlace(role) {
 	await context.close();
 }
 
+/** "Back" on a post returns to the list it was opened from, at the place on it. */
+async function returning(role) {
+	const { article, list } = roles[role];
+	const from =
+		role === "guest"
+			? "/public?sort=oldest"
+			: "/?view=profile&id=" + fixture.ids.admin;
+	const { context, page, errors } = await open(role, from, {
+		viewport: { width: 390, height: 500 },
+		// A click during an animation makes the test itself scroll.
+		reducedMotion: "reduce",
+	});
+	const post = title(page, role, posts.notation);
+	const back = page.locator(".article-tools").getByRole("link", { name: "Back" });
+	const place = async () => {
+		await post.evaluate((node) => node.scrollIntoView({ block: "center" }));
+		await page.waitForTimeout(150);
+		return page.evaluate(() => scrollY);
+	};
+	const returned = async (y, how) => {
+		await page.waitForURL(origin + from);
+		await page
+			.waitForFunction((y) => Math.abs(scrollY - y) < 2, y)
+			.catch(async () =>
+				assert.fail(
+					`${role} ${how}: ${await page.evaluate(() => scrollY)} instead of ${y}`,
+				),
+			);
+	};
+	let y = await place();
+	assert.ok(y > 0, role + " list is longer than the screen");
+	await post.click();
+	await back.click();
+	await returned(y, "after a swap");
+
+	// Neither jumps inside the post nor a new load of it change where it came from.
+	y = await place();
+	await post.click();
+	await page.locator(".reading details summary").first().click();
+	await page.locator(".reading details a").first().click();
+	await page.waitForURL(/#/);
+	await page.reload();
+	await back.click();
+	await returned(y, "after a jump and a reload");
+
+	// A post that was opened directly leads to the team feed, also after its search
+	// panel was open and after its own search result was chosen.
+	const direct = await context.newPage();
+	const home = async () => {
+		await direct.locator(".article-tools").getByRole("link", { name: "Back" }).click();
+		await direct.waitForURL(origin + list);
+	};
+	await direct.goto(origin + article);
+	await home();
+	for (const leave of [
+		() => direct.getByRole("button", { name: "Close search" }).click(),
+		() =>
+			direct
+				.locator("[data-hits]")
+				.getByRole("link", { name: "A fold through the harbour" })
+				.click(),
+	]) {
+		await direct.goto(origin + article);
+		await direct.locator("[data-search-open]").click();
+		await direct.locator("header input[name=q]").fill("harbour");
+		await direct.locator("[data-hits] a").first().waitFor();
+		await leave();
+		await direct.locator("[data-hits]").waitFor({ state: "hidden" });
+		await home();
+	}
+
+	// So does one whose list the browser has dropped from the history.
+	await direct.goto(origin + article);
+	await direct.evaluate(() =>
+		history.replaceState({ ...history.state, steps: history.length }, ""),
+	);
+	await home();
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
 /** A device with stored preferences opens the plain address, once. */
 async function plainAddress(role) {
 	const { context, page, errors, loads } = await open(role, roles[role].feed);
@@ -1026,6 +1107,7 @@ async function access() {
 
 try {
 	await Promise.all([inPlace("member"), inPlace("guest")]);
+	await Promise.all([returning("member"), returning("guest")]);
 	await Promise.all([plainAddress("member"), plainAddress("guest")]);
 	for (const role of ["member", "guest"])
 		await Promise.all(

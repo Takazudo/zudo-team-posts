@@ -512,6 +512,57 @@ const tests = {
 		await page.locator(".hero h1").waitFor();
 	},
 
+	async "short labels stay on one line"() {
+		const { api } = await publish("member", "Labels", 0);
+		await api.organize({
+			action: "create",
+			name: "春のリソグラフ展 Spring risograph show",
+			shared: true,
+		});
+		for (const width of [1280, 390]) {
+			const page = await open("member", paths.profile, {
+				viewport: { width, height: 800 },
+			});
+			if (width < 700)
+				await page.getByRole("button", { name: "Open navigation" }).click();
+			// Numbers of a busy team: on the bell, and beside a long name in the menu.
+			const lines = await page.evaluate(() => {
+				const bell = document.createElement("span");
+				bell.className = "badge";
+				document.querySelector("#bell").append(bell);
+				const total = Array.from(document.querySelectorAll("nav a"))
+					.find((link) => link.textContent.includes("Spring risograph"))
+					.querySelector(".push");
+				return [bell, total].map((node) =>
+					["8", "34", "99+"].map((text) => {
+						node.textContent = text;
+						const range = document.createRange();
+						range.selectNodeContents(node);
+						return new Set(Array.from(range.getClientRects(), (r) => r.top))
+							.size;
+					}),
+				);
+			});
+			assert.deepEqual(lines, [
+				[1, 1, 1],
+				[1, 1, 1],
+			]);
+			// A long name wraps beside its folder, not below it.
+			const beside = await page
+				.locator("[data-collections] a", { hasText: "Spring risograph" })
+				.evaluate((link) => {
+					const name = document.createRange();
+					name.selectNode(link.lastChild);
+					return (
+						name.getBoundingClientRect().left >=
+						link.querySelector("svg").getBoundingClientRect().right
+					);
+				});
+			assert.equal(beside, true);
+			await page.context().close();
+		}
+	},
+
 	async "Starred keeps its controls when a filter hides everything"() {
 		// Mina's only star is on an article that a person wrote.
 		const page = await open("member", paths.starred);
