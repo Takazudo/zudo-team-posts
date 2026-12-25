@@ -1,6 +1,7 @@
 // Where a picture lands that is still on its way while somebody writes on.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { edits } from "../scripts/writing/merge.ts";
 import { keepPlaces } from "../scripts/writing/places.ts";
 
 /** A small editor. "|" marks the cursor, or both ends of the selection. */
@@ -9,10 +10,8 @@ function pad(marked, { exact = false } = {}) {
 	let text = marked.replaceAll("|", "");
 	let from = first.length;
 	let to = third === undefined ? from : from + second.length;
-	const places = keepPlaces(() => ({
-		getText: () => text,
-		getSelection: () => ({ anchor: from, head: to }),
-	}));
+	const editor = { getText: () => text, getSelection: () => ({ anchor: from, head: to }) };
+	const places = keepPlaces(() => editor, edits);
 	function edit(start, end, insert) {
 		text = text.slice(0, start) + insert + text.slice(end);
 		from = to = start + insert.length;
@@ -97,6 +96,8 @@ test("a picture stays behind the word before it, also when that is corrected", (
 		["one two| three", (e) => e.back().type("O"), "one twO[a] three"],
 		["今日は晴れた|。明日は雨。", (e) => e.back().type("で"), "今日は晴れで[a]。明日は雨。"],
 		["晴れた|", (e) => e.back().type("でした。次は雨"), "晴れでした。[a]次は雨"],
+		// Without its line there is no word before it any more.
+		["one\ntwo|", (e) => e.back(3).type("## New"), "one\n[a]## New"],
 		// One step of an input method or of a spelling correction.
 		["one tow|", (e) => e.select(4, 7).insert("two").type(" x"), "one two[a] x"],
 		// Blanks and line breaks before it aren't a word.
@@ -128,14 +129,19 @@ test("a picture never cuts an emoji in two", () => {
 		assert.equal(landed(start, (e) => e.command(next)), end);
 });
 
-test("a command that changes several lines leaves the picture in its line", () => {
-	for (const [start, next, end] of [
+test("a command that changes several parts leaves the picture where it was", () => {
+	for (const [start, next, end, cursor] of [
 		["one\ntwo|\nthree", "  one\n  two\n  three", "  one\n  two[a]\n  three"],
 		["one\n|\nthree", "> one\n> \n> three", "> one\n[a]> \n> three"],
 		["a\nb|\na", "xyz\nb\nxyz", "xyz\nb[a]\nxyz"],
-		["x\na b| a\na b", "x\nxy b xy\nxy b", "x\n[a]xy b xy\nxy b"],
+		["x\na b| a\na b", "x\nxy b xy\nxy b", "x\nxy b[a] xy\nxy b"],
+		["It is good| today", "It is **good** today", "It is **good**[a] today"],
+		// A new item gives the ones below it other numbers.
+		["1. one\n2. two|\n3. three", "1. one\n2. \n3. two\n4. three", "1. one\n2. \n3. two[a]\n4. three", 10],
+		// The same line twice.
+		["- a\n|", "- a\n- a\n", "- a\n- a\n[a]", 7],
 	])
-		assert.equal(landed(start, (e) => e.command(next)), end);
+		assert.equal(landed(start, (e) => e.command(next, cursor, cursor)), end);
 	// The cursor isn't always where the text changed.
 	assert.equal(landed("one two| three x", (e) => e.command("one two thr x", 5, 5)), "one two[a] thr x");
 	assert.equal(landed("one two| three", (e) => e.command("a two three", 9, 9)), "a two[a] three");
@@ -192,10 +198,8 @@ test("a picture that replaces a selection leaves the others where they are", () 
 
 test("edits from another device keep the place between them", () => {
 	let text = "a b c d";
-	const places = keepPlaces(() => ({
-		getText: () => text,
-		getSelection: () => ({ anchor: 0, head: 0 }),
-	}));
+	const editor = { getText: () => text, getSelection: () => ({ anchor: 0, head: 0 }) };
+	const places = keepPlaces(() => editor, edits);
 	const place = places.add(3);
 	places.drop(places.add(0));
 	text = "long b d";

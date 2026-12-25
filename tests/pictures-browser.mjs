@@ -652,8 +652,16 @@ try {
 	await shownIn("e.png");
 	assert.equal(await told.textContent(), "");
 	assert.deepEqual((await written()).slice(-5), ["New", "![d.png]", "![f.png]", "On and on", "![e.png]"]);
-	// Later on, a Save clears it.
+	// Choosing an image that is there already clears it too.
 	other.resolve("lost");
+	await told.filter({ hasText: failed }).waitFor();
+	await quick.click("#assets");
+	await quick.locator("#choices").getByRole("button", { name: "a.png" }).first().click();
+	assert.equal(await told.textContent(), "");
+	assert.equal((await written()).at(-1), "![a.png]");
+	// Later on, a Save clears it.
+	const [lost] = await held("lost.png");
+	lost.resolve("lost");
 	await told.filter({ hasText: failed }).waitFor();
 	await quick.evaluate(() => {
 		const now = Date.now;

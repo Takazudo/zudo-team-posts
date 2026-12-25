@@ -197,7 +197,7 @@ function writer(root: HTMLElement, viewer: string) {
 			body: editor.getText(),
 		};
 	}
-	const places = keepPlaces(() => editor);
+	const places = keepPlaces(() => editor, edits);
 	const editor: Editor = createEditor({
 		parent: byId("mount"),
 		text: state.fields.body,
@@ -1728,6 +1728,7 @@ function writer(root: HTMLElement, viewer: string) {
 			for (const asset of assets) {
 				const b = choice(asset.label, () => {
 					dialog.close();
+					notify("");
 					insertImage(asset, place);
 				});
 				const img = element("img");

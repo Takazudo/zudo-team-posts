@@ -1,5 +1,5 @@
 import type { Editor } from "@takazudo/zudo-editor";
-import type { Edit } from "./merge.js";
+import type { Edit, edits } from "./merge.js";
 
 /** Where a picture goes once it has arrived. */
 export type Place = {
@@ -13,44 +13,19 @@ export type Place = {
 };
 
 /**
- * The one part in which two texts differ. Of several equal letters or line breaks, the ones
- * before the cursor were typed or deleted.
+ * The part of the text that changed. If that is possible, what follows the cursor stayed,
+ * so of several equal letters or line breaks it is the ones at the cursor that are new or gone.
  */
-function difference(before: string, after: string, cursor = after.length): Edit {
-	const shorter = Math.min(before.length, after.length);
-	let from = 0;
-	while (from < shorter && before.charCodeAt(from) === after.charCodeAt(from)) from++;
-	let to = before.length,
-		end = after.length;
+function changed(before: string, after: string, cursor: number): Edit {
+	let end = before.endsWith(after.slice(cursor)) ? cursor : after.length,
+		to = before.length - after.length + end,
+		from = 0;
+	while (from < Math.min(to, end) && before.charCodeAt(from) === after.charCodeAt(from)) from++;
 	while (to > from && end > from && before.charCodeAt(to - 1) === after.charCodeAt(end - 1)) {
 		to--;
 		end--;
 	}
-	const back = end - cursor;
-	if (back > 0 && back <= from && before.endsWith(after.slice(cursor))) {
-		from -= back;
-		to -= back;
-		end -= back;
-	}
 	return { from, to, insert: after.slice(from, end) };
-}
-
-/** Line by line, because one command can indent or quote several lines. */
-function changesBetween(before: string, after: string, cursor?: number): Edit[] {
-	const old = before.split("\n");
-	const lines = after.split("\n");
-	if (lines.length !== old.length) return [difference(before, after, cursor)];
-	let start = 0,
-		left = cursor ?? -1;
-	return old.flatMap((line, i) => {
-		const next = lines[i];
-		const here = left >= 0 && left <= next.length ? left : undefined;
-		const { from, to, insert } = difference(line, next, here);
-		const edit = { from: start + from, to: start + to, insert };
-		start += line.length + 1;
-		left -= next.length + 1;
-		return line === next ? [] : [edit];
-	});
 }
 
 /** Where `at` is after the edits. What is inserted right there comes behind it, or before it with `behind`. */
@@ -77,7 +52,10 @@ function shift(place: Place, edits: readonly Edit[], later = false) {
  * Keeps the places of the pictures that are still on their way, in the order they were chosen.
  * The editor's own ranges end as soon as somebody writes on in the same place.
  */
-export function keepPlaces(editor: () => Pick<Editor, "getText" | "getSelection">) {
+export function keepPlaces(
+	editor: () => Pick<Editor, "getText" | "getSelection">,
+	compare: typeof edits,
+) {
 	const waiting: Place[] = [];
 	/** The text that the places are in. */
 	let text = "";
@@ -86,20 +64,26 @@ export function keepPlaces(editor: () => Pick<Editor, "getText" | "getSelection"
 		if (!waiting.length) return;
 		const now = editor().getText();
 		if (now === text) return;
-		const { anchor, head } = editor().getSelection();
-		const edits = known ?? changesBetween(text, now, anchor === head ? head : undefined);
+		const whole = known ?? [changed(text, now, editor().getSelection().head)];
+		let parts = known;
 		for (const place of waiting) {
+			const around = ({ from, to }: Edit) => from < place.from && to > place.from;
+			let edits = whole;
+			// One command can change several lines, or a list and its numbers. Then the parts say more.
+			if (whole.some(around)) {
+				parts ??= compare(text, now) ?? whole;
+				edits = parts;
+			}
 			const { from: at, to: end } = place;
 			if (at === end && edits.some(({ from, to }) => from < to && to === at && /\S/.test(text.charAt(at - 1))))
 				place.open = true;
 			// If the words around the place were replaced, it goes in front of their line and cuts none of them.
 			for (let i = edits.length - 1; i >= 0; i--) {
-				const { from, to } = edits[i];
-				if (from >= place.from || to <= place.from) continue;
-				const start = text.slice(0, from).lastIndexOf("\n") + 1;
-				Object.assign(place, { from: start, to: start, tail: start, open: false });
+				if (!around(edits[i])) continue;
+				place.from = place.to = place.tail = text.slice(0, edits[i].from).lastIndexOf("\n") + 1;
 			}
 			shift(place, edits);
+			if (/^\n?$/.test(now.charAt(place.from - 1))) place.open = false;
 		}
 		text = now;
 	}
