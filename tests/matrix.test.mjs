@@ -23,10 +23,17 @@ const member = (overrides = {}) => ({
 	anonymous: signIn,
 	...overrides,
 });
+/** A member's link to something public leads everybody else to its public address. */
+const open = (address) =>
+	member({ revoked: "303>" + address, anonymous: "303>" + address });
 const pages = [
 	["home", () => "/", member({ revoked: 200, anonymous: 200 })],
-	["feed", () => "/?view=feed", member()],
-	["published post", (i) => "/?view=post&id=" + i.published, member()],
+	["feed", () => "/?view=feed", open("/public")],
+	[
+		"published post",
+		(i) => "/?view=post&id=" + i.published,
+		open("/public/articles/:id"),
+	],
 	[
 		"someone else's private draft",
 		(i) => "/?view=post&id=" + i.draft,
@@ -94,7 +101,11 @@ const pages = [
 ];
 const statusOf = (response) =>
 	response.status === 303
-		? "303>" + new URL(response.headers.get("location"), "x:/").pathname
+		? "303>" +
+			new URL(response.headers.get("location"), "x:/").pathname.replace(
+				/[0-9a-f-]{36}$/,
+				":id",
+			)
 		: response.status;
 
 matrix(
