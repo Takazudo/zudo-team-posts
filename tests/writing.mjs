@@ -1,5 +1,6 @@
 import { placeholderContrast } from "./placeholder.mjs";
 import { docEnd, docStart, selectAll, undo } from "./browser-keys.mjs";
+import { slowLine } from "./slow-line.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -1088,27 +1089,24 @@ try {
 	await shot(touch, "narrow-write");
 	// Phones don't ask before a page is closed. What was sent is finished without it.
 	const edited = idOf(touch);
-	const newest = () =>
-		db.prepare("SELECT max(version) n FROM tp_versions WHERE post=?").bind(edited).first("n");
-	const until = async (done) => {
-		for (let i = 0; i < 50 && !(await done()); i++) await page.waitForTimeout(100);
-		assert.ok(await done());
-	};
-	const closed = async (phone, action, summary) => {
+	await touch.context().close();
+	await page.goto(url.href);
+	const far = path.replace(url.href, await slowLine(url));
+	const closed = async (action, summary, done) => {
+		const phone = await open(admin, far, true);
 		await phone.fill("#summary", summary);
 		phone.on("request", (r) => r.url().includes("action=" + action) && phone.close());
 		await phone.tap("#save").catch(() => {});
+		for (let i = 0; i < 50 && !(await done()); i++) await page.waitForTimeout(100);
+		assert.ok(await done(), summary);
+		await phone.context().close();
 	};
-	const earlier = await newest();
-	await closed(touch, "checkpoint", "Saved from a page that was closed");
-	await until(async () => (await newest()) === earlier + 1);
-	// Otherwise this page backs up what it combined with the new version.
-	await page.goto(url.href);
-	const again = await open(admin, path, true);
-	await closed(again, "sync", "Backed up from a page that was closed");
-	await until(async () => (await draftRow(edited, owner)).summary.startsWith("Backed up"));
-	await again.context().close();
-	await touch.context().close();
+	const newest = () =>
+		db.prepare("SELECT max(version) n FROM tp_versions WHERE post=?").bind(edited).first("n");
+	const next = (await newest()) + 1;
+	await closed("checkpoint", "Closed while it was saved", async () => (await newest()) === next);
+	const backup = () => draftRow(edited, owner).then((row) => row.summary);
+	await closed("sync", "Closed before that", async () => (await backup()) === "Closed before that");
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
 	);

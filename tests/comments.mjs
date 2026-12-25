@@ -7,6 +7,7 @@ import {
 	memberLifecycle,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { modEnter, redo, selectAll, undo } from "./browser-keys.mjs";
+import { slowLine } from "./slow-line.mjs";
 
 const fixtures = JSON.parse(
 	readFileSync(new URL("./fixtures/comment-cases.json", import.meta.url)),
@@ -633,21 +634,20 @@ try {
 	assert.ok((await comments()).includes("Held"));
 
 	// A page that is closed doesn't stop it either, and the text isn't offered again.
-	await posting.unroute(posts);
-	await posting.goto(article);
-	assert.equal(await text(posting), "");
-	posting.on("request", (r) => r.method() === "POST" && posting.close());
-	await editor(posting).click();
-	await posting.keyboard.insertText("Closed");
-	await posting.keyboard.press("Control+Enter").catch(() => {});
+	const far = article.replace(url.href, await slowLine(url));
+	const closing = await posting.context().newPage();
+	await closing.goto(far);
+	await editor(closing).click();
+	await closing.keyboard.insertText("Closed");
+	closing.on("request", (r) => r.method() === "POST" && closing.close());
+	await closing.keyboard.press("Control+Enter").catch(() => {});
 	for (let i = 0; i < 50 && !(await comments()).includes("Closed"); i++)
 		await deleting.waitForTimeout(100);
 	assert.ok((await comments()).includes("Closed"));
-	const opened = await posting.context().newPage();
-	await opened.goto(article);
-	await editor(opened).waitFor();
-	assert.equal(await text(opened), "");
-	await empty(opened);
+	await posting.goto(far);
+	await editor(posting).waitFor();
+	assert.equal(await text(posting), "");
+	await empty(posting);
 
 	// An administrator without JavaScript.
 	const bare = await open(await context(kit, { javaScriptEnabled: false }), talkUrl);
