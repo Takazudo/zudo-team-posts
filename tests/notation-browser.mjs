@@ -95,6 +95,12 @@ try {
 		(await code.locator("code").textContent()).trimEnd(),
 	);
 	assert.match(copied, /^\/\/ Move the crease/);
+	// Who selects a passage and copies it doesn't get the word on the button.
+	await body.evaluate((el) => getSelection().selectAllChildren(el));
+	await kit.keyboard.press("ControlOrMeta+c");
+	const passage = await kit.evaluate(() => navigator.clipboard.readText());
+	assert.match(passage, /^\/\/ Move the crease/m);
+	assert.doesNotMatch(passage, /^Cop(y|ied)$/m);
 
 	const cream = body.getByRole("tab", { name: "Cream" });
 	const recycled = body.getByRole("tab", { name: "Recycled" });

@@ -7,6 +7,9 @@
 	--bar: 68px;
 	/* What gets the focus, and what a link leads to, stays clear of the fixed header. */
 	scroll-padding-top: calc(var(--bar) + 10px);
+	/* Turned sideways, iPhones enlarge the long texts of a page but not the rest. */
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
 }
 html[data-color-mode="light"] {
 	color-scheme: light;
@@ -2553,6 +2556,12 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	font-size: 12.5px;
 	color: var(--code-text);
 	background: var(--code-base);
+}
+/* Who copies a passage wants its text. Safari only knows the prefixed name. */
+.tp .copy-code,
+#historyScreen .dline > :is(span, b) {
+	-webkit-user-select: none;
+	user-select: none;
 }
 .tp .copy-status {
 	position: fixed;
