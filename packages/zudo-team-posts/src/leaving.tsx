@@ -84,6 +84,7 @@ const erasePosts = [
 	`DELETE FROM tp_draft_requests WHERE post IN ${touched}`,
 	`DELETE FROM tp_drafts WHERE post IN ${touched}`,
 	`DELETE FROM tp_saves WHERE post IN ${touched}`,
+	`DELETE FROM tp_pending WHERE post IN ${touched}`,
 	`DELETE FROM tp_publications WHERE post IN ${gone}`,
 	`DELETE FROM tp_comments WHERE post IN ${gone}`,
 	`DELETE FROM tp_inbox WHERE post IN ${gone}`,
@@ -112,6 +113,7 @@ const eraseLeftovers = [
  AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=tp_assets.id)
  AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=tp_assets.id)
  AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE instr(body,'asset:'||tp_assets.id))
+ AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE instr(body,'asset:'||tp_assets.id))
  AND NOT EXISTS(SELECT 1 FROM tp_saves WHERE instr(body,'asset:'||tp_assets.id))`,
 	`DELETE FROM tp_assets WHERE owner IN ${departed} AND id IN (SELECT name FROM tp_trash WHERE kind='picture')`,
 	"DELETE FROM tp_erasing",
@@ -120,6 +122,8 @@ const eraseLeftovers = [
 const eraseMember = [
 	"DELETE FROM tp_requests WHERE owner=?1",
 	"DELETE FROM tp_draft_requests WHERE member=?1",
+	"DELETE FROM tp_drafts WHERE member=?1",
+	"DELETE FROM tp_saves WHERE actor=?1",
 	"DELETE FROM tp_inbox WHERE member=?1",
 	"DELETE FROM tp_stars WHERE member=?1",
 	"DELETE FROM tp_bookmarks WHERE collection IN (SELECT id FROM tp_collections WHERE owner=?1)",

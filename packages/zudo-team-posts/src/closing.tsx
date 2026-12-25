@@ -127,6 +127,7 @@ export const erasedTables = [
 	"tp_draft_requests",
 	"tp_drafts",
 	"tp_saves",
+	"tp_pending",
 	"tp_publications",
 	"tp_comments",
 	"tp_inbox",

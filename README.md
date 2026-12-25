@@ -32,7 +32,7 @@ The last command serves a synthetic team and prints a page for signing in as any
 | Guide | For |
 | --- | --- |
 | [Local installation](docs/setup.md) | Running, testing and configuring an installation |
-| [Editing history and publication](docs/history.md), [writing](docs/writing.md) | How drafts, checkpoints and publication behave |
+| [Editing history and publication](docs/history.md), [writing](docs/writing.md) | How saving, versions and publication behave |
 | [Article contract](docs/article-contract.md), [client protocol](docs/agent-protocol.md) | Article notation, the server API, REST and MCP |
 | [Public sites](sites/README.md) | What the documentation and styleguide sites publish |
 | [Releasing](RELEASE.md) | Publishing the two npm packages |

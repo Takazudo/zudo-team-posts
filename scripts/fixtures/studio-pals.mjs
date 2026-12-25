@@ -193,7 +193,7 @@ export async function studioPals(mf) {
 		});
 		return saved.id;
 	};
-	const checkpoint = async (who, id, name, notes = "") => {
+	const save = async (who, id, name = "", notes = "") => {
 		const api = lifecycle(who);
 		const state = await api.draft(id);
 		return api.checkpoint(id, {
@@ -206,12 +206,8 @@ export async function studioPals(mf) {
 	};
 	const publish = async (who, id) => {
 		const api = lifecycle(who);
-		const state = await api.draft(id);
-		return api.publish(id, {
-			head: state.head,
-			revision: state.revision,
-			key: key(),
-		});
+		const { head } = await api.draft(id);
+		return api.publish(id, { head, key: key() });
 	};
 
 	const posts = {};
@@ -220,7 +216,7 @@ export async function studioPals(mf) {
 		...articles.harbour,
 		body: articles.harbour.body + `\n\n![Harbour proof](asset:${image})`,
 	});
-	await checkpoint("admin", posts.harbour, "First proof");
+	await save("admin", posts.harbour, "First proof");
 	await library("admin").share(posts.harbour, ids.editor, true, 0);
 	await write(
 		"editor",
@@ -233,7 +229,7 @@ export async function studioPals(mf) {
 		},
 		posts.harbour,
 	);
-	await checkpoint(
+	await save(
 		"editor",
 		posts.harbour,
 		"Add print schedule",
@@ -242,18 +238,21 @@ export async function studioPals(mf) {
 	await publish("admin", posts.harbour);
 	// Published Japanese article by a member.
 	posts.tide = await write("member", articles.tide);
+	await save("member", posts.tide);
 	await publish("member", posts.tide);
 	// Published article that uses every notation.
 	posts.notation = await write("admin", {
 		...articles.notation,
 		body: articles.notation.body + `\n![Harbour proof](asset:${image})\n`,
 	});
+	await save("admin", posts.notation);
 	await publish("admin", posts.notation);
 	// Draft that was never published.
 	posts.samples = await write("member", articles.samples);
-	await checkpoint("member", posts.samples, "Shortlist");
+	await save("member", posts.samples, "Shortlist");
 	// Published, then withdrawn.
 	posts.timetable = await write("admin", articles.timetable);
+	await save("admin", posts.timetable);
 	await publish("admin", posts.timetable);
 	const withdrawn = await lifecycle("admin").draft(posts.timetable);
 	await lifecycle("admin").withdraw(posts.timetable, {

@@ -163,5 +163,5 @@ export async function snapshotManifest(
 }
 
 /** What a row of tp_repositories gets so that all versions are copied to a new repository. */
-export const startAgain = `generation=generation+1,copied=0,head=NULL,sending=NULL,target=NULL,checked=0,
+export const startAgain = `generation=generation+1,copied=0,head=NULL,sending=NULL,target=NULL,checked=0,switched=0,
  problem=NULL,attempts=0,retry=NULL`;

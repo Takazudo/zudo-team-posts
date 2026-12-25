@@ -44,7 +44,7 @@ async function open(cookie, href, viewport = { width: 1280, height: 850 }) {
 	return { page, context, sent };
 }
 const state = (page, value) =>
-	page.waitForSelector(`header [data-sync-status][data-state="${value}"]`);
+	page.waitForSelector(`#backup[data-state="${value}"]`);
 const notice = (page) => page.locator("#notice");
 const endSessions = (member) =>
 	f.db
@@ -52,7 +52,7 @@ const endSessions = (member) =>
 		.bind(member)
 		.run();
 const draft = (id = f.id) =>
-	f.db.prepare("SELECT * FROM tp_drafts WHERE post=?").bind(id).first();
+	f.db.prepare("SELECT * FROM tp_drafts WHERE post=? AND member=?").bind(id, f.ids.owner).first();
 async function signIn(email) {
 	await post(f.mf, { action: "request", email });
 	const { code } = f.mf.messages.findLast((m) => m.email === email);
@@ -102,27 +102,16 @@ try {
 	assert.ok(await shown.evaluate((node) => node.isConnected));
 	assert.deepEqual(await draft(), before);
 
-	// The dialogs and the sync panel say it too.
+	// Save and the autosave panel say it too.
 	const sentence = /^You’re signed out\. .+ Sign in$/;
-	const alert = page.locator("#answers [role=alert]");
-	for (const [button, confirm] of [
-		["#publish", "Update"],
-		["#save", "Save checkpoint"],
-	]) {
-		await page.click(button);
-		if (button === "#save") await page.fill("#checkpoint-name", "Not yet");
-		await page
-			.locator("#answers")
-			.getByRole("button", { name: confirm })
-			.click();
-		await alert.getByRole("link").waitFor();
-		assert.match(await alert.innerText(), sentence);
-		await page.keyboard.press("Escape");
-	}
-	await page.click("header [data-sync-status]");
+	const message = page.locator("#messages .toast");
+	await page.click("#save");
+	await message.filter({ hasText: "Couldn’t save" }).waitFor();
+	assert.match(await message.innerText(), /You’re signed out\.[\s\S]+Sign in/);
+	await page.click("#backup");
 	assert.match(await page.locator("#sync-caption").innerText(), sentence);
 	await page.click("#sync-now");
-	await until("Sync now asked", () => sent.length > 0);
+	await until("Back up now asked", () => sent.length > 0);
 	assert.ok(await link.isVisible());
 	await page.keyboard.press("Escape");
 
@@ -144,11 +133,11 @@ try {
 	assert.equal((await draft()).summary, "Written while signed out");
 	assert.match((await draft()).body, /still here/);
 
-	// Typing alone, and Sync now alone, go on as well.
+	// Typing alone, and Back up now alone, go on as well.
 	for (const [text, act] of [
 		["Back by typing", async () => page.locator("#title").press("End")],
-		["Back by Sync now", async () => {
-			await page.click("header [data-sync-status]");
+		["Back by Back up now", async () => {
+			await page.click("#backup");
 			await page.click("#sync-now");
 		}],
 	]) {
@@ -179,13 +168,8 @@ try {
 		await notice(page).innerText(),
 		"Someone else is signed in now. Your changes are kept on this device. Switch account",
 	);
-	await page.click("#publish");
-	await page
-		.locator("#answers")
-		.getByRole("button", { name: "Update" })
-		.click();
-	await alert.getByRole("link").waitFor();
-	await page.keyboard.press("Escape");
+	await page.click("#save");
+	await message.getByRole("button", { name: "Switch account" }).waitFor();
 	const fresh = await open(await signIn("admin@example.test"), editor);
 	await fresh.context.addCookies([jar(f.cookies.coeditor)]);
 	await fresh.page.fill("#title", "A new post of Kit’s");
@@ -211,47 +195,45 @@ try {
 	await mina.page.fill("#summary", "Mina’s words");
 	await post(f.mf, { action: "revoked", id: f.ids.coeditor }, await signIn("admin@example.test"));
 	await mina.page
-		.locator('header [data-sync-status][title*="Access lost"]')
+		.locator('#backup[title*="Access lost"]')
 		.waitFor();
 	await mina.page.evaluate(() => dispatchEvent(new Event("focus")));
-	await mina.page.click("header [data-sync-status]");
+	await mina.page.click("#backup");
 	await mina.page.click("#sync-now");
 	await mina.page.waitForTimeout(500);
 	assert.match(await mina.page.locator("#sync-caption").innerText(), /^Access lost/);
 	assert.equal(await mina.page.getByRole("link", { name: "Sign in" }).count(), 0);
 	await mina.context.close();
 
-	// A refusal is shown inside the dialog that caused it, and goes when it is answered.
+	// A Save that is refused says why, and can be tried again.
 	await context.addCookies([jar(await signIn("admin@example.test"))]);
 	await page.locator("#mount .cm-content").click();
 	await page.keyboard.press("Control+End");
 	await page.keyboard.insertText("\n\n:::note\nThe ferry stop moved.");
 	await state(page, "synced");
-	await page.click("#publish");
-	await page.locator("#answers").getByRole("button", { name: "Update" }).click();
-	await alert.filter({ hasText: ":::note is not closed" }).waitFor();
-	assert.ok(await alert.isVisible());
-	assert.equal(await alert.innerText(), await notice(page).innerText());
+	await page.click("#save");
+	await message.filter({ hasText: ":::note is not closed" }).waitFor();
 	await context.setOffline(true);
-	await page.locator("#answers").getByRole("button", { name: "Update" }).click();
-	await alert.filter({ hasText: "Connection interrupted" }).waitFor();
+	await page.keyboard.insertText(" Twice.");
+	await page.click("#save");
+	await message.filter({ hasText: "kept on this device" }).waitFor();
 	await context.setOffline(false);
 	await context.close();
 
-	// The sync panel stays inside the window on phones.
+	// The autosave panel stays inside the window on phones.
 	for (const width of [360, 390, 768, 1280]) {
 		const phone = await open(await signIn("admin@example.test"), editor, {
 			width,
 			height: 800,
 		});
-		await phone.page.click("header [data-sync-status]");
+		await phone.page.click("#backup");
 		const box = await phone.page.locator("#sync-panel").boundingBox();
 		assert.ok(box.x >= 8 && box.x + box.width <= width - 8, width + ": " + JSON.stringify(box));
 		await phone.context.close();
 	}
 	assert.deepEqual(errors, []);
 	console.log(
-		"Passed a session that ends while writing, another member, revoked access, messages in dialogs and the sync panel on phones.",
+		"Passed a session that ends while writing, another member, revoked access, refused saves and the autosave panel on phones.",
 	);
 } finally {
 	await browser.close();

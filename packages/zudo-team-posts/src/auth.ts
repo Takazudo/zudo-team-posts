@@ -18,7 +18,7 @@ import { betterAuth } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 
-interface Statement {
+export interface Statement {
 	bind(...args: unknown[]): Statement;
 	first<T>(): Promise<T | null>;
 	all<T>(): Promise<{

@@ -17,7 +17,6 @@ import { copies, copyAgain } from "../packages/zudo-team-posts/dist/copies.js";
 import { afterGitWrites } from "../packages/zudo-team-posts/dist/delivery.js";
 import {
 	agentArticles,
-	memberLifecycle,
 	memberMedia,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { migrate, post } from "../scripts/local.mjs";
@@ -118,27 +117,25 @@ test("every saved version becomes a commit, and an autosave doesn't", async (t) 
 	const requests = s.remote.requests.length;
 	assert.deepEqual(await s.copy(), { posts: 0, problems: 0 }, "nothing left to do");
 	assert.equal(s.remote.requests.length, requests);
-
-	const { head, revision } = await s.kit.draft(id);
-	await s.kit.publish(id, { head, revision, key: key() });
-	await s.copy();
-	const log = await complete(s, id, ["First outline", "Published to team"]);
-	assert.equal(s.remote.object(await s.repository(id), log[1].oid).type, "commit");
+	assert.equal((await s.state(id)).switched, 1, "from now on versions are saved in Git first");
 });
 
 test("a version without a comment names the article", async (t) => {
 	const s = await setup(t);
-	const agent = agentArticles(s.env, async () => ({
-		member: s.owner,
-		client: "client-x",
-		scopes: ["read", "draft", "publish"],
-		expiresAt: Date.now() + 10000,
-	}));
+	const agent = agentArticles(
+		s.env,
+		async () => ({
+			member: s.owner,
+			client: "client-x",
+			scopes: ["read", "draft", "publish"],
+			expiresAt: Date.now() + 10000,
+		}),
+		{ fetch: s.git },
+	);
 	const write = (body, expected, id) =>
 		agent.save(id ? { title: "港の記録", body } : { title: "港の記録", body, agentName: "Notebook" }, { id, expected, publish: false, key: key() });
 	const { id } = await write("一", 0);
 	await write("二\n", 1, id);
-	await s.copy();
 	const log = await complete(s, id, ['Add "港の記録"', 'Update "港の記録"']);
 	for (const { text } of log) {
 		assert.match(text, /\nTeam-Posts-Kind: agent\nTeam-Posts-Message: auto\n/);
@@ -158,6 +155,7 @@ test("versions with the same text share a commit", async (t) => {
 	const stored = await s.stored(id);
 	assert.equal(new Set(stored.slice(0, 3).map((c) => c.commit_oid)).size, 1);
 	// Such a version on its own has nothing to push.
+	await s.run("UPDATE tp_repositories SET switched=0 WHERE post=?", id);
 	await s.run("INSERT INTO tp_sharing VALUES(?,4,?,?,1)", id, s.owner, s.coeditor);
 	const name = await s.repository(id);
 	const pushes = s.remote.pushCount(name);
@@ -170,8 +168,7 @@ test("changing the co-editors makes no version and no commit", async (t) => {
 	const s = await setup(t);
 	const id = await s.save(undefined, "Together", "Start");
 	await s.share(id, s.coeditor, true, 0);
-	const mina = memberLifecycle(s.env, s.request(s.mina));
-	await s.save(id, "By Mina", "Mina's change", mina);
+	await s.save(id, "By Mina", "Mina's change", s.coeditor);
 	await Promise.all([s.copy(), s.share(id, s.coeditor, false, 1)]);
 	const log = await complete(s, id, ["Start", "Mina's change"]);
 	const author = (c) => c.text.match(/^author .* <(.+)>/m)[1];
@@ -474,10 +471,9 @@ test("copying starts after the response: after a write, in History and in Team s
 
 test("the repositories of a deleted account's posts are deleted, also when a push is under way", async (t) => {
 	const s = await setup(t);
-	const mina = memberLifecycle(s.env, s.request(s.mina));
-	const done = await s.save(undefined, "Copied", "Copied", mina);
+	const done = await s.save(undefined, "Copied", "Copied", s.coeditor);
 	await s.copy();
-	const under = await s.save(undefined, "Under way", "Under way", mina);
+	const under = await s.save(undefined, "Under way", "Under way", s.coeditor);
 	const names = [await s.repository(done)];
 	const leave = async (input, init) => {
 		if (isPush(input, init)) {
@@ -525,7 +521,8 @@ test("migration 0017 on a site with optional copies, and back", async (t) => {
 	await s.run("INSERT INTO tp_git_repos(post,repository_key,generation,opted_by) VALUES('on',?,0,?)", copied, s.owner);
 	await s.run("INSERT INTO tp_git_repos(post,repository_key,generation,state,opted_by) VALUES('paused',?,3,'paused',?)", "tp-" + "2".repeat(32), s.owner);
 	const old = "SELECT * FROM tp_git_repos ORDER BY post";
-	const versions = "SELECT * FROM tp_versions ORDER BY seq";
+	const versions =
+		"SELECT seq,post,version,actor,title,summary,topic,body,assets,live,recorded FROM tp_versions ORDER BY seq";
 	const before = [await s.all(old), await s.all(versions)];
 
 	await migrate(s.db);
@@ -538,11 +535,13 @@ test("migration 0017 on a site with optional copies, and back", async (t) => {
 	await complete(s, "never");
 	assert.equal(await repositoryPresence(s.env.ARTIFACTS, copied), "absent");
 
-	const down = readFileSync("packages/zudo-team-posts/migrations/0017.down.sql", "utf8");
-	await s.db.batch([
-		...down.split("\n-- next\n").map((sql) => s.db.prepare(sql)),
-		s.db.prepare("DELETE FROM tp_migrations WHERE id='0017'"),
-	]);
+	for (const step of ["0018", "0017"]) {
+		const down = readFileSync(`packages/zudo-team-posts/migrations/${step}.down.sql`, "utf8");
+		await s.db.batch([
+			...down.split("\n-- next\n").map((sql) => s.db.prepare(sql)),
+			s.db.prepare("DELETE FROM tp_migrations WHERE id=?").bind(step),
+		]);
+	}
 	assert.deepEqual([await s.all(old), await s.all(versions)], before);
 	await assert.rejects(
 		s.run(
