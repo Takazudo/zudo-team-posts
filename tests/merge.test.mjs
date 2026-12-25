@@ -37,5 +37,11 @@ test("what both changed in the same way is no question", () => {
 		["Costs 100 yen.", "Costs 105 yen. Thanks", "It costs 105 yen.", "It costs 105 yen. Thanks"],
 	])
 		assert.equal(mergeBody(base, mine, theirs), both);
-	assert.equal(mergeBody("Teh cat, 100 yen", "The cat, 105 yen", "The cat, 200 yen"), null);
+	for (const [base, mine, theirs] of [
+		["Teh cat, 100 yen", "The cat, 105 yen", "The cat, 200 yen"],
+		["Costs 100 yen", "Costs 205 yen", "Costs 200 yen"],
+		["Costs 100 yen of 205", "Costs 205 yen of 205", "Costs 200 yen of 205"],
+		["At 10:30", "At 12:30", "At 12:45"],
+	])
+		assert.equal(mergeBody(base, mine, theirs), null, base);
 });

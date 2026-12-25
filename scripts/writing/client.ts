@@ -1895,9 +1895,13 @@ function writer(root: HTMLElement, viewer: string) {
 		const { merged, conflicts } = reconcile(known, local, copy.current);
 		const taken = () => {
 			store.removeKey(copy.key);
-			// After "Undo" of a newer version, that text builds on an older one than its draft.
-			if (copy.base !== null && copy.base < (copy.drafted ?? Infinity) && !same(merged, local))
-				autosave.rebased(Math.min(autosave.basis, copy.base));
+			// Its text can build on another version than its draft: on an older one after "Undo",
+			// or on a newer one when the backup didn't arrive.
+			const { base: own, drafted = state.base } = copy;
+			if (own === null || own === drafted || same(merged, local)) return;
+			if (own < drafted) autosave.rebased(Math.min(autosave.basis, own));
+			else if (conflicts.every((key) => merged[key] === copy.current[key]))
+				autosave.rebased(Math.min(Math.max(autosave.basis, own), state.head));
 		};
 		if (conflicts.length || !apply(merged)) {
 			const other = { ...state, fields: copy.current };

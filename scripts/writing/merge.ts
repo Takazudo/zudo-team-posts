@@ -52,6 +52,10 @@ function apart(base: string, local: string, remote: string, merged: string) {
 }
 const splice = (text: string, changes: Edit[]) =>
 	changes.reduceRight((t, { from, to, insert }) => t.slice(0, from) + insert + t.slice(to), text);
+const without = (changes: Edit[], others: Edit[]) =>
+	changes.filter(
+		(a) => !others.some((b) => a.from === b.from && a.to === b.to && a.insert === b.insert),
+	);
 // Both diffs use the original LF document. Map only strictly separated splices.
 export function mergeBody(base: string, local: string, remote: string) {
 	if (local === remote || base === remote) return local;
@@ -59,13 +63,10 @@ export function mergeBody(base: string, local: string, remote: string) {
 	const mine = edits(base, local),
 		theirs = edits(base, remote);
 	if (!mine || !theirs) return null;
-	// What both changed in the same way is no question, and it counts once.
-	const agreed = theirs.filter((change) =>
-		mine.some((m) => m.from === change.from && m.to === change.to && m.insert === change.insert),
-	);
-	if (agreed.length) return mergeBody(splice(base, agreed), local, remote);
+	// What both changed in the same way counts once.
+	const others = without(theirs, mine);
 	let result = local;
-	for (const change of theirs.reverse()) {
+	for (const change of [...others].reverse()) {
 		let delta = 0;
 		for (const m of mine) {
 			if (m.to < change.from) delta += m.insert.length - (m.to - m.from);
@@ -76,7 +77,14 @@ export function mergeBody(base: string, local: string, remote: string) {
 			change.insert +
 			result.slice(change.to + delta);
 	}
-	return apart(base, local, remote, result) ? result : null;
+	const shared = splice(base, without(theirs, others));
+	const fits =
+		apart(shared, local, remote, result) &&
+		// Whole words of it: 100, changed to 205 and to 200, has only a digit in common.
+		(shared === base ||
+			(apart(base, shared, splice(base, without(mine, theirs)), local) &&
+				apart(base, shared, splice(base, others), remote)));
+	return fits ? result : null;
 }
 export function reconcile(base: Fields, local: Fields, remote: Fields) {
 	const merged = { ...local },

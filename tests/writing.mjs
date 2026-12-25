@@ -1514,7 +1514,7 @@ try {
 	await reads("All shared here and there");
 	await synced(slow);
 	const named = (body) => ({ title: "Two tabs, one text", summary: "", topic: "", body });
-	const recoverOlder = async (acked, current) => {
+	const recoverText = async (base, drafted, acked, current) => {
 		const { revision } = await draftRow(idOf(slow));
 		await slow.evaluate(
 			(copy) => {
@@ -1527,8 +1527,8 @@ try {
 				tab: "another",
 				post: idOf(slow),
 				revision,
-				base: 1,
-				drafted: 2,
+				base,
+				drafted,
 				acked: named(acked),
 				current: named(current),
 				at: Date.now(),
@@ -1537,7 +1537,7 @@ try {
 		await slow.reload();
 		await slow.getByRole("button", { name: "Recover draft" }).click();
 	};
-	await recoverOlder("All shared here and there", "Shared here and there, too");
+	await recoverText(1, 2, "All shared here and there", "Shared here and there, too");
 	await reads("All shared here and there, too");
 	await synced(slow);
 	await left(0);
@@ -1546,7 +1546,7 @@ try {
 	await slow.keyboard.press(selectAll);
 	await slow.keyboard.insertText("Everything shared here and there");
 	await synced(slow);
-	await recoverOlder("All shared here and there, too", "Shared here and there, too");
+	await recoverText(1, 2, "All shared here and there, too", "Shared here and there, too");
 	await slow.getByLabel("Resolve body").selectOption("mine");
 	await slow.getByRole("button", { name: "Use this text" }).click();
 	await notice(slow, "Recovered.");
@@ -1554,6 +1554,17 @@ try {
 	await slow.waitForTimeout(300);
 	assert.equal(await slow.locator("dialog[open]").count(), 0);
 	await reads("Everything shared here and there");
+	await synced(slow);
+	// The other tab had version 3 already, and its topic was removed there.
+	await api.save(
+		{ title: "Two tabs", topic: "News", body: "All shared" },
+		{ id: idOf(slow), key: "with-a-topic", expected: 2, publish: false },
+	);
+	await recoverText(3, 2, "Everything shared here and there", "Everything shared here and there!");
+	await reads("Everything shared here and there!");
+	await synced(slow);
+	assert.equal(await slow.inputValue("#topic"), "");
+	assert.equal((await draftRow(idOf(slow))).base, 3);
 	await slow.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
