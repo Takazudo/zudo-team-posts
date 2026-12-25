@@ -566,18 +566,28 @@ export function closings(lines: string[]) {
 	const close = new Map<number, number>();
 	const missing = { "`": Infinity, "~": Infinity };
 	const align = (from: number, to: number) => {
-		const [start] = lines[from].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)*/) ?? [""];
-		const pad = start.replace(/\S/g, " ");
-		const measure = start === pad ? indentOf : columnOf;
-		const indent = measure(pad + ".");
+		const indent = indentOf(lines[from]);
 		// Padding multiplies the text, so only plausible list indents are moved.
 		if (!indent || indent > 40) return;
 		let least = indent;
 		for (let i = from + 1; i <= to && least >= indent; i++)
-			if (lines[i].trim()) least = Math.min(least, measure(lines[i]));
+			if (lines[i].trim()) least = Math.min(least, indentOf(lines[i]));
 		if (least >= indent) return;
+		const pad = lines[from].slice(0, indent);
 		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
 		lines[to] = pad + lines[to].trim();
+	};
+	/** Moves code whose first line follows a list mark into the column after that mark. */
+	const follow = (from: number, to: number) => {
+		const mark = lines[from].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)+/)?.[0] ?? "";
+		const indent = columnOf(mark.replace(/\S/g, " ") + ".");
+		if (!mark || indent > 40) return;
+		let least = indent;
+		for (let i = from + 1; i < to; i++)
+			if (lines[i].trim()) least = Math.min(least, columnOf(lines[i]));
+		const pad = " ".repeat(indent - least);
+		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
+		lines[to] = " ".repeat(indent) + lines[to].trim();
 	};
 	const ends = new Map<string, number[]>();
 	let aligned = -1;
@@ -601,6 +611,7 @@ export function closings(lines: string[]) {
 				continue;
 			}
 			align(i, end);
+			follow(i, end);
 			close.set(i, end);
 			i = end;
 			continue;

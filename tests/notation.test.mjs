@@ -150,7 +150,10 @@ test("code can start on the line of a list mark", () => {
 	assert.deepEqual(kinds("- ~~~gone~~~ one\n- two\n\nText\n\n~~~\nx\n~~~"), ["list", "paragraph", "code"]);
 	// The same when the lines below start further left, as after pasting it there.
 	assert.deepEqual(parseArticle(steps.replace(/^ +/gm, "")).blocks, [list]);
-	assert.equal(parseArticle("-\t```\n\tls\n\t```").blocks[0].items[0].children[0].text, "ls");
+	const code = (body) => parseArticle(body).blocks[0].items[0].children[0].text;
+	assert.equal(code("10. ```\n   if x:\n     go()\n   ```"), "if x:\n  go()");
+	assert.equal(code("1. ```\n   if x:\n\n     go()\n```"), "if x:\n\n  go()");
+	assert.equal(code("-\t```\n\tif x:\n\t\tgo()\n\t```"), "if x:\n\tgo()");
 	for (const box of [[":::note", ":::"], ['<Details title="Steps">', "</Details>"]]) {
 		const [first, ...others] = parseArticle(`${box[0]}\n${steps}${box[1]}\n\nEnd`).blocks;
 		assert.deepEqual(

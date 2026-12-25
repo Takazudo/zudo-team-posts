@@ -2,7 +2,7 @@ import { componentNames } from "./notation.js";
 
 const tags = new RegExp(`</?(?:${componentNames.join("|")})(?:\\s[^>]*)?>`, "g");
 /** Where blocks of code begin and end. One can begin on the line of a list mark. */
-export const fences = /^[ \t]*(?:(?:(?:[-*+]|\d+[.)])[ \t]+)*```+|~~~+)/gm;
+export const fences = /^[ \t]*(?:(?:(?:[-*+]|\d+[.)])[ \t]+)*```+(?=[^`\n]*$)|~~~+)/gm;
 /** The words of a piece of Markdown on one line, without its notation. Code stays as written. */
 export function plainText(text: string) {
 	const code: string[] = [];

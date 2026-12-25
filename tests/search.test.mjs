@@ -64,7 +64,8 @@ test("short texts from a post or comment leave out the notation, and nothing els
 	const body = "```tsx\n" + "<Row>\n".repeat(300) + "<Tab name={needle} />\n```\n## Then **bold**";
 	const [, shown] = excerpt({ title: "", summary: "", body }, ["needle"]).split("<Row> <Tab");
 	assert.equal(shown, " name={needle} /> Then bold");
-	const list = "- ```sh\n  npm ci\n  ```\n" + "\nWords".repeat(200) + "\n\n**A bold needle**";
+	const list =
+		"- ```sh\n  npm ci\n  ```\n- ```npm test``` too\n" + "\nWords".repeat(200) + "\n\n**A bold needle**";
 	assert.match(excerpt({ title: "", summary: "", body: list }, ["needle"]), /Words A bold needle$/);
 });
 
