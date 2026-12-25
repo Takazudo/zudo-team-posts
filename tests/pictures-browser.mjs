@@ -253,23 +253,39 @@ try {
 	await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
 		origin,
 	});
-	await page.evaluate(
-		async (data) => {
-			const blob = await (await new Response(
-				Uint8Array.from(atob(data), (c) => c.charCodeAt(0)),
-				{ headers: { "Content-Type": "image/png" } },
-			)).blob();
-			await navigator.clipboard.write([
-				new ClipboardItem({ "image/png": blob }),
-			]);
-		},
-		png().toString("base64"),
-	);
+	const copy = (data, words = {}) =>
+		page.evaluate(
+			async ([data, words]) => {
+				const blob = await (await new Response(
+					Uint8Array.from(atob(data), (c) => c.charCodeAt(0)),
+					{ headers: { "Content-Type": "image/png" } },
+				)).blob();
+				await navigator.clipboard.write([
+					new ClipboardItem({ "image/png": blob, ...words }),
+				]);
+			},
+			[data.toString("base64"), words],
+		);
 	await body.press("ControlOrMeta+End");
+	await copy(png());
 	const clipboard = await stored("image.png", () =>
 		page.keyboard.press("ControlOrMeta+v"),
 	);
 	assert.deepEqual([clipboard.width, clipboard.height], [40, 30]);
+	// Safari adds the address of a picture that was copied from a page.
+	const address = "https://example.test/a.png";
+	await copy(png(), { "text/html": `<img src="${address}">`, "text/plain": address });
+	await page.keyboard.press("ControlOrMeta+v");
+	await page.getByRole("img", { name: "image.png", exact: true }).nth(1).waitFor();
+	// Cells from a spreadsheet bring a picture of themselves.
+	const arrived = uploads.length;
+	await copy(png(), {
+		"text/html": "<table><tr><td>Paper</td><td>12</td></tr></table>",
+		"text/plain": "Paper\t12",
+	});
+	await page.keyboard.press("ControlOrMeta+v");
+	assert.equal((await source()).at(-1), "Paper\t12");
+	assert.equal(uploads.length, arrived);
 
 	// A drop lands where the pointer is, not at the caret, and is shrunk.
 	const target = page.locator("#mount .cm-line", { hasText: "Second line" });

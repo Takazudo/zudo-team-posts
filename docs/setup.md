@@ -252,7 +252,7 @@ For a local check, set `type: "password"`, add `SITE_PASSWORD=` with a synthetic
 Every installation needs a namespace in [Cloudflare Artifacts](https://developers.cloudflare.com/artifacts/). Every post has a private Git repository there, and a version is saved once its commit is in it. Without the namespace nothing can be saved. [Editing history](history.md#git-history-in-cloudflare-artifacts) says what a commit holds, what never leaves the database and who has access.
 
 1. Choose a namespace, and a separate one for every environment. Artifacts creates it with the first repository. Create it yourself beforehand if the data has to stay in one jurisdiction.
-2. Give the Worker two bindings: `ARTIFACTS`, the Artifacts binding, and `ARTIFACTS_NAMESPACE`, a text binding with the name of the same namespace. `/ready` answers 503 without them.
+2. Give the Worker two bindings: `ARTIFACTS`, the Artifacts binding, and `ARTIFACTS_NAMESPACE`, a text binding with the name of the same namespace. `/ready` answers 503 without them. A project made with a version before 0.18.0 also needs the `local.mjs` of a newly generated project, because its own refuses these bindings.
 3. Give the credential that deploys the Worker the right **Account → Artifacts → Write**.
 4. Use the exact text of `routeSource("home")` for `pages/index.tsx` and of `gitRouteSource` for `pages/git.tsx`, both from `@takazudo/zudo-team-posts/routes`. New projects have them, and `npm run routes:check` compares them.
 

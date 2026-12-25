@@ -9,6 +9,7 @@ import {
 	pictured,
 	prepare,
 	unreadable,
+	written,
 } from "./picture.js";
 import { edits, reconcile, type Fields } from "./merge.js";
 import {
@@ -162,7 +163,8 @@ function writer(root: HTMLElement, viewer: string) {
 			changed();
 		},
 		onSelection: () => queueMicrotask(status),
-		onPaste: (event) => acceptImages(event.clipboardData?.files),
+		onPaste: ({ clipboardData: data }) =>
+			!!data && !written(data) && acceptImages(data.files),
 		onDrop: (event, offset) =>
 			acceptImages(event.dataTransfer?.files, offset),
 	});
