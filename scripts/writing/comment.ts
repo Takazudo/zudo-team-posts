@@ -20,10 +20,15 @@ type Recovery = { text: string; pending?: Pending };
 type Posted = { id: string; count: number; html: string };
 type Failure = { error?: string; message?: string };
 
-// In-place navigation can run this after the composer has already left the page.
-const found = document.querySelector<HTMLFormElement>("[data-comment-form]");
-if (found?.dataset.member && found.dataset.post)
-	enhance(found, found.dataset.member, found.dataset.post);
+// scripts/writer.mjs calls this for the next post that opens in place.
+Object.assign(window, { tpComposer: start });
+start();
+function start() {
+	// In-place navigation can run this after the composer has already left the page.
+	const found = document.querySelector<HTMLFormElement>("[data-comment-form]");
+	if (found?.dataset.member && found.dataset.post)
+		enhance(found, found.dataset.member, found.dataset.post);
+}
 function enhance(form: HTMLFormElement, member: string, post: string) {
 	function part<T extends Element = HTMLElement>(
 		selector: string,

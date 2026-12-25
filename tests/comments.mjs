@@ -627,6 +627,9 @@ try {
 	await posting.locator(".article-tools").getByRole("link", { name: "Back" }).click();
 	await posting.getByRole("main").getByRole("link", { name: "Deleting comments" }).first().click();
 	await posting.waitForURL(talkUrl);
+	await editor(posting).waitFor();
+	// Every copy of the editor leaves one on the document, and stays in memory with it.
+	assert.equal(await posting.evaluate(() => Object.getOwnPropertySymbols(document).length), 1);
 	const total = await posting.locator("[data-comment-count]").allInnerTexts();
 	release();
 	await empty(posting);

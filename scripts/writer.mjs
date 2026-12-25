@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { font } from "../packages/zudo-team-posts/src/inter.ts";
 
-const editorBundle = (entry) =>
+const editorBundle = (entry, options) =>
 	build({
 		entryPoints: [entry],
 		bundle: true,
@@ -21,9 +21,15 @@ const editorBundle = (entry) =>
 		target: "es2022",
 		minify: true,
 		legalComments: "eof",
+		...options,
 	});
 const result = await editorBundle("scripts/writing/client.ts");
-const comment = await editorBundle("scripts/writing/comment.ts");
+// Every post that opens in place runs this script again. Each new copy of the
+// editor would stay in memory, so later runs only call the first one.
+const comment = await editorBundle("scripts/writing/comment.ts", {
+	banner: { js: 'if(typeof tpComposer=="function")tpComposer();else{' },
+	footer: { js: "}" },
+});
 const inbox = (
 	await build({
 		entryPoints: ["scripts/writing/inbox.ts"],
