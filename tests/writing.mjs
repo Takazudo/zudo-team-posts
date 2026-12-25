@@ -1258,6 +1258,90 @@ try {
 	await late.getByRole("button", { name: "Delete draft" }).click();
 	await late.waitForURL(/view=drafts/);
 	await late.context().close();
+
+	// On a slow line, an answer comes after a backup or a Save that began later, or after another
+	// version. Nobody else changed the same part, so there is no question.
+	const slow = await open(admin, endpoint);
+	const held = async (action, late = false) => {
+		let ask, release;
+		const asked = new Promise((resolve) => (ask = resolve));
+		const released = new Promise((resolve) => (release = resolve));
+		await slow.route(
+			"**/?view=write&action=" + action + "**",
+			async (route) => {
+				const response = late ? await route.fetch() : null;
+				ask();
+				await released;
+				await (response ? route.fulfill({ response }) : route.continue());
+			},
+			{ times: 1 },
+		);
+		return { asked, release };
+	};
+	const typed = async (words) => {
+		await slow.locator("#mount .cm-content").click();
+		await slow.keyboard.press(docEnd);
+		await slow.keyboard.insertText(words);
+	};
+	const accepted = () =>
+		slow.waitForResponse((r) => r.url().includes("action=sync") && r.status() === 200);
+	const reads = (words) =>
+		slow.waitForFunction((words) => {
+			const lines = [...document.querySelectorAll("#mount .cm-line")];
+			return lines.map((line) => line.textContent).join("\n") === words;
+		}, words);
+	let distant;
+	const app = async (version, body) => {
+		const { id } = await agent.save(
+			{ title: "Slow line", body, ...(distant ? {} : { agentName: "Notebook" }) },
+			{ id: distant, key: "slow-" + version, expected: version - 1, publish: false },
+		);
+		distant = id;
+	};
+	await app(1, "One\n\nEnd");
+	await slow.goto(endpoint + "&id=" + distant);
+	await delay(slow, 1);
+	await typed(" and");
+	await synced(slow);
+	await app(2, "Two\n\nEnd");
+	const older = await held("version", true);
+	await slow.reload();
+	await older.asked;
+	const first = accepted();
+	await typed(" more");
+	await first;
+	await typed(" words");
+	const unsent = await held("sync");
+	older.release();
+	await reads("Two\n\nEnd and more words");
+	await unsent.asked;
+	await app(3, "Three\n\nEnd");
+	unsent.release();
+	await reads("Three\n\nEnd and more words");
+	await synced(slow);
+	await app(4, "Four\n\nEnd");
+	const again = await held("version", true);
+	await slow.reload();
+	await again.asked;
+	await typed(" saved");
+	await slow.click("#save");
+	await message(slow, "Saved as version 5");
+	again.release();
+	await typed(" and");
+	await synced(slow);
+	await app(6, "Six\n\nEnd and more words saved");
+	const draft = await held("draft", true);
+	await slow.click("#save");
+	await draft.asked;
+	const third = accepted();
+	await typed(" on");
+	await third;
+	await typed("!");
+	draft.release();
+	await message(slow, "Saved as version 7");
+	await reads("Six\n\nEnd and more words saved and on!");
+	assert.equal(await slow.locator("dialog[open]").count(), 0);
+	await slow.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
 	);

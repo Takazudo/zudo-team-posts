@@ -60,10 +60,11 @@ export class Autosave {
 	id: string;
 	revision: number;
 	acked: Fields;
+	/** The version that the text is based on, if the draft on the server has another one. */
 	rebase: number | null = null;
 	/** The post was deleted, so nothing of it is sent or kept any more. */
 	ended = false;
-	/** The version that the text is based on. The first write to a post names it. */
+	/** The version that the draft on the server is based on. The first write to a post names it. */
 	base: number;
 	#started = 0;
 	#acked = 0;
@@ -100,6 +101,10 @@ export class Autosave {
 		this.revision = start.revision;
 		this.acked = start.fields;
 		this.base = start.base;
+	}
+	/** The version that the text is based on. */
+	get basis() {
+		return this.rebase ?? this.base;
 	}
 	get status() {
 		return this.#current;
@@ -267,12 +272,18 @@ export class Autosave {
 	knows(remote: { revision: number; base: number }) {
 		return remote.revision === this.revision && (!!remote.revision || remote.base === this.base);
 	}
-	/** Adopt a newer server draft (after reconciliation or an operation). */
-	adopt(revision: number, fields: Fields, rebase: number | null = null) {
-		this.revision = revision;
-		this.acked = fields;
-		this.rebase = rebase;
+	/** The text has this draft of the server now, and its version unless it had a newer one. */
+	adopt(draft: { revision: number; fields: Fields; base: number }) {
+		this.revision = draft.revision;
+		this.acked = draft.fields;
+		if (draft.base !== this.base && draft.base >= this.basis) this.rebase = null;
+		this.base = draft.base;
 		this.#retry = null;
+		this.#report();
+	}
+	/** The text is based on this version now. The next backup says so. */
+	rebased(version: number) {
+		this.rebase = version === this.base ? null : version;
 		this.#report();
 	}
 	/**
@@ -348,7 +359,13 @@ export class Autosave {
 				this.#halted = "rejected";
 				this.#why = result.why ?? "";
 			} else if (++this.#stale > 3) this.#halted = "stale";
-			else retry = await this.host.stale().catch(() => false);
+			else
+				retry = await this.host.stale().catch(() => {
+					// The newer text didn't come, so this is no better than a lost answer.
+					this.#stale = 0;
+					this.#failures++;
+					return false;
+				});
 		})();
 		this.#report();
 		try {

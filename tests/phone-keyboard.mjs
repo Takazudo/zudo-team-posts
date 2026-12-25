@@ -123,8 +123,8 @@ try {
 		"\n![sky.png](asset)\nLook \n![street.png](asset)\nnice one now ",
 	);
 
-	// Another device of the same member saves. Its text comes with a backup of the phone, but
-	// not in the middle of a word, also when a letter was taken back.
+	// Another device of the same member saves. Its text comes with a backup of the phone, which
+	// waits for the end of the word, also when a letter was taken back.
 	await phone.tap("#backup");
 	await phone.selectOption("#sync-delay", "1");
 	await phone.getByRole("button", { name: "Back up now" }).tap();
@@ -138,16 +138,17 @@ try {
 	await laptop.getByText("Saved as version 1").waitFor();
 	await phone.tap("#mount .cm-content");
 	await phone.keyboard.press(docEnd);
-	const refused = phone.waitForResponse((response) => response.status() === 409);
-	const newer = phone.waitForResponse(/action=draft/);
+	let refusals = 0;
+	phone.on("response", (response) => response.status() === 409 && refusals++);
 	await spell("s", "so", "s");
-	await refused;
-	await newer;
+	while (!refusals) await phone.waitForTimeout(20);
 	await phone.waitForTimeout(300);
+	await state(phone, "syncing");
 	assert.doesNotMatch(await text(phone), /laptop/);
 	await spell("so", "soo", "soon");
 	await finish("soon");
 	await state(phone, "synced");
+	assert.equal(refusals, 1);
 	const both =
 		"From the laptop.\n![sky.png](asset)\nLook \n![street.png](asset)\nnice one now soon ";
 	assert.equal(await text(phone), both);
@@ -156,6 +157,23 @@ try {
 	await laptop.reload();
 	await laptop.waitForSelector("#mount .cm-content");
 	assert.equal(await text(laptop), both);
+	// Opening something ends the word. It stays open, and a question comes after it.
+	await laptop.fill("#summary", "From the laptop");
+	await laptop.click("#save");
+	await laptop.getByText("Saved as version 3").waitFor();
+	await phone.fill("#summary", "From the phone");
+	await phone.tap("#mount .cm-content");
+	await phone.keyboard.press(docEnd);
+	await spell("o", "on");
+	while (refusals === 1) await phone.waitForTimeout(20);
+	await phone.tap("#assets");
+	await phone.waitForTimeout(300);
+	assert.equal(await phone.locator("dialog[open] h2").textContent(), "Insert image");
+	await phone.keyboard.press("Escape");
+	await phone.getByLabel("Resolve summary").selectOption("mine");
+	await phone.getByRole("button", { name: "Use this text" }).tap();
+	await state(phone, "synced");
+	assert.equal(await phone.inputValue("#summary"), "From the phone");
 
 	assert.deepEqual(errors, []);
 	console.log("Passed the editor with the keyboard of an Android phone.");

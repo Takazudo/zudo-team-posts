@@ -332,7 +332,15 @@ function writer(root: HTMLElement, viewer: string) {
 				return ok;
 			},
 			clear: () => store.remove(post),
-			stale: () => refresh(true),
+			stale: async () => {
+				for (;;) {
+					// A word can't be changed while it is typed, and a question would replace a dialog.
+					// A Save doesn't wait: who looks at it doesn't type on, and the word stays open.
+					while ((wordOpen() || dialog.open) && !busy) await pause(50);
+					if (await refresh(true)) return true;
+					if (autosave.halted || busy || !wordOpen()) return false;
+				}
+			},
 			state: (value, detail) => showSync(value, detail),
 		},
 		{ id: state.id, revision: state.revision, fields: state.fields, base: state.base },
@@ -492,12 +500,27 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 
 	/**
+	 * The text can't change from outside while a word is still being composed. Keyboards of
+	 * Android compose every word until the next space, and the page sees no events of theirs.
+	 */
+	const wordOpen = () =>
+		composing ||
+		editor.applyExternalChanges({
+			signal: editor.signal,
+			base: editor.getText(),
+			changes: [],
+		}) === "composing";
+
+	/**
 	 * Load the server draft and fold it into the editor. Non-overlapping edits merge;
 	 * overlapping ones pause syncing until the member chooses. Resolves true when a
 	 * sync may be retried.
 	 */
 	async function refresh(reconcileEdits: boolean): Promise<boolean> {
+		const { revision } = autosave;
 		const remote = await request<State>("draft");
+		// A backup was faster, so this draft is older than the text.
+		if (autosave.revision !== revision) return refresh(reconcileEdits);
 		const known = autosave.acked;
 		state = { ...remote };
 		render();
@@ -509,25 +532,21 @@ function writer(root: HTMLElement, viewer: string) {
 			return false;
 		}
 		if (!apply(first.merged)) return false;
-		autosave.adopt(remote.revision, remote.fields);
-		autosave.base = remote.base;
+		autosave.adopt(remote);
 		if (autosave.halted === "conflict") autosave.resume();
-		if (remote.base !== remote.head) return rebase(remote);
+		if (autosave.basis < remote.head) return rebase(remote);
 		changed();
 		return true;
 	}
-	/**
-	 * The draft fell behind a version recorded elsewhere: merge it, then sync with
-	 * the new base. `from` is the version the editor content already contains.
-	 */
-	async function rebase(
-		remote: State,
-		from = autosave.rebase ?? remote.base,
-	): Promise<boolean> {
+	/** The text fell behind a version recorded elsewhere: merge it, then sync with the new base. */
+	async function rebase(remote: State): Promise<boolean> {
+		const from = autosave.basis;
 		// A post that was never checkpointed has base 0, which is no stored version.
 		const base = from
 			? await request<Fields>("version", undefined, "&version=" + from)
 			: { title: "", summary: "", topic: "", body: "" };
+		// A Save was faster and has merged it.
+		if (autosave.basis !== from) return true;
 		const head = remote.headFields ?? base;
 		const local = fields();
 		const result = reconcile(base, local, head);
@@ -543,7 +562,7 @@ function writer(root: HTMLElement, viewer: string) {
 			return false;
 		}
 		if (!apply(result.merged)) return false;
-		autosave.adopt(remote.revision, remote.fields, remote.head);
+		autosave.rebased(remote.head);
 		changed();
 		return true;
 	}
@@ -624,8 +643,8 @@ function writer(root: HTMLElement, viewer: string) {
 					autosave.resume();
 					return;
 				}
-				autosave.adopt(state.revision, state.fields, rebaseTo);
-				if (rebaseTo === null) autosave.base = state.base;
+				if (rebaseTo === null) autosave.adopt(remote);
+				else autosave.rebased(rebaseTo);
 				autosave.resume();
 				notify("Combined with the newer version.");
 				if (next) void save(next.name, next.note);
@@ -638,8 +657,7 @@ function writer(root: HTMLElement, viewer: string) {
 	/** Merge a version recorded elsewhere (REST, MCP, another tab) that the editor lacks. */
 	let catching: Promise<unknown> | null = null;
 	function catchUp() {
-		if (!state.id || state.base === state.head || dialog.open) return;
-		if (autosave.rebase === state.head || catching) return;
+		if (!state.id || autosave.basis >= state.head || dialog.open || catching) return;
 		catching = rebase(state)
 			.catch(report)
 			.finally(() => {
@@ -920,12 +938,12 @@ function writer(root: HTMLElement, viewer: string) {
 
 	/** Puts another text in the editor at once. There is no question first, but a way back. */
 	function replace(text: Fields, heading: string, note: string) {
-		const before = { text: fields(), base: state.base, unsaved: unsaved() };
+		const before = { text: fields(), basis: autosave.basis, unsaved: unsaved() };
 		const { head } = state;
 		if (!apply(text)) return;
 		places.clear();
 		// Nothing of the newer version is lost, because it isn't combined with this text.
-		if (before.base !== head) autosave.adopt(autosave.revision, autosave.acked, head);
+		autosave.rebased(head);
 		autosave.resume();
 		render();
 		endUndo = toast.show(heading, {
@@ -938,8 +956,9 @@ function writer(root: HTMLElement, viewer: string) {
 							run: () => {
 								if (!apply(before.text)) return;
 								places.clear();
+								autosave.rebased(before.basis);
 								changed();
-								if (before.base !== head) void rebase(state, before.base).catch(report);
+								catchUp();
 							},
 						},
 					]
@@ -1814,22 +1833,26 @@ function writer(root: HTMLElement, viewer: string) {
 			known = state.fields;
 			knownRevision = state.revision;
 		}
+		/** The copy may have a newer version in it than the draft. */
+		const adopt = (draft: Pick<State, "revision" | "fields" | "base">) => {
+			autosave.adopt(draft);
+			autosave.rebased(Math.max(copy.base ?? 0, draft.base));
+		};
 		if (knownRevision === state.revision && same(known, state.fields)) {
 			if (!apply(local)) return false;
-			autosave.adopt(state.revision, state.fields, copy.base);
+			adopt(state);
 		} else {
 			const result = reconcile(known, local, state.fields);
 			const merged = withEarly(result.merged);
 			if (result.conflicts.length) {
 				apply(local);
 				// Until that is answered the text builds on the older one, so nothing sends it unasked.
-				autosave.adopt(knownRevision, known, copy.base);
-				autosave.base = 0;
+				adopt({ revision: knownRevision, fields: known, base: 0 });
 				review(known, local, state, merged, result.conflicts);
 				return true;
 			}
 			if (!apply(merged)) return false;
-			autosave.adopt(state.revision, state.fields);
+			adopt(state);
 		}
 		if (copy.unsent && copy.unsent.revision === autosave.revision)
 			autosave.replay(copy.unsent);

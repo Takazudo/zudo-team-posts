@@ -146,7 +146,7 @@ test("stale writes reconcile through the host, and revocation halts with the edi
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	const h = harness({
 		stale: (autosave) => {
-			autosave.adopt(9, { ...autosave.acked, body: "remote" });
+			autosave.adopt({ revision: 9, fields: { ...autosave.acked, body: "remote" }, base: 0 });
 			return true;
 		},
 	});
@@ -171,11 +171,47 @@ test("stale writes reconcile through the host, and revocation halts with the edi
 
 test("a rebase is sent even when the text is unchanged", async () => {
 	const h = harness();
-	h.autosave.adopt(5, h.autosave.acked, 7);
+	h.autosave.adopt({ revision: 5, fields: h.autosave.acked, base: 6 });
+	assert.equal(h.autosave.pending, false);
+	h.autosave.rebased(7);
 	assert.equal(h.autosave.pending, true);
 	assert.equal(await h.autosave.flush(), true);
 	assert.deepEqual(h.sends()[0].slice(2), [5, "", 7]);
 	assert.equal(h.autosave.rebase, null);
+	assert.equal(h.autosave.basis, 7);
+});
+
+test("a newer version stays in the text when a draft comes that lacks it", () => {
+	const h = harness({ base: 6 });
+	const draft = (revision, base) => ({ revision, base, fields: h.autosave.acked });
+	h.autosave.rebased(8);
+	h.autosave.adopt(draft(5, 7));
+	assert.equal(h.autosave.basis, 8);
+	assert.equal(h.autosave.pending, true, "the server doesn't know it yet");
+	h.autosave.adopt(draft(6, 9));
+	assert.equal(h.autosave.basis, 9);
+	assert.equal(h.autosave.pending, false);
+	h.autosave.rebased(7);
+	h.autosave.adopt(draft(7, 9));
+	assert.equal(h.autosave.basis, 7, "an older text was put back");
+});
+
+test("a backup is tried again when the newer text couldn't be fetched", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({
+		stale: () => {
+			throw new TypeError("Failed to fetch");
+		},
+	});
+	h.responses.push({ ok: false, reason: "stale" });
+	h.edit("typed last");
+	assert.equal(await h.autosave.flush(), false);
+	assert.equal(h.autosave.status, "error");
+	assert.equal(h.sends().length, 1);
+	t.mock.timers.tick(2000);
+	await settle();
+	assert.equal(h.sends().length, 2);
+	assert.equal(h.autosave.status, "synced");
 });
 
 test("without a draft, the text belongs to a version", async () => {
