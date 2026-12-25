@@ -22,6 +22,7 @@
 - After "Back up now", the autosave panel can be closed with Escape.
 - Somebody who pressed Save, Publish or "Post comment" and closed the page a moment later cut it off without a word. The text was kept, but nothing was saved, published or posted. Now the browser asks before the page is left, and what was already sent is finished even when the page is closed.
 - Somebody who posted a comment and went on to another page at once found it in the box again, as unsent. Posting it again made a second one.
+- Every post that opened in the same tab left a copy of the comment editor in the browser's memory. After 80 posts that was 60 MB.
 - When a browser translates the page, code stays as it is. It was translated too, and "Copy" copied that.
 - After you post the first or second comment, the line under the title no longer says "1 comments" or "2 comment".
 - A topic that an AI app sends with a blank at its end is no longer a second topic with the same name.

@@ -624,14 +624,37 @@ try {
 	await posting.keyboard.insertText("Held");
 	await posting.getByRole("button", { name: "Post comment" }).click();
 	await asks(posting.getByRole("banner").getByRole("link", { name: "New post" }), "Held");
-	await posting.locator(".article-tools").getByRole("link", { name: "Back" }).click();
-	await posting.getByRole("main").getByRole("link", { name: "Deleting comments" }).first().click();
-	await posting.waitForURL(talkUrl);
+	const next = async () => {
+		await posting.locator(".article-tools").getByRole("link", { name: "Back" }).click();
+		await posting.getByRole("main").getByRole("link", { name: "Deleting comments" }).first().click();
+		await posting.waitForURL(talkUrl);
+		await editor(posting).waitFor();
+	};
+	await next();
+	// Every copy of the editor leaves one on the document, and stays in memory with it.
+	assert.equal(await posting.evaluate(() => Object.getOwnPropertySymbols(document).length), 1);
 	const total = await posting.locator("[data-comment-count]").allInnerTexts();
 	release();
 	await empty(posting);
 	assert.deepEqual(await posting.locator("[data-comment-count]").allInnerTexts(), total);
 	assert.ok((await comments()).includes("Held"));
+	// What was copied with Vim keys stays with its post.
+	await posting.evaluate(
+		([member, prefs]) =>
+			localStorage.setItem("team-posts:" + member + ":editor", JSON.stringify(prefs)),
+		[renId, { ...fixtures.preferences[0], vim: true }],
+	);
+	await posting.goto(article);
+	await editor(posting).click();
+	await posting.keyboard.type("iCopied");
+	await posting.keyboard.press("Escape");
+	await posting.keyboard.type("yypp");
+	assert.equal(await text(posting), "Copied\nCopied\nCopied");
+	await next();
+	await editor(posting).click();
+	await posting.keyboard.type("p");
+	assert.equal(await text(posting), "");
+	await posting.evaluate(() => localStorage.clear());
 
 	// A page that is closed doesn't stop it either, and the text isn't offered again.
 	const far = article.replace(url.href, await slowLine(url));
