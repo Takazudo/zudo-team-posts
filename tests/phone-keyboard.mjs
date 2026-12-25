@@ -1,5 +1,6 @@
 // The editor on an Android phone, whose keyboards compose every word until the next space. A picture
 // or the text of another device often comes while a word is open, and the word must stay as typed.
+// At the end, what the keyboards of iPhones do.
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { worker } from "../scripts/local.mjs";
@@ -17,8 +18,9 @@ try {
 	await studioPals(mf);
 	const helper = await quickSignIn(mf);
 	const origin = new URL(await mf.ready).origin;
-	async function open(options, path = "/?view=write") {
+	async function open(options, path = "/?view=write", prepare) {
 		const context = await browser.newContext({ reducedMotion: "reduce", ...options });
+		if (prepare) await context.addInitScript(prepare);
 		const page = await context.newPage();
 		page.setDefaultTimeout(15000);
 		page.on("pageerror", (error) => errors.push(error.message));
@@ -166,8 +168,22 @@ try {
 	await finish("then");
 	assert.equal(await text(phone), both + "and then ");
 
+	// Dictation and some keyboards of iPhones insert several lines at once, and Safari's engine would
+	// lose all but the first. Chromium loses nothing, so this only checks what the editor does itself.
+	const apple = await open({}, undefined, () =>
+		Object.defineProperty(navigator, "vendor", { get: () => "Apple Computer, Inc." }),
+	);
+	await apple.click("#mount .cm-content");
+	await apple.keyboard.type("Buy rice");
+	await apple.keyboard.insertText(", beans\n\nand tea");
+	await apple.keyboard.type(".");
+	assert.equal(await text(apple), "Buy rice, beans\n\nand tea.");
+	await apple.keyboard.press("ControlOrMeta+z");
+	await apple.keyboard.press("ControlOrMeta+z");
+	assert.equal(await text(apple), "Buy rice");
+
 	assert.deepEqual(errors, []);
-	console.log("Passed the editor with the keyboard of an Android phone.");
+	console.log("Passed the editor with the keyboards of phones.");
 } finally {
 	await browser.close();
 	mf.quickSignIn?.close();
