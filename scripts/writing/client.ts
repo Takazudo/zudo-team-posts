@@ -492,32 +492,12 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 
 	/**
-	 * The answer, once no word is open that a keyboard or an input method still composes: the text
-	 * can't change then. Keyboards of Android keep every word open until the next space, and the
-	 * page sees no composition events of theirs, so the editor is asked.
-	 */
-	async function betweenWords<T>(answer: Promise<T>) {
-		const value = await answer;
-		const open = () =>
-			editor.applyExternalChanges({
-				signal: editor.signal,
-				base: editor.getText(),
-				changes: [],
-			}) === "composing";
-		while (composing || open()) await pause(50);
-		return value;
-	}
-
-	/**
 	 * Load the server draft and fold it into the editor. Non-overlapping edits merge;
 	 * overlapping ones pause syncing until the member chooses. Resolves true when a
 	 * sync may be retried.
 	 */
 	async function refresh(reconcileEdits: boolean): Promise<boolean> {
-		const { revision } = autosave;
-		const remote = await betweenWords(request<State>("draft"));
-		// A backup went through meanwhile, so the answer is older than that.
-		if (autosave.revision !== revision) return refresh(reconcileEdits);
+		const remote = await request<State>("draft");
 		const known = autosave.acked;
 		state = { ...remote };
 		render();
@@ -546,7 +526,7 @@ function writer(root: HTMLElement, viewer: string) {
 	): Promise<boolean> {
 		// A post that was never checkpointed has base 0, which is no stored version.
 		const base = from
-			? await betweenWords(request<Fields>("version", undefined, "&version=" + from))
+			? await request<Fields>("version", undefined, "&version=" + from)
 			: { title: "", summary: "", topic: "", body: "" };
 		const head = remote.headFields ?? base;
 		const local = fields();
@@ -563,8 +543,7 @@ function writer(root: HTMLElement, viewer: string) {
 			return false;
 		}
 		if (!apply(result.merged)) return false;
-		// Backups go on during the wait above, so `remote` can be older than the last one.
-		autosave.adopt(autosave.revision, autosave.acked, remote.head);
+		autosave.adopt(remote.revision, remote.fields, remote.head);
 		changed();
 		return true;
 	}
@@ -645,10 +624,8 @@ function writer(root: HTMLElement, viewer: string) {
 					autosave.resume();
 					return;
 				}
-				if (rebaseTo === null) {
-					autosave.adopt(state.revision, state.fields);
-					autosave.base = state.base;
-				} else autosave.adopt(autosave.revision, autosave.acked, rebaseTo);
+				autosave.adopt(state.revision, state.fields, rebaseTo);
+				if (rebaseTo === null) autosave.base = state.base;
 				autosave.resume();
 				notify("Combined with the newer version.");
 				if (next) void save(next.name, next.note);

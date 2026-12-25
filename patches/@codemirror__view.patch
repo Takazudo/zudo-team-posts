@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 71fdc3208232c21d0133c49f8f67f8be66557395..42f18a7b8b19f6cbc7ffcd9183d0765f4cfa790c 100644
+index 71fdc3208232c21d0133c49f8f67f8be66557395..1d010e74f81e3a3c78c12d32b9ec85ce323415c6 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -7890,7 +7890,7 @@ class EditContextManager {
@@ -11,18 +11,21 @@ index 71fdc3208232c21d0133c49f8f67f8be66557395..42f18a7b8b19f6cbc7ffcd9183d0765f
                  this.handlers.compositionend(e);
          };
          this.handlers.characterboundsupdate = e => {
-@@ -7987,7 +7987,13 @@ class EditContextManager {
+@@ -7987,7 +7987,16 @@ class EditContextManager {
                  (!update.changes.touchesRange(startSel.from, startSel.to) &&
                      update.transactions.some(tr => !tr.isUserEvent("input.type") && tr.changes.touchesRange(this.from, this.to))))) {
              this.composing.drifted = true;
 -            this.composing.editorBase = update.changes.mapPos(this.composing.editorBase);
-+            // The keyboard's own change is already in the context and stays there. A change
-+            // from outside that begins where the word begins goes before the word.
++            // A change from outside that begins where the word begins goes before the word.
 +            this.composing.editorBase = update.changes.mapPos(this.composing.editorBase, reverted ? -1 : 1);
-+            if (reverted) {
-+                this.to += reverted.insert.length - (reverted.to - reverted.from);
-+                this.pendingContextChange = null;
-+            }
++            // The keyboard's own change is already in the context and stays there.
++            update.changes.iterChanges((from, to, _fromB, _toB, insert) => {
++                let pending = this.pendingContextChange;
++                if (pending && pending.from == from && pending.to == to && pending.insert.eq(insert)) {
++                    this.to += insert.length - (to - from);
++                    this.pendingContextChange = null;
++                }
++            });
          }
          else if (!this.applyEdits(update) || !this.rangeIsValid(update.state)) {
              this.pendingContextChange = null;
