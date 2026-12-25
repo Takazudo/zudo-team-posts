@@ -73,16 +73,18 @@ function articleHead({ title = "", origin = "", article }: Head) {
 			`<meta name="description" content="${summary}"><meta property="og:description" content="${summary}">`)
 	);
 }
+/** Content as HTML, for a page or a part of one. */
+export const markup = (content: Parameters<typeof renderToString>[0]) =>
+	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
+	renderToString(content).replace(
+		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown|leave|close)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32}|delete-[A-Za-z0-9_-]{1,80})" data-operation="(show-modal|close)"/g,
+		'$1commandfor="$2" command="$3"',
+	);
 export function page(
 	content: Parameters<typeof renderToString>[0],
 	head: Head = {},
 ) {
-	// ZFB 9.1 lacks the native dialog invoker attributes. Translate only fixed button markers.
-	const markup = renderToString(content).replace(
-		/(<button [^>]*?)data-invoke="((?:profile|invite|transfer|stepdown|leave|close)-dialog|(?:cancel|resend|email|admin|member|revoked|restore)-[a-f0-9]{32}|delete-[A-Za-z0-9_-]{1,80})" data-operation="(show-modal|close)"/g,
-		'$1commandfor="$2" command="$3"',
-	);
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle(head.title)}</title>${articleHead(head)}${brandHead(head.origin)}<link rel="stylesheet" href="/team.css"></head><body>${markup}</body></html>`;
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle(head.title)}</title>${articleHead(head)}${brandHead(head.origin)}<link rel="stylesheet" href="/team.css"></head><body>${markup(content)}</body></html>`;
 }
 export function home(name: string, accountHref = "/account") {
 	return (

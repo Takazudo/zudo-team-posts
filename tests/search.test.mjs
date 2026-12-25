@@ -6,7 +6,7 @@ import {
 	memberArticles,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { searchWords } from "../packages/zudo-team-posts/dist/query.js";
-import { plainText } from "../packages/zudo-team-posts/dist/inbox.js";
+import { plainText } from "../packages/zudo-team-posts/dist/excerpt.js";
 import { excerpt } from "../packages/zudo-team-posts/dist/search.js";
 
 test("queries split into words on any white space", () => {

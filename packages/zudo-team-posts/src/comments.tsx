@@ -1,3 +1,4 @@
+import { closer, DialogHeading, opener } from "./administration.js";
 import type { Bindings, Identity } from "./auth.js";
 import { Elements } from "./blocks.js";
 import {
@@ -6,6 +7,7 @@ import {
 	commentView,
 } from "./commentmarkup.js";
 import { ArticleError } from "./content.js";
+import { brief, plainText } from "./excerpt.js";
 import { Icon } from "./icons.js";
 import { commentPart, memberLifecycle, type Comment } from "./lifecycle.js";
 import { Portrait } from "./studio.js";
@@ -21,7 +23,63 @@ export const discussion = (post: string, part = 1) =>
 	encodeURIComponent(post) +
 	(part > 1 ? "&comments=" + part : "");
 
-export function CommentItem({ c, times }: { c: Comment; times: Times }) {
+/** The button and dialog that delete a comment. */
+function DeleteComment({ c, own }: { c: Comment; own: boolean }) {
+	const dialog = "delete-" + c.id;
+	return (
+		<div class="account">
+			<button
+				class="icon-button"
+				aria-label={own ? "Delete your comment" : "Delete the comment by " + c.name}
+				title="Delete"
+				{...opener(dialog)}
+			>
+				<Icon name="discard" />
+			</button>
+			<dialog id={dialog} class="ask" aria-labelledby={dialog + "-title"}>
+				<form method="post" data-stay="comments-title">
+					<DialogHeading id={dialog} title="Delete this comment?" />
+					<input type="hidden" name="id" value={c.id} />
+					<div class="fields">
+						<strong>{brief(plainText(c.body))}</strong>
+						<p>
+							{!own && (
+								<>
+									<bdi>{c.name}</bdi> wrote it.{" "}
+								</>
+							)}
+							It goes for everybody. This can’t be undone.
+						</p>
+					</div>
+					<div class="line dialog-actions">
+						<button {...closer(dialog)} autofocus>
+							Keep the comment
+						</button>
+						<button
+							class="danger-fill"
+							type="submit"
+							name="action"
+							value="delete-comment"
+						>
+							Delete the comment
+						</button>
+					</div>
+				</form>
+			</dialog>
+		</div>
+	);
+}
+
+export function CommentItem({
+	c,
+	times,
+	me,
+}: {
+	c: Comment;
+	times: Times;
+	me: Identity;
+}) {
+	const own = c.author === me.id;
 	return (
 		<div class="message" id={"comment-" + c.id} tabindex={-1}>
 			<Portrait
@@ -33,12 +91,15 @@ export function CommentItem({ c, times }: { c: Comment; times: Times }) {
 				}}
 			/>
 			<div>
-				<div class="line">
-					<b>
-						<bdi>{c.name}</bdi>
-					</b>
-					{!!c.isOwner && <span class="by-author">Author</span>}
-					{times.ago(c.recorded)}
+				<div class="comment-head">
+					<div class="line">
+						<b>
+							<bdi>{c.name}</bdi>
+						</b>
+						{!!c.isOwner && <span class="by-author">Author</span>}
+						{times.ago(c.recorded)}
+					</div>
+					{(own || me.role === "admin") && <DeleteComment c={c} own={own} />}
 				</div>
 				<div class="comment-body">
 					<Elements of={commentView(c.body)} />
@@ -80,7 +141,7 @@ export function CommentSection({
 	return (
 		<section id="comments" class="comments" aria-labelledby="comments-title">
 			<div class="between">
-				<h2 id="comments-title">
+				<h2 id="comments-title" tabindex={-1}>
 					Comments <span data-comment-count="">{total}</span>
 				</h2>
 				<small>
@@ -90,7 +151,7 @@ export function CommentSection({
 			{part * commentPart < total && other(part + 1, "Older comments")}
 			<div id="thread" data-thread="">
 				{comments.map((c) => (
-					<CommentItem c={c} times={times} />
+					<CommentItem c={c} times={times} me={me} />
 				))}
 				{!comments.length && <p class="no-comments">No comments yet.</p>}
 			</div>

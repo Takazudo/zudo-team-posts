@@ -215,6 +215,12 @@ async function applyState(page, { state, query, layout }) {
 		await page.getByRole("button", { name: "Delete Weekly print queue" }).click();
 		await page.getByRole("dialog", { name: "Delete this post?" }).waitFor();
 	}
+	if (state === "delete-comment") {
+		await page
+			.getByRole("button", { name: "Delete the comment by Mina Sato" })
+			.click();
+		await page.getByRole("dialog", { name: "Delete this comment?" }).waitFor();
+	}
 	if (state === "more") {
 		await page.getByRole("button", { name: "More actions" }).click();
 		await page.getByRole("menuitem", { name: /^Delete this post/ }).waitFor();

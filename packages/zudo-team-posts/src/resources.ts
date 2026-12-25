@@ -204,14 +204,18 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		return Array.from(document.querySelectorAll("form[data-stay] button"));
 	}
 	function refocus(moved) {
-		const pressed = history.state?.pressed;
+		const { pressed, near } = history.state ?? {};
 		if (pressed === undefined) return;
 		history.replaceState({ ...history.state, pressed: undefined }, "");
 		if (moved) return;
-		const button = staying()[pressed];
+		const buttons = staying();
+		// The last one of a list is gone: the one before it is next, or what the form names.
+		const button =
+			buttons[pressed] ?? buttons.findLast((other) => other.closest("dialog"));
 		// A button in a dialog, which is closed now, is reached through the one that opens it.
 		const opener = button?.closest("dialog")?.previousElementSibling;
-		(opener ?? button)?.focus({ preventScroll: true });
+		const target = opener ?? button ?? document.getElementById(near);
+		target?.focus({ preventScroll: true });
 	}
 	document.addEventListener(
 		"submit",
@@ -247,7 +251,11 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			) {
 				if (button.matches(":focus-visible"))
 					history.replaceState(
-						{ ...history.state, pressed: staying().indexOf(button) },
+						{
+							...history.state,
+							pressed: staying().indexOf(button),
+							near: form.dataset.stay,
+						},
 						"",
 					);
 				location.reload();
