@@ -1,4 +1,5 @@
 import { diffLines } from "diff";
+import { closings } from "./content.js";
 import { articleLines, type Fields } from "./fields.js";
 
 /** What a version changed. History shows it when nobody wrote a comment. */
@@ -44,41 +45,45 @@ export function changedLines(before: string, after: string): { parts: Lines[]; e
 	];
 	return { parts: parts.filter(({ value }) => value), exact: false };
 }
-/** Tells for one line after the other in which part of the article it is. */
+/** The part of the article that each line of `articleLines` belongs to. */
 function places(fields: Fields | null) {
-	// All that comes before the body. A summary can have several lines.
-	let left = fields ? articleLines({ ...fields, body: "" }).split("\n").length - 2 : 0;
-	let heading = "",
-		fence = "";
-	return (line: string) => {
-		if (left > 0) {
-			left--;
-			return "fields";
+	if (!fields) return [];
+	const body = fields.body.split("\n");
+	const fences = closings([...body]);
+	// A summary can have several lines.
+	const above = articleLines({ ...fields, body: "" }).split("\n").length - 2;
+	const all: string[] = Array(above).fill("fields");
+	let place = "start",
+		fenced = -1;
+	for (const [i, line] of body.entries()) {
+		if (i > fenced) {
+			const heading = /^#{2,3}\s+(.+)$/.exec(line)?.[1];
+			if (heading) place = "section:" + heading;
+			fenced = fences.get(i) ?? fenced;
 		}
-		const [, mark, rest] = /^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/.exec(line) ?? [];
-		if (!fence) {
-			if (mark) fence = mark;
-			else heading = /^#{2,3} (.+)$/.exec(line)?.[1] ?? heading;
-		} else if (mark?.startsWith(fence) && !rest.trim()) fence = "";
-		return heading ? "section:" + heading : "start";
-	};
+		all.push(place);
+	}
+	return all;
 }
 /** Stored with the version, because History can't compare every version each time. */
 export function describeEdits(before: Fields | null, after: Fields): string {
 	const now = articleLines(after);
 	const { parts } = changedLines(before ? articleLines(before) : "", now);
 	const touched = new Set<string>();
-	const oldPlace = places(before),
-		newPlace = places(after);
+	const oldPlaces = places(before),
+		newPlaces = places(after);
 	let plus = 0,
-		minus = 0;
+		minus = 0,
+		oldLine = 0,
+		newLine = 0;
 	for (const part of parts)
 		for (const line of part.value.replace(/\n$/, "").split("\n")) {
-			const old = part.added ? "" : oldPlace(line);
-			const place = part.removed ? old : newPlace(line);
 			if (part.added) plus++;
 			if (part.removed) minus++;
-			if ((part.added || part.removed) && line.trim()) touched.add(place);
+			if ((part.added || part.removed) && line.trim())
+				touched.add(part.added ? newPlaces[newLine] : oldPlaces[oldLine]);
+			if (!part.added) oldLine++;
+			if (!part.removed) newLine++;
 		}
 	const [first = "none"] = touched;
 	const [part, section = ""] = first.split(/:(.*)/s);

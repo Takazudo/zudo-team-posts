@@ -132,6 +132,30 @@ test("components take Markdown children, any attribute order and nesting", () =>
 	);
 });
 
+test("code can start on the line of a list mark", () => {
+	const kinds = (body) => parseArticle(body).blocks.map(({ kind }) => kind);
+	const steps = "1. ```sh\n   ls\n   ```\n2. ```sh\n   cd ..\n   ```\n";
+	assert.deepEqual(kinds(steps + "\n## After\n\n```js\nx\n```\n\nEnd"), [
+		"list",
+		"heading",
+		"code",
+		"paragraph",
+	]);
+	const [list] = parseArticle(steps).blocks;
+	assert.deepEqual(
+		list.items.map(({ children }) => children.map(({ kind, text }) => [kind, text])),
+		[[["code", "ls"]], [["code", "cd .."]]],
+	);
+	assert.deepEqual(kinds("- - ~~~\n    ls\n    ~~~\n\n| a |\n| --- |\n| b |\nEnd"), ["list", "table", "paragraph"]);
+	for (const box of [[":::note", ":::"], ['<Details title="Steps">', "</Details>"]]) {
+		const [first, ...others] = parseArticle(`${box[0]}\n${steps}${box[1]}\n\nEnd`).blocks;
+		assert.deepEqual(
+			[first.children.map(({ kind }) => kind), others.map(({ kind }) => kind)],
+			[["list"], ["paragraph"]],
+		);
+	}
+});
+
 test("rejections name the line and the fix", () => {
 	for (const [body, ...parts] of [
 		["ok\n\n<Foo>\nx\n</Foo>", /^Line 3\b/, /Foo/, /Note/],

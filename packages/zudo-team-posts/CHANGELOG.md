@@ -16,6 +16,7 @@
 - History names the right part of a version without a comment. After a large rewrite it said that the title had changed too, and it took a line like `## step` in a code block for a heading.
 - An introduction with line breaks can use all 400 characters. It was refused as too long, and the typed text was lost.
 - When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
+- A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list.
 
 # 0.21.0
 

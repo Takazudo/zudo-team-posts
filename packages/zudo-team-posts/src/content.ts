@@ -219,7 +219,8 @@ const lineOf = (state: StateBlock, line: number) =>
 	state.src
 		.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line])
 		.trimEnd();
-const fenceStart = /^(`{3,})[^`]*$|^(~{3,})/;
+/** Fenced code can start on the line of a list mark, as in "1. ```sh". */
+const fenceStart = /^(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:(`{3,})[^`]*$|(~{3,}))/;
 
 /** Finds the line that closes a block, skipping fenced code. */
 function closing(
@@ -552,7 +553,7 @@ const indentOf = (line: string) => line.length - line.trimStart().length;
  * Finds the end of each fence and moves blocks whose content is written further
  * left than their first line, which Markdown would end early inside a list.
  */
-function closings(lines: string[]) {
+export function closings(lines: string[]) {
 	const close = new Map<number, number>();
 	const missing = { "`": Infinity, "~": Infinity };
 	const align = (from: number, to: number) => {

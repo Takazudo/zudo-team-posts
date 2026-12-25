@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { describeEdits, editsText } from "../packages/zudo-team-posts/dist/edits.js";
 import { compareFields } from "../packages/zudo-team-posts/dist/history.js";
-import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
+import { memberArticles, memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
 import { bodies, historyFixture } from "./history-fixture.mjs";
 
 const article = (body, title = "Harbour notes") => ({
@@ -83,6 +83,16 @@ test("a version without a comment names the parts that it changed", () => {
 		said(article("## Setup\n\nOne\n\n## Use\n\nTwo"), article("## Setup\n\nEins\n\n## Use\n\nZwei")),
 		"Edited “Setup” and 1 more section",
 	);
+	// Code can start on the line of a list mark, and a "~~~" without an end is only a decoration.
+	for (const start of ["- ```sh\n  ls\n  ```", "1. ```sh\n   ls\n   ```\n2. ```sh\n   cd\n   ```", "~~~"])
+		assert.equal(
+			said(
+				article(`## One\n\n${start}\n\n## Two\n\na\n\n##　三\n\nb`),
+				article(`## One\n\n${start}\n\n## Two\n\nb\n\n##　三\n\nc`),
+			),
+			"Edited “Two” and 1 more section",
+			start,
+		);
 	const summary = (line) => ({ ...article("Body"), summary: "One\nTwo\n" + line });
 	assert.equal(said(summary("Three"), summary("Drei")), "Edited the title or summary");
 	// Too many changes for an exact comparison. What begins and ends the same still counts as the same.
@@ -195,6 +205,26 @@ test("History lists the versions, and only a member with access changes them", a
 	assert.deepEqual([after.head, after.headFields.body], [head + 1, bodies.working]);
 	({ html } = await page());
 	assert.doesNotMatch(html, /Unsaved changes/);
+
+	// Both comment on it at the same moment. Mina still hears about Kit's words, which come first.
+	const heard = await told(f.mina);
+	let first = () => f.kit.annotate(f.id, { version: after.head, name: "Kit's words" });
+	const slow = new Proxy(f.env.DB, {
+		get(db, name) {
+			if (name !== "batch") return db[name].bind(db);
+			return async (statements) => {
+				await first?.();
+				first = undefined;
+				return db.batch(statements);
+			};
+		},
+	});
+	const headers = { cookie: f.cookies.coeditor, origin: f.url.origin };
+	await memberLifecycle({ ...f.env, DB: slow }, new Request(f.url, { method: "POST", headers })).annotate(
+		f.id,
+		{ version: after.head, name: "Mina's words" },
+	);
+	assert.deepEqual(await told(f.mina), ["checkpoint", ...heard]);
 
 	// Somebody else saved since: the two texts are combined in the editor.
 	await f.edit(f.kit, "Kit's");
