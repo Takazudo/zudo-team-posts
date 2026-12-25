@@ -372,6 +372,7 @@ class Saver {
  AND tp_drafts.post=n.post AND tp_drafts.member=n.member`,
 				`INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live,recorded,edits)
  SELECT n.post,n.version,n.member,n.title,n.summary,n.topic,n.body,n.assets,n.live,n.recorded,n.edits ${pending}`,
+				`INSERT INTO tp_publications(post,actor,action,version) SELECT n.post,n.member,'publish',n.version ${pending} AND n.live=1`,
 				`INSERT INTO tp_commits(post,version,commit_oid,digest,message,trailers,verified)
  SELECT n.post,n.version,n.commit_oid,n.file_digest,n.message,n.trailers,1 ${pending} AND n.commit_oid IS NOT NULL`,
 				`UPDATE tp_repositories SET copied=n.version,checked=n.version,head=n.commit_oid,problem=NULL

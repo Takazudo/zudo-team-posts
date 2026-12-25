@@ -338,7 +338,7 @@ class Copy {
 		const { results } = await this.sql(
 			`SELECT v.version,v.actor,v.title,v.summary,v.topic,v.body,v.in_git,v.assets,v.recorded,c.name,c.notes,g.message,g.trailers,
  EXISTS(SELECT 1 FROM tp_requests q WHERE q.post=v.post AND q.version=v.version AND q.client!='') agent
- FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq
+ FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq AND c.kind='named'
  LEFT JOIN tp_commits g ON g.post=v.post AND g.version=v.version
  WHERE v.post=? AND v.version BETWEEN ? AND ? ORDER BY v.version`,
 			this.post,

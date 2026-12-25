@@ -9,6 +9,10 @@
 - After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed.
 - A sign-in page that stayed open while you signed in in another tab leads to its page when you load it again. It showed "Your account". Its buttons say who is signed in already, instead of "Google sign-in was not completed" or that the code is invalid.
 - AI apps that follow the sign-in standard strictly can connect. They refused the site's answer, which names the site without announcing it.
+- The History list on the page of a post says "Published" for each version that readers could see. It said "Draft" when a person had published it.
+- When you comment on a co-editor's version in History, you no longer get a notification about it yourself.
+- Co-editors get a notification when an AI app publishes a new version of a post.
+- History names the right part of a version without a comment. After a large rewrite it said that the title had changed too, and it took a line like `## step` in a code block for a heading.
 
 # 0.21.0
 

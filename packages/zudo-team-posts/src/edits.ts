@@ -12,40 +12,73 @@ export interface Edits {
 	plus: number;
 	minus: number;
 }
+interface Lines {
+	added: boolean;
+	removed: boolean;
+	value: string;
+}
+/**
+ * The lines of two texts that differ. After more changes than that, everything
+ * between the lines that both begin and end with counts as rewritten.
+ */
+export function changedLines(before: string, after: string): { parts: Lines[]; exact: boolean } {
+	const exact = diffLines(before, after, { maxEditLength: 750 });
+	if (exact) return { parts: exact, exact: true };
+	const old = before.split(/(?<=\n)/),
+		now = after.split(/(?<=\n)/);
+	const shorter = Math.min(old.length, now.length);
+	let start = 0,
+		end = 0;
+	while (start < shorter && old[start] === now[start]) start++;
+	while (end < shorter - start && old.at(-1 - end) === now.at(-1 - end)) end++;
+	const part = (lines: string[], from: number, to: number, removed = false, added = false) => ({
+		removed,
+		added,
+		value: lines.slice(from, to).join(""),
+	});
+	const parts = [
+		part(old, 0, start),
+		part(old, start, old.length - end, true),
+		part(now, start, now.length - end, false, true),
+		part(now, now.length - end, now.length),
+	];
+	return { parts: parts.filter(({ value }) => value), exact: false };
+}
+/** Tells for one line after the other in which part of the article it is. */
+function places(fields: Fields | null) {
+	// All that comes before the body. A summary can have several lines.
+	let left = fields ? articleLines({ ...fields, body: "" }).split("\n").length - 2 : 0;
+	let heading = "",
+		fence = "";
+	return (line: string) => {
+		if (left > 0) {
+			left--;
+			return "fields";
+		}
+		const [, mark, rest] = /^ {0,3}(`{3,}(?!.*`)|~{3,})(.*)$/.exec(line) ?? [];
+		if (!fence) {
+			if (mark) fence = mark;
+			else heading = /^#{2,3} (.+)$/.exec(line)?.[1] ?? heading;
+		} else if (mark?.startsWith(fence) && !rest.trim()) fence = "";
+		return heading ? "section:" + heading : "start";
+	};
+}
 /** Stored with the version, because History can't compare every version each time. */
 export function describeEdits(before: Fields | null, after: Fields): string {
-	const old = before ? articleLines(before) : "";
 	const now = articleLines(after);
-	const parts = diffLines(old, now, { timeout: 150, maxEditLength: 750 }) ?? [
-		{ removed: true, added: false, value: old, count: 0 },
-		{ removed: false, added: true, value: now, count: 0 },
-	];
+	const { parts } = changedLines(before ? articleLines(before) : "", now);
 	const touched = new Set<string>();
-	// The first four lines are the title, the topic, the summary and an empty one.
-	const fieldLines = 4;
-	const place = (line: number, heading: string) =>
-		line <= fieldLines ? "fields" : heading ? "section:" + heading : "start";
-	let oldHeading = "",
-		newHeading = "",
-		oldLine = 0,
-		newLine = 0,
-		plus = 0,
+	const oldPlace = places(before),
+		newPlace = places(after);
+	let plus = 0,
 		minus = 0;
 	for (const part of parts)
 		for (const line of part.value.replace(/\n$/, "").split("\n")) {
-			const heading = /^#{2,3} (.+)$/.exec(line)?.[1];
-			if (!part.added) {
-				oldLine++;
-				if (heading) oldHeading = heading;
-			}
-			if (!part.removed) {
-				newLine++;
-				if (heading) newHeading = heading;
-			}
+			const old = part.added ? "" : oldPlace(line);
+			const place = part.removed ? old : newPlace(line);
 			if (part.added) plus++;
 			if (part.removed) minus++;
-			if ((part.added || part.removed) && line.trim())
-				touched.add(part.removed ? place(oldLine, oldHeading) : place(newLine, newHeading));
+			if ((part.added || part.removed) && line.trim()) touched.add(place);
 		}
 	const [first = "none"] = touched;
 	const [part, section = ""] = first.split(/:(.*)/s);

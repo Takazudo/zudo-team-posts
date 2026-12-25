@@ -449,6 +449,10 @@ export function memberLifecycle(
 	) {
 		const target = `FROM tp_versions v JOIN tp_posts p ON p.id=v.post
  WHERE v.post=?2 AND v.version=?3 AND ${editor} AND EXISTS(${active})`;
+		// A trigger tells every editor but the author of the version, so also a co-editor who comments on it.
+		const notice = `FROM tp_inbox WHERE member=?1 AND kind='checkpoint'
+ AND subject=(SELECT CAST(seq AS TEXT) FROM tp_versions WHERE post=?2 AND version=?3)`;
+		const told = await sql(`SELECT 1 ${notice}`, member, id, version).first();
 		const [, changed] = await db.batch([
 			text.name
 				? sql(
@@ -467,6 +471,7 @@ export function memberLifecycle(
 						version,
 					),
 			sql(`SELECT 1 ${target}`, member, id, version),
+			...(told ? [] : [sql(`DELETE ${notice}`, member, id, version)]),
 		]);
 		if (!changed.results.length) deny();
 	}

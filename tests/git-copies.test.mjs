@@ -121,6 +121,20 @@ test("every saved version becomes a commit, and an autosave doesn't", async (t) 
 	assert.equal((await s.state(id)).switched, 1, "from now on versions are saved in Git first");
 });
 
+test("the note that earlier versions of the app left with a publication is no comment", async (t) => {
+	const s = await setup(t);
+	const id = await insertPost(s, "published-before", ["One"]);
+	await s.db
+		.prepare(
+			"INSERT INTO tp_checkpoints(revision,name,kind) SELECT seq,'Published to team','publish' FROM tp_versions WHERE post=?",
+		)
+		.bind(id)
+		.run();
+	await s.copy();
+	const [first] = await complete(s, id, ['Add "T"']);
+	assert.match(first.text, /\nTeam-Posts-Message: auto\n/);
+});
+
 test("a version without a comment names the article", async (t) => {
 	const s = await setup(t);
 	const agent = agentArticles(

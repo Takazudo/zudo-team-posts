@@ -131,6 +131,19 @@ test("an app reads what it created itself, as it was last saved", async (t) => {
 	assert.deepEqual(await listed(notes), [[id, 5, 4]]);
 });
 
+test("co-editors hear that an app published a new version", async (t) => {
+	const { kit, mina, app } = await team(t);
+	const notes = app(kit);
+	const { id } = await notes.save(text("One"), first(true));
+	await kit.share(id, mina.id, true, 0);
+	await notes.save(text("Two"), next(id, 1));
+	await notes.save(text("Three"), next(id, 2, true));
+	const heard = async ({ writing }) =>
+		(await writing.notices()).items.map((notice) => [notice.kind, notice.actor]);
+	assert.deepEqual(await heard(mina), [["publish", kit.id]]);
+	assert.deepEqual(await heard(kit), []);
+});
+
 test("an app never reads what a person wrote before it is published", async (t) => {
 	const { kit, app } = await team(t);
 	const own = await kit.save(text("Private"), first());
