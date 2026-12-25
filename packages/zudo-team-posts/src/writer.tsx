@@ -1,4 +1,5 @@
 import { memberArticles, ArticleError, type Change } from "./domain.js";
+import { deletePost } from "./leaving.js";
 import { memberLifecycle } from "./lifecycle.js";
 import { memberMedia } from "./media.js";
 import {
@@ -166,6 +167,9 @@ export async function writingRequest(
 				return Response.json(await lifecycle.annotate(id, { version, name, notes }));
 			case "discard":
 				return Response.json(await lifecycle.discard(id));
+			case "delete":
+				await deletePost(request, env, me, id);
+				return Response.json({ id });
 			case "withdraw":
 				return Response.json(await lifecycle.withdraw(id, { published }));
 		}
@@ -536,13 +540,14 @@ export async function editedPost(
 		publicTeam,
 		writerMark(env, me.id),
 	]);
-	return { id, initial, open, mark };
+	return { id, initial, open, mark, own: initial.owner === me.id };
 }
 export function writingView({
 	id,
 	initial,
 	open,
 	mark,
+	own,
 }: Awaited<ReturnType<typeof editedPost>>) {
 	const live = initial.published !== null;
 	return (
@@ -621,6 +626,18 @@ export function writingView({
 					<MoreItem name="live" icon="undo" label="Go back to the published version">
 						Put it in the editor. Your saves stay in History.
 					</MoreItem>
+					{own && (
+						<div data-deletion="" hidden={!initial.head}>
+							<hr />
+							<MoreItem
+								name="delete"
+								icon="discard"
+								label={`Delete this ${live ? "post" : "draft"}…`}
+							>
+								With its comments and versions.
+							</MoreItem>
+						</div>
+					)}
 				</div>
 				<div id="status-menu" class="status-menu" role="menu" hidden>
 					<h2>Post status</h2>

@@ -856,18 +856,63 @@ function writer(root: HTMLElement, viewer: string) {
 			"Delete draft",
 			async () => {
 				dialog.close();
-				autosave.dispose();
-				try {
-					if (state.id) await request("discard", {});
-				} catch (error) {
-					return report(error);
-				}
-				store.remove(post);
-				autosave.halt("denied");
-				location.assign("/?view=drafts");
+				await drop("discard").catch(report);
 			},
 			true,
 		).focus();
+	}
+	/** Deletes the post and leaves the editor. */
+	async function drop(action: "discard" | "delete") {
+		autosave.dispose();
+		try {
+			if (state.id) await request(action, {});
+		} catch (error) {
+			autosave.changed();
+			throw error;
+		}
+		autosave.end();
+		location.assign("/?view=drafts");
+	}
+	/** Asks before a saved post goes. The menu offers it to the author only. */
+	function openDelete() {
+		const kind = state.published === null ? "draft" : "post";
+		show(`Delete this ${kind}?`);
+		const peek = element("div");
+		peek.className = "peek";
+		peek.append(element("strong", state.headFields?.title ?? ""));
+		answers.append(
+			peek,
+			element(
+				"p",
+				kind === "post"
+					? "It goes for everybody, with its comments and versions. This can’t be undone."
+					: "It goes for good, with its comments and versions." +
+							(state.coEditors.length ? " Your co-editors lose it too." : ""),
+			),
+		);
+		if (editor.getText().includes("](asset:"))
+			answers.append(
+				element("p", "Images you added stay under “Images and AI companions”."),
+			);
+		if (kind === "post")
+			answers.append(
+				element("p", "To only take it off the feed, set its status to Draft."),
+			);
+		answers.append(alertLine());
+		const confirm = choice(`Delete the ${kind}`, async () => {
+			if (busy) return;
+			busy = true;
+			confirm.disabled = true;
+			notify("");
+			try {
+				await drop("delete");
+			} catch (failure) {
+				report(failure);
+				busy = false;
+				confirm.disabled = false;
+			}
+		});
+		confirm.className = "danger-fill";
 	}
 
 	// Publication.
@@ -980,6 +1025,7 @@ function writer(root: HTMLElement, viewer: string) {
 		if (dataset.command === "comment") openComment(null);
 		else if (dataset.command === "see") compare();
 		else if (dataset.command === "discard") await discard();
+		else if (dataset.command === "delete") openDelete();
 		else if ((await answered()) && state.publishedFields)
 			replace(
 				state.publishedFields,
@@ -1193,11 +1239,17 @@ function writer(root: HTMLElement, viewer: string) {
 			moreMenu
 				.querySelector(`[data-command=${name}]`)
 				?.setAttribute("aria-disabled", String(off));
+		const deletion = moreMenu.querySelector<HTMLElement>("[data-deletion]");
+		if (deletion) {
+			// Until the first Save the item above deletes the draft.
+			deletion.hidden = !head;
+			(deletion.querySelector("strong") as HTMLElement).textContent = `Delete this ${live ? "post" : "draft"}…`;
+		}
 		const discarding = moreMenu.querySelector("[data-command=discard]");
 		if (discarding) {
 			const [heading, note] = head
 				? ["Discard autosaved changes", "Throw away what you typed since version " + head + ", the last save."]
-				: ["Delete this draft", "It was never saved."];
+				: ["Delete this draft…", "It was never saved."];
 			(discarding.querySelector("strong") as HTMLElement).textContent = heading;
 			(discarding.querySelector("small") as HTMLElement).textContent = note;
 		}
@@ -1350,6 +1402,7 @@ function writer(root: HTMLElement, viewer: string) {
 		else returned();
 	});
 	addEventListener("beforeunload", (event) => {
+		if (autosave.ended) return;
 		if ((!leave() && autosave.pending) || uploading) {
 			event.preventDefault();
 			event.returnValue = true;

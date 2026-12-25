@@ -207,7 +207,11 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		const pressed = history.state?.pressed;
 		if (pressed === undefined) return;
 		history.replaceState({ ...history.state, pressed: undefined }, "");
-		if (!moved) staying()[pressed]?.focus({ preventScroll: true });
+		if (moved) return;
+		const button = staying()[pressed];
+		// A button in a dialog, which is closed now, is reached through the one that opens it.
+		const opener = button?.closest("dialog")?.previousElementSibling;
+		(opener ?? button)?.focus({ preventScroll: true });
 	}
 	document.addEventListener(
 		"submit",
@@ -217,7 +221,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			event.preventDefault();
 			if (form.hasAttribute("aria-busy")) return;
 			form.setAttribute("aria-busy", "true");
-			const button = form.querySelector("button");
+			const button = event.submitter ?? form.querySelector("button");
 			const body = new URLSearchParams(new FormData(form));
 			body.set(button.name, button.value);
 			const saved = await fetch(location.href, {

@@ -424,10 +424,10 @@ export async function articlePage(
 			const requested = params.get("filter");
 			const filter: PostFilter =
 				requested === "drafts" || requested === "published" ? requested : "all";
-			const list = await lifecycle.posts(
-				filter,
-				params.get("cursor") ?? "",
-			);
+			const cursor = params.get("cursor") ?? "";
+			let list = await lifecycle.posts(filter, cursor);
+			// The only post of an older page was deleted.
+			if (cursor && !list.items.length) list = await lifecycle.posts(filter);
 			const tab = (name: PostFilter, label: string) => (
 				<a
 					href={"/?view=drafts" + (name === "all" ? "" : "&filter=" + name)}
@@ -508,6 +508,15 @@ export async function articlePage(
 												>
 													<Icon name="rotate-ccw" />
 												</a>
+											)}
+											{d.owner === me.id && (
+												<DeletePost
+													id={d.id}
+													title={name}
+													saved={d.head > 0}
+													published={d.published !== null}
+													own={{ shared: !!d.shared, pictures: !!d.pictures }}
+												/>
 											)}
 											<a
 												class="edit-link"

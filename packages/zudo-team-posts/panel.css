@@ -4183,7 +4183,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 .tp .managed-post {
 	background: var(--sheet);
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 184px 146px;
+	grid-template-columns: minmax(0, 1fr) 184px 182px;
 	align-items: center;
 	gap: 18px;
 	padding: 23px 0;
@@ -4218,7 +4218,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	align-items: center;
 	justify-content: end;
 }
-.tp .row-actions a {
+.tp .row-actions :is(a, .icon-button) {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -4226,8 +4226,16 @@ html[data-zfb-transition] [data-arriving="2"] {
 	height: 36px;
 	color: var(--sub);
 }
+.tp .row-actions .icon-button {
+	padding: 0;
+	border: 0;
+	background: none;
+}
 .tp .row-actions a:hover {
 	color: var(--key);
+}
+.tp .row-actions .icon-button:hover {
+	color: var(--red);
 }
 .tp .row-actions .edit-link {
 	font-size: 14px;
@@ -4257,7 +4265,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 @media (max-width: 1023px) {
 	.tp .managed-post {
-		grid-template-columns: minmax(0, 1fr) 156px 134px;
+		grid-template-columns: minmax(0, 1fr) 156px 182px;
 		gap: 10px;
 	}
 }
@@ -7487,12 +7495,12 @@ html.searching {
 	background: color-mix(in srgb, var(--red) 10%, var(--base));
 	color: var(--red);
 }
-:is(.tp.account, .tp .account) .danger-fill {
+:is(.tp.account, .tp .account, .writer dialog) .danger-fill {
 	background: var(--red);
 	border-color: var(--red);
 	color: var(--on-fill);
 }
-:is(.tp.account, .tp .account) .danger-fill:hover {
+:is(.tp.account, .tp .account, .writer dialog) .danger-fill:hover {
 	background: color-mix(in srgb, var(--red), var(--heading) 18%);
 	color: var(--on-fill);
 }

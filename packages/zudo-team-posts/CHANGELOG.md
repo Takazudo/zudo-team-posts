@@ -1,4 +1,4 @@
-# Unreleased
+# 0.20.0
 
 **Pictures load much faster, old text can leave the database, and many small defects are gone.**
 

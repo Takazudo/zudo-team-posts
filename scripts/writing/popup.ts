@@ -8,7 +8,8 @@ export function placeUnder(popup: HTMLElement, button: HTMLElement) {
 
 /** A menu that opens from a button, with arrow keys and Escape. */
 export function menu(button: HTMLElement, popup: HTMLElement, choose: (item: HTMLElement) => void) {
-	const items = () => [...popup.querySelectorAll<HTMLElement>("button,a:not([hidden])")];
+	const items = () =>
+		[...popup.querySelectorAll<HTMLElement>("button,a")].filter((node) => !node.closest("[hidden]"));
 	function toggle(open = popup.hidden) {
 		popup.hidden = !open;
 		button.setAttribute("aria-expanded", String(open));

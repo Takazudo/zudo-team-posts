@@ -211,6 +211,14 @@ async function applyState(page, { state, query, layout }) {
 			.waitFor();
 		await page.waitForLoadState("networkidle");
 	}
+	if (state === "delete-post") {
+		await page.getByRole("button", { name: "Delete Weekly print queue" }).click();
+		await page.getByRole("dialog", { name: "Delete this post?" }).waitFor();
+	}
+	if (state === "more") {
+		await page.getByRole("button", { name: "More actions" }).click();
+		await page.getByRole("menuitem", { name: /^Delete this post/ }).waitFor();
+	}
 	if (state === "revoke") {
 		await page
 			.getByRole("button", { name: "Revoke access for Mina Sato" })
