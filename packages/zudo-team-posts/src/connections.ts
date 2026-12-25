@@ -235,7 +235,11 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	url.searchParams.delete("sent");
 	const back = url.pathname + url.search;
 	const methods = await signInMethods(env);
-	const view = (status = 200, message?: string, entering = sent) =>
+	const view = (
+		status = 200,
+		message?: string,
+		{ entering = sent, email }: { entering?: boolean; email?: string } = {},
+	) =>
 		new Response(
 			connectionSignIn({
 				methods,
@@ -244,6 +248,7 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 				sent: sent && !message,
 				entering,
 				message,
+				email,
 			}),
 			{
 				status,
@@ -259,14 +264,15 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	const fields = await form(request);
 	const action = fields?.get("action");
 	if (action === "password" && methods.password) {
+		const email = fields?.get("email")?.trim() ?? "";
 		const result = await passwordSignIn(
 			request,
 			env,
-			fields?.get("email")?.trim() ?? "",
+			email,
 			fields?.get("password") ?? "",
 		);
 		return typeof result === "string"
-			? view(result === "limited" ? 429 : 401, errors[result])
+			? view(result === "limited" ? 429 : 401, errors[result], { email })
 			: redirect(back, result);
 	}
 	if (action === "request" && methods.code) {
@@ -286,7 +292,7 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	);
 	return session?.response.ok
 		? redirect(back, session.response)
-		: view(400, connectionCodeError, true);
+		: view(400, connectionCodeError, { entering: true });
 }
 const activeMember =
 	"EXISTS(SELECT 1 FROM tp_members WHERE id=tp_connections.member AND role!='revoked')";
