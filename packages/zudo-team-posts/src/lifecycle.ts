@@ -517,8 +517,13 @@ export function memberLifecycle(
 	/**
 	 * Shows the newest saved version to the team. `head` is the version that the
 	 * member sees. It never makes a version, so unsaved changes have to be saved first.
+	 * With `published`, the version that a page shows as published, it only updates:
+	 * a post that was moved to draft meanwhile stays a draft.
 	 */
-	async function publish(id: string, input: { head: number; key: unknown }) {
+	async function publish(
+		id: string,
+		input: { head: number; key: unknown; published?: number | null },
+	) {
 		const member = await me(true);
 		const requestKey = key(input.key);
 		const head = count(input.head);
@@ -531,15 +536,19 @@ export function memberLifecycle(
 		if (state.head !== head) throw new ArticleError("stale");
 		if (state.published === head)
 			throw new ArticleError("stale", "The published version already matches");
+		const live = input.published != null;
+		if (live && state.published === null) throw new ArticleError("stale");
 		const published =
 			"EXISTS(SELECT 1 FROM tp_posts WHERE id=?1 AND published=?2)";
 		try {
 			await db.batch([
 				sql(
-					`UPDATE tp_posts SET published=head WHERE id=?2 AND head=?3 AND ${editor.replaceAll("p.", "tp_posts.")} AND EXISTS(${active})`,
+					`UPDATE tp_posts SET published=head WHERE id=?2 AND head=?3 AND (?4=0 OR published IS NOT NULL)
+ AND ${editor.replaceAll("p.", "tp_posts.")} AND EXISTS(${active})`,
 					member,
 					id,
 					head,
+					Number(live),
 				),
 				sql(
 					`INSERT INTO tp_publications(post,actor,action,version) SELECT ?1,?3,'publish',?2 WHERE ${published}

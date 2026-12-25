@@ -161,7 +161,7 @@ export async function writingRequest(
 				);
 			case "publish":
 				return Response.json(
-					await lifecycle.publish(id, { head, key }),
+					await lifecycle.publish(id, { head, key, published }),
 				);
 			case "comment":
 				return Response.json(await lifecycle.annotate(id, { version, name, notes }));

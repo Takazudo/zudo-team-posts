@@ -167,7 +167,7 @@ test("working drafts sync idempotently and reject stale writes", async (t) => {
 });
 
 test("Save, publication, withdrawal and republication", async (t) => {
-	const { as, articles, cookies, count, db } = await setup(t);
+	const { as, articles, cookies, count, db, env, url } = await setup(t);
 	await db
 		.prepare(
 			"INSERT INTO tp_notification_policy VALUES(1,'synthetic',1,1,'all',80)",
@@ -236,7 +236,33 @@ test("Save, publication, withdrawal and republication", async (t) => {
 	state = await edit("## Pocket\n\nThird proof");
 	assert.equal(state.published, null);
 	await kit.checkpoint(id, { head: 2, revision: state.revision, key: key() });
-	await kit.publish(id, { head: 3, key: key() });
+	// "Update" in a page that still shows it as published doesn't bring it back.
+	await assert.rejects(kit.publish(id, { head: 3, key: key(), published: 2 }), { code: "stale" });
+	assert.equal((await team.feed()).items.length, 0);
+	await kit.publish(id, { head: 3, key: key(), published: null });
+	// Neither does an update in the middle of which somebody moves it to draft.
+	state = await edit("## Pocket\n\nFourth proof");
+	await kit.checkpoint(id, { head: 3, revision: state.revision, key: key() });
+	let updating = false;
+	const between = {
+		exec: (query) => db.exec(query),
+		prepare(query) {
+			updating ||= query.startsWith("UPDATE tp_posts SET published=head");
+			return db.prepare(query);
+		},
+		async batch(statements) {
+			if (updating) await kit.withdraw(id, { published: 3 });
+			return db.batch(statements);
+		},
+	};
+	const slow = memberLifecycle(
+		{ ...env, DB: between },
+		new Request(url, { method: "POST", headers: { cookie: cookies.admin, origin: url.origin } }),
+	);
+	await assert.rejects(slow.publish(id, { head: 4, key: key(), published: 3 }), { code: "stale" });
+	assert.ok(updating);
+	assert.equal((await kit.draft(id)).published, null);
+	await kit.publish(id, { head: 4, key: key() });
 	assert.equal(await count("SELECT count(*) n FROM tp_outbox"), 1);
 	assert.equal(
 		await db
@@ -250,7 +276,7 @@ test("Save, publication, withdrawal and republication", async (t) => {
 	assert.deepEqual([...new Set(entries.map((e) => e.kind))].sort(), ["publish", "version", "withdraw"]);
 	assert.deepEqual(
 		entries.filter((e) => e.kind === "version").map((e) => [e.version, e.comment]).sort(),
-		[[1, "First outline"], [2, ""], [3, ""]],
+		[[1, "First outline"], [2, ""], [3, ""], [4, ""]],
 	);
 	const posts = await kit.posts();
 	assert.deepEqual(posts.counts, { all: 1, published: 1, drafts: 0 });

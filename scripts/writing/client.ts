@@ -361,6 +361,8 @@ function writer(root: HTMLElement, viewer: string) {
 	};
 	let syncDetail = "";
 	let away = false;
+	/** What waits until the member of this page is signed in again. */
+	let back = () => {};
 	function showSync(value: SyncState, detail: string) {
 		syncDetail = detail;
 		const text = value === "synced" && !unsaved() ? "Everything is saved" : words[value];
@@ -375,7 +377,11 @@ function writer(root: HTMLElement, viewer: string) {
 		else
 			byId("sync-caption").textContent = detail || text + (text.endsWith("…") ? "" : ".");
 		if (away || autosave.away) notify("");
-		if (away && !autosave.away) toast.close();
+		if (away && !autosave.away) {
+			toast.close();
+			back();
+			back = () => {};
+		}
 		away = autosave.away;
 		// Really disabled it would lose the focus, and Escape no longer closed the panel.
 		byId("sync-now").setAttribute("aria-disabled", String(value === "synced"));
@@ -703,7 +709,8 @@ function writer(root: HTMLElement, viewer: string) {
 		if (sent !== last.sent) Object.assign(last, { sent, key: crypto.randomUUID() });
 		return last.key;
 	}
-	function askToSignIn(heading: string) {
+	function askToSignIn(heading: string, then = back) {
+		back = then;
 		notify("");
 		toast.show(heading, {
 			tone: "danger",
@@ -871,19 +878,30 @@ function writer(root: HTMLElement, viewer: string) {
 		commentForm.hidden = false;
 		placeUnder(commentForm, saveButtons[view.maximized ? 1 : 0]);
 		commentInput.focus();
-		commentForm.onsubmit = async (event) => {
+		commentForm.onsubmit = (event) => {
 			event.preventDefault();
 			const name = commentInput.value.trim();
 			closeComment();
 			if (version === null) return void save(name);
-			if (!name) return;
-			try {
-				await request("comment", { version, name, notes: "" });
-				toast.show("Comment added", { stay: 3000 });
-			} catch (error) {
-				report(error);
-			}
+			if (name) void addComment(version, name);
 		};
+	}
+	async function addComment(version: number, name: string) {
+		const again = () => void addComment(version, name);
+		try {
+			await request("comment", { version, name, notes: "" });
+			toast.show("Comment added", { stay: 3000 });
+		} catch (error) {
+			const heading = "Couldn’t add the comment";
+			if (autosave.away) askToSignIn(heading, again);
+			else
+				toast.show(heading, {
+					tone: "danger",
+					stay: 0,
+					text: explain(error),
+					actions: [{ label: "Try again", run: again }],
+				});
+		}
 	}
 	function closeComment() {
 		commentForm.hidden = true;
@@ -960,8 +978,12 @@ function writer(root: HTMLElement, viewer: string) {
 		try {
 			if (state.id) await request(action, {});
 		} catch (error) {
-			autosave.changed();
-			throw error;
+			// Only its owner can open a draft that was never saved, so it is gone already.
+			if (action === "delete" || !(error instanceof Failure) || error.code !== "unavailable") {
+				autosave.changed();
+				if (error instanceof Failure && error.code === "stale") await refresh(true).catch(() => {});
+				throw error;
+			}
 		}
 		autosave.end();
 		location.assign("/?view=drafts");
@@ -1009,14 +1031,15 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 
 	// Publication.
-	async function publish() {
+	/** What the button said counts, also for "Try again": an update never publishes for the first time. */
+	async function publish(live = state.published !== null) {
 		if (publishButton.getAttribute("aria-disabled") === "true" || busy || dialog.open) return;
-		const live = state.published !== null;
+		const { head, published } = state;
 		busy = updating = true;
 		notify("");
 		render();
 		const heading = live ? "Couldn’t update" : "Couldn’t publish";
-		const failed = (text: string) => {
+		const failed = (text: string, again = true) => {
 			// The message of a Save that waits replaces this one, so it says the same.
 			if (later) later.note += heading + ". " + text + " ";
 			toast.show(heading, {
@@ -1024,28 +1047,24 @@ function writer(root: HTMLElement, viewer: string) {
 				stay: 0,
 				text:
 					text + (state.published === null ? "" : " " + audience("still") + " version " + state.published + "."),
-				actions: [
-					{
-						label: "Try again",
-						// After more typing the button is off, and its title says what comes first.
-						run: () =>
-							publishButton.getAttribute("aria-disabled") === "true"
-								? notify(publishButton.title + ".")
-								: void publish(),
-					},
-				],
+				actions: again
+					? [
+							{
+								label: "Try again",
+								// After more typing the button is off, and its title says what comes first.
+								run: () =>
+									publishButton.getAttribute("aria-disabled") === "true"
+										? notify(publishButton.title + ".")
+										: void publish(live),
+							},
+						]
+					: [],
 			});
 		};
-		try {
-			const { head } = state;
-			if (!(await autosave.capture())) {
-				if (autosave.away) askToSignIn(heading);
-				else failed(autosave.halted === "denied" ? lostAccess : "Your text couldn’t be backed up.");
-				return;
-			}
-			await confirmed("publish", { head, key: keyFor("publish", head) });
-			last.sent = "";
-			state = { ...state, published: head, publishedFields: state.headFields };
+		// Whoever moved it to draft had a reason, so only a new press of the button undoes that.
+		const withdrawn = () => live && state.published === null;
+		const draft = "This post was moved to draft meanwhile. Publish it if your readers should see it again.";
+		const done = () =>
 			toast.show(live ? "Post updated" : "Post published", {
 				text: audience("now") + " version " + head + ".",
 				actions: [
@@ -1055,11 +1074,26 @@ function writer(root: HTMLElement, viewer: string) {
 					},
 				],
 			});
+		try {
+			if (!(await autosave.capture())) {
+				if (autosave.away) askToSignIn(heading);
+				else failed(autosave.halted === "denied" ? lostAccess : "Your text couldn’t be backed up.");
+				return;
+			}
+			if (withdrawn()) return failed(draft, false);
+			await confirmed("publish", { head, key: keyFor("publish", head), published });
+			last.sent = "";
+			state = { ...state, published: head, publishedFields: state.headFields };
+			done();
 		} catch (error) {
 			if (autosave.away) askToSignIn(heading);
 			else if (error instanceof Failure && ["stale", "unsaved"].includes(error.code)) {
 				await refresh(true).catch(() => {});
-				if (!dialog.open) failed("There is a newer version. Look at it first.");
+				// Somebody else, or another tab, was faster.
+				if (state.published === head) done();
+				else if (dialog.open) return;
+				else if (withdrawn()) failed(draft, false);
+				else failed("There is a newer version. Look at it first.");
 			} else failed(explain(error));
 		} finally {
 			finished();
@@ -1094,14 +1128,17 @@ function writer(root: HTMLElement, viewer: string) {
 				confirm.disabled = true;
 				notify("");
 				try {
-					await request("withdraw", { published: state.published });
+					await request("withdraw", { published: state.published }).catch(async (failure) => {
+						if (!(failure instanceof Failure) || failure.code !== "stale") throw failure;
+						await refresh(false);
+						// Somebody else, or a try whose answer got lost, did it already.
+						if (state.published !== null) throw failure;
+					});
 					dialog.close();
 					await refresh(false);
 					notify("Moved to draft. The post is no longer in the team feed.");
 				} catch (failure) {
 					report(failure);
-					if (failure instanceof Failure && failure.code === "stale")
-						await refresh(false).catch(() => {});
 				} finally {
 					busy = false;
 					confirm.disabled = false;
@@ -1556,7 +1593,7 @@ function writer(root: HTMLElement, viewer: string) {
 
 	// Co-editors.
 	async function sharing() {
-		while (busy) await pause(200);
+		while (busy || composing) await pause(200);
 		if (dialog.open) return;
 		busy = true;
 		try {
