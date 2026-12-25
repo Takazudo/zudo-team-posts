@@ -1401,9 +1401,13 @@ function writer(root: HTMLElement, viewer: string) {
 		if (document.visibilityState === "hidden") leave();
 		else returned();
 	});
+	// "New draft" asks itself, because iPhones and iPads have no question before leaving.
+	let asked = false;
 	addEventListener("beforeunload", (event) => {
+		const dropped = asked;
+		asked = false;
 		if (autosave.ended) return;
-		if ((!leave() && autosave.pending) || uploading) {
+		if ((!leave() && autosave.pending) || (uploading && !dropped)) {
 			event.preventDefault();
 			event.returnValue = true;
 		}
@@ -1412,6 +1416,8 @@ function writer(root: HTMLElement, viewer: string) {
 		if (!leave() && autosave.pending) event.preventDefault();
 	});
 	byId("fresh").onclick = () => {
+		if (uploading && !confirm("Discard pending image insertions?")) return;
+		asked = true;
 		leave();
 		location.assign("/?view=write");
 	};

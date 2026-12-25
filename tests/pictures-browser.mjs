@@ -538,22 +538,30 @@ try {
 	});
 	await paste(as("pending.jpg", jpeg));
 	await notice("Preparing image…");
-	// "New draft" is no exception, and one question is enough.
-	const kinds = [];
-	const stay = (question) => {
-		kinds.push(question.type());
-		return question.dismiss();
-	};
-	page.on("dialog", stay);
-	await page.click("#fresh");
-	await page.waitForTimeout(300);
-	page.off("dialog", stay);
-	assert.deepEqual(kinds, ["beforeunload"]);
 	const asked = page.waitForEvent("dialog");
 	const leaving = page.close({ runBeforeUnload: true });
 	const question = await asked;
 	assert.equal(question.type(), "beforeunload");
 	await Promise.all([page.waitForEvent("close"), question.accept(), leaving]);
+
+	// "New draft" asks itself, for iPhones, and then the browser doesn't ask again.
+	const next = await open("member", "/?view=write");
+	await next.evaluate(() => {
+		window.createImageBitmap = () => new Promise(() => {});
+	});
+	await next.click("#mount .cm-content");
+	await paste(as("pending.jpg", jpeg), next);
+	await next.locator("#notice", { hasText: "Preparing image…" }).waitFor();
+	const kinds = [];
+	next.on("dialog", (dialog) => {
+		kinds.push(dialog.type());
+		return kinds.length === 1 ? dialog.dismiss() : dialog.accept();
+	});
+	await next.click("#fresh");
+	assert.deepEqual(kinds, ["confirm"]);
+	await Promise.all([next.waitForEvent("load"), next.click("#fresh")]);
+	assert.deepEqual(kinds, ["confirm", "confirm"]);
+	await next.context().close();
 
 	// The Assets page.
 	const kit = await open("admin", "/?view=assets");
