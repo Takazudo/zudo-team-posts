@@ -459,6 +459,38 @@ try {
 	);
 	await fallback.goto(url.href + "?view=notifications");
 	await fallback.locator(".inbox h1").waitFor();
+
+	// A session that ended, and somebody else after it: the comment waits for its author.
+	const jar = (cookie) => ({
+		name: cookie.split("=")[0],
+		value: cookie.slice(cookie.indexOf("=") + 1),
+		url: url.href,
+		httpOnly: true,
+	});
+	const shared = await context(ren);
+	const old = await open(shared);
+	const status = old.locator("[data-comment-status]");
+	const send = () => old.getByRole("button", { name: "Post comment" }).click();
+	const all = () => db.prepare("SELECT count(*) n FROM tp_comments").first("n");
+	const already = await all();
+	await editor(old).click();
+	await old.keyboard.insertText("Written by Ren");
+	await shared.clearCookies();
+	await send();
+	await status.getByRole("link", { name: "Sign in (new tab)" }).waitFor();
+	assert.equal(
+		await status.innerText(),
+		"You’re signed out. Your comment is kept here. Sign in",
+	);
+	await shared.addCookies([jar(kit)]);
+	await send();
+	await status.getByRole("link", { name: "Switch account (new tab)" }).waitFor();
+	assert.equal(await all(), already);
+	await shared.addCookies([jar(ren)]);
+	await send();
+	await status.filter({ hasText: "Comment posted." }).waitFor();
+	assert.equal(await all(), already + 1);
+	assert.ok((await comments()).includes("Written by Ren"));
 	assert.deepEqual(errors, []);
 	console.log("Comment composer, thread and notification history passed");
 } finally {

@@ -177,8 +177,17 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		length.toggleAttribute("data-over", size > commentLimit);
 		modeLabel.textContent = vimState ? vimState.toUpperCase() : "";
 	}
-	function say(message: string, alert = false) {
+	function say(message: string, alert = false, signIn = "") {
 		status.textContent = message;
+		if (signIn) {
+			const link = document.createElement("a");
+			link.textContent = signIn;
+			link.href = "/account";
+			link.target = "_blank";
+			link.rel = "noopener";
+			link.setAttribute("aria-label", signIn + " (new tab)");
+			status.append(" ", link);
+		}
 		if (alert) status.setAttribute("role", "alert");
 		else status.removeAttribute("role");
 	}
@@ -309,6 +318,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 				body: new URLSearchParams({
 					action: "comment",
 					id: target,
+					as: member,
 					body: pending.body,
 					key: pending.key,
 				}),
@@ -319,12 +329,14 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 				if (result.error === "replay" || result.error === "invalid")
 					pending = undefined;
 				store();
+				const other = result.error === "other";
 				say(
-					result.message ??
-						(response.status === 401
-							? "Sign in again to post. Your comment is kept here."
-							: "Could not post the comment. Your text is kept here."),
+					response.status === 401
+						? "You’re signed out. Your comment is kept here."
+						: (result.message ??
+								"Could not post the comment. Your text is kept here."),
 					true,
+					response.status === 401 ? "Sign in" : other ? "Switch account" : "",
 				);
 				return;
 			}

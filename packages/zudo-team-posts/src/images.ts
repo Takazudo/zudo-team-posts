@@ -230,9 +230,9 @@ async function encode({ width, height, rgba }: Picture) {
 }
 /** Lists show pictures up to 96 pixels wide, fine screens with two dots for each. */
 const smallSide = 192;
-/** Averages the rows of a picture into one whose longer side is `smallSide` at most. */
-function shrinker(width: number, height: number) {
-	const scale = Math.min(1, smallSide / Math.max(width, height));
+/** Averages the rows of a picture into one whose longer side is `longest` at most. */
+function shrinker(width: number, height: number, longest = smallSide) {
+	const scale = Math.min(1, longest / Math.max(width, height));
 	const w = Math.max(1, Math.round(width * scale)),
 		h = Math.max(1, Math.round(height * scale));
 	/** The new place of each old one, and how much of it belongs there. The rest goes to the next. */
@@ -358,15 +358,12 @@ export async function cleanImage(
 		};
 	}
 	const side = Math.min(width, height),
-		size = 128;
-	const crop = new Uint8Array(size * size * 4);
-	for (let y = 0; y < size; y++)
-		for (let x = 0; x < size; x++) {
-			const start =
-				(Math.floor((height - side) / 2 + (y * side) / size) * width +
-					Math.floor((width - side) / 2 + (x * side) / size)) *
-				4;
-			crop.set(rgba.subarray(start, start + 4), (y * size + x) * 4);
-		}
-	return { data: await encode({ width: size, height: size, rgba: crop }) };
+		left = Math.floor((width - side) / 2),
+		top = Math.floor((height - side) / 2);
+	const square = shrinker(side, side, 128);
+	for (let y = 0; y < side; y++) {
+		const start = ((top + y) * width + left) * 4;
+		square.add(rgba.subarray(start, start + side * 4), y);
+	}
+	return { data: await encode(square.picture()) };
 }

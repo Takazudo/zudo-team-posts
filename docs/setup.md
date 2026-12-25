@@ -2,7 +2,7 @@
 
 For a separate hosted QA installation, follow [Cloudflare setup](cloudflare.md). The local example below must not be deployed.
 
-Use Linux x64 with [mise](https://mise.jdx.dev/). `mise.toml` pins Node 26.15.0, pnpm 12.29.0 and npm 11.9.0. From a clean checkout run `mise install`, then the following commands. No Cloudflare account, credentials, mail server or Slack workspace is needed.
+Use Linux x64 with Git 2.32 or newer and [mise](https://mise.jdx.dev/). `mise.toml` pins Node 26.15.0, pnpm 12.29.0 and npm 11.9.0. From a clean checkout run `mise install`, then the following commands. No Cloudflare account, credentials, mail server or Slack workspace is needed.
 
 ```sh
 pnpm install --frozen-lockfile

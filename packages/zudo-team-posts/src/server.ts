@@ -810,9 +810,11 @@ async function answer(
 		let view = url.searchParams.get("view");
 		let known: Identity | undefined;
 		const feedHome = !views.home || views.home === teamViews.home;
-		if (view === null && request.method === "GET" && feedHome) {
+		const form = request.method === "POST";
+		if (view === null && (form || request.method === "GET") && feedHome) {
 			known = (await identity(request, env)) ?? undefined;
-			if (known) {
+			// The feed's own forms, such as Star, come to this address too.
+			if (known || form) {
 				view = "feed";
 				url.searchParams.set("view", view);
 				request = new Request(url, request);

@@ -162,9 +162,9 @@ function writer(root: HTMLElement, viewer: string) {
 			changed();
 		},
 		onSelection: () => queueMicrotask(status),
-		onPaste: (event) => acceptImage(event.clipboardData?.files[0]),
+		onPaste: (event) => acceptImages(event.clipboardData?.files),
 		onDrop: (event, offset) =>
-			acceptImage(event.dataTransfer?.files[0], offset),
+			acceptImages(event.dataTransfer?.files, offset),
 	});
 	function configure() {
 		applyPreferences(editor, desk, preferences, "article", {
@@ -224,8 +224,15 @@ function writer(root: HTMLElement, viewer: string) {
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({ action: "sync", ...op }),
 					});
-					if (!response.ok)
-						return { ok: false, reason: await refusal(response) };
+					if (!response.ok) {
+						const reason = await refusal(response.clone());
+						const { code, message } = await response.json().catch(() => ({}));
+						return {
+							ok: false,
+							reason,
+							why: code === "invalid" && message !== code ? sentence(message) : "",
+						};
+					}
 					const result = await response.json();
 					adoptId(result.id);
 					if (op.base !== undefined) state = { ...state, base: op.base };
@@ -367,6 +374,7 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 		notify(explain(error));
 	}
+	const sentence = (text: string) => text + (/[.!?]$/.test(text) ? "" : ".");
 	const lost = (error: unknown) =>
 		error instanceof Failure && ["403", "unavailable", "404"].includes(error.code);
 	function explain(error: unknown) {
@@ -374,11 +382,13 @@ function writer(root: HTMLElement, viewer: string) {
 		if (error instanceof Failure) {
 			if (error.code === "codec") return "Choose an 8-bit RGB or RGBA PNG.";
 			if (error.code === "413") return "Choose an image up to 5 MiB.";
+			if (error.code === "stale" && error.message === "stale")
+				return "Somebody else changed this post meanwhile. Check it and try again.";
 			if (
 				["invalid", "stale", "setup", "unsaved", "checking", "stopped"].includes(error.code) &&
 				error.message !== "Request failed"
 			)
-				return error.message.replace(/^Not saved\. /, "");
+				return sentence(error.message.replace(/^Not saved\. /, ""));
 		}
 		return "Connection interrupted. Retry when ready.";
 	}
@@ -412,7 +422,7 @@ function writer(root: HTMLElement, viewer: string) {
 		const known = autosave.acked;
 		state = { ...remote };
 		render();
-		if (!reconcileEdits && remote.revision === autosave.revision) return true;
+		if (!reconcileEdits && autosave.knows(remote)) return true;
 		const local = fields();
 		const first = reconcile(known, local, remote.fields);
 		if (first.conflicts.length) {
@@ -421,6 +431,7 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 		if (!apply(first.merged)) return false;
 		autosave.adopt(remote.revision, remote.fields);
+		autosave.base = remote.base;
 		if (remote.base !== remote.head) return rebase(remote);
 		changed();
 		return true;
@@ -528,6 +539,7 @@ function writer(root: HTMLElement, viewer: string) {
 					return;
 				}
 				autosave.adopt(state.revision, state.fields, rebaseTo);
+				if (rebaseTo === null) autosave.base = state.base;
 				autosave.resume();
 				notify("Combined with the newer version.");
 				if (next) next();
@@ -569,7 +581,7 @@ function writer(root: HTMLElement, viewer: string) {
 			return false;
 		}
 		const remote = await request<State>("draft");
-		if (remote.revision !== autosave.revision || remote.base !== remote.head) {
+		if (!autosave.knows(remote) || remote.base !== remote.head) {
 			await refresh(true);
 			notify("The draft changed. Check it and try again.");
 			return false;
@@ -631,8 +643,17 @@ function writer(root: HTMLElement, viewer: string) {
 		location.assign(href);
 	}
 
+	/** A Save that waits for an image on its way into the text. */
+	let afterUpload: { name: string; note: string } | null = null;
 	async function save(name = "", note = "") {
-		if (busy || composing || uploading || dialog.open || !unsaved()) return;
+		if (uploading) {
+			// Pressing Save once more doesn't take the comment of the first one away.
+			const { name: given = "", note: said = "" } = afterUpload ?? {};
+			afterUpload = { name: name || given, note: said + note };
+			render();
+			return;
+		}
+		if (busy || composing || dialog.open || !unsaved()) return;
 		if (!title.value.trim()) {
 			notify("Give the post a title first.");
 			title.focus();
@@ -643,8 +664,10 @@ function writer(root: HTMLElement, viewer: string) {
 		render();
 		try {
 			for (let tries = 0; ; tries++) {
-				if (autosave.halted === "conflict") autosave.resume();
+				if (["conflict", "rejected", "stale"].includes(autosave.halted)) autosave.resume();
+				const { head } = state;
 				const kept = await autosave.capture();
+				if (state.head !== head) note = "Combined with version " + state.head + ". ";
 				if (kept && state.base === state.head) {
 					try {
 						const { version } = await confirmed<{ version: number }>("checkpoint", {
@@ -668,13 +691,12 @@ function writer(root: HTMLElement, viewer: string) {
 						text:
 							autosave.halted === "denied"
 								? "Access lost. Your changes are still here."
-								: "Your text is kept on this device.",
+								: (autosave.why + " Your text is kept on this device.").trim(),
 						actions: [{ label: "Try again", run: () => void save(name, note) }],
 					});
 					return;
 				}
 				// Somebody saved a newer version. Both texts are combined, and then it goes on.
-				const { head } = state;
 				if (!dialog.open && !(await refresh(true)) && !dialog.open)
 					throw new Failure("stale", "The text changed meanwhile. Save again.");
 				if (dialog.open) {
@@ -1101,12 +1123,13 @@ function writer(root: HTMLElement, viewer: string) {
 		byId("view-published").hidden = !live;
 		byId("view-published-menu").hidden = !live;
 		byId("compare-menu").hidden = !behind;
+		const working = saving || !!afterUpload;
 		for (const button of saveButtons) {
-			button.setAttribute("aria-disabled", String(saving || !dirty));
-			button.setAttribute("aria-busy", String(saving));
-			button.title = saving ? "Saving" : dirty ? "Save a new version (Ctrl+S)" : "Everything is saved";
+			button.setAttribute("aria-disabled", String(working || !dirty));
+			button.setAttribute("aria-busy", String(working));
+			button.title = working ? "Saving" : dirty ? "Save a new version (Ctrl+S)" : "Everything is saved";
 		}
-		const ready = !dirty && !saving && !updating && waiting();
+		const ready = !dirty && !uploading && !saving && !updating && waiting();
 		const verb = live ? "update" : "publish";
 		const label = publishButton.querySelector("span");
 		if (label) label.textContent = live ? "Update" : "Publish";
@@ -1118,7 +1141,7 @@ function writer(root: HTMLElement, viewer: string) {
 				: "Publishing"
 			: ready
 				? "Show version " + state.head + " to " + readers[0].toLowerCase()
-				: dirty || saving || !state.head
+				: dirty || uploading || saving || !state.head
 					? "Save first, then you can " + verb
 					: audience("already") + " this version";
 		const { head, published } = state;
@@ -1371,17 +1394,25 @@ function writer(root: HTMLElement, viewer: string) {
 			return false;
 		}
 		const label = asset.label.replace(/[\[\]<>{}]/g, "").trim() || "Image";
+		const text = "\n![" + label + "](asset:" + asset.id + ")\n";
+		const { anchor, head } = editor.getSelection();
+		const below = at.from + text.length;
 		editor.replace(
 			at.from,
 			at.to,
-			"\n![" + label + "](asset:" + asset.id + ")\n",
+			text,
+			// Whoever didn't move on writes below the image.
+			Math.min(anchor, head) === at.from && Math.max(anchor, head) === at.to
+				? { selection: { anchor: below, head: below }, scrollIntoView: true }
+				: undefined,
 		);
-		editor.focus();
+		if (!document.activeElement?.matches("input, textarea")) editor.focus();
 		return true;
 	}
-	async function upload(file: File, range: Anchor) {
+	async function upload(file: File, range: Anchor, more = false) {
 		const signal = editor.signal;
 		uploading++;
+		render();
 		try {
 			notify("Preparing image…");
 			const picture = await prepare(file);
@@ -1397,17 +1428,21 @@ function writer(root: HTMLElement, viewer: string) {
 			const asset = await request<Asset>("upload", form);
 			if (!signal.aborted) {
 				notify("");
-				// Inserting clears the notice, so the new size is shown afterwards.
-				if (insertImage(asset, range) && picture.resized)
-					notify(
-						"Image resized to " +
-							picture.resized.width +
-							" × " +
-							picture.resized.height +
-							".",
-					);
+				const inserted = insertImage(asset, range);
+				const { resized } = picture;
+				const notes = [
+					resized &&
+						"Image resized to " + resized.width + " × " + resized.height + ".",
+					more && "Only the first image was added. Add the others one by one.",
+				].filter(Boolean);
+				if (!inserted) afterUpload = null;
+				// A Save clears the notice, so its own message says this.
+				else if (afterUpload) afterUpload.note += [...notes, ""].join(" ");
+				// Inserting clears the notice, so this one is shown afterwards.
+				else if (notes.length) notify(notes.join(" "));
 			}
 		} catch (error) {
+			afterUpload = null;
 			if (!signal.aborted)
 				report(
 					error instanceof Failure && error.code === "invalid"
@@ -1417,11 +1452,22 @@ function writer(root: HTMLElement, viewer: string) {
 		} finally {
 			range.dispose();
 			uploading--;
+			render();
+			// What the person opened meanwhile comes first.
+			while (afterUpload && !uploading && (busy || composing || dialog.open))
+				await pause(200);
+			if (!uploading) {
+				const next = afterUpload;
+				afterUpload = null;
+				render();
+				if (next) void save(next.name, next.note);
+			}
 		}
 	}
-	function acceptImage(file?: File, offset?: number | null) {
-		if (!file || !pictured(file)) return false;
-		void upload(file, anchor(offset));
+	function acceptImages(files?: FileList, offset?: number | null) {
+		const [first, ...others] = Array.from(files ?? []).filter(pictured);
+		if (!first) return false;
+		void upload(first, anchor(offset), others.length > 0);
 		return true;
 	}
 	byId("assets").onclick = async () => {
