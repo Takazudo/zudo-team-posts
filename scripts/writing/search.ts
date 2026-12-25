@@ -87,10 +87,12 @@ function storedLayout() {
 	return "blog";
 }
 
-/** Results that get the focus stay clear of the tools above them, which wrap on small screens. */
+/** Keeps the height of the tools above the results. They wrap on small screens. */
 const clearance = new ResizeObserver(([tools]) => {
-	const panel = panelOf();
-	if (panel) panel.style.scrollPaddingTop = tools.borderBoxSize[0].blockSize + 10 + "px";
+	panelOf()?.style.setProperty(
+		"--tools",
+		tools.borderBoxSize[0].blockSize + "px",
+	);
 });
 
 function open() {

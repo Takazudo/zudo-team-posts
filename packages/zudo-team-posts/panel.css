@@ -5661,7 +5661,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 /* The editor needs more room than the plain field that it replaces. Its place is kept, so that Back finds the page as tall as it was. */
 @media (scripting: enabled) {
-	.tp .composer:has(.comment-mount[hidden])
+	.tp .composer:has(> textarea:not([hidden]))
 		:is(.comment-modes, .comment-bar)[hidden] {
 		display: flex;
 		visibility: hidden;
@@ -6968,6 +6968,10 @@ html.searching {
 	background: var(--base);
 	border-bottom: 1px solid var(--rule);
 	padding: 18px 0 12px;
+}
+/* A result that gets the focus stays clear of the tools. With a padding on the panel, the focus of a tool would scroll the results. */
+.search-panel :is(.hits a, [data-more-hits]) {
+	scroll-margin-top: calc(var(--tools) + 10px);
 }
 .search-panel h2 {
 	margin: 0;

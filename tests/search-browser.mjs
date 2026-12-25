@@ -395,6 +395,18 @@ const tests = {
 					`${await focused(page)} at ${width}`,
 				);
 			}
+			// The tools stay in place, so that their focus moves nothing.
+			assert.equal(
+				await panel(page).evaluate((node) => {
+					node.scrollTop = 900;
+					for (const tool of node.querySelectorAll(
+						".search-tools :is(button, select)",
+					))
+						tool.focus();
+					return node.scrollTop;
+				}),
+				900,
+			);
 		}
 	},
 

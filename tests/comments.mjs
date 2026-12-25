@@ -125,7 +125,12 @@ try {
 		{ ...(await style()), family: (await style()).family.split(",")[0] },
 		{ size: "20px", family: "Inter", spell: "true", label: "Write a comment" },
 	);
-	assert.equal(await page.locator("#answer .comment-bar").isHidden(), true);
+	const modeButton = (name) => page.getByRole("button", { name, exact: true });
+	const bar = () => page.locator("#answer .comment-bar").boundingBox();
+	assert.equal(await bar(), null);
+	await modeButton("Preview").click();
+	assert.equal(await bar(), null);
+	await modeButton("Write").click();
 	assert.equal(
 		await page.locator("#answer .composer").getAttribute("data-spacing"),
 		"compact",
