@@ -22,7 +22,11 @@ import { passwordSignIn, signInMethods } from "./signin.js";
 import { gateMessages, mcpSignInAllowed, type SiteAccess } from "./gate.js";
 import type { Grant } from "./domain.js";
 
-import { connectionDetails, connectionList } from "./connectionview.js";
+import {
+	connectionDetails,
+	connectionList,
+	type ListedConnection,
+} from "./connectionview.js";
 import {
 	type Client,
 	clientFor,
@@ -163,10 +167,10 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 	const [{ results: rows }, render] = await Promise.all([
 		db
 			.prepare(
-				"SELECT id,client,scopes,resource,coalesce(ends,expires) AS expires,last_used FROM tp_connections WHERE member=? AND token_digest IS NOT NULL AND coalesce(ends,expires)>? ORDER BY 5 DESC",
+				"SELECT id,client,scopes,resource,coalesce(ends,expires) AS expires,last_used,token_digest IS NULL AS pending FROM tp_connections WHERE member=? AND coalesce(ends,expires)>? ORDER BY 5 DESC",
 			)
 			.bind(member.id, Date.now())
-			.all<Connection>(),
+			.all<ListedConnection>(),
 		// Access can be revoked even while the frame's own data cannot be read.
 		memberFrame(request, env, member, "account").then(
 			(frame) => frame.render,

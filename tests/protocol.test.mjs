@@ -417,13 +417,21 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 		const answer = await form("/oauth/token", { ...exchange, code }, "");
 		assert.equal(answer.status, status, seconds + " s");
 	}
-	// An app that never came back for its code is not a connected app.
+	// The member can take an approval back before the app has used it.
 	await form(narrow.path, { decision: "allow", read: "yes" });
 	const pending = await db
 		.prepare("SELECT id FROM tp_connections WHERE code_digest IS NOT NULL")
 		.first("id");
-	const apps = await request("/connections", { headers: { cookie } });
-	assert.ok(!(await apps.text()).includes(pending));
+	const waiting = "/connections?manage=" + pending;
+	for (const path of ["/connections", waiting]) {
+		const apps = await request(path, { headers: { cookie } });
+		assert.equal(
+			(await apps.text()).split("Waiting for the app to connect").length,
+			2,
+			path,
+		);
+	}
+	assert.equal((await form(waiting, { confirm: pending })).status, 200);
 	const denied = await form(narrow.path, { decision: "deny" });
 	assert.doesNotMatch(await denied.text(), wait);
 	const invalid = await form(narrow.path, { decision: "allow" });

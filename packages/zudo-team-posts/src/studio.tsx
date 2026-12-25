@@ -119,7 +119,7 @@ export const formerMember = "Former member";
 const plain = (name: string) =>
 	name
 		.normalize("NFKC")
-		.replace(/\p{Cf}/gu, "")
+		.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
 		.replace(/\s+/g, " ")
 		.trim()
 		.toLowerCase();
