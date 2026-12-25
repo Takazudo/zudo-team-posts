@@ -108,7 +108,14 @@ test("an unknown zone falls back to the visitor's place and then to UTC", () => 
 test("the browser tells its zone once", () => {
 	const written = [];
 	const run = (cookie, zone, protocol = "https:") =>
-		new Function("document", "location", "Intl", "localStorage", headScript)(
+		new Function(
+			"document",
+			"location",
+			"Intl",
+			"localStorage",
+			"HTMLButtonElement",
+			headScript,
+		)(
 			{
 				documentElement: { hasAttribute: () => true },
 				get cookie() {
@@ -125,6 +132,7 @@ test("the browser tells its zone once", () => {
 				}),
 			},
 			{},
+			{ prototype: { commandForElement: null } },
 		);
 	run("a=1; tp-zone=Asia/Tokyo; b=2", "Asia/Tokyo");
 	assert.deepEqual(written, []);
