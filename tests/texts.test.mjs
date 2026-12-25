@@ -275,7 +275,7 @@ test("autosaves from before stay only as long as somebody could still need them"
 test("an export of the database can be restored into a new one, and Git adds what it lacks", async (t) => {
 	const s = await setup(t);
 	const id = await five(s);
-	const long = "海の本棚’s 'list'; 🐟\0\n".repeat(5_000);
+	const long = "海の本棚’s 'list'; 🐟\0\uFDD0\n".repeat(5_000);
 	const large = await s.commit(undefined, long);
 	await s.run(clear);
 	// What `wrangler d1 export --local` runs.
