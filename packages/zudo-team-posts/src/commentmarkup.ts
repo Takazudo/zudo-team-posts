@@ -2,6 +2,7 @@ import { ArticleError, type Block, parseArticle } from "./content.js";
 import { type Element, view } from "./view.js";
 
 export const commentLimit = 3000;
+export const commentNoun = (count: number) => (count === 1 ? "comment" : "comments");
 
 /** Comments use the article grammar without private images or attachments. */
 export function commentBlocks(source: string): Block[] {

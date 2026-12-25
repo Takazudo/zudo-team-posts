@@ -4,6 +4,7 @@ import { nodes } from "./elements.js";
 import { vimMode, type VimStatus } from "@takazudo/zudo-editor/vim";
 import {
 	commentLimit,
+	commentNoun,
 	commentProblem,
 	commentView,
 } from "../../packages/zudo-team-posts/src/commentmarkup.js";
@@ -82,26 +83,35 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		vimState = "",
 		scroll = 0,
 		timer = 0;
-	const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+	const ask = (event: BeforeUnloadEvent) => {
+		event.preventDefault();
+		// Chrome before 119 only asks with this.
+		event.returnValue = true;
+	};
+	/** The last text could be stored. False until one was. */
+	let storing = false;
 	function store() {
 		clearTimeout(timer);
 		timer = 0;
 		const text = editor.getText();
-		let kept = true;
 		try {
 			if (!text && !pending) localStorage.removeItem(slot);
-			else localStorage.setItem(slot, JSON.stringify({ text, pending }));
+			else {
+				localStorage.setItem(slot, JSON.stringify({ text, pending }));
+				storing = true;
+			}
 		} catch {
-			// Storage may be full or disabled. The text is only here, so leaving asks first.
-			kept = !text;
+			storing = false;
 		}
+		// Storage may be full or disabled. The text is only here, so leaving asks first.
+		const kept = storing || !text;
 		form.toggleAttribute("data-unsynced", !kept);
 		if (kept) removeEventListener("beforeunload", ask);
 		else addEventListener("beforeunload", ask);
 	}
 	function schedule() {
 		clearTimeout(timer);
-		timer = window.setTimeout(store, 500);
+		timer = window.setTimeout(store, storing ? 500 : 0);
 	}
 
 	let preferences: EditorPreferences = load(member);
@@ -292,6 +302,8 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	function count(total: number) {
 		for (const node of document.querySelectorAll("[data-comment-count]"))
 			node.textContent = String(total);
+		for (const node of document.querySelectorAll("[data-comment-noun]"))
+			node.textContent = commentNoun(total);
 	}
 	async function send() {
 		if (sending || composing) return;

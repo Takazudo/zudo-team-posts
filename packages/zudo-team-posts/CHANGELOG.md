@@ -20,6 +20,8 @@
 - Pages, backups while typing and AI apps read far fewer database rows. On Cloudflare's free plan a team of ten with 300 posts used up the daily limit with about 80 visits, and the site then failed until midnight UTC. Now that takes about 580.
 - After a post or an account was deleted, every backup while typing asked Cloudflare again to delete its Git repositories, for an hour. That could use up the 1,000 operations a day of the free plan, and then nobody could save until midnight UTC. Now it asks twice for each deleted post.
 - After "Back up now", the autosave panel can be closed with Escape.
+- After you post the first or second comment, the line under the title no longer says "1 comments" or "2 comment".
+- A topic that an AI app sends with a blank at its end is no longer a second topic with the same name.
 - The Cloudflare guide says why a team should take the Workers Paid plan. On the free one, mail only reaches addresses that are verified in your account.
 
 **Upgrade from 0.20:** apply migration 0020 (combined up/down SHA-256 `241904947fac288379be5d6cb89c6058adc76f8b1ee426a3613e2a45045dad85`), then deploy the app. The migration only adds indexes, so the site works in between, and going back to 0.20 needs no down migration. To go back further, apply the down migration 0020 first. In 0.20, guests don't see pictures that were stored as JPEG. Members do.

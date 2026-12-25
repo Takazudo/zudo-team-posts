@@ -64,6 +64,19 @@ const brief = ({ body, version, published }) => ({ body, version, published });
 const listed = async (app) =>
 	(await app.ownDrafts()).items.map((x) => [x.id, x.version, x.published]);
 
+test("blanks around the topic of an app don’t make another topic", async (t) => {
+	const { kit, app } = await team(t);
+	const notes = app(kit);
+	const { id } = await notes.save(
+		{ title: " Tide table", body: "Words", topic: "Design ", summary: " High water\n" },
+		first(true),
+	);
+	const { title, topic, summary } = await notes.read(id);
+	assert.deepEqual([title, topic, summary], ["Tide table", "Design", "High water"]);
+	const found = await notes.feed({ topic: "Design" });
+	assert.deepEqual(found.items.map((x) => x.id), [id]);
+});
+
 test("an app reads what it created itself, as it was last saved", async (t) => {
 	const { kit, mina, app } = await team(t);
 	const notes = app(kit);
