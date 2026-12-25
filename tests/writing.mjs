@@ -671,6 +671,17 @@ try {
 	await page.getByLabel("Resolve title").waitFor();
 	await page.waitForURL("**/?view=write&id=" + id);
 	assert.ok(await page.evaluate(() => document.querySelector("#choices").contains(document.activeElement)));
+	// It comes again until it is answered: neither text replaces the other unasked.
+	const cancel = () => page.getByRole("button", { name: "Cancel" }).click();
+	await page.reload();
+	await page.getByLabel("Resolve title").waitFor();
+	await cancel();
+	await page.reload();
+	await page.getByLabel("Resolve title").waitFor();
+	await cancel();
+	await page.click("#save");
+	await page.getByLabel("Resolve title").waitFor();
+	assert.equal((await draftRow(id)).title, "Tab again");
 	// Forward leads back to the settings, and they can be used.
 	await page.goForward();
 	await page.waitForSelector("#editor-settings-panel:not([hidden])");

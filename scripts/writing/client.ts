@@ -439,6 +439,7 @@ function writer(root: HTMLElement, viewer: string) {
 		if (!apply(first.merged)) return false;
 		autosave.adopt(remote.revision, remote.fields);
 		autosave.base = remote.base;
+		if (autosave.halted === "conflict") autosave.resume();
 		if (remote.base !== remote.head) return rebase(remote);
 		changed();
 		return true;
@@ -571,7 +572,7 @@ function writer(root: HTMLElement, viewer: string) {
 	/** Push local edits and confirm the server draft is current and reconciled. */
 	async function settled(): Promise<boolean> {
 		if (composing) return false;
-		if (!(await autosave.flush())) {
+		if (autosave.halted !== "conflict" && !(await autosave.flush())) {
 			notify(
 				autosave.away
 					? ""
@@ -671,7 +672,7 @@ function writer(root: HTMLElement, viewer: string) {
 		render();
 		try {
 			for (let tries = 0; ; tries++) {
-				if (["conflict", "rejected", "stale"].includes(autosave.halted)) autosave.resume();
+				if (["rejected", "stale"].includes(autosave.halted)) autosave.resume();
 				const { head } = state;
 				const kept = await autosave.capture();
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
@@ -992,9 +993,9 @@ function writer(root: HTMLElement, viewer: string) {
 			delay: Number((event.target as HTMLSelectElement).value) as 1,
 		});
 	};
-	byId("sync-now").onclick = () => {
+	byId("sync-now").onclick = async () => {
 		// Asks once more which text to keep.
-		if (autosave.halted === "conflict") autosave.resume();
+		if (autosave.halted === "conflict") await refresh(true).catch(report);
 		void autosave.retryNow();
 	};
 	addEventListener("online", () => void autosave.retryNow());
@@ -1550,6 +1551,9 @@ function writer(root: HTMLElement, viewer: string) {
 			const result = reconcile(known, local, state.fields);
 			if (result.conflicts.length) {
 				apply(local);
+				// Until that is answered the text builds on the older one, so nothing sends it unasked.
+				autosave.adopt(knownRevision, known, copy.base);
+				autosave.base = 0;
 				review(known, local, state, result.merged, result.conflicts);
 				return true;
 			}
