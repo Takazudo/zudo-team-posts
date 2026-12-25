@@ -12,6 +12,8 @@ This guide is for the person setting up a team. Start with an isolated QA instal
 
 In the Cloudflare account selector, confirm the account that owns the intended DNS zone and that the approved hostname is not already serving another app. Use an operator identity scoped to this account: read the zone and existing resources, edit only the approved Workers and routes, and use separate D1 or R2 permissions when creating or migrating those resources. If the correct account or zone is unavailable, stop and ask its administrator; do not select the first matching name.
 
+Cloudflare's free plan is enough to try the app by yourself. For a team, take the Workers Paid plan. On the free one, [Email Sending](https://developers.cloudflare.com/email-service/platform/pricing/) only reaches addresses that are verified in your account, and a request may use [10 ms of CPU time](https://developers.cloudflare.com/workers/platform/limits/), while checking a password takes about 60 ms and storing a PNG image 200 ms or more.
+
 1. Open **D1 SQL Database → Create database**. Create the approved dedicated database, open its details, record its UUID privately and check that no application tables are present.
 2. Open **R2 Object Storage → Create bucket**. Open the new bucket’s **Settings** and confirm neither a public development URL nor a custom domain is active.
 3. Choose the dedicated Artifacts namespace and check that it has no repositories. Artifacts creates it with the first one, unless you create it beforehand to choose a jurisdiction. Never share one between QA and production.
