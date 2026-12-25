@@ -819,16 +819,22 @@ const tests = {
 	},
 
 	async "images that are deleted one after the other keep their places"() {
+		const db = await mf.getD1Database("DB");
+		await db
+			.prepare("INSERT INTO tp_companions(id,owner,name,last_used) VALUES('quill',?1,'Quill',2),('reed',?1,'Reed',1)")
+			.bind(fixture.ids.editor)
+			.run();
 		const page = await open("editor", "/?view=assets");
 		await page.evaluate(async () => {
 			const canvas = document.createElement("canvas");
 			canvas.width = canvas.height = 40;
 			canvas.getContext("2d").fillRect(0, 0, 20, 20);
 			const image = await new Promise((done) => canvas.toBlob(done));
-			for (const label of ["One", "Two", "Three", "Four"]) {
+			for (const label of ["One", "Two", "Three", "Four", "quill", "reed"]) {
 				const body = new FormData();
 				body.set("action", "upload");
-				body.set("label", label);
+				if (label === label.toLowerCase()) body.set("companion", label);
+				else body.set("label", label);
 				body.set("image", image, "image.png");
 				await fetch(location, { method: "POST", body });
 			}
@@ -849,7 +855,15 @@ const tests = {
 			assert.deepEqual(await labels(), before);
 			assert.equal(await images.nth(i).getByRole("button").innerText(), "Deleted");
 		}
-		await page.reload();
+		// The image of a companion loads the page again, and the keyboard goes on with the next one.
+		const remove = (name) =>
+			page.locator(".companions article", { hasText: name }).getByRole("button", { name: "Remove image" });
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Tab");
+		await remove("Quill").and(page.locator(":focus")).waitFor();
+		await page.keyboard.press("Enter");
+		await remove("Quill").waitFor({ state: "detached" });
+		await remove("Reed").and(page.locator(":focus")).waitFor();
 		assert.deepEqual(await labels(), before.slice(3));
 	},
 

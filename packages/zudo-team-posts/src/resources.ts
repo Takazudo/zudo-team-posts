@@ -248,6 +248,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			if (button.value === "delete") {
 				// An image keeps its line. If the list moved up, somebody who deletes
 				// several in a row would hit the wrong one.
+				form.removeAttribute("data-stay");
 				button.type = "button";
 				button.setAttribute("aria-disabled", "true");
 				button.textContent = "Deleted";
