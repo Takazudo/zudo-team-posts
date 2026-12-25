@@ -21,6 +21,7 @@
 - Pages, backups while typing and AI apps read far fewer database rows. On Cloudflare's free plan a team of ten with 300 posts used up the daily limit with about 80 visits, and the site then failed until midnight UTC. Now that takes about 580.
 - After a post or an account was deleted, every backup while typing asked Cloudflare again to delete its Git repositories, for an hour. That could use up the 1,000 operations a day of the free plan, and then nobody could save until midnight UTC. Now it asks twice for each deleted post.
 - After "Back up now" or another click in it, the autosave panel can be closed with Escape.
+- A title, topic or summary that you type right after the editor opens stays. On a slow connection it vanished when the rest of the editor had loaded.
 - A picture dropped beside the text, for example on the preview, lands at the cursor. The browser opened it instead, in Firefox and Safari in place of the editor.
 - "Bold" and "Italic" work on a line that was selected with a triple click. They left the asterisks visible in the post, and "List" added an empty bullet.
 - In Safari, the keyboard can scroll a long version in History, as in other browsers.

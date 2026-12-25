@@ -102,6 +102,7 @@ function writer(root: HTMLElement, viewer: string) {
 		uploading = 0,
 		vimOn: boolean | undefined;
 	const inputs = { title, summary, topic };
+	const names = ["title", "summary", "topic"] as const;
 	/**
 	 * A title, summary or topic without blanks at its ends: phone keyboards add one after a word
 	 * they suggest, and "Design " would be another topic. A text that the field was given (its
@@ -112,14 +113,21 @@ function writer(root: HTMLElement, viewer: string) {
 		return value === defaultValue ? value : value.trim();
 	}
 	function fill(next: Fields) {
-		for (const name of ["title", "summary", "topic"] as const) {
+		for (const name of names) {
 			// The blank before the next word stays while somebody types.
 			const shown = trimmed(name) === next[name];
 			inputs[name].defaultValue = next[name];
 			if (!shown) inputs[name].value = next[name];
 		}
 	}
-	fill(state.fields);
+	/** What somebody typed before this script came. After a reload or Back, it is old text that the browser put there. */
+	const early: Partial<Fields> = {};
+	const [visit] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+	if (visit?.type === "navigate")
+		for (const name of names)
+			if (inputs[name].value !== inputs[name].defaultValue) early[name] = trimmed(name);
+	const begun = Object.keys(early).length > 0;
+	fill({ ...state.fields, ...early });
 
 	/** Also fills the line of an open dialog, which hides the notice behind it. */
 	function notify(message: string) {
@@ -1803,11 +1811,16 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	recover();
 	catchUp();
+	if (begun && !dialog.open) {
+		// A copy from this device has filled the fields again.
+		fill({ ...fields(), ...early });
+		changed();
+	}
 	if (wanted && state.id && !dialog.open)
 		void request<Fields>("version", undefined, "&version=" + wanted)
 			.then((text) => replace(text, "Version " + wanted + " is in the editor", "Save to keep it."))
 			.catch(report);
-	else if (state.head && unsaved() && !dialog.open)
+	else if (state.head && unsaved() && !begun && !dialog.open)
 		toast.show("Your unsaved changes are back", {
 			tone: "info",
 			stay: 12_000,
@@ -1816,7 +1829,8 @@ function writer(root: HTMLElement, viewer: string) {
 				{ label: "Discard", run: discard },
 			],
 		});
-	if (!dialog.open && !state.id) title.focus({ preventScroll: true });
+	if (!dialog.open && !state.id && !root.contains(document.activeElement))
+		title.focus({ preventScroll: true });
 	if (new URLSearchParams(location.search).get("view") === "settings")
 		openSettings(false);
 }

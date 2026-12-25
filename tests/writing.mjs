@@ -860,9 +860,23 @@ try {
 	// A new post that was never saved can go away completely.
 	const lone = await open(admin, endpoint);
 	await delay(lone, 1);
+	// What somebody types before the script has come stays, and typing goes on in the same field.
+	const { promise: comes, resolve: come } = Promise.withResolvers();
+	await lone.route("**/*action=client*", async (route) => {
+		await comes;
+		await route.continue();
+	});
+	await lone.goto(endpoint, { waitUntil: "commit" });
 	await lone.fill("#title", "Lone draft");
+	await lone.click("#topic");
+	await lone.keyboard.type("Des");
+	come();
+	await lone.waitForSelector(".cm-content");
+	await lone.keyboard.type("ign");
 	await synced(lone);
 	const loneId = idOf(lone);
+	const early = await draftRow(loneId);
+	assert.deepEqual([early.title, early.topic], ["Lone draft", "Design"]);
 	assert.ok(await lone.locator("[data-command=delete]").isHidden());
 	// Not even what was typed just before stays in the browser.
 	const copies = (id) =>
