@@ -1,8 +1,8 @@
 diff --git a/dist/index.js b/dist/index.js
-index 71fdc3208232c21d0133c49f8f67f8be66557395..1d010e74f81e3a3c78c12d32b9ec85ce323415c6 100644
+index 8c6b13d6abeed56d3ce0e350211decc150ff167d..bd7a6115fe1867bd5804cb461e652aef0d919e9a 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -7890,7 +7890,7 @@ class EditContextManager {
+@@ -7921,7 +7921,7 @@ class EditContextManager {
              }
              // Work around missed compositionend events. See https://discuss.codemirror.net/t/a/9514
              if (change.from < change.to && !change.insert.length && view.inputState.composing >= 0 &&
@@ -11,7 +11,7 @@ index 71fdc3208232c21d0133c49f8f67f8be66557395..1d010e74f81e3a3c78c12d32b9ec85ce
                  this.handlers.compositionend(e);
          };
          this.handlers.characterboundsupdate = e => {
-@@ -7987,7 +7987,16 @@ class EditContextManager {
+@@ -8018,7 +8018,16 @@ class EditContextManager {
                  (!update.changes.touchesRange(startSel.from, startSel.to) &&
                      update.transactions.some(tr => !tr.isUserEvent("input.type") && tr.changes.touchesRange(this.from, this.to))))) {
              this.composing.drifted = true;

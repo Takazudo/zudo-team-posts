@@ -157,6 +157,15 @@ try {
 	await laptop.reload();
 	await laptop.waitForSelector("#mount .cm-content");
 	assert.equal(await text(laptop), both);
+	// After a look at the title, the next words go where the cursor was.
+	await phone.tap("#title");
+	await phone.tap("#mount .cm-content");
+	await phone.keyboard.press(docEnd);
+	await finish("and");
+	await phone.waitForTimeout(100);
+	await finish("then");
+	assert.equal(await text(phone), both + "and then ");
+	await state(phone, "synced");
 	// Opening something ends the word. It stays open, and a question comes after it.
 	await laptop.fill("#summary", "From the laptop");
 	await laptop.click("#save");
@@ -199,7 +208,7 @@ try {
 		await laptop.reload();
 		await laptop.waitForSelector("#mount .cm-content");
 	}
-	assert.equal(await text(laptop), "Again. Again. " + both + "on and last");
+	assert.equal(await text(laptop), "Again. Again. " + both + "and then on and last");
 	assert.equal(await laptop.inputValue("#title"), "Written on the way home and last");
 
 	assert.deepEqual(errors, []);

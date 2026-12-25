@@ -30,4 +30,4 @@ allowBuilds:
 # Words from the keyboards of Android were damaged when the text changed around them. The patch
 # can go when tests/phone-keyboard.mjs passes without it.
 patchedDependencies:
-  '@codemirror/view@^6.44.3': patches/@codemirror__view.patch
+  '@codemirror/view@^6.44.5': patches/@codemirror__view.patch
