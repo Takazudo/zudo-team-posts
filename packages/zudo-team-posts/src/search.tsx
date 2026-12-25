@@ -126,7 +126,7 @@ export function searchResults<Post extends Found>({
 	counts?: (post: Post) => Node;
 	times: Times;
 }) {
-	const words = searchWords(query);
+	const words = searchWords(query).flat();
 	const total = topics.reduce(
 		(sum, item) => sum + (!topic || item.topic === topic ? item.n : 0),
 		0,

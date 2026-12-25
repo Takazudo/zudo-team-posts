@@ -1,5 +1,5 @@
 // Test pictures made on the fly, so no large binaries are committed.
-import { crc32, deflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 
 export function chunk(type, data = Buffer.alloc(0)) {
 	const body = Buffer.concat([Buffer.from(type), data]);
@@ -10,7 +10,40 @@ export function chunk(type, data = Buffer.alloc(0)) {
 	return bytes;
 }
 
-/** A PNG with the given header; `split` cuts the pixel data into small chunks. */
+/** What each PNG filter expects from the values to the left, above and between them. */
+const filters = [
+	() => 0,
+	(left) => left,
+	(_left, up) => up,
+	(left, up) => Math.floor((left + up) / 2),
+	(left, up, corner) => {
+		const off = [left, up, corner].map((v) => Math.abs(left + up - corner - v));
+		return [left, up, corner][off.indexOf(Math.min(...off))];
+	},
+];
+/** Applies the filter that each row names in its first byte, or takes it off. */
+function filtered(rows, stride, channels, off = false) {
+	const result = Buffer.from(rows);
+	const plain = off ? result : rows;
+	for (let i = 0; i < rows.length; i++) {
+		const x = i % stride,
+			filter = rows[i - x];
+		if (!x || !filter) continue;
+		const at = (place) => (x > channels ? (plain[place] ?? 0) : 0);
+		const guess = filters[filter](
+			at(i - channels),
+			plain[i - stride] ?? 0,
+			at(i - stride - channels),
+		);
+		result[i] = rows[i] + (off ? guess : -guess);
+	}
+	return result;
+}
+
+/**
+ * A PNG with the given header; `split` cuts the pixel data into small chunks.
+ * `pixel` gives the values of a place, `filter` the filter of a row.
+ */
 export function png({
 	width = 40,
 	height = 30,
@@ -20,13 +53,21 @@ export function png({
 	extra = [],
 	split = Infinity,
 	level = 6,
+	pixel,
+	filter = () => 0,
 } = {}) {
 	const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[color];
 	const row = Math.ceil((width * channels * depth) / 8) + 1;
 	const rows = Buffer.alloc(row * height);
-	for (let i = 0; i < rows.length; i++)
-		rows[i] = i % row ? (color === 3 ? i % 2 : (i * 7) % 251) : 0;
-	const data = deflateSync(rows, { level });
+	for (let i = 0; i < rows.length; i++) {
+		const x = (i % row) - 1,
+			y = Math.floor(i / row);
+		if (x < 0) rows[i] = filter(y);
+		else if (pixel)
+			rows[i] = pixel(Math.floor(x / channels), y)[x % channels];
+		else rows[i] = color === 3 ? i % 2 : (i * 7) % 251;
+	}
+	const data = deflateSync(filtered(rows, row, channels), { level });
 	const header = Buffer.alloc(13);
 	header.writeUInt32BE(width);
 	header.writeUInt32BE(height, 4);
@@ -43,6 +84,26 @@ export function png({
 	]);
 }
 export const palette = chunk("PLTE", Buffer.from([200, 30, 30, 30, 30, 200]));
+
+/** The pixels of an 8-bit RGB or RGBA PNG, always with their alpha. */
+export function pixels(png) {
+	const bytes = Buffer.from(png);
+	const { width, height } = measured(bytes);
+	const color = bytes[25],
+		channels = color === 6 ? 4 : 3,
+		row = width * channels + 1;
+	const parts = [];
+	for (let at = 8; at < bytes.length; at += 12 + bytes.readUInt32BE(at))
+		if (bytes.toString("latin1", at + 4, at + 8) === "IDAT")
+			parts.push(bytes.subarray(at + 8, at + 8 + bytes.readUInt32BE(at)));
+	const rows = filtered(inflateSync(Buffer.concat(parts)), row, channels, true);
+	const rgba = Buffer.alloc(width * height * 4, 255);
+	for (let i = 0; i < width * height; i++) {
+		const from = Math.floor(i / width) * row + 1 + (i % width) * channels;
+		rows.copy(rgba, i * 4, from, from + channels);
+	}
+	return { width, height, color, rgba };
+}
 
 /** Marks a JPEG as taken with the camera on its side (EXIF orientation 6). */
 export function rotated(jpeg) {

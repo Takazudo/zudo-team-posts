@@ -119,12 +119,20 @@ export const formerMember = "Former member";
 const plain = (name: string) =>
 	name
 		.normalize("NFKC")
-		.replace(/\p{Cf}/gu, "")
+		.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, "")
 		.replace(/\s+/g, " ")
 		.trim()
 		.toLowerCase();
 export const reservedName = (name: string) =>
 	plain(name) === plain(formerMember);
+/**
+ * Whether a name shows something, without line breaks and other control
+ * characters and without those that turn the text around it. The joiners that
+ * Persian, Hindi and emoji need are fine.
+ */
+export const readableName = (name: string) =>
+	!/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(name) &&
+	/[^\p{Z}\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}\u2800]/u.test(name);
 export function Byline({
 	member,
 	agent,

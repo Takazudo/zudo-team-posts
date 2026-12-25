@@ -1,3 +1,4 @@
+import { formFields } from "./body.js";
 import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
 import { googleStart, googleStatus } from "./google.js";
@@ -21,7 +22,7 @@ import {
 	postsChoice,
 } from "./leaving.js";
 import { publicReading } from "./publication.js";
-import { reservedName } from "./studio.js";
+import { readableName, reservedName } from "./studio.js";
 import { type RevokedRow, revokedPath } from "./members.js";
 import { memberFrame, pagePolicy, settingsViews } from "./shell.js";
 import { readerTimes } from "./time.js";
@@ -356,7 +357,7 @@ async function renderAccount(
 									? "#email"
 							: error === "leave" || error === "leaveAdmin"
 								? "#delete-account"
-							: error === "profile"
+							: error === "profile" || error === "name"
 								? "#profile"
 								: "#members",
 				}
@@ -465,8 +466,8 @@ async function settings(
 		"application/x-www-form-urlencoded"
 	)
 		return reply(415);
-	if (Number(request.headers.get("content-length")) > 16384) return reply(413);
-	const form = new URLSearchParams(await request.text());
+	const form = await formFields(request, 16384);
+	if (!form) return reply(413);
 	const get = (key: string) => form.get(key)?.trim() ?? "";
 	const action = get("action"),
 		back = safeReturn(get("back"));
@@ -597,12 +598,14 @@ async function settings(
 					avatar = get("avatar");
 				if (
 					!name ||
-					reservedName(name) ||
 					name.length > 80 ||
 					intro.length > 400 ||
 					(avatar && !Object.hasOwn(colors, avatar))
 				)
 					return renderAccount(views, request, env, "profile", 400);
+				// A name from before this rule stays until its owner changes it.
+				if (name !== me.name && (!readableName(name) || reservedName(name)))
+					return renderAccount(views, request, env, "name", 400);
 				await db.batch([
 					db
 						.prepare(

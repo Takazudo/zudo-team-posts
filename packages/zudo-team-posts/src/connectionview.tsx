@@ -10,10 +10,16 @@ export interface ListedConnection {
 	scopes: string;
 	expires: number;
 	last_used: number | null;
+	/** Allowed, but the app has not come back for its access yet. */
+	pending: number;
 }
 const path = "/connections";
-const lastUsed = ({ last_used }: ListedConnection, times: Times) =>
-	last_used ? times.ago(Math.floor(last_used / 1000)) : "never";
+const lastUsed = ({ last_used, pending }: ListedConnection, times: Times) =>
+	pending ? (
+		"Waiting for the app to connect"
+	) : (
+		<>Last used: {last_used ? times.ago(Math.floor(last_used / 1000)) : "never"}</>
+	);
 const expires = (c: ListedConnection, times: Times) =>
 	times.ago(Math.floor(c.expires / 1000));
 const channel = (c: ListedConnection) =>
@@ -63,7 +69,7 @@ export function connectionList(
 								<em>
 									{access} · via {me.name}
 								</em>
-								<em>Last used: {lastUsed(c, times)}</em>
+								<em>{lastUsed(c, times)}</em>
 								<em>Expires: {expires(c, times)}</em>
 							</div>
 							<a
@@ -106,7 +112,7 @@ export function connectionDetails(
 						))}
 				</ul>
 				<p>
-					Last used: {lastUsed(c, times)}
+					{lastUsed(c, times)}
 					<br />
 					Expires: {expires(c, times)}
 				</p>

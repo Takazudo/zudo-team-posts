@@ -1,4 +1,5 @@
 import { isKept } from "./assets.js";
+import { formFields } from "./body.js";
 import { page } from "./account.js";
 import { StudioMark } from "./studio.js";
 
@@ -235,10 +236,8 @@ async function login(request: Request, env: SiteGateBindings, url: URL) {
 		"application/x-www-form-urlencoded"
 	)
 		return bare(415);
-	if (Number(request.headers.get("Content-Length")) > 4096) return bare(413);
-	const text = await request.text();
-	if (text.length > 4096) return bare(413);
-	const fields = new URLSearchParams(text);
+	const fields = await formFields(request, 4096);
+	if (!fields) return bare(413);
 	const back = safeReturn(fields.get("back") ?? "/");
 	const problem = siteGateProblem(env);
 	if (problem) {

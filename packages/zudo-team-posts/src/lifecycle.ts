@@ -49,6 +49,8 @@ export interface TimelineEntry {
 	notes: string;
 	edits: Edits | null;
 }
+/** How many comments of a post are shown at once. */
+export const commentPart = 500;
 export interface Comment {
 	id: string;
 	author: string;
@@ -57,6 +59,8 @@ export interface Comment {
 	body: string;
 	recorded: number;
 	isOwner: number;
+	/** How many the post has, where they are listed. */
+	total?: number;
 }
 export interface Notice {
 	id: number;
@@ -707,18 +711,21 @@ export function memberLifecycle(
 			).first<Fields>()) ?? deny()
 		);
 	}
-	async function comments(id: string) {
+	/** The newest comments in the order they were written. Part 2 has those before them. */
+	async function comments(id: string, part = 1) {
 		const member = await me();
 		return (
 			await sql(
-				`SELECT c.id,c.author,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,c.body,c.recorded,c.author=p.owner isOwner
+				`SELECT c.id,c.author,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,c.body,c.recorded,c.author=p.owner isOwner,
+ (SELECT count(*) FROM tp_comments WHERE post=?2) total
  FROM tp_comments c JOIN tp_posts p ON p.id=c.post AND p.published IS NOT NULL
  JOIN user u ON u.id=c.author JOIN tp_members m ON m.id=c.author
- WHERE c.post=?2 AND EXISTS(${active}) ORDER BY c.recorded,c.rowid LIMIT 500`,
+ WHERE c.post=?2 AND EXISTS(${active}) ORDER BY c.recorded DESC,c.rowid DESC LIMIT ${commentPart} OFFSET ?3`,
 				member,
 				id,
+				(part - 1) * commentPart,
 			).all<Comment>()
-		).results;
+		).results.reverse();
 	}
 	async function comment(id: string, input: { body: unknown; key: unknown }) {
 		const member = await me(true);
