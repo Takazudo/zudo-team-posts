@@ -148,6 +148,10 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	/** Also fills the line of an open dialog, which hides the notice behind it. */
 	function notify(message: string, byItself = false) {
+		if (byItself && late) {
+			const unread = byId("notice").textContent;
+			message = unread.includes(message) ? unread : unread + " " + message;
+		}
 		late = byItself ? Date.now() : 0;
 		for (const node of [
 			byId("notice"),
@@ -1660,7 +1664,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
 				else if (notes.length)
-					notify([late && byId("notice").textContent, ...notes].filter(Boolean).join(" "), !added || more || late > 0);
+					notify(notes.join(" "), !added || more || late > 0);
 			}
 		} catch (error) {
 			withoutImage();

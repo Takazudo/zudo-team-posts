@@ -59,14 +59,25 @@ export function keepPlaces(
 	const waiting: Place[] = [];
 	/** The text that the places are in. */
 	let text = "";
-	/** After every change of the text, with the edits if they are known. */
-	function follow(known?: readonly Edit[] | null) {
+	/** Where they were when words around them were taken away. "Undo" and "Redo" bring these texts back. */
+	const earlier = new Map<string, Map<Place, Place>>();
+	/** After every change of the text, with the edits if they are known, for example from another device. */
+	function follow(known?: readonly Edit[] | null, mine = !known) {
 		if (!waiting.length) return;
 		const now = editor().getText();
 		if (now === text) return;
 		const whole = known ?? [changed(text, now, editor().getSelection().head)];
 		let parts = known;
+		const before = earlier.get(now);
+		if (waiting.some((place) => whole.some(({ from, to }) => from < Math.max(place.from, place.to) && to >= place.from))) {
+			earlier.set(text, new Map(waiting.map((place) => [place, { ...place }])));
+			if (earlier.size > 50) earlier.delete([...earlier.keys()][0]);
+		}
 		for (const place of waiting) {
+			if (before?.has(place)) {
+				Object.assign(place, before.get(place));
+				continue;
+			}
 			const around = ({ from, to }: Edit) => from < place.from && to > place.from;
 			let edits = whole;
 			// One command can change several lines, or a list and its numbers. Then the parts say more.
@@ -75,7 +86,11 @@ export function keepPlaces(
 				edits = parts;
 			}
 			const { from: at, to: end, open } = place;
-			if (at === end && edits.some(({ from, to }) => from < to && to === at && /\S/.test(text.charAt(at - 1))))
+			if (
+				mine &&
+				at === end &&
+				edits.some(({ from, to }) => from < to && to === at && /\S/.test(text.charAt(at - 1)))
+			)
 				place.open = true;
 			// If the words around the place were replaced, it goes in front of their line and cuts none of them.
 			for (let i = edits.length - 1; i >= 0; i--) {
@@ -91,13 +106,14 @@ export function keepPlaces(
 	function drop(place: Place) {
 		const at = waiting.indexOf(place);
 		if (at >= 0) waiting.splice(at, 1);
+		if (!waiting.length) earlier.clear();
 	}
 	return {
 		follow,
 		drop,
 		/** When the text was replaced. The pictures belong to the one that is gone. */
 		clear() {
-			waiting.length = 0;
+			for (const place of [...waiting]) drop(place);
 		},
 		add(from: number, to = from): Place {
 			text = editor().getText();

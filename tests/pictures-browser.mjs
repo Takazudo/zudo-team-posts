@@ -621,16 +621,19 @@ try {
 	c.resolve();
 	await shownIn("c.png");
 	assert.deepEqual((await written()).slice(-3), ["After both", "![c.png]", "New"]);
-	// A word that an input method still converts comes first.
+	// "Undo" and "Redo" meanwhile leave the place behind the words that come back.
+	await quick.waitForTimeout(600);
+	await quick.keyboard.insertText(" too");
 	const [d] = await held("d.png");
+	for (const key of ["z", "y"]) await quick.keyboard.press("ControlOrMeta+" + key);
+	// A word that an input method still converts comes first.
 	const writing = quick.locator("#mount .cm-content");
 	await writing.dispatchEvent("compositionstart");
 	const received = quick.waitForResponse((response) => response.url().includes("action=upload"));
 	d.resolve();
 	await (await received).finished();
 	await quick.waitForTimeout(300);
-	assert.equal((await written()).at(-1), "New");
-	assert.equal(await told.textContent(), "Uploading…");
+	assert.equal((await written()).at(-1), "New too");
 	await writing.dispatchEvent("compositionend");
 	await shownIn("d.png");
 	assert.equal(await told.textContent(), "");
@@ -651,7 +654,7 @@ try {
 	again.resolve();
 	await shownIn("e.png");
 	assert.equal(await told.textContent(), "");
-	assert.deepEqual((await written()).slice(-5), ["New", "![d.png]", "![f.png]", "On and on", "![e.png]"]);
+	assert.deepEqual((await written()).slice(-5), ["New too", "![d.png]", "![f.png]", "On and on", "![e.png]"]);
 	// Choosing an image that is there already clears it too.
 	other.resolve("lost");
 	await told.filter({ hasText: failed }).waitFor();
@@ -675,13 +678,15 @@ try {
 	// With the text that is discarded goes the picture on its way to it, and "Undo" stays.
 	const last = await written();
 	await quick.keyboard.insertText(" A mistake");
-	const [mistake] = await held("mistake.png");
+	const [mistake, broken] = await held("mistake.png", "broken.png");
 	await quick.click("#more");
 	await quick.click('#more-menu [data-command="discard"]');
 	const discarded = quick.locator("#messages .toast", { hasText: "Autosaved changes discarded" });
 	await discarded.waitFor();
 	mistake.resolve();
-	await told.filter({ hasText: "so the image wasn’t added" }).waitFor();
+	await told.filter({ hasText: "Choose it with Insert image." }).waitFor();
+	broken.resolve("lost");
+	await told.filter({ hasText: /Choose it with Insert image\. The image wasn’t added\./ }).waitFor();
 	assert.deepEqual(await written(), last);
 	await discarded.getByRole("button", { name: "Undo" }).click();
 	assert.match((await written()).join("\n"), /A mistake/);

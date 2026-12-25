@@ -12,10 +12,13 @@ function pad(marked, { exact = false } = {}) {
 	let to = third === undefined ? from : from + second.length;
 	const editor = { getText: () => text, getSelection: () => ({ anchor: from, head: to }) };
 	const places = keepPlaces(() => editor, edits);
+	let done = [],
+		undone = [];
 	function edit(start, end, insert) {
+		done.push([start, start + insert.length, text.slice(start, end)]);
 		text = text.slice(0, start) + insert + text.slice(end);
 		from = to = start + insert.length;
-		places.follow(exact ? [{ from: start, to: end, insert }] : undefined);
+		places.follow(exact ? [{ from: start, to: end, insert }] : undefined, true);
 	}
 	return {
 		places,
@@ -44,6 +47,28 @@ function pad(marked, { exact = false } = {}) {
 		select(start, end = start) {
 			from = start;
 			to = end;
+			return this;
+		},
+		undo() {
+			const [steps, others] = [done, undone];
+			while (steps.length) {
+				done = others;
+				edit(...steps.pop());
+			}
+			[done, undone] = [steps, others];
+			return this;
+		},
+		redo() {
+			[done, undone] = [undone, done];
+			this.undo();
+			[done, undone] = [undone, done];
+			return this;
+		},
+		/** An edit from another device. */
+		remote(start, end, insert) {
+			text = text.slice(0, start) + insert + text.slice(end);
+			from = to = text.length;
+			places.follow([{ from: start, to: end, insert }]);
 			return this;
 		},
 		/** A command that changes any part of the text, and keeps a selection or the cursor. */
@@ -109,6 +134,16 @@ test("a picture stays behind the word before it, also when that is corrected", (
 		["a\n\n\n|b", (e) => e.back().type("XY"), "a\n\n[a]XYb"],
 		["a\n\n|\nb", (e) => e.back().type("XY"), "a\n[a]XY\nb"],
 		["a\n|\n\nb", (e) => e.erase().type("XY"), "a\n[a]XY\nb"],
+	])
+		assert.equal(landed(start, steps), end);
+});
+
+test("a picture is where it was when undo and redo bring the text back", () => {
+	for (const [start, steps, end] of [
+		["one two|", (e) => e.select(0, 7).erase().insert("one two"), "one two[a]"],
+		["one two|", (e) => e.select(3, 7).erase().select(0, 3).erase().undo().type("!"), "one two[a]!"],
+		["one |two| three", (e) => e.type("new").undo(), "one [a] three"],
+		["one| two", (e) => e.select(1, 6).type("x").undo(), "one[a] two"],
 	])
 		assert.equal(landed(start, steps), end);
 });
@@ -225,6 +260,8 @@ test("edits from another device keep the place between them", () => {
 		{ from: 3, to: 5, insert: "" },
 	]);
 	assert.deepEqual(places.take(place, "[a]"), { from: 6, to: 6 });
+	// The person here didn't correct that word, and writes on after the picture.
+	assert.equal(landed("one two|", (e) => e.remote(4, 7, "2").type("Next")), "one 2[a]Next");
 	// Without its text a picture has no place.
 	const gone = places.add(2);
 	places.clear();
@@ -240,13 +277,14 @@ test("the text and the cursor say as much as the edits themselves", () => {
 	// Many equal ones side by side, because those are hard to tell apart.
 	const letters = ["a", "a", "b", " ", "\n", "\n", "😀", "😁"];
 	const word = () => letters[random(letters.length)];
+	let undone = 0;
 	for (let round = 0; round < 2000; round++) {
 		const before = Array.from({ length: random(6) }, word).join("");
 		const start = before + "|" + Array.from({ length: random(6) }, word).join("");
 		const known = pad(start, { exact: true });
 		const seen = pad(start);
 		const places = [known.paste(), seen.paste()];
-		const told = [start];
+		const told = [known.text()];
 		for (let step = random(7); step >= 0; step--) {
 			const letter = word();
 			const run = [
@@ -264,7 +302,16 @@ test("the text and the cursor say as much as the edits themselves", () => {
 			}
 			told.push(known.text());
 			assert.equal(seen.text(), known.text());
-			assert.deepEqual(places[1], places[0], JSON.stringify(told));
+			assert.deepEqual(places[1], places[0], start + JSON.stringify(told));
 		}
+		// With equal letters, a text can come twice with the place somewhere else.
+		if (new Set(told).size < told.length) continue;
+		const last = [seen.text(), { ...places[1] }];
+		seen.undo();
+		assert.deepEqual([seen.text(), places[1].from], [told[0], before.length], start + JSON.stringify(told));
+		seen.redo();
+		assert.deepEqual([seen.text(), places[1]], last, start + JSON.stringify(told));
+		undone++;
 	}
+	assert.ok(undone > 1000, undone + " rounds were taken back");
 });
