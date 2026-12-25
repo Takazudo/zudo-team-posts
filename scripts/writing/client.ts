@@ -864,9 +864,13 @@ function writer(root: HTMLElement, viewer: string) {
 	/** Deletes the post and leaves the editor. */
 	async function drop(action: "discard" | "delete") {
 		autosave.dispose();
-		if (state.id) await request(action, {});
-		store.remove(post);
-		autosave.halt("denied");
+		try {
+			if (state.id) await request(action, {});
+		} catch (error) {
+			autosave.changed();
+			throw error;
+		}
+		autosave.end();
 		location.assign("/?view=drafts");
 	}
 	/** Asks before a saved post goes. The menu offers it to the author only. */
@@ -888,7 +892,7 @@ function writer(root: HTMLElement, viewer: string) {
 		);
 		if (editor.getText().includes("](asset:"))
 			answers.append(
-				element("p", "Its images stay under “Images and AI companions”."),
+				element("p", "Images you added stay under “Images and AI companions”."),
 			);
 		if (kind === "post")
 			answers.append(
@@ -1398,6 +1402,7 @@ function writer(root: HTMLElement, viewer: string) {
 		else returned();
 	});
 	addEventListener("beforeunload", (event) => {
+		if (autosave.ended) return;
 		if ((!leave() && autosave.pending) || uploading) {
 			event.preventDefault();
 			event.returnValue = true;
