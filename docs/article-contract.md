@@ -75,7 +75,7 @@ Before sending anything, check the visibility, author filter, policy version and
 | ArticleError code | Caller action |
 | --- | --- |
 | invalid | Correct the field or unsupported syntax before saving |
-| unavailable | Return a uniform denial without object details |
+| unavailable | Return a uniform denial without object details. A message other than the code says that an image, a person or a version is the reason |
 | stale | Refresh the editing head and preserve the local draft |
 | replay | Reject changes to an existing request key |
 | in-use | Keep referenced media |

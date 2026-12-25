@@ -4,7 +4,7 @@ import {
 	sameOrigin,
 	viewer,
 } from "./auth.js";
-import { ArticleError, check, identifier, parseArticle } from "./content.js";
+import { ArticleError, check, identifier, parseArticle, unusableImage } from "./content.js";
 import { describeEdits, type Edits } from "./edits.js";
 import { type SavingOptions, settle, submit } from "./saving.js";
 import { orphaned } from "./leaving.js";
@@ -511,7 +511,8 @@ export function memberLifecycle(
 		const message = String(error);
 		if (/stale revision|UNIQUE constraint failed/.test(message))
 			return new ArticleError("stale");
-		if (/invalid asset|unavailable|FOREIGN KEY/.test(message))
+		if (/invalid asset/.test(message)) return unusableImage();
+		if (/unavailable|FOREIGN KEY/.test(message))
 			return new ArticleError("unavailable");
 		return error;
 	}
@@ -720,7 +721,7 @@ export function memberLifecycle(
 			id,
 			count(ref.version),
 		).first<StoredText>();
-		if (!row) deny();
+		if (!row) throw new ArticleError("unavailable", "This version doesn’t exist");
 		await fillTexts(env, id, [row]);
 		const { title, summary, topic, body } = row;
 		return { title, summary, topic, body };

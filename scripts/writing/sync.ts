@@ -24,7 +24,10 @@ export type SyncOutcome =
 export interface SyncHost {
 	read(): Fields;
 	send(op: SyncOp, keepalive: boolean): Promise<SyncOutcome>;
-	/** Asks, without sending any text, whether the member of this page is signed in. */
+	/**
+	 * Asks, without sending any text, whether the member of this page is signed in,
+	 * and after lost access also for the post.
+	 */
 	present(): Promise<"" | "network" | "denied" | Away>;
 	/** Persist the local recovery copy; false when storage is unavailable. */
 	store(): boolean;
@@ -39,6 +42,8 @@ export interface SyncHost {
 }
 export const localDelay = 500;
 export const maxDelay = 60000;
+/** The copy on the device is no help: a post that was deleted or isn't shared any more can't be opened. */
+export const lostAccess = "Access lost. Copy your changes before you leave this page.";
 const same = (a: Fields, b: Fields) =>
 	a.title === b.title &&
 	a.summary === b.summary &&
@@ -71,7 +76,7 @@ export class Autosave {
 	#composing = false;
 	#stored = true;
 	/**
-	 * denied: access lost; conflict: the member is reviewing concurrent edits;
+	 * denied: cleared once the post is there again; conflict: the member is reviewing concurrent edits;
 	 * rejected/stale: the server refused the write, cleared by Sync now or a Save,
 	 * and rejected also by the next edit;
 	 * signed-out/other: cleared once the member of this page is signed in again.
@@ -114,6 +119,10 @@ export class Autosave {
 	get away() {
 		return this.#halted === "signed-out" || this.#halted === "other";
 	}
+	/** Nothing is sent until the server says that this is over. */
+	get #barred() {
+		return this.away || this.#halted === "denied";
+	}
 	/** True while edits exist that the server has not acknowledged. */
 	get pending() {
 		return (
@@ -136,8 +145,7 @@ export class Autosave {
 	}
 	#report() {
 		const { kept } = this;
-		if (this.#halted === "denied")
-			return this.#emit("error", "Access lost. " + kept);
+		if (this.#halted === "denied") return this.#emit("error", lostAccess);
 		if (this.#halted === "signed-out")
 			return this.#emit("error", "You’re signed out. " + kept);
 		if (this.#halted === "other")
@@ -193,7 +201,7 @@ export class Autosave {
 			// A waiting retry keeps its time: typing would put it off, or past the
 			// deadline send it at every key.
 			if (!this.#failures || !this.#serverTimer)
-				this.#schedule(this.host.delay() * 1000, !this.away);
+				this.#schedule(this.host.delay() * 1000, !this.#barred);
 		}
 		this.#report();
 	}
@@ -278,7 +286,7 @@ export class Autosave {
 			await this.#inflight;
 			return this.flush(keepalive);
 		}
-		if (this.away)
+		if (this.#barred)
 			return (await this.#returned()) ? this.flush(keepalive) : !this.pending;
 		if (this.#halted || this.#composing) {
 			this.#report();
@@ -370,9 +378,11 @@ export class Autosave {
 	async capture(): Promise<{ revision: number; fields: Fields } | null> {
 		const before = this.#started;
 		if (!(await this.flush()) && (this.#acked <= before || this.rebase !== null)) return null;
+		// The revision went with the post.
+		if (this.#halted === "denied") return null;
 		return { revision: this.revision, fields: this.acked };
 	}
-	/** Asks whether the member of this page is back. Nothing else is sent until then. */
+	/** Asks whether the member of this page is back, or the post. Nothing else is sent until then. */
 	async #returned() {
 		this.#inflight = this.host.present().then((refusal) => {
 			if (refusal === "network") this.#failures++;
@@ -388,7 +398,7 @@ export class Autosave {
 		}
 		if (this.#failures) this.#backoff();
 		this.#report();
-		return !this.away;
+		return !this.#barred;
 	}
 	/** Sync now, skipping the backoff and clearing a refusal that needs no review. */
 	retryNow() {
