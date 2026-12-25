@@ -5,8 +5,10 @@
 - On a slow connection, the editor no longer asks "Both texts changed the same part" about your own words. That happened when you typed or saved before the newer version of somebody else had arrived.
 - When the connection breaks while a newer text comes in, the backup is tried again. It waited until you typed on. And after a lost connection, "Save" no longer says "Couldn't save" the first time when another device has changed the text meanwhile.
 - "Undo" after you restored an older version always keeps what a co-editor has saved meanwhile. The next Save could remove it when the page was reloaded, or a backup was on its way, at that moment.
+- On iPhones and in Safari, several lines that dictation or a keyboard inserts at once all arrive. Everything after the first line was lost when you had just typed something.
 - After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed.
 - A sign-in page that stayed open while you signed in in another tab leads to its page when you load it again. It showed "Your account". Its buttons say who is signed in already, instead of "Google sign-in was not completed" or that the code is invalid.
+- AI apps that follow the sign-in standard strictly can connect. They refused the site's answer, which names the site without announcing it.
 
 # 0.21.0
 

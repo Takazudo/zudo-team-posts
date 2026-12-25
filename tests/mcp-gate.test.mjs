@@ -180,6 +180,7 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 	assert.equal(server.authorization_endpoint, origin + "/oauth/authorize");
 	assert.equal(server.token_endpoint, origin + "/oauth/token");
 	assert.deepEqual(server.code_challenge_methods_supported, ["S256"]);
+	assert.equal(server.authorization_response_iss_parameter_supported, true);
 
 	// The member signs in on the authorization page, still without a site pass.
 	const flow = authorization(origin, { scope: "read draft publish" });
