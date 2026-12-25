@@ -377,8 +377,8 @@ function writer(root: HTMLElement, viewer: string) {
 				error.message ?? "Request failed",
 			);
 		}
-		// The member has access again. The upload of an image doesn't tell.
-		if (autosave.halted === "denied" && !(data instanceof FormData)) autosave.resume();
+		// The member has access again. Images don't belong to a post, so they don't tell.
+		if (autosave.halted === "denied" && !["upload", "assets"].includes(action)) autosave.resume();
 		return response.json();
 	}
 	class Failure extends Error {
@@ -1085,8 +1085,11 @@ function writer(root: HTMLElement, viewer: string) {
 	};
 	byId("sync-now").onclick = async () => {
 		notify("");
-		// Asks once more which text to keep, or for the post.
-		if (["conflict", "denied"].includes(autosave.halted)) await refresh(true).catch(report);
+		const { halted, pending } = autosave;
+		// Sending the text tells whether the post is there again. Without any, the draft does.
+		if (halted === "denied" && pending) autosave.resume();
+		// Asks once more which text to keep.
+		else if (halted === "denied" || halted === "conflict") await refresh(true).catch(report);
 		void autosave.retryNow();
 	};
 	addEventListener("online", () => void autosave.retryNow());

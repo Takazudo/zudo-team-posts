@@ -285,6 +285,14 @@ try {
 	await answer
 		.filter({ hasText: "Access lost. Copy your changes before you leave this page." })
 		.waitFor();
+	// The member's own images are there as before, which says nothing about the post.
+	await Promise.all([
+		lone.page.waitForResponse((r) => r.url().includes("action=assets") && r.ok()),
+		lone.page.click("#assets"),
+	]);
+	await lone.page.keyboard.press("Escape");
+	await lone.page.waitForTimeout(200);
+	await state(lone.page, "error");
 	// iPhones have no question before leaving, so the page asks itself.
 	await lone.page.evaluate(() =>
 		addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), true),
