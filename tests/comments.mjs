@@ -584,12 +584,12 @@ try {
 	});
 	const unkept = await full.newPage();
 	const asks = async (leave) => {
-		const [question] = await Promise.all([
-			unkept.waitForEvent("dialog"),
-			leave.click({ noWaitAfter: true }),
-		]);
-		assert.equal(question.type(), "beforeunload");
-		await question.dismiss();
+		const asked = unkept.waitForEvent("dialog").then(async (question) => {
+			await question.dismiss();
+			return question.type();
+		});
+		await leave.click();
+		assert.equal(await asked, "beforeunload");
 		assert.equal(await text(unkept), "Kept nowhere else");
 	};
 	await unkept.goto(talkUrl);
@@ -600,9 +600,7 @@ try {
 	await asks(unkept.getByRole("button", { name: "Delete comment" }));
 	assert.ok(!(await comments()).includes("Goes now"));
 	await unkept.keyboard.press("Escape");
-	await asks(
-		unkept.getByRole("banner").getByRole("link", { name: "Notifications" }),
-	);
+	await asks(unkept.locator(".article-tools").getByRole("link", { name: "Back" }));
 
 	// An administrator without JavaScript.
 	const bare = await open(await context(kit, { javaScriptEnabled: false }), talkUrl);
