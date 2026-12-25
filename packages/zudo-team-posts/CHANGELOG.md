@@ -22,6 +22,8 @@
 - After "Back up now", the autosave panel can be closed with Escape.
 - Somebody who pressed Save, Publish or "Post comment" and closed the page a moment later cut it off without a word. The text was kept, but nothing was saved, published or posted. Now the browser asks before the page is left, and what was already sent is finished even when the page is closed.
 - When a browser translates the page, code stays as it is. It was translated too, and "Copy" copied that.
+- After you post the first or second comment, the line under the title no longer says "1 comments" or "2 comment".
+- A topic that an AI app sends with a blank at its end is no longer a second topic with the same name.
 - The Cloudflare guide says why a team should take the Workers Paid plan. On the free one, mail only reaches addresses that are verified in your account.
 
 **Upgrade from 0.20:** apply migration 0020 (combined up/down SHA-256 `241904947fac288379be5d6cb89c6058adc76f8b1ee426a3613e2a45045dad85`), then deploy the app. The migration only adds indexes, so the site works in between, and going back to 0.20 needs no down migration. To go back further, apply the down migration 0020 first. In 0.20, guests don't see pictures that were stored as JPEG. Members do.

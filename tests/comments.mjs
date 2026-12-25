@@ -239,6 +239,8 @@ try {
 	await page.getByRole("button", { name: "Write", exact: true }).click();
 
 	// The posted comment equals its preview.
+	const link = page.locator(".commentlink");
+	assert.equal(await link.innerText(), "1 comment");
 	await page.keyboard.press(selectAll);
 	await page.keyboard.insertText(cases.roundtrip);
 	await page.getByRole("button", { name: "Preview", exact: true }).click();
@@ -250,10 +252,7 @@ try {
 	const posted = page.locator("[data-thread] .message").last();
 	assert.equal(await posted.locator(".comment-body").innerHTML(), shown);
 	assert.equal(await text(page), "");
-	assert.equal(
-		await page.locator("[data-comment-count]").first().textContent(),
-		"2",
-	);
+	assert.equal(await link.innerText(), "2 comments");
 	await page.reload();
 	assert.equal(
 		await page
@@ -596,7 +595,13 @@ try {
 	await unkept.goto(talkUrl);
 	await editor(unkept).click();
 	await unkept.keyboard.insertText("Kept nowhere else");
-	await unkept.locator("form[data-unsynced]").waitFor();
+	// It asks from the first word on, also somebody who leaves at once.
+	assert.ok(
+		await unkept.evaluate(async () => {
+			await new Promise((done) => setTimeout(done, 50));
+			return document.querySelector("form[data-unsynced]");
+		}),
+	);
 	await unkept.getByRole("button", { name: "Delete your comment" }).click();
 	await asks(unkept.getByRole("button", { name: "Delete comment" }));
 	assert.ok(!(await comments()).includes("Goes now"));

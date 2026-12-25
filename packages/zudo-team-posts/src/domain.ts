@@ -158,7 +158,14 @@ function validate(change: Change, canName: boolean) {
 		? nameOf(change.agentName)
 		: null;
 	const assets = JSON.stringify(parseArticle(body).assets);
-	return { title: title.trim(), body, summary, topic, agent, assets };
+	return {
+		title: title.trim(),
+		body,
+		summary: summary.trim(),
+		topic: topic.trim(),
+		agent,
+		assets,
+	};
 }
 async function digest(value: unknown) {
 	const bytes = await crypto.subtle.digest(
