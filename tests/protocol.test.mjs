@@ -445,7 +445,7 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	if (process.env.PROTOCOL_BROWSER) {
 		const { chromium } = await import("playwright");
 		const browser = await chromium.launch({
-			executablePath: process.env.PROTOCOL_BROWSER,
+			executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 		});
 		try {
 			const page = await browser.newPage({ reducedMotion: "reduce" });
@@ -509,7 +509,7 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 			assert.equal((await api("/api/v1/search", rest)).status, 200);
 			await page.keyboard.press("Enter");
 			await page.getByRole("button", { name: "Confirm revocation" }).click();
-			await page.waitForSelector('[role="status"]:focus');
+			await page.waitForSelector("output:focus");
 			assert.equal(await open.count(), 0);
 		} finally {
 			await browser.close();

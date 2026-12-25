@@ -221,7 +221,8 @@ export interface TeamViews {
 /**
  * An emailed link carries the code after the "#". This puts it in the field and
  * takes it out of the address. It never submits, so opening the link alone
- * cannot use the code up. The response policy pins exactly these bytes.
+ * cannot use the code up. For members it says who is signed in already. The
+ * response policy pins exactly these bytes.
  */
 export const codeScript: string = String.raw`(() => {
 	const fill = () => {
@@ -229,6 +230,7 @@ export const codeScript: string = String.raw`(() => {
 		const code = location.hash.slice(6);
 		history.replaceState(history.state, "", location.pathname + location.search);
 		const field = document.getElementById("code");
+		if (!field) document.getElementById("signed-in")?.removeAttribute("hidden");
 		if (!field || !/^[a-f0-9]{32}$/.test(code)) return;
 		field.closest("details")?.setAttribute("open", "");
 		field.value = code;
@@ -519,6 +521,10 @@ export function accountSettings(
 			{roleChanged && me.role !== "admin" && (
 				<output class="done-note">{roleChanged}</output>
 			)}
+			<output id="signed-in" class="done-note" hidden>
+				You are already signed in as {me.name}. To use that link for somebody
+				else, sign out and open it again.
+			</output>
 			<div class="prefs-heading">
 				<h1>Your account</h1>
 				<form method="post" action="/account">

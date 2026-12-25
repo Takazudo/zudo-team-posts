@@ -156,12 +156,24 @@ export function articlePreview(paper: HTMLElement) {
 		while (body.previousSibling) body.previousSibling.remove();
 		body.before(...head);
 	}
+	/** Safari before 27 moves what is being read when something above it changes. */
+	const steady = CSS.supports("overflow-anchor", "auto");
+	/** The first block that can be seen, for a preview that is scrolled. */
+	function reading() {
+		if (steady || !paper.scrollTop) return;
+		const edge = paper.getBoundingClientRect().top;
+		for (const block of body.children) {
+			const { top, bottom } = block.getBoundingClientRect();
+			if (bottom > edge) return { block, top };
+		}
+	}
 	function draw() {
 		clearTimeout(timer);
 		timer = undefined;
 		if (!wanted || !paper.offsetWidth) return;
 		const fields = wanted;
 		wanted = undefined;
+		const place = reading();
 		let problem = "";
 		try {
 			drawBody(view(parseArticle(fields.body).blocks, { blank: true }));
@@ -171,6 +183,8 @@ export function articlePreview(paper: HTMLElement) {
 				error instanceof Error ? error.message : "Check the article syntax.";
 		}
 		drawHead(fields.title, fields.summary, problem);
+		if (place?.block.isConnected)
+			paper.scrollTop += place.block.getBoundingClientRect().top - place.top;
 	}
 	// What changed while the preview was hidden is drawn when it appears.
 	new ResizeObserver(draw).observe(paper, { box: "border-box" });
