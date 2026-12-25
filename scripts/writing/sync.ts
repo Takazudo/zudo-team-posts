@@ -23,7 +23,7 @@ export type SyncOutcome =
 	| { ok: false; reason: SyncRefusal; why?: string };
 export interface SyncHost {
 	read(): Fields;
-	send(op: SyncOp, keepalive: boolean): Promise<SyncOutcome>;
+	send(op: SyncOp): Promise<SyncOutcome>;
 	/**
 	 * Asks, without sending any text, whether the member of this page is signed in,
 	 * and after lost access also for the post.
@@ -279,15 +279,15 @@ export class Autosave {
 	 * Send pending edits now. Resolves once the server acknowledged the edits
 	 * current at the time of the call, or when that is impossible right now.
 	 */
-	async flush(keepalive = false): Promise<boolean> {
+	async flush(): Promise<boolean> {
 		this.#cancel();
 		if (this.#inflight) {
 			this.#again = true;
 			await this.#inflight;
-			return this.flush(keepalive);
+			return this.flush();
 		}
 		if (this.#barred)
-			return (await this.#returned()) ? this.flush(keepalive) : !this.pending;
+			return (await this.#returned()) ? this.flush() : !this.pending;
 		if (this.#halted || this.#composing) {
 			this.#report();
 			return !this.pending;
@@ -316,7 +316,7 @@ export class Autosave {
 		let retry = false;
 		this.#inflight = (async () => {
 			await null;
-			const result = await this.host.send(op, keepalive);
+			const result = await this.host.send(op);
 			if (result.ok) {
 				this.#failures = 0;
 				this.#stale = 0;
@@ -363,7 +363,7 @@ export class Autosave {
 		}
 		if (this.#again || retry) {
 			this.#again = false;
-			if (retry && this.pending) return this.flush(keepalive);
+			if (retry && this.pending) return this.flush();
 			if (this.pending) this.#schedule(this.host.delay() * 1000, true);
 		}
 		if (!this.pending) this.host.clear();

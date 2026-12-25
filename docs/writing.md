@@ -96,7 +96,8 @@ state. Copies from other tabs are offered with Recover and Discard. A copy is
 removed once the server acknowledged everything it holds.
 
 Leaving the page stores the local copy and, for an existing post, sends the
-pending backup with `keepalive`. Navigation that would lose unsynced edits without
+pending backup. It arrives even when the page is closed, unless the text has more
+than 64 KB. Navigation that would lose unsynced edits without
 a local copy is refused (`beforeunload` and `zfb:before-preparation`).
 
 ## Your account

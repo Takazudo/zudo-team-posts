@@ -153,7 +153,7 @@ try {
 	const draftRow = (post, member = null) =>
 		db
 			.prepare(
-				"SELECT revision,base,title,topic,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
+				"SELECT revision,base,title,summary,topic,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
 			)
 			.bind(post, member)
 			.first();
@@ -1090,12 +1090,22 @@ try {
 	const edited = idOf(touch);
 	const newest = () =>
 		db.prepare("SELECT max(version) n FROM tp_versions WHERE post=?").bind(edited).first("n");
+	const until = async (done) => {
+		for (let i = 0; i < 50 && !(await done()); i++) await page.waitForTimeout(100);
+		assert.ok(await done());
+	};
+	const closed = async (phone, action, summary) => {
+		await phone.fill("#summary", summary);
+		phone.on("request", (r) => r.url().includes("action=" + action) && phone.close());
+		await phone.tap("#save").catch(() => {});
+	};
 	const earlier = await newest();
-	await touch.fill("#summary", "Saved from a page that was closed");
-	touch.on("request", (r) => r.url().includes("action=checkpoint") && touch.close());
-	await touch.tap("#save").catch(() => {});
-	for (let i = 0; i < 50 && (await newest()) === earlier; i++) await page.waitForTimeout(100);
-	assert.equal(await newest(), earlier + 1);
+	await closed(touch, "checkpoint", "Saved from a page that was closed");
+	await until(async () => (await newest()) === earlier + 1);
+	const again = await open(admin, path, true);
+	await closed(again, "sync", "Backed up from a page that was closed");
+	await until(async () => (await draftRow(edited, owner)).summary.startsWith("Backed up"));
+	await again.context().close();
 	await touch.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
