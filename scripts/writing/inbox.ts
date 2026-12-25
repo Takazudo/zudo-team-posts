@@ -145,12 +145,26 @@ if (bellOf()) {
 		event.stopPropagation();
 		void load(new URL(link.href));
 	});
-	menu.addEventListener("submit", async (event) => {
+	/** A line that was read stays as it is. A new list would lead back to its top, away from the next line. */
+	const markRead = (mark: HTMLButtonElement, unread: number) => {
+		const line = mark.closest<HTMLElement>(".noti");
+		const panel = mark.closest(".inbox");
+		if (mark === document.activeElement)
+			line?.querySelector<HTMLElement>(".noti-link")?.focus({ preventScroll: true });
+		mark.disabled = true;
+		line?.classList.remove("unread");
+		const filter = panel?.querySelector('.switch [href$="unread"]');
+		if (filter) filter.textContent = "Unread " + unread;
+		const all = panel?.querySelector<HTMLButtonElement>("[value=read-all]");
+		if (all) all.disabled = !unread;
+	};
+	const change = async (event: SubmitEvent) => {
 		const form = event.target as HTMLFormElement;
+		const button = event.submitter as HTMLButtonElement | null;
 		event.preventDefault();
 		event.stopPropagation();
 		const body = new URLSearchParams(
-			new FormData(form, event.submitter) as unknown as Record<string, string>,
+			new FormData(form, button) as unknown as Record<string, string>,
 		);
 		let status: number | undefined;
 		try {
@@ -169,11 +183,20 @@ if (bellOf()) {
 			);
 			status = response.status;
 			if (!response.ok) throw Error(String(status));
-			badge(((await response.json()) as { unread: number }).unread);
+			const { unread } = (await response.json()) as { unread: number };
+			badge(unread);
+			if (button?.value === "read") return markRead(button, unread);
 		} catch {
-			return failed("Couldn’t update notifications.", status);
+			if (menu.contains(form)) return failed("Couldn’t update notifications.", status);
+			// Sent the normal way, the answer says what is wrong.
+			form.dataset.plain = "";
+			return form.requestSubmit(button);
 		}
 		await load(current);
+	};
+	menu.addEventListener("submit", change);
+	document.addEventListener("submit", (event) => {
+		if ((event.target as Element).matches(".inbox-page .noti form:not([data-plain])")) void change(event);
 	});
 	menu.addEventListener("keydown", (event) => {
 		if (event.key === "Escape") {

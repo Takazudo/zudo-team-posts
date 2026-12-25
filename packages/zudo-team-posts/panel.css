@@ -5882,6 +5882,10 @@ html[data-zfb-transition] [data-arriving="2"] {
 	background: var(--key);
 	border-radius: var(--radius-full);
 }
+/* Read just now. It still catches a second click, which would open the post otherwise. */
+.tp .unread-mark:disabled {
+	opacity: 0;
+}
 .tp .nothing {
 	display: grid;
 	justify-items: center;
