@@ -166,12 +166,12 @@ export async function imageHashes(env: Bindings, ids: readonly string[]) {
 	const found = new Map<string, AssetHash>();
 	if (!ids.length) return found;
 	const { results } = await env.DB.prepare(
-		`SELECT a.id,a.bytes,h.sha256 FROM tp_assets a LEFT JOIN tp_asset_hashes h ON h.asset=a.id
+		`SELECT a.id,a.mime,a.bytes,h.sha256 FROM tp_assets a LEFT JOIN tp_asset_hashes h ON h.asset=a.id
  WHERE a.id IN (SELECT value FROM json_each(?))`,
 	)
 		.bind(JSON.stringify([...new Set(ids)]))
-		.all<{ id: string; bytes: number; sha256: string | null }>();
-	for (const { id, bytes, sha256 } of results) {
+		.all<{ id: string; mime: string; bytes: number; sha256: string | null }>();
+	for (const { id, mime, bytes, sha256 } of results) {
 		let checksum = sha256;
 		if (!checksum) {
 			// A picture is written once under a new id, so its file is still the one that was used.
@@ -186,7 +186,7 @@ export async function imageHashes(env: Bindings, ids: readonly string[]) {
 				.bind(id, checksum)
 				.run();
 		}
-		found.set(id, { id, bytes, sha256: checksum });
+		found.set(id, { id, mime, bytes, sha256: checksum });
 	}
 	return found;
 }

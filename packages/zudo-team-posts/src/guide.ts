@@ -43,7 +43,7 @@ export const rejected = [
 	{
 		of: "Images from other sites",
 		instead:
-			"A link to the page. Members add images in the editor; AI clients cannot attach images or files",
+			"A link to the page. Members add images in the editor. AI clients cannot attach images or files, but keep the `asset:` links that an article has",
 		source: "![a](https://example.com/a.png)",
 	},
 	{
@@ -90,7 +90,7 @@ export const instructions = `zudo-team-posts is a team blog. An article body is 
 		", ",
 	)}. HTML is not supported. Call authoring_guide once before the first write and use this notation where it helps readers. Use create_draft unless the member asked to publish. If a write is invalid, fix what the message names and retry with a new key.
 
-Search and fetch read published articles only. Every write needs a key you choose: repeat the same key only to repeat the same request. To change an article, pass its id and the last version you received as expected.`;
+Search finds published articles only. Fetch also reads the articles you created, as they were last saved, and list_drafts finds your drafts. Every write needs a key you choose: repeat the same key only to repeat the same request. To change an article, fetch it unless you just wrote it, and pass its id and version as expected.`;
 
 function entry(item: Notation) {
 	const spelling = [

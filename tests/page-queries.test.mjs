@@ -81,7 +81,7 @@ test("pages stay within their number of queries and consecutive trips", async (t
 		["edit", "/?view=write&id=" + id, cookies.admin, 9, 4],
 		["my posts", "/?view=drafts", cookies.admin, 8, 4],
 		["history", "/?view=history&id=" + id, cookies.admin, 12, 6],
-		["account", "/account", cookies.admin, 11, 4],
+		["account", "/account", cookies.admin, 12, 4],
 	]) {
 		const { db, count } = counted(env.DB);
 		const request = new Request(new URL(path, url), {

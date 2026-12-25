@@ -171,7 +171,9 @@ export type AccountSubmission =
 	| { action: "close"; site: string }
 	/** Deletes the account of the signed-in member `id`, who types `email` for it. */
 	| { action: "leave"; id: string; email: string; posts: "keep" | "delete" }
-	| { action: "logout" };
+	| { action: "logout" }
+	/** Ends all sessions of the signed-in member except this one. */
+	| { action: "logout-elsewhere" };
 export interface AccountProps {
 	viewer: Readonly<Identity> | null;
 	members: readonly Readonly<MemberRow>[];
@@ -200,6 +202,8 @@ export interface AccountProps {
 	step?: "code" | "reset";
 	/** For a member, when passwords are on: whether they have set one. */
 	hasPassword?: boolean;
+	/** In how many browsers the member is signed in, this one included. */
+	sessions?: number;
 	/** True right after joining, when the member still needs a way to sign in again. */
 	setup?: boolean;
 	google?: "available" | "connected";
@@ -504,6 +508,7 @@ export function accountSettings(
 		times,
 		methods,
 		hasPassword,
+		sessions,
 		setup,
 		google,
 		googleError,
@@ -565,6 +570,7 @@ export function accountSettings(
 			<SignInRows
 				google={google}
 				password={methods?.password ? !!hasPassword : undefined}
+				sessions={sessions}
 				setup={!!setup}
 			/>
 			<ThemeSettings value={me.theme} />

@@ -45,7 +45,7 @@ try {
 
 	const admin = await contexts.admin.newPage();
 	await admin.goto(origin + "/account");
-	await admin.getByRole("button", { name: "Sign out" }).click();
+	await admin.getByRole("button", { name: "Sign out", exact: true }).click();
 	await admin.waitForURL(/\/account/);
 	await admin.goto(origin + "/");
 	assert.equal(

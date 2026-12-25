@@ -22,12 +22,18 @@ export const pictureFiles = (id: string) => [
 	"articles/" + id,
 	"articles/" + id + ".small",
 ];
+interface Picture {
+	id: string;
+	mime: string;
+}
 /** The small copy, which pictures from earlier versions get when it is first asked for. */
-async function small(env: Bindings, id: string) {
+async function small(env: Bindings, { id, mime }: Picture) {
 	const bucket = env.MEDIA as unknown as Bucket;
 	const [file, copy] = pictureFiles(id);
 	const stored = await bucket.get(copy);
 	if (stored) return stored.body;
+	// Only a browser can scale a photo.
+	if (mime !== "image/png") return;
 	const data = await smallCopy(async (offset, length) => {
 		const part = await bucket.get(file, { range: { offset, length } });
 		if (!part) throw Error("The file is gone");
@@ -49,16 +55,17 @@ async function small(env: Bindings, id: string) {
 export async function pictureResponse(
 	request: Request,
 	env: Bindings,
-	id: string,
+	picture: Picture,
 	size?: string | null,
 ) {
+	const { id, mime } = picture;
 	const reduced = size === "small";
 	// Browsers go back to a page without asking, and a picture can be opened as a page.
 	const inPage = request.headers.get("Sec-Fetch-Dest") === "image";
 	// The file of an id never changes.
 	const tag = `"${id}${reduced ? ".small" : ""}"`;
 	const headers = new Headers({
-		"Content-Type": "image/png",
+		"Content-Type": mime,
 		"X-Content-Type-Options": "nosniff",
 		"Cache-Control": inPage ? asked : "private, no-store",
 		Vary: "Cookie, Sec-Fetch-Dest",
@@ -70,7 +77,7 @@ export async function pictureResponse(
 	}
 	const body =
 		(reduced &&
-			(await small(env, id).catch((error) => {
+			(await small(env, picture).catch((error) => {
 				report("a small picture", error);
 			}))) ||
 		(await (env.MEDIA as unknown as Bucket).get("articles/" + id))?.body;
@@ -120,18 +127,16 @@ export function memberMedia(
 	}
 	async function get(id: string, size?: string | null) {
 		const member = await owner();
-		const allowed = await db
-			.prepare(`SELECT a.id FROM tp_assets a WHERE a.id=? AND EXISTS(
+		const picture = await db
+			.prepare(`SELECT a.id,a.mime FROM tp_assets a WHERE a.id=? AND EXISTS(
  SELECT 1 FROM tp_members WHERE id=? AND role!='revoked') AND (
  a.owner=? OR EXISTS(SELECT 1 FROM tp_companions c JOIN tp_posts p ON p.companion=c.id WHERE c.image=a.id AND p.published IS NOT NULL)
  OR EXISTS(SELECT 1 FROM tp_references r JOIN tp_versions v ON v.seq=r.revision JOIN tp_posts p ON p.id=v.post
  WHERE r.asset=a.id AND (v.version=p.published OR p.owner=? OR EXISTS(
  SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?))))`)
 			.bind(id, member, member, member, member)
-			.first();
-		const response = allowed
-			? await pictureResponse(request, env, id, size)
-			: null;
+			.first<Picture>();
+		const response = picture && (await pictureResponse(request, env, picture, size));
 		if (!response) throw new ArticleError("unavailable");
 		return response;
 	}
@@ -152,6 +157,8 @@ export function memberMedia(
 		label: string,
 		folder = "",
 		companion?: string,
+		/** The small copy of a JPEG. That of a PNG is made here. */
+		copy?: Blob,
 	) {
 		const member = await owner(true);
 		check(
@@ -164,23 +171,31 @@ export function memberMedia(
 		if (companion !== undefined)
 			check(identifier.test(companion), "Invalid companion");
 		const old = companion ? await owned(companion, member) : null;
-		const { data, small } = await cleanImage(file, !!companion, decoder);
+		const { mime, data, small } = await cleanImage(
+			file,
+			!!companion,
+			decoder,
+			copy,
+		);
 		const id = crypto.randomUUID();
 		const files = pictureFiles(id);
 		await bucket.put(files[0], data);
-		// If this fails, the copy is made when it is first asked for.
 		if (small)
-			await bucket
-				.put(files[1], small)
-				.catch((error) => report("a small picture", error));
+			await bucket.put(files[1], small).catch(async (error) => {
+				// The one of a PNG is made when it is first asked for.
+				if (mime === "image/png") return report("a small picture", error);
+				await bucket.delete(files);
+				throw error;
+			});
 		const insert = db
-			.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,'image/png',?,? WHERE EXISTS(
+			.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,?,?,? WHERE EXISTS(
  SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')`)
 			.bind(
 				id,
 				member,
 				folder,
 				label.trim(),
+				mime,
 				data.byteLength,
 				companion ? "portrait" : "article",
 				member,

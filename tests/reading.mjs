@@ -306,7 +306,10 @@ async function exerciseEnhancements(context, articles, url) {
 		await page.locator("[data-saved]").first().click();
 		await page.locator("details[open] #save").waitFor();
 		await page.getByRole("link", { name: "Images", exact: true }).click();
-		for (const type of ["jpeg", "webp"]) {
+		for (const [type, stored] of [
+			["jpeg", "image/jpeg"],
+			["webp", "image/png"],
+		]) {
 			const mimeType = "image/" + type;
 			const data = await page.evaluate((mime) => {
 				const canvas = document.createElement("canvas");
@@ -329,7 +332,7 @@ async function exerciseEnhancements(context, articles, url) {
 			const bytes = await enabled.request.get(
 				new URL(await image.getAttribute("src"), url).href,
 			);
-			assert.equal(bytes.headers()["content-type"], "image/png");
+			assert.equal(bytes.headers()["content-type"], stored);
 			assert.match(bytes.headers()["cache-control"], /private, no-store/);
 		}
 		await exercisePanels(page, articles, url);

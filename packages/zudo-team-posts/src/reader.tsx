@@ -325,7 +325,8 @@ export async function articlePage(
 					location = view === "drafts" ? location : toFeed.href;
 					break;
 				case "upload": {
-					const file = form.get("image");
+					const file = form.get("image"),
+						small = form.get("small");
 					if (!file || typeof file === "string")
 						throw new ArticleError("invalid", "Choose an image");
 					await media.upload(
@@ -333,6 +334,7 @@ export async function articlePage(
 						get("label") || "Companion",
 						get("folder"),
 						get("companion") || undefined,
+						small instanceof File ? small : undefined,
 					);
 					break;
 				}

@@ -534,15 +534,13 @@ export async function guest(request: Request, env: Bindings) {
 		if (!image) return fail();
 		const allowed = await db
 			.prepare(
-				"SELECT 1 FROM " +
+				"SELECT a.id,a.mime FROM " +
 					released +
-					" JOIN tp_references ref ON ref.revision=v.seq JOIN tp_assets a ON a.id=ref.asset WHERE p.id=? AND a.id=? AND a.purpose='article' AND a.mime='image/png'",
+					" JOIN tp_references ref ON ref.revision=v.seq JOIN tp_assets a ON a.id=ref.asset WHERE p.id=? AND a.id=? AND a.purpose='article'",
 			)
 			.bind(image[1], image[2])
-			.first();
-		const picture = allowed
-			? await pictureResponse(request, env, image[2])
-			: null;
+			.first<{ id: string; mime: string }>();
+		const picture = allowed && (await pictureResponse(request, env, allowed));
 		if (!picture) return fail();
 		if (head) await picture.body?.cancel();
 		const response = new Response(head ? null : picture.body, picture);

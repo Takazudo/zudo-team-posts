@@ -1,6 +1,7 @@
 /**
- * Turns a chosen picture into a PNG the server accepts. The editor imports this
- * module; the reader script embeds the same code (see scripts/writer.mjs).
+ * Turns a chosen picture into a file the server accepts: a photo into a JPEG,
+ * everything else into a PNG. The editor imports this module; the reader script
+ * embeds the same code (see scripts/writer.mjs).
  */
 export const formats = "image/png,image/jpeg,image/webp";
 export const hint =
@@ -10,15 +11,30 @@ export const hint =
 const maxPixels = 2_000_000;
 const maxBytes = 5 * 1024 * 1024;
 const maxChunks = 8192;
+const maxSmall = 192;
 const maxInput = 30 * 1024 * 1024;
+
+// Measured with 20 photos and 6 screenshots (#234): as JPEG a photo is an eighth
+// of its PNG or less, a plain screenshot more than a third. Text looks worse then.
+const quality = 0.85;
+const photoShare = 1 / 4;
+/** A PNG up to this size loads at once, so it stays exact. */
+const enough = 100_000;
 
 /** An error whose message tells the member what to do. */
 export class PictureError extends Error {}
 const unsupported = "Use a PNG, JPEG or WebP image.";
 export const unreadable = "This image cannot be read. Choose another file.";
+const hidden =
+	"Your browser blocks canvas image data, so this image cannot be converted. Allow it for this site, or choose a PNG up to 2 megapixels.";
 
 export type Picture = {
 	file: File;
+	/**
+	 * The small copy for lists, only of a JPEG. The server makes that of a PNG.
+	 * In a form, Safari sends nothing of a Blob that is not a File.
+	 */
+	small?: File;
 	/** The new size, when the picture had to be made smaller. */
 	resized?: { width: number; height: number };
 };
@@ -94,7 +110,31 @@ export function fit(width: number, height: number, limit: number) {
 	return { width: side(width), height: side(height) };
 }
 
-async function draw(bitmap: ImageBitmap, width: number, height: number) {
+/**
+ * Firefox and Tor Browser can answer with noise instead of the picture, as a
+ * protection against tracking. Others only change the values a little.
+ */
+function honest() {
+	const context = document.createElement("canvas").getContext("2d");
+	if (!context) return false;
+	context.fillStyle = "rgb(30 144 255)";
+	context.fillRect(0, 0, 8, 1);
+	const { data } = context.getImageData(0, 0, 8, 1);
+	return data.every(
+		(value, i) => Math.abs(value - [30, 144, 255, 255][i % 4]) < 20,
+	);
+}
+
+/** Hands `use` a canvas with the picture in this size. */
+async function drawn<Result>(
+	source: CanvasImageSource,
+	width: number,
+	height: number,
+	use: (
+		canvas: HTMLCanvasElement,
+		context: CanvasRenderingContext2D,
+	) => Promise<Result>,
+) {
 	const canvas = document.createElement("canvas");
 	try {
 		canvas.width = width;
@@ -102,37 +142,85 @@ async function draw(bitmap: ImageBitmap, width: number, height: number) {
 		const context = canvas.getContext("2d");
 		if (!context) throw Error("No canvas");
 		context.imageSmoothingQuality = "high";
-		context.drawImage(bitmap, 0, 0, width, height);
-		const png = await new Promise<Blob | null>((resolve) =>
-			canvas.toBlob(resolve, "image/png"),
-		);
-		if (png?.type !== "image/png") throw Error("No PNG");
-		return png;
+		context.drawImage(source, 0, 0, width, height);
+		return await use(canvas, context);
 	} finally {
 		// Safari keeps the pixels until the canvas is empty.
 		canvas.width = canvas.height = 0;
 	}
 }
 
-async function convert(file: File): Promise<Picture> {
+async function encoded(canvas: HTMLCanvasElement, type: string) {
+	const file = await new Promise<Blob | null>((resolve) =>
+		canvas.toBlob(resolve, type, quality),
+	);
+	if (file?.type !== type) throw Error("No " + type);
+	return file;
+}
+
+/** Whether anything shows through, apart from rounding errors at the edges. */
+function clear(context: CanvasRenderingContext2D) {
+	const { width, height } = context.canvas;
+	const { data } = context.getImageData(0, 0, width, height);
+	for (let i = 3; i < data.length; i += 4) if (data[i] < 250) return true;
+	return false;
+}
+
+async function smallCopy(canvas: HTMLCanvasElement): Promise<File> {
+	const longest = Math.max(canvas.width, canvas.height);
+	// Halves come first, because some browsers skip pixels in one large step.
+	const scale = Math.max(1 / 2, Math.min(1, maxSmall / longest));
+	const side = (length: number) => Math.max(1, Math.round(length * scale));
+	return longest > maxSmall
+		? drawn(canvas, side(canvas.width), side(canvas.height), smallCopy)
+		: new File([await encoded(canvas, "image/jpeg")], "small.jpg", {
+				type: "image/jpeg",
+			});
+}
+
+async function convert(file: File, photos: boolean): Promise<Picture> {
 	const type = sniff(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
 	if (!type) throw new PictureError(file.type ? unreadable : unsupported);
-	if (
+	const named = (data: Blob) => new File([data], file.name, { type: data.type });
+	const ready =
 		type === "image/png" &&
 		file.size <= maxBytes &&
-		acceptable(new Uint8Array(await file.arrayBuffer()))
-	)
-		return {
-			file: file.type === type ? file : new File([file], file.name, { type }),
-		};
+		acceptable(new Uint8Array(await file.arrayBuffer())) &&
+		(file.type === type ? file : named(file.slice(0, file.size, type)));
+	if (ready && (!photos || file.size <= enough || !honest()))
+		return { file: ready };
+	if (!honest()) throw new PictureError(hidden);
 	const bitmap = await createImageBitmap(file.slice(0, file.size, type));
+	/** A JPEG stays one. Others become one if they are opaque and much smaller so. */
+	const encode = async (
+		canvas: HTMLCanvasElement,
+		context: CanvasRenderingContext2D,
+	) => {
+		const png =
+			photos && type === "image/jpeg"
+				? undefined
+				: ready || (await encoded(canvas, "image/png"));
+		if (png && (!photos || png.size <= enough)) return { data: png };
+		const jpeg = await encoded(canvas, "image/jpeg");
+		// The picture would have to shrink until its PNG is within the limit.
+		const large = !png || png.size > maxBytes;
+		if (png && ((!large && jpeg.size > png.size * photoShare) || clear(context)))
+			return { data: png };
+		return { data: jpeg, small: await smallCopy(canvas) };
+	};
 	try {
 		let size = fit(bitmap.width, bitmap.height, maxPixels);
 		for (let attempt = 0; attempt < 5; attempt++) {
-			const png = await draw(bitmap, size.width, size.height);
-			if (png.size <= maxBytes)
+			const { data, small } = await drawn(
+				bitmap,
+				size.width,
+				size.height,
+				encode,
+			);
+			if (data.size <= maxBytes)
 				return {
-					file: new File([png], file.name, { type: png.type }),
+					file: data === ready ? ready : named(data),
+					small,
 					resized:
 						size.width < bitmap.width || size.height < bitmap.height
 							? size
@@ -141,7 +229,7 @@ async function convert(file: File): Promise<Picture> {
 			size = fit(
 				bitmap.width,
 				bitmap.height,
-				size.width * size.height * Math.min(0.9, (maxBytes / png.size) * 0.95),
+				size.width * size.height * Math.min(0.9, (maxBytes / data.size) * 0.95),
 			);
 		}
 	} finally {
@@ -150,13 +238,14 @@ async function convert(file: File): Promise<Picture> {
 	throw new PictureError("This image is too detailed. Choose a smaller one.");
 }
 
-export async function prepare(file: File): Promise<Picture> {
+/** `photos` allows a JPEG as the result. The icon of a companion has to be a PNG. */
+export async function prepare(file: File, photos = true): Promise<Picture> {
 	if (file.type && !formats.split(",").includes(file.type))
 		throw new PictureError(unsupported);
 	if (file.size > maxInput)
 		throw new PictureError("Choose an image up to 30 MiB.");
 	try {
-		return await convert(file);
+		return await convert(file, photos);
 	} catch (error) {
 		throw error instanceof PictureError ? error : new PictureError(unreadable);
 	}
