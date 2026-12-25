@@ -80,8 +80,13 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	const arrived =
 		!!recovery.pending &&
 		!!thread.querySelector(`[data-key="${CSS.escape(recovery.pending.key)}"]`);
-	if (arrived && recovery.text === recovery.pending?.body) recovery.text = "";
-	let pending = arrived ? undefined : recovery.pending;
+	let { pending } = recovery;
+	if (arrived) {
+		if (recovery.text === pending?.body) recovery.text = "";
+		// On the way back to a page, Safari has filled the field by itself.
+		if (field.value === pending?.body) field.value = "";
+		pending = undefined;
+	}
 	let sending = false,
 		composing = false,
 		previewing = false,

@@ -635,18 +635,32 @@ try {
 
 	// A page that is closed doesn't stop it either, and the text isn't offered again.
 	const far = article.replace(url.href, await slowLine(url));
+	const arrived = async (body) => {
+		for (let i = 0; i < 50 && !(await comments()).includes(body); i++)
+			await deleting.waitForTimeout(100);
+		assert.ok((await comments()).includes(body));
+	};
 	const closing = await posting.context().newPage();
 	await closing.goto(far);
 	await editor(closing).click();
 	await closing.keyboard.insertText("Closed");
 	closing.on("request", (r) => r.method() === "POST" && closing.close());
 	await closing.keyboard.press("Control+Enter").catch(() => {});
-	for (let i = 0; i < 50 && !(await comments()).includes("Closed"); i++)
-		await deleting.waitForTimeout(100);
-	assert.ok((await comments()).includes("Closed"));
+	await arrived("Closed");
 	await posting.goto(far);
 	await editor(posting).waitFor();
 	assert.equal(await text(posting), "");
+	await empty(posting);
+	// On the way back browsers fill the field by themselves, Safari before the script runs.
+	await editor(posting).click();
+	await posting.keyboard.insertText("Left");
+	posting.once("dialog", (question) => question.accept());
+	await posting.keyboard.press("Control+Enter");
+	await posting.goto(new URL("/account", far).href);
+	await arrived("Left");
+	await posting.goBack();
+	await editor(posting).waitFor();
+	assert.equal(await editor(posting).locator(".cm-line").textContent(), "");
 	await empty(posting);
 
 	// An administrator without JavaScript.
