@@ -58,6 +58,11 @@ const content = {
 };
 const kept = {
 	...content,
+	body: text(
+		bodyNotation +
+			" Keep the images with asset: links that the article has. You cannot add others.",
+		content.body.maxLength,
+	),
 	topic: text(
 		content.topic.description + " Send it again to keep it.",
 		content.topic.maxLength,
@@ -77,8 +82,8 @@ const version = (description: string): Property => ({
 });
 const base = ["title", "body", "key"];
 type Tool = {
-	/** null: any valid grant may call it. */
-	scope: Grant["scopes"][number] | null;
+	/** One of these is enough. None: any valid grant may call it. */
+	scopes: Grant["scopes"];
 	definition: {
 		name: string;
 		title: string;
@@ -96,13 +101,13 @@ function tool(
 	name: string,
 	title: string,
 	description: string,
-	scope: Tool["scope"],
+	scopes: Tool["scopes"],
 	properties: Record<string, Property>,
 	required: string[],
 	annotations: Record<string, boolean>,
 ): Tool {
 	return {
-		scope,
+		scopes,
 		definition: {
 			name,
 			title,
@@ -124,7 +129,7 @@ const tools = [
 		"authoring_guide",
 		"Read the writing guide",
 		"Use this before the first write of a conversation, or after a write was rejected. Returns the Markdown notation of article bodies with an example of each notice, tab and code block, the limits, and what is rejected.",
-		null,
+		[],
 		{},
 		[],
 		reads,
@@ -133,7 +138,7 @@ const tools = [
 		"search",
 		"Search articles",
 		"Use this when you need to find published team articles. Returns ten at a time, newest first, without bodies.",
-		"read",
+		["read"],
 		{
 			q: text(
 				"Words to find. An article matches when every word is in its title, summary, topic, author names or body, in any order.",
@@ -149,17 +154,26 @@ const tools = [
 	tool(
 		"fetch",
 		"Read an article",
-		"Use this when you need the full text of one published article.",
-		"read",
-		{ id: text("Article id from search or from a write.") },
+		"Use this when you need the full text of one article. An article you created comes as it was last saved, also while it is a draft, so call this before you change it. Any other article comes as published. The result has the version to send as expected, and published, the version that readers see or null.",
+		["read", "draft"],
+		{ id: text("Article id from search, from list_drafts or from a write.") },
 		["id"],
+		reads,
+	),
+	tool(
+		"list_drafts",
+		"List your drafts",
+		"Use this when the member means a draft that you created and you don't have its id. Returns the articles you created that have saved text which is not published, ten at a time, last changed first, without bodies.",
+		["draft"],
+		{ cursor: text("The next value of the previous page.") },
+		[],
 		reads,
 	),
 	tool(
 		"create_draft",
 		"Create a draft",
 		"Use this when the member wants a new article and did not ask to publish it. Only the member sees the draft. Returns its id and version.",
-		"draft",
+		["draft"],
 		{ ...content, agentName },
 		base,
 		{ ...writes, destructiveHint: false },
@@ -168,12 +182,12 @@ const tools = [
 		"update",
 		"Update a draft",
 		"Use this when an article you created needs changes that should not be published yet. Replaces title, body, topic and summary together. Returns the new version.",
-		"draft",
+		["draft"],
 		{
 			...kept,
 			id: text("Id of the article."),
 			expected: version(
-				"The version from your last write or, if you have none, from fetch.",
+				"The version your text is based on, from your last write or from fetch.",
 			),
 		},
 		[...base, "id", "expected"],
@@ -183,13 +197,13 @@ const tools = [
 		"publish",
 		"Publish an article",
 		"Use this when the member asked to publish. The whole team can read the article at once, and visitors too if the team is public. Leave out id and expected for a new article; send both to publish a new version of one you created.",
-		"publish",
+		["publish"],
 		{
 			...kept,
 			agentName,
 			id: text("Id of an article you created. Needs expected."),
 			expected: version(
-				"The version from your last write or, if you have none, from fetch. Needs id.",
+				"The version your text is based on, from your last write or from fetch. Needs id.",
 			),
 		},
 		base,
@@ -197,8 +211,8 @@ const tools = [
 		{ ...writes, destructiveHint: true, openWorldHint: true },
 	),
 ];
-const allowed = (grant: Grant, { scope }: Tool) =>
-	scope === null || grant.scopes.includes(scope);
+const allowed = (grant: Grant, { scopes }: Tool) =>
+	!scopes.length || scopes.some((scope) => grant.scopes.includes(scope));
 /** Names the argument at fault, so a client can correct its call. */
 function argumentProblem(
 	{ properties, required }: Tool["definition"]["inputSchema"],
@@ -260,18 +274,41 @@ async function execute(
 	}
 	if (name === "fetch") {
 		const row = await api.read(id as string);
-		return { ...publicFields(row), body: row.body };
+		return { ...publicFields(row), published: row.published, body: row.body };
+	}
+	if (name === "list_drafts") {
+		const { items, next } = await api.ownDrafts(change.cursor);
+		return {
+			items: items.map((row) => ({
+				...publicFields(row),
+				published: row.published,
+			})),
+			next,
+		};
 	}
 	if ((id === undefined) !== (expected === undefined))
 		throw new ArticleError("invalid", "Send id and expected together");
 	if (id !== undefined && Object.hasOwn(change, "agentName"))
 		throw new ArticleError("invalid", "Leave out agentName when you send id");
-	return api.save(change, {
-		id,
-		key,
-		expected: expected ?? 0,
-		publish: name === "publish",
-	});
+	try {
+		return await api.save(change, {
+			id,
+			key,
+			expected: expected ?? 0,
+			publish: name === "publish",
+		});
+	} catch (e) {
+		if (
+			e instanceof ArticleError &&
+			e.code === "stale" &&
+			grant.scopes.includes("draft")
+		)
+			throw new ArticleError(
+				"stale",
+				"The article changed after the expected version. Read it again with fetch, bring your changes into that text and send it with that version. Ask the member if the changes contradict each other",
+			);
+		throw e;
+	}
 }
 const reasons: Partial<Record<ArticleError["code"], string>> = {
 	stale:
@@ -403,6 +440,7 @@ async function route(
 		(path === "/api/v1" ||
 			path === "/api/v1/authoring_guide" ||
 			path === "/api/v1/search" ||
+			path === "/api/v1/list_drafts" ||
 			path.startsWith("/api/v1/articles/"));
 	const method = get ? "GET" : "POST";
 	if (request.method !== method)
@@ -446,10 +484,9 @@ async function route(
 	} else {
 		if (new Set(url.searchParams.keys()).size !== url.searchParams.size)
 			return error(400, "invalid");
-		input =
-			path === "/api/v1/search" || path === "/api/v1/authoring_guide"
-				? Object.fromEntries(url.searchParams)
-				: { id: path.slice("/api/v1/articles/".length) };
+		input = path.startsWith("/api/v1/articles/")
+			? { id: path.slice("/api/v1/articles/".length) }
+			: Object.fromEntries(url.searchParams);
 		if (path.startsWith("/api/v1/articles/") && url.search)
 			return error(400, "invalid");
 	}

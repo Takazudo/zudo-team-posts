@@ -126,6 +126,7 @@ export function commitTrailers(input: {
 
 export interface AssetHash {
 	id: string;
+	mime: string;
 	bytes: number;
 	sha256: string;
 }
@@ -153,10 +154,10 @@ export async function snapshotManifest(
 				.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 				.map((a) => ({
 					id: a.id,
-					path: `assets/${a.id}.png`,
+					path: `assets/${a.id}.${a.mime === "image/jpeg" ? "jpg" : "png"}`,
 					byteLength: a.bytes,
 					sha256: a.sha256,
-					mediaType: "image/png",
+					mediaType: a.mime,
 				})),
 		},
 	};

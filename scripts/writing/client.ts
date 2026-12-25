@@ -1515,6 +1515,7 @@ function writer(root: HTMLElement, viewer: string) {
 				picture.file,
 				file.name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim() || "Image",
 			);
+			if (picture.small) form.set("small", picture.small);
 			notify("Uploading…");
 			const asset = await request<Asset>("upload", form);
 			if (!signal.aborted) {

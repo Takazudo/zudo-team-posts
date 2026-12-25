@@ -508,7 +508,7 @@ async function exportVersion(env: GitHistoryBindings, me: Identity, post: string
 	);
 	const wanted = (JSON.parse(row.assets) as string[]).filter((id) => !lost.has(id));
 	const { results } = await env.DB.prepare(
-		`SELECT a.id,a.bytes,h.sha256 FROM tp_assets a JOIN tp_asset_hashes h ON h.asset=a.id
+		`SELECT a.id,a.mime,a.bytes,h.sha256 FROM tp_assets a JOIN tp_asset_hashes h ON h.asset=a.id
  WHERE a.id IN (SELECT value FROM json_each(?))`,
 	)
 		.bind(JSON.stringify(wanted))

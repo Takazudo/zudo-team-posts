@@ -105,6 +105,62 @@ export function pixels(png) {
 	return { width, height, color, rgba };
 }
 
+/** A part of a JPEG: its marker, its length and its content. */
+export function segment(marker, content = []) {
+	const head = Buffer.from([0xff, marker, 0, 0]);
+	head.writeUInt16BE(content.length + 2, 2);
+	return Buffer.concat([head, Buffer.from(content)]);
+}
+/**
+ * A JPEG in one shade of gray. `extra` holds more parts, and after each
+ * `restart` blocks comes a restart marker.
+ */
+export function jpeg({
+	width = 40,
+	height = 30,
+	depth = 8,
+	colors = 3,
+	progressive = false,
+	restart = 0,
+	scans = 1,
+	extra = [],
+} = {}) {
+	const size = Buffer.alloc(4);
+	size.writeUInt16BE(height);
+	size.writeUInt16BE(width, 2);
+	const each = (values) =>
+		Array.from({ length: colors }, (_, i) => [i + 1, ...values]).flat();
+	// Both tables know one code, a zero: "as before" and "nothing more".
+	const table = (kind) => segment(0xc4, [kind, 1, ...Array(16).fill(0)]);
+	const blocks = Math.ceil(width / 8) * Math.ceil(height / 8),
+		step = restart || blocks;
+	const data = [];
+	for (let done = 0; done < blocks; done += step) {
+		const bits = Math.min(step, blocks - done) * colors * (progressive ? 1 : 2),
+			part = Buffer.alloc(Math.ceil(bits / 8));
+		// The rest of the last byte is filled with ones.
+		part[part.length - 1] = 0xff >> (bits % 8 || 8);
+		if (done) data.push(Buffer.from([0xff, 0xd0 + ((done / step - 1) % 8)]));
+		data.push(part);
+	}
+	const scan = Buffer.concat([
+		segment(0xda, [colors, ...each([0]), 0, progressive ? 0 : 63, 0]),
+		...data,
+	]);
+	return Buffer.concat([
+		Buffer.from([0xff, 0xd8]),
+		segment(0xe0, [...Buffer.from("JFIF\0"), 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+		...extra,
+		segment(0xdb, [0, ...Array(64).fill(1)]),
+		segment(progressive ? 0xc2 : 0xc0, [depth, ...size, colors, ...each([0x11, 0])]),
+		table(0),
+		table(0x10),
+		...(restart ? [segment(0xdd, [restart >> 8, restart & 255])] : []),
+		...Array(scans).fill(scan),
+		Buffer.from([0xff, 0xd9]),
+	]);
+}
+
 /** Marks a JPEG as taken with the camera on its side (EXIF orientation 6). */
 export function rotated(jpeg) {
 	const exif = Buffer.from(
@@ -118,25 +174,26 @@ export function rotated(jpeg) {
 /**
  * Encodes a picture in the browser. `noise` is the strength of the fine detail,
  * which decides how large its PNG gets. The left half is red, the right blue;
- * `clear` leaves the right half transparent.
+ * `clear` is the share of the width that stays transparent, from the right.
  */
 export async function encoded(page, options) {
 	return Buffer.from(
 		await page.evaluate(
-			async ({ width, height, type, noise = 0, clear = false }) => {
+			async ({ width, height, type, noise = 0, clear = 0 }) => {
 				const canvas = new OffscreenCanvas(width, height);
 				const context = canvas.getContext("2d");
 				const image = context.createImageData(width, height);
 				let seed = 1;
 				for (let i = 0; i < image.data.length; i += 4) {
-					const right = (i / 4) % width >= width / 2;
+					const x = (i / 4) % width;
+					const right = x >= width / 2;
 					for (let k = 0; k < 3; k++) {
 						seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
 						image.data[i + k] =
 							(k === (right ? 2 : 0) ? 200 : 40) +
 							((seed >>> 16) / 65536 - 0.5) * noise;
 					}
-					image.data[i + 3] = clear && right ? 0 : 255;
+					image.data[i + 3] = x >= width * (1 - clear) ? 0 : 255;
 				}
 				context.putImageData(image, 0, 0);
 				const blob = await canvas.convertToBlob({ type, quality: 0.95 });
@@ -152,8 +209,16 @@ export async function encoded(page, options) {
 	);
 }
 
-/** Size, chunk count and length of an uploaded PNG. */
+/** Size, chunk count and length of an uploaded PNG, or the size of a JPEG. */
 export function measured(bytes) {
+	if (bytes.readUInt16BE(0) === 0xffd8) {
+		let at = 2;
+		// The first part of these three types holds the size.
+		while (![0xc0, 0xc1, 0xc2].includes(bytes[at + 1]))
+			at += 2 + bytes.readUInt16BE(at + 2);
+		const [height, width] = [5, 7].map((off) => bytes.readUInt16BE(at + off));
+		return { bytes, width, height };
+	}
 	let at = 8,
 		chunks = 0,
 		type = "";
@@ -172,34 +237,46 @@ export function measured(bytes) {
 
 /**
  * Playwright does not show file bodies, so the page reports each file as it is
- * sent: the editor's in full, a form's by name and size before the page unloads.
+ * sent, with its small copy: the editor's in full, a form's by name, type and
+ * size before the page unloads.
  */
 export async function watchUploads(context) {
 	const files = [];
+	const read = (file) => file && measured(Buffer.from(file, "base64"));
 	await context.exposeBinding("reportUpload", (_source, file) => {
-		files.push({
-			...file,
-			...(file.data ? measured(Buffer.from(file.data, "base64")) : {}),
-		});
+		files.push({ ...file, ...read(file.data), small: read(file.small) });
 	});
 	await context.addInitScript(() => {
 		const original = window.fetch;
+		const content = (file) =>
+			new Promise((resolve) => {
+				const reader = new FileReader();
+				reader.onload = () => resolve(reader.result.split(",")[1]);
+				reader.readAsDataURL(file);
+			});
 		window.fetch = async (input, init) => {
 			const file = init?.body instanceof FormData && init.body.get("file");
 			if (file) {
-				const data = await new Promise((resolve) => {
-					const reader = new FileReader();
-					reader.onload = () => resolve(reader.result.split(",")[1]);
-					reader.readAsDataURL(file);
+				const { name, size, type } = file;
+				const small = init.body.get("small");
+				await window.reportUpload({
+					name,
+					size,
+					type,
+					data: await content(file),
+					small: small && (await content(small)),
 				});
-				await window.reportUpload({ name: file.name, size: file.size, data });
 			}
 			return original(input, init);
 		};
 		document.addEventListener("submit", (event) => {
 			const file = event.target.elements.image?.files[0];
 			if (file && !event.defaultPrevented)
-				window.reportUpload({ name: file.name, size: file.size });
+				window.reportUpload({
+					name: file.name,
+					size: file.size,
+					type: file.type,
+				});
 		});
 	});
 	return files;

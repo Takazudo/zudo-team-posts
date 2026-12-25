@@ -70,6 +70,14 @@ export async function visualFixture() {
 	const url = new URL(await mf.ready);
 	await normalizeClock(db);
 	await db.prepare("UPDATE tp_sign_in SET google=1,password=1,code=1").run();
+	// Only the admin is also signed in elsewhere, so both texts of that row appear.
+	await db
+		.prepare(
+			`INSERT INTO session(id,token,userId,expiresAt,createdAt,updatedAt)
+ SELECT 'elsewhere','elsewhere',userId,expiresAt,createdAt,updatedAt FROM session WHERE userId=? LIMIT 1`,
+		)
+		.bind(ids.admin)
+		.run();
 	// Invitations keep real times, so fix their order and let all be resent.
 	await db
 		.prepare(

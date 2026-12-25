@@ -93,10 +93,18 @@ export async function writingRequest(
 			request.headers.get("content-type")?.startsWith("multipart/form-data;")
 		) {
 			const data = await request.formData(),
-				file = data.get("file");
+				file = data.get("file"),
+				small = data.get("small");
 			if (!(file instanceof File)) throw new ArticleError("invalid");
 			const label = file.name.slice(0, 100);
-			return Response.json({ id: await media.upload(file, label), label });
+			const id = await media.upload(
+				file,
+				label,
+				undefined,
+				undefined,
+				small instanceof File ? small : undefined,
+			);
+			return Response.json({ id, label });
 		}
 		if (
 			request.headers.get("content-type") !== "application/json" ||
