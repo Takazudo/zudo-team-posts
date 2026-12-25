@@ -60,12 +60,9 @@ try {
 		type: "image/jpeg",
 		noise: 28,
 	});
-	const noisy = await encoded(maker, {
-		width: 1700,
-		height: 1300,
-		type: "image/webp",
-		noise: 200,
-	});
+	const noisy = { width: 1700, height: 1300, type: "image/webp", noise: 200 };
+	const detail = await encoded(maker, noisy);
+	const cutout = await encoded(maker, { ...noisy, clear: 0.01 });
 	const jpeg = await encoded(maker, {
 		width: 300,
 		height: 200,
@@ -75,13 +72,22 @@ try {
 		width: 300,
 		height: 200,
 		type: "image/webp",
-		clear: true,
+		clear: 0.5,
 	});
 	const screenshot = await encoded(maker, {
 		width: 2880,
 		height: 1800,
 		type: "image/png",
 	});
+	const grain = { width: 1400, height: 1000, type: "image/png", noise: 28 };
+	const grainy = await encoded(maker, grain);
+	const sticker = await encoded(maker, { ...grain, clear: 0.01 });
+	await maker.setViewportSize({ width: 1400, height: 1000 });
+	await maker.setContent(
+		`<p style="font: 16px/1.4 sans-serif">${"The quick brown fox jumps over the lazy dog. ".repeat(200)}</p>`,
+	);
+	const words = await maker.screenshot();
+	assert.ok(words.length > 100_000);
 	await maker.close();
 
 	// The editor.
@@ -108,28 +114,47 @@ try {
 		const image = page.getByRole("img", { name: label, exact: true });
 		await image.waitFor();
 		assert.equal(uploads.length, before + 1, label);
-		return {
-			sent: files.at(-1),
-			...(await image.evaluate(async (img) => {
+		const sent = files.at(-1);
+		const { same, ...shown } = await image.evaluate(
+			async (img, data) => {
 				await img.decode();
 				const canvas = document.createElement("canvas");
 				const { naturalWidth: width, naturalHeight: height } = img;
 				canvas.width = width;
 				canvas.height = height;
-				const context = canvas.getContext("2d");
-				context.drawImage(img, 0, 0);
+				const context = canvas.getContext("2d", { willReadFrequently: true });
+				const drawn = (image) => {
+					context.clearRect(0, 0, width, height);
+					context.drawImage(image, 0, 0);
+					return context.getImageData(0, 0, width, height).data;
+				};
+				const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+				const was = drawn(await createImageBitmap(new Blob([bytes]))),
+					is = drawn(img);
 				const at = (x, y) =>
 					Array.from(context.getImageData(width * x, height * y, 1, 1).data);
 				return {
 					width,
 					height,
+					same: is.every((value, i) => value === was[i]),
 					left: at(0.1, 0.5),
 					right: at(0.9, 0.5),
 					top: at(0.5, 0.1),
 					bottom: at(0.5, 0.9),
 				};
-			})),
-		};
+			},
+			sent.data,
+		);
+		// The server leaves the pixels alone, and a JPEG brings its small copy.
+		assert.ok(same, label);
+		assert.equal(!!sent.small, sent.type === "image/jpeg", label);
+		if (sent.small) {
+			const { width, height } = sent.small;
+			assert.equal(Math.max(width, height), 192, label);
+			const shape = shown.width / shown.height;
+			assert.ok(Math.abs(width / height / shape - 1) < 0.01, label);
+		}
+		return { sent, ...shown };
 	}
 	const pick = async (file) => {
 		await page.click("#assets");
@@ -195,12 +220,14 @@ try {
 		pick(as("harbour.jpg", jpeg)),
 	);
 	assert.equal(dialogJpeg.sent.name, "harbour.jpg");
+	assert.equal(dialogJpeg.sent.type, "image/jpeg");
 	assert.deepEqual([dialogJpeg.width, dialogJpeg.height], [300, 200]);
 	assert.ok(red(dialogJpeg.left) && blue(dialogJpeg.right));
 	await notice("");
 	const dialogWebp = await stored("clear.webp", () =>
 		pick(as("clear.webp", clear)),
 	);
+	assert.equal(dialogWebp.sent.type, "image/png");
 	assert.deepEqual([dialogWebp.width, dialogWebp.height], [300, 200]);
 	assert.ok(red(dialogWebp.left));
 	assert.equal(dialogWebp.right[3], 0);
@@ -301,12 +328,7 @@ try {
 	});
 	assert.deepEqual([dropped.width, dropped.height], [1632, 1224]);
 	assert.ok(red(dropped.left) && blue(dropped.right));
-	const { sent } = dropped;
-	assert.ok(
-		sent.bytes.length > 4.2 * 1000 * 1000 && sent.bytes.length <= 5 * mebibytes,
-		"Photo PNG of " + sent.bytes.length + " bytes",
-	);
-	assert.ok(sent.chunks > 1024, sent.chunks + " chunks");
+	assert.equal(dropped.sent.type, "image/jpeg");
 	const after = await source();
 	assert.match(
 		after[after.indexOf("Second line") + 1],
@@ -319,15 +341,44 @@ try {
 		await notice("Image resized to 1788 × 1118.");
 	});
 	assert.deepEqual([wide.width, wide.height], [1788, 1118]);
-	const detailed = await stored("noisy.webp", () =>
-		pick(as("noisy.webp", noisy)),
+	const detailed = await stored("cutout.webp", () =>
+		pick(as("cutout.webp", cutout)),
 	);
-	assert.ok(detailed.sent.bytes.length <= 5 * mebibytes);
+	assert.equal(detailed.sent.type, "image/png");
+	assert.ok(
+		detailed.sent.size > 4.2 * 1000 * 1000 &&
+			detailed.sent.size <= 5 * mebibytes,
+		"PNG of " + detailed.sent.size + " bytes",
+	);
+	assert.ok(detailed.sent.chunks > 1024, detailed.sent.chunks + " chunks");
 	assert.ok(detailed.width < 1617 && detailed.width > 800);
 	assert.ok(Math.abs(detailed.width / detailed.height - 17 / 13) < 0.01);
 	await notice(
 		"Image resized to " + detailed.width + " × " + detailed.height + ".",
 	);
+	// As a photo it can keep two megapixels.
+	const opaque = await stored("detail.webp", () =>
+		pick(as("detail.webp", detail)),
+	);
+	assert.equal(opaque.sent.type, "image/jpeg");
+	assert.deepEqual([opaque.width, opaque.height], [1617, 1236]);
+	await notice("Image resized to 1617 × 1236.");
+
+	// Of the PNGs the server takes, only a photo is sent as a much smaller JPEG.
+	const photographed = await stored("grainy.png", () =>
+		pick(as("grainy.png", grainy)),
+	);
+	assert.equal(photographed.sent.type, "image/jpeg");
+	assert.ok(photographed.sent.size < grainy.length / 4);
+	assert.deepEqual([photographed.width, photographed.height], [1400, 1000]);
+	await notice("");
+	for (const [name, bytes] of [
+		["sticker.png", sticker],
+		["words.png", words],
+	]) {
+		const { sent } = await stored(name, () => pick(as(name, bytes)));
+		assert.ok(sent.bytes.equals(bytes), name);
+	}
 
 	// Refusals say what to do, send nothing and leave the text alone.
 	const count = uploads.length;
@@ -455,6 +506,28 @@ try {
 	assert.equal((await versions.all()).results.length, 2);
 	await steps.context().close();
 
+	// Firefox can give a page noise instead of pixels, against tracking.
+	const guarded = await open("member", "/?view=write");
+	await guarded.click("#mount .cm-content");
+	await guarded.evaluate(() => {
+		const { getImageData } = CanvasRenderingContext2D.prototype;
+		CanvasRenderingContext2D.prototype.getImageData = function (...place) {
+			const image = getImageData.apply(this, place);
+			for (let i = 0; i < image.data.length; i++)
+				image.data[i] = Math.random() * 256;
+			return image;
+		};
+	});
+	await paste(as("harbour.jpg", jpeg), guarded);
+	await guarded
+		.locator("#notice", { hasText: /^Your browser blocks canvas image data/ })
+		.waitFor();
+	assert.equal(files.length, 0);
+	await paste(as("grainy.png", grainy), guarded);
+	await guarded.getByRole("img", { name: "grainy.png" }).waitFor();
+	assert.ok(files.at(-1).bytes.equals(grainy));
+	await guarded.context().close();
+
 	// Leaving asks first while a picture is still being prepared.
 	await page.waitForSelector(
 		'#backup[data-state="synced"]',
@@ -485,16 +558,17 @@ try {
 		assert.equal(response.status(), 303);
 		return files.at(-1);
 	}
-	for (const [label, file, size] of [
-		["Same", as("same.png", small), [1024, 1024]],
-		["Photo", as("photo.jpg", photo), [1632, 1224]],
-		["Screen", as("screen.png", screenshot), [1788, 1118]],
-		["Clear", as("clear.webp", clear), [300, 200]],
-		["Turned", as("turned.jpg", rotated(jpeg)), [200, 300]],
+	for (const [label, file, size, type] of [
+		["Same", as("same.png", small), [1024, 1024], "image/png"],
+		["Photo", as("photo.jpg", photo), [1632, 1224], "image/jpeg"],
+		["Screen", as("screen.png", screenshot), [1788, 1118], "image/png"],
+		["Clear", as("clear.webp", clear), [300, 200], "image/png"],
+		["Turned", as("turned.jpg", rotated(jpeg)), [200, 300], "image/jpeg"],
 	]) {
 		await form().getByLabel("Image label").fill(label);
 		const request = await send(form(), file);
 		assert.equal(request.name, file.name);
+		assert.equal(request.type, type, label);
 		assert.equal(request.size === file.buffer.length, label === "Same", label);
 		const image = kit.getByAltText(label, { exact: true });
 		await image.waitFor();
@@ -529,6 +603,7 @@ try {
 	const pico = mina.locator("main article", { hasText: "Pico" });
 	const portrait = await send(pico, as("portrait.jpg", photo));
 	assert.equal(portrait.name, "portrait.jpg");
+	assert.equal(portrait.type, "image/png");
 	await pico.getByRole("button", { name: "Remove image" }).waitFor();
 	assert.equal(
 		await pico.locator("img").evaluate(async (img) => {

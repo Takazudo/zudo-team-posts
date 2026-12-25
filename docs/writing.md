@@ -15,6 +15,10 @@ Images can be pasted, dropped or chosen with Insert image, one at a time. PNG,
 JPEG and WebP up to 30 MiB work, and the browser shrinks an image over two
 megapixels before the upload. The notice shows the new size.
 
+A photo is stored as JPEG, which takes about a tenth of the space of a PNG.
+Screenshots of text and images with transparency stay PNG. The place, the time
+and the camera of a photo are not stored.
+
 ## Typing, Save and Publish
 
 The writer keeps three operations apart.

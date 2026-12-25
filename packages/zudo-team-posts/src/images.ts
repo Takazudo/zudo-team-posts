@@ -1,4 +1,5 @@
 import { check, ArticleError } from "./content.js";
+import { cleanJpeg } from "./jpeg.js";
 const signature = [137, 80, 78, 71, 13, 10, 26, 10];
 export type ImageDecoder = (
 	bytes: Uint8Array,
@@ -311,18 +312,38 @@ export async function smallCopy(
 	);
 	return encode(small.picture());
 }
-/** The picture as it is stored, without anything but its pixels, and its small copy. */
+interface Clean {
+	mime: string;
+	data: ArrayBuffer;
+	small?: ArrayBuffer;
+}
+async function cleanPhoto(bytes: Uint8Array<ArrayBuffer>, copy: Blob) {
+	const photo = await cleanJpeg(bytes),
+		small = await cleanJpeg(new Uint8Array(await copy.arrayBuffer()));
+	dimensions(photo.width, photo.height);
+	check(
+		Math.max(small.width, small.height) <= smallSide,
+		`Use a small copy up to ${smallSide} pixels wide and high`,
+	);
+	return { mime: "image/jpeg", data: photo.data, small: small.data };
+}
+/**
+ * The picture as it is stored, without anything but its pixels, and its small
+ * copy. A Worker can't decode a JPEG, so it stays one if `copy` comes with it.
+ */
 export async function cleanImage(
 	file: File,
 	portrait: boolean,
 	decoder?: ImageDecoder,
-) {
+	copy?: Blob,
+): Promise<Clean> {
 	check(
 		file.size >= 45 && file.size <= 5 * 1024 * 1024,
 		"Choose an image up to 5 MiB",
 	);
 	const bytes = new Uint8Array(await file.arrayBuffer());
 	const mime = file.type;
+	if (mime === "image/jpeg" && !portrait && copy) return cleanPhoto(bytes, copy);
 	let image: Awaited<ReturnType<ImageDecoder>>;
 	try {
 		if (mime === "image/png" && signature.every((v, i) => v === bytes[i]))
@@ -353,6 +374,7 @@ export async function cleanImage(
 		for (let y = 0; y < height; y++)
 			small.add(rgba.subarray(y * width * 4, (y + 1) * width * 4), y);
 		return {
+			mime: "image/png",
 			data: await encode(image),
 			small: await encode(small.picture()),
 		};
@@ -365,5 +387,5 @@ export async function cleanImage(
 		const start = ((top + y) * width + left) * 4;
 		square.add(rgba.subarray(start, start + side * 4), y);
 	}
-	return { data: await encode(square.picture()) };
+	return { mime: "image/png", data: await encode(square.picture()) };
 }

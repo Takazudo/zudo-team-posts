@@ -2,12 +2,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+	memberArticles,
 	memberLifecycle,
 	memberMedia,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { post, worker } from "../scripts/local.mjs";
-import { pixels, png } from "./pictures.mjs";
+import { jpeg, pixels, png } from "./pictures.mjs";
 
 async function setup(t) {
 	const mf = await worker(false, undefined, agentClients);
@@ -156,6 +157,81 @@ test("a picture from an earlier version gets its small copy when it is first sho
 	await env.MEDIA.delete(file);
 	assert.equal((await ask(path, "member")).status, 404);
 	assert.deepEqual(await files(image), []);
+});
+
+test("a photo is stored and shown as a JPEG", async (t) => {
+	const { env, origin, request, ask, files, stored } = await setup(t);
+	const photo = new File([jpeg({ width: 1600, height: 1200 })], "harbour.jpg", {
+		type: "image/jpeg",
+	});
+	const copy = new File([jpeg({ width: 192, height: 144 })], "small.jpg", {
+		type: "image/jpeg",
+	});
+	const form = new FormData();
+	form.set("file", photo);
+	form.set("small", copy);
+	const { cookie } = Object.fromEntries(request("member").headers);
+	const send = async (path, body) =>
+		fetch(origin + path, {
+			method: "POST",
+			redirect: "manual",
+			headers: { cookie, origin },
+			body,
+		});
+	const sent = await send("/?view=write&action=upload&label=Harbour", form);
+	const { id } = await sent.json();
+	const [file, small] = await files(id);
+	assert.ok((await stored(file)).equals(Buffer.from(await photo.arrayBuffer())));
+	assert.ok((await stored(small)).equals(Buffer.from(await copy.arrayBuffer())));
+	const row = await env.DB.prepare("SELECT * FROM tp_assets WHERE id=?")
+		.bind(id)
+		.first();
+	assert.equal(row.mime, "image/jpeg");
+	assert.equal(row.bytes, photo.size);
+
+	const { save } = memberArticles(env, request("member"));
+	const post = await save(
+		{ title: "Harbour", body: `![Harbour](asset:${id})` },
+		{ expected: 0, publish: true, key: crypto.randomUUID() },
+	);
+	const open = await (
+		await fetch(origin + "/public/articles/" + post.id)
+	).text();
+	const address = {
+		full: "/?view=media&id=" + id,
+		small: "/?view=media&size=small&id=" + id,
+		guest: open.match(/src="(\/public\/images\/[^"]+)"/)[1],
+	};
+	const show = async (path, who) => {
+		const answer = await ask(path, who);
+		assert.equal(answer.status, 200, path);
+		assert.equal(answer.headers.get("content-type"), "image/jpeg", path);
+		return (await answer.arrayBuffer()).byteLength;
+	};
+	assert.equal(await show(address.full, "editor"), photo.size);
+	assert.equal(await show(address.small, "editor"), copy.size);
+	assert.equal(await show(address.guest), photo.size);
+	// Nothing here can make the copy again, so lists show the whole picture.
+	await env.MEDIA.delete(small);
+	assert.equal(await show(address.small, "editor"), photo.size);
+	assert.deepEqual(await files(id), [file]);
+
+	// The form of the page for images sends the same two files.
+	const page = new FormData();
+	for (const [name, value] of Object.entries({
+		action: "upload",
+		label: "Second",
+		folder: "",
+		image: photo,
+		small: copy,
+	}))
+		page.set(name, value);
+	assert.equal((await send("/?view=assets", page)).status, 303);
+	const second = await env.DB.prepare(
+		"SELECT id,mime FROM tp_assets WHERE label='Second'",
+	).first();
+	assert.equal(second.mime, "image/jpeg");
+	assert.equal((await files(second.id)).length, 2);
 });
 
 test("no file stays behind when a picture goes", async (t) => {

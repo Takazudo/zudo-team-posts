@@ -271,6 +271,10 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		button.textContent = form.elements.companion ? "Set image" : "Upload image";
 		notice.textContent = picture.hint;
 		let ready;
+		let small;
+		form.addEventListener("formdata", ({ formData }) => {
+			if (small) formData.set("small", small);
+		});
 		form.addEventListener("submit", async (event) => {
 			const file = field.files[0];
 			if (!file || file === ready) return;
@@ -279,7 +283,8 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			button.disabled = field.disabled = true;
 			notice.textContent = "Preparing image…";
 			try {
-				const result = await picture.prepare(file);
+				const result = await picture.prepare(file, !form.elements.companion);
+				small = result.small;
 				if (result.file !== file) {
 					const transfer = new DataTransfer();
 					transfer.items.add(result.file);
