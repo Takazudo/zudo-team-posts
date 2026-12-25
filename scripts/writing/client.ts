@@ -97,10 +97,11 @@ function writer(root: HTMLElement, viewer: string) {
 	let composing = false,
 		mode = "",
 		busy = false,
-		saving = false,
 		updating = false,
 		uploading = 0,
 		vimOn: boolean | undefined;
+	/** The text of a Save that is on its way. */
+	let saving: Fields | null = null;
 	const inputs = { title, summary, topic };
 	const names = ["title", "summary", "topic"] as const;
 	/**
@@ -527,8 +528,8 @@ function writer(root: HTMLElement, viewer: string) {
 		changed();
 		return true;
 	}
-	/** What to go on with once the member has combined the two texts. */
-	let afterReview: (() => void) | null = null;
+	/** The Save to go on with once the member has combined the two texts. */
+	let afterReview: { name: string; note: string } | null = null;
 	dialog.addEventListener("close", () => {
 		afterReview = null;
 	});
@@ -544,6 +545,12 @@ function writer(root: HTMLElement, viewer: string) {
 		show(
 			conflicts.length ? "Both texts changed the same part" : "Review newer version",
 		);
+		if (later) {
+			// The answer goes on with the Save that waits, and "Cancel" drops it.
+			afterReview = { ...later, note: later.note + "Combined with a newer version. " };
+			later = null;
+			render();
+		}
 		answers.append(
 			element(
 				"p",
@@ -602,7 +609,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (rebaseTo === null) autosave.base = state.base;
 				autosave.resume();
 				notify("Combined with the newer version.");
-				if (next) next();
+				if (next) void save(next.name, next.note);
 				else catchUp();
 			},
 			true,
@@ -703,24 +710,52 @@ function writer(root: HTMLElement, viewer: string) {
 		go(href);
 	}
 
-	/** A Save that waits for an image on its way into the text. */
-	let afterUpload: { name: string; note: string } | null = null;
+	/** A Save that waits, for the one before it, an image on its way or a word of an input method. */
+	let later: { name: string; note: string; image: boolean } | null = null;
+	async function saveLater() {
+		// What the person opened meanwhile comes first.
+		while (later && (busy || uploading || composing || dialog.open))
+			await pause(200);
+		if (later) void save();
+	}
+	/** A Save that was asked for with an image is dropped with it. */
+	function withoutImage() {
+		if (later?.image) later = null;
+	}
+	/** After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost. */
+	function finished(comment = "") {
+		busy = updating = false;
+		saving = null;
+		if (later) later.name ||= comment;
+		render();
+	}
 	async function save(name = "", note = "") {
-		if (uploading) {
-			// Pressing Save once more doesn't take the comment of the first one away.
-			const { name: given = "", note: said = "" } = afterUpload ?? {};
-			afterUpload = { name: name || given, note: said + note };
+		// Pressing Save once more doesn't take the comment of the first one away.
+		name ||= later?.name ?? "";
+		note = (later?.note ?? "") + note;
+		if (busy || uploading || composing) {
+			// The second press of a double click has nothing new to save.
+			if (!uploading && same(fields(), saving ?? state.headFields)) return;
+			const first = !later;
+			later = { name, note, image: uploading > 0 };
 			render();
+			if (first) void saveLater();
 			return;
 		}
-		if (busy || composing || dialog.open || !unsaved()) return;
+		if (dialog.open) return;
+		const waited = !!later;
+		later = null;
+		if (waited) render();
+		if (!unsaved()) return;
 		if (!title.value.trim()) {
 			notify("Give the post a title first.");
 			title.focus();
 			return;
 		}
-		busy = saving = true;
-		notify("");
+		busy = true;
+		saving = fields();
+		// What was said while it waited stays, for example that an image is missing.
+		if (!waited) notify("");
 		render();
 		let unanswered = false;
 		try {
@@ -728,6 +763,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (["rejected", "stale"].includes(autosave.halted)) autosave.resume();
 				const { head } = state;
 				const kept = await autosave.capture();
+				if (kept) saving = kept.fields;
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
 				if (kept && state.base === state.head) {
 					try {
@@ -739,6 +775,7 @@ function writer(root: HTMLElement, viewer: string) {
 							key: keyFor("save", state.head, kept.revision, name),
 						});
 						saved(version, kept.fields, name, note);
+						name = "";
 						return;
 					} catch (error) {
 						if (!(error instanceof Failure) || error.code !== "stale" || tries > 3) throw error;
@@ -763,7 +800,8 @@ function writer(root: HTMLElement, viewer: string) {
 				if (!dialog.open && !(await refresh(true)) && !dialog.open)
 					throw new Failure("stale", "The text changed meanwhile. Save again.");
 				if (dialog.open) {
-					afterReview = () => void save(name, "Combined with a newer version. ");
+					name ||= afterReview?.name ?? "";
+					afterReview = { name, note: "Combined with a newer version. " };
 					return;
 				}
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
@@ -791,8 +829,7 @@ function writer(root: HTMLElement, viewer: string) {
 				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
 			});
 		} finally {
-			busy = saving = false;
-			render();
+			finished(name);
 		}
 	}
 	function saved(version: number, text: Fields, name: string, note: string) {
@@ -964,14 +1001,26 @@ function writer(root: HTMLElement, viewer: string) {
 		notify("");
 		render();
 		const heading = live ? "Couldn’t update" : "Couldn’t publish";
-		const failed = (text: string) =>
+		const failed = (text: string) => {
+			// The message of a Save that waits replaces this one, so it says the same.
+			if (later) later.note += heading + ". " + text + " ";
 			toast.show(heading, {
 				tone: "danger",
 				stay: 0,
 				text:
 					text + (state.published === null ? "" : " " + audience("still") + " version " + state.published + "."),
-				actions: [{ label: "Try again", run: () => void publish() }],
+				actions: [
+					{
+						label: "Try again",
+						// After more typing the button is off, and its title says what comes first.
+						run: () =>
+							publishButton.getAttribute("aria-disabled") === "true"
+								? notify(publishButton.title + ".")
+								: void publish(),
+					},
+				],
 			});
+		};
 		try {
 			const { head } = state;
 			if (!(await autosave.capture())) {
@@ -998,8 +1047,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (!dialog.open) failed("There is a newer version. Look at it first.");
 			} else failed(explain(error));
 		} finally {
-			busy = updating = false;
-			render();
+			finished();
 		}
 	}
 	function openWithdraw() {
@@ -1250,7 +1298,7 @@ function writer(root: HTMLElement, viewer: string) {
 		byId("view-published").hidden = !live;
 		byId("view-published-menu").hidden = !live;
 		byId("compare-menu").hidden = !behind;
-		const working = saving || !!afterUpload;
+		const working = !!(saving || later);
 		for (const button of saveButtons) {
 			button.setAttribute("aria-disabled", String(working || !dirty));
 			button.setAttribute("aria-busy", String(working));
@@ -1432,9 +1480,8 @@ function writer(root: HTMLElement, viewer: string) {
 				(event.target === document.body || root.contains(event.target as Node))
 			) {
 				event.preventDefault();
-				if (event.isComposing) return;
 				if (commentForm.hidden) void save();
-				else commentForm.requestSubmit();
+				else if (!event.isComposing) commentForm.requestSubmit();
 			}
 		},
 		true,
@@ -1468,8 +1515,8 @@ function writer(root: HTMLElement, viewer: string) {
 	const risk = () => {
 		if (autosave.ended) return "";
 		if (!leave()) return "Leave without your changes?";
-		if (saving || updating)
-			return `This isn’t ${saving ? "saved" : "published"} yet. Leave anyway?`;
+		if (saving || updating || later)
+			return `This isn’t ${updating ? "published" : "saved"} yet. Leave anyway?`;
 		return uploading ? "Discard pending image insertions?" : "";
 	};
 	let asked = false;
@@ -1494,11 +1541,8 @@ function writer(root: HTMLElement, viewer: string) {
 
 	// Co-editors.
 	async function sharing() {
-		if (!state.id) {
-			notify("Write something first.");
-			return;
-		}
-		if (busy || composing || uploading) return;
+		while (busy) await pause(200);
+		if (dialog.open) return;
 		busy = true;
 		try {
 			if (!(await settled())) return;
@@ -1602,14 +1646,14 @@ function writer(root: HTMLElement, viewer: string) {
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
 				].filter(Boolean);
-				if (!inserted) afterUpload = null;
+				if (!inserted) withoutImage();
 				// A Save clears the notice, so its own message says this.
-				else if (afterUpload) afterUpload.note += [...notes, ""].join(" ");
+				else if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
 				else if (notes.length) notify(notes.join(" "));
 			}
 		} catch (error) {
-			afterUpload = null;
+			withoutImage();
 			if (!signal.aborted)
 				report(
 					error instanceof Failure && error.code === "invalid"
@@ -1620,15 +1664,6 @@ function writer(root: HTMLElement, viewer: string) {
 			range.dispose();
 			uploading--;
 			render();
-			// What the person opened meanwhile comes first.
-			while (afterUpload && !uploading && (busy || composing || dialog.open))
-				await pause(200);
-			if (!uploading) {
-				const next = afterUpload;
-				afterUpload = null;
-				render();
-				if (next) void save(next.name, next.note);
-			}
 		}
 	}
 	function acceptImages(files?: FileList, offset?: number | null) {

@@ -382,6 +382,131 @@ try {
 	await write("Short enough.");
 	await page.click("#save");
 	await message.filter({ hasText: "Saved as version" }).waitFor();
+
+	// Save during a Save or an Update waits for it, and then takes what was typed meanwhile.
+	const versions = async () =>
+		(
+			await f.db
+				.prepare(
+					"SELECT v.body, c.name FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq WHERE v.post=? ORDER BY v.version",
+				)
+				.bind(f.id)
+				.all()
+		).results.map((v) => (v.name ? v.name + ": " : "") + v.body);
+	const { length: earlier } = await versions();
+	const saved = (count) =>
+		message.filter({ hasText: "Saved as version " + (earlier + count) }).waitFor();
+	const saveButton = page.locator("#save");
+	const saveKey = () => page.keyboard.press("ControlOrMeta+s");
+	const add = async (more) => {
+		await body.click();
+		await page.keyboard.press("ControlOrMeta+End");
+		await page.keyboard.insertText(more);
+	};
+	const during = async (action, start, meanwhile, answer = (route) => route.continue()) => {
+		const held = Promise.withResolvers();
+		await page.route(
+			`**/?view=write&action=${action}**`,
+			async (route) => {
+				await held.promise;
+				await answer(route);
+			},
+			{ times: 1 },
+		);
+		const sent = page.waitForRequest((r) => r.url().includes("action=" + action));
+		await start();
+		await sent;
+		await meanwhile();
+		held.resolve();
+	};
+	const refuse = (route) =>
+		route.fulfill({ status: 400, json: { code: "invalid", message: "Not now." } });
+	const update = () => page.click("#publish");
+	await add(" One.");
+	await during("checkpoint", saveKey, async () => {
+		await add(" Two.");
+		await saveKey();
+		assert.equal(await saveButton.getAttribute("aria-busy"), "true");
+	});
+	await saved(2);
+	await during("publish", update, async () => {
+		await add(" Three.");
+		await saveKey();
+	});
+	await saved(3);
+	await during(
+		"publish",
+		update,
+		async () => {
+			await add(" Four.");
+			await saveKey();
+		},
+		refuse,
+	);
+	await message.filter({ hasText: /Couldn’t update\. Not now\. .+ until you update/ }).waitFor();
+	await saved(4);
+	assert.deepEqual((await versions()).slice(earlier), [
+		"Short enough. One.",
+		"Short enough. One. Two.",
+		"Short enough. One. Two. Three.",
+		"Short enough. One. Two. Three. Four.",
+	]);
+
+	// A double click on Save is one Save, also when somebody types on.
+	await add(" Five.");
+	await during(
+		"checkpoint",
+		() => saveButton.dblclick(),
+		() => add(" Six."),
+	);
+	await saved(5);
+	await page.waitForTimeout(500);
+	assert.equal(await saveButton.getAttribute("aria-busy"), "false");
+	assert.equal(await saveButton.getAttribute("aria-disabled"), "false");
+	assert.match((await versions()).at(-1), / Five\.$/);
+
+	// A text that is refused can be corrected and saved before the answer is there. It keeps the comment.
+	await write(":::note\nSix.");
+	await page.click("#more");
+	await page.click('#more-menu [data-command="comment"]');
+	await page.fill("#comment-form input", "Half a dozen");
+	await during(
+		"checkpoint",
+		() => page.keyboard.press("Enter"),
+		async () => {
+			await write("Six.");
+			await saveKey();
+		},
+	);
+	await saved(6);
+	assert.equal((await versions()).at(-1), "Half a dozen: Six.");
+
+	// "Try again" after a failed Update and more typing says what comes first.
+	await page.route("**/?view=write&action=publish**", refuse, { times: 1 });
+	await update();
+	await message.filter({ hasText: "Couldn’t update" }).waitFor();
+	await add(" Seven.");
+	await message.getByRole("button", { name: "Try again" }).click();
+	await notice(page).filter({ hasText: "Save first, then you can update." }).waitFor();
+
+	// When the Update ends in a question, its answer goes on with the Save.
+	await saveKey();
+	await saved(7);
+	const second = await open(await signIn("admin@example.test"), editor + "&id=" + f.id);
+	await during("publish", update, async () => {
+		await second.page.locator("#mount .cm-content").click();
+		await second.page.keyboard.press("ControlOrMeta+a");
+		await second.page.keyboard.insertText("Something else.");
+		await second.page.click("#save");
+		await second.page.getByText("Saved as version " + (earlier + 8)).waitFor();
+		await write("Eight.");
+		await saveKey();
+	});
+	await second.context.close();
+	await page.getByLabel("Resolve body").selectOption("mine");
+	await page.getByRole("button", { name: "Use this text" }).click();
+	await saved(9);
+	assert.deepEqual((await versions()).slice(-2), ["Something else.", "Eight."]);
 	await context.close();
 
 	// The autosave panel stays inside the window on phones.
@@ -397,7 +522,7 @@ try {
 	}
 	assert.deepEqual(errors, []);
 	console.log(
-		"Passed a session that ends while writing, another member, revoked access, refused saves and the autosave panel on phones.",
+		"Passed a session that ends while writing, another member, revoked access, refused and repeated saves and the autosave panel on phones.",
 	);
 } finally {
 	await browser.close();
