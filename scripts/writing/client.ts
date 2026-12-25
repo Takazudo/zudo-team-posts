@@ -591,7 +591,7 @@ function writer(root: HTMLElement, viewer: string) {
 						? "Access lost. Your changes are still here."
 						: autosave.halted === "rejected" || autosave.halted === "stale"
 							? "Backing up stopped. Open Autosave and try again."
-							: "Reconnect to continue. Your text stays on this device.",
+							: "Reconnect to continue. " + autosave.kept,
 			);
 			return false;
 		}
@@ -713,7 +713,7 @@ function writer(root: HTMLElement, viewer: string) {
 						text:
 							autosave.halted === "denied"
 								? "Access lost. Your changes are still here."
-								: (autosave.why + " Your text is kept on this device.").trim(),
+								: (autosave.why + " " + autosave.kept).trim(),
 						actions: [{ label: "Try again", run: () => void save(name, note) }],
 					});
 					return;
@@ -745,7 +745,7 @@ function writer(root: HTMLElement, viewer: string) {
 					(lost(error)
 						? ""
 						: autosave.pending
-							? " Your text is kept on this device."
+							? " " + autosave.kept
 							: " Your text is still backed up."),
 				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
 			});
