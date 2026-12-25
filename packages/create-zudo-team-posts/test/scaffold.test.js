@@ -107,6 +107,12 @@ test("an older Node is refused before anything is written", (t) => {
 	const newer = old("27.0.0", "app", ...flags);
 	assert.equal(newer.status, 0, newer.stderr);
 	assert.match(newer.stderr, /npm install -g pnpm/, "pnpm is not on this PATH");
+	// Otherwise npm and pnpm call that Node unsupported with every command.
+	const engines = (file) => JSON.parse(readFileSync(file)).engines;
+	assert.deepEqual(
+		engines(join(dir, "app", "package.json")),
+		engines(new URL("../package.json", import.meta.url)),
+	);
 	writeFileSync(join(dir, "pnpm"), "", { mode: 0o755 });
 	assert.equal(run(dir, "second", ...flags).stderr, "");
 });

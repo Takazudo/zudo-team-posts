@@ -532,6 +532,7 @@ try {
 	await message(page, "Post updated");
 	assert.equal((await api.read(id)).topic, "Design");
 	await page.click("#state");
+	await page.getByRole("menu", { name: "Post status" }).waitFor();
 	await shot(page, "status-menu");
 	await page.getByRole("menuitemradio", { name: /Draft/ }).click();
 	await page.getByText("This removes the post from the team feed").waitFor();
@@ -696,7 +697,7 @@ try {
 	await page.context().setOffline(true);
 	await page.click("#save");
 	await message(page, "Couldn’t save");
-	await message(page, "Your text is kept on this device.");
+	await message(page, "Your changes are kept on this device.");
 	await page.context().setOffline(false);
 	await page.click("#save");
 	await page.getByLabel("Resolve title").waitFor();
