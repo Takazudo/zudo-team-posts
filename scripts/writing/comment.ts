@@ -152,11 +152,12 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	}
 
 	const restored = !field.value && !!recovery.text;
-	const initial = field.value || recovery.text;
+	// This puts the cursor at its end, too.
+	if (restored) field.value = recovery.text;
 	let ready = false;
 	const editor = createEditor({
 		parent: mount,
-		text: initial,
+		text: field.value,
 		documentId: slot,
 		markdown: true,
 		markdownKeys: "continue-markup",
@@ -192,9 +193,18 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		apply();
 	});
 	ready = true;
+	mount.hidden = false;
+	// Somebody may already write in the plain field. In Vim mode the next keys would be commands.
+	if (document.activeElement === field && !preferences.vim) {
+		editor.setSelection({
+			anchor: field.selectionStart,
+			head: field.selectionEnd,
+		});
+		// Before the field goes, or a phone closes its keyboard.
+		editor.focus();
+	}
 	field.hidden = true;
 	field.required = false;
-	mount.hidden = false;
 	modes.hidden = false;
 	apply();
 	field.value = editor.getText();
