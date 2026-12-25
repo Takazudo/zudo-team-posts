@@ -497,6 +497,10 @@ const tests = {
 			await route.continue();
 		});
 		await page.goBack();
+		await articles.first().waitFor();
+		// What is left of the swipe that went back doesn't count as moving on.
+		await page.mouse.wheel(300, 0);
+		await page.keyboard.press("Shift");
 		await page.waitForFunction((y) => Math.abs(scrollY - y) < 5, y);
 		await complete();
 		assert.equal(most, 4);

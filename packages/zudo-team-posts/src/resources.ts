@@ -171,8 +171,18 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			const saved = history.state;
 			let moved = false;
 			if (saved?.trail?.length) {
+				// Input counts only if it scrolls: the swipe that goes back runs on for a while.
+				let from = scrollY;
+				let touched = false;
+				addEventListener(
+					"scroll",
+					() => {
+						if (!touched) from = scrollY;
+					},
+					{ signal },
+				);
 				for (const type of ["wheel", "touchmove", "pointerdown", "keydown"])
-					addEventListener(type, () => (moved = true), { signal });
+					addEventListener(type, () => (touched = true), { signal });
 				// A list that has changed goes on with other addresses, which load as usual.
 				const early = new Map(saved.trail.map((next) => [next, load(next)]));
 				for (const page of early.values()) page.catch(() => {});
@@ -180,6 +190,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				while (trail.length < saved.trail.length && (await append(early))) {}
 				returning = false;
 				if (signal.aborted) return;
+				moved = touched && from !== scrollY;
 				if (!moved) scrollTo(0, saved.y);
 			} else watch();
 			refocus(moved);
