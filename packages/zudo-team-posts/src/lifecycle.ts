@@ -107,13 +107,9 @@ export function fieldsOf(value: unknown): Fields {
 	check(body.length <= 100000, "Body must be at most 100000 characters");
 	return { title, summary, topic, body: body.replace(/\r\n?/g, "\n") };
 }
+/** The images that a draft names, also while its Markdown is unfinished and can't be read. */
 function assetsOf(body: string) {
-	try {
-		return JSON.stringify(parseArticle(body).assets);
-	} catch {
-		// Working drafts may hold unfinished Markdown. Validation runs on checkpoint and publish.
-		return "[]";
-	}
+	return JSON.stringify([...new Set(body.match(/(?<=asset:)[\w-]{1,80}/g))]);
 }
 async function digest(value: unknown) {
 	const bytes = await crypto.subtle.digest(
