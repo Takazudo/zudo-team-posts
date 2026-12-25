@@ -105,7 +105,11 @@ test("an administrator edits and unpublishes a post of a former member", async (
 	await memberLifecycle(s.env, s.as("admin")).withdraw(posts.sea, { published: 2 });
 	assert.equal((await s.get(path, "editor")).status, 404);
 	const list = await (await s.get("/?view=drafts", "admin")).text();
-	assert.equal(list.split('value="delete-post"').length, 2, "only this post can be deleted");
+	assert.deepEqual(
+		[...list.matchAll(/<dialog id="delete-([^"]+)"/g)].map((m) => m[1]).sort(),
+		[posts.sea, posts.harbour, posts.notation, posts.timetable].sort(),
+		"this post and the administrator's own can be deleted",
+	);
 	const removed = await s.send("admin", "delete-post", posts.sea, { path: "/?view=drafts" });
 	assert.equal(removed.headers.get("location"), "/?view=drafts");
 	assert.equal(await s.count("tp_posts", posts.sea, "id"), 0);
@@ -114,6 +118,8 @@ test("an administrator edits and unpublishes a post of a former member", async (
 test("only an administrator changes these posts, and nobody else's", async (t) => {
 	const s = await setup(t);
 	const { posts } = s;
+	const other = await s.change("editor", undefined, { ...s.fields, title: "By somebody who is here" });
+	await s.publish("editor", other);
 	const before = await s.count("tp_editors", s.ids.admin, "member");
 	for (const action of ["take-over", "delete-post"]) {
 		for (const [who, id, options] of [
@@ -131,8 +137,8 @@ test("only an administrator changes these posts, and nobody else's", async (t) =
 			);
 		}
 	}
-	assert.equal((await s.send("admin", "delete-post", posts.notation)).status, 404);
-	for (const id of [posts.sea, posts.shared, posts.harbour, posts.notation])
+	assert.equal((await s.send("admin", "delete-post", other)).status, 404);
+	for (const id of [posts.sea, posts.shared, posts.harbour, posts.notation, other])
 		assert.equal(await s.count("tp_posts", id, "id"), 1);
 	assert.equal(await s.count("tp_editors", s.ids.admin, "member"), before);
 	assert.equal(await s.count("tp_editors", posts.sea), 0);

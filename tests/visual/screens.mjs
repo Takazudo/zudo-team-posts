@@ -163,6 +163,13 @@ export const screens = [
 		path: "editor",
 		widths: [360, 390, 741, 768, 800, 820, 821, 1023, 1024, 1279, 1280, 1440],
 	},
+	{
+		id: "editor-more",
+		role: "admin",
+		path: "editor",
+		widths: [390, 1440],
+		state: "more",
+	},
 	{ id: "editor-new", role: "admin", path: "editorNew", widths: sideWidths },
 	{ id: "history", role: "admin", path: "history", widths: allWidths },
 	{
@@ -172,6 +179,13 @@ export const screens = [
 		widths: sideWidths,
 	},
 	{ id: "drafts", role: "member", path: "drafts", widths: sideWidths },
+	{
+		id: "delete-post",
+		role: "member",
+		path: "drafts",
+		widths: [390, 1440],
+		state: "delete-post",
+	},
 	{
 		id: "notifications",
 		role: "admin",
