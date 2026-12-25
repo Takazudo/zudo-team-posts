@@ -577,11 +577,10 @@ export function closings(lines: string[]) {
 		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
 		lines[to] = pad + lines[to].trim();
 	};
-	/** Moves code whose first line follows a list mark into the column after that mark. */
-	const follow = (from: number, to: number) => {
-		const mark = lines[from].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)+/)?.[0] ?? "";
+	/** Moves code that starts after a list mark into the column after that mark. */
+	const follow = (mark: string, from: number, to: number) => {
 		const indent = columnOf(mark.replace(/\S/g, " ") + ".");
-		if (!mark || indent > 40) return;
+		if (indent > 40) return;
 		let least = indent;
 		for (let i = from + 1; i < to; i++)
 			if (lines[i].trim()) least = Math.min(least, columnOf(lines[i]));
@@ -611,8 +610,9 @@ export function closings(lines: string[]) {
 				missing[char] = mark.length;
 				continue;
 			}
-			align(i, end);
-			follow(i, end);
+			const listed = lines[i].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)+/);
+			if (listed) follow(listed[0], i, end);
+			else align(i, end);
 			close.set(i, end);
 			i = end;
 			continue;
