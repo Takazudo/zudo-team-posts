@@ -577,6 +577,121 @@ try {
 	);
 	await steps.context().close();
 
+	// Whoever writes on in the same place, or adds the next picture there, loses none.
+	const quick = await open("member", "/?view=write");
+	const requests = [];
+	await quick.route(upload, async (route) => {
+		const answer = Promise.withResolvers();
+		requests.push(answer);
+		await ((await answer.promise) === "lost" ? route.abort() : route.continue());
+	});
+	const held = async (...names) => {
+		const from = requests.length;
+		for (const name of names) await paste([name].flat().map((one) => as(one, png())), quick);
+		while (requests.length < from + names.length) await quick.waitForTimeout(20);
+		return requests.slice(from);
+	};
+	const shownIn = (name) => quick.getByRole("img", { name }).waitFor();
+	const written = async () =>
+		(await source(quick)).map((line) => line.replace(/\(asset:.+\)/, "")).filter(Boolean);
+	const told = quick.locator("#notice");
+	await quick.fill("#title", "Written on");
+	await quick.click("#mount .cm-content");
+	await quick.keyboard.insertText("Before");
+	const [a, b] = await held("a.png", "b.png");
+	await quick.keyboard.insertText("After");
+	b.resolve();
+	await shownIn("b.png");
+	a.resolve();
+	await shownIn("a.png");
+	await quick.keyboard.insertText(" both");
+	assert.deepEqual(await written(), ["Before", "![a.png]", "![b.png]", "After both"]);
+	// "Undo" takes the picture back without the words around it.
+	for (const key of ["z", "z", "y", "y"]) await quick.keyboard.press("ControlOrMeta+" + key);
+	assert.deepEqual(await written(), ["Before", "![a.png]", "![b.png]", "After both"]);
+	for (const key of ["z", "z"]) await quick.keyboard.press("ControlOrMeta+" + key);
+	assert.deepEqual(await written(), ["Before", "![b.png]", "After"]);
+	for (const key of ["y", "y"]) await quick.keyboard.press("ControlOrMeta+" + key);
+	// It replaces what was selected, also when the cursor has moved on.
+	await quick.keyboard.insertText(" old");
+	for (let i = 0; i < 4; i++) await quick.keyboard.press("Shift+ArrowLeft");
+	const [c] = await held("c.png");
+	await quick.keyboard.press("ArrowRight");
+	await quick.keyboard.insertText("New");
+	c.resolve();
+	await shownIn("c.png");
+	assert.deepEqual((await written()).slice(-3), ["After both", "![c.png]", "New"]);
+	// "Undo" and "Redo" meanwhile leave the place behind the words that come back.
+	await quick.waitForTimeout(600);
+	await quick.keyboard.insertText(" too");
+	const [d] = await held("d.png");
+	for (const key of ["z", "y"]) await quick.keyboard.press("ControlOrMeta+" + key);
+	// A word that an input method still converts comes first.
+	const writing = quick.locator("#mount .cm-content");
+	await writing.dispatchEvent("compositionstart");
+	const received = quick.waitForResponse((response) => response.url().includes("action=upload"));
+	d.resolve();
+	await (await received).finished();
+	await quick.waitForTimeout(300);
+	assert.equal((await written()).at(-1), "New too");
+	await writing.dispatchEvent("compositionend");
+	await shownIn("d.png");
+	assert.equal(await told.textContent(), "");
+	// Whoever writes on still learns that a picture is missing, also after a Save and after the next picture.
+	const [e, f] = await held("e.png", ["f.png", "left out.png"]);
+	e.resolve("lost");
+	const failed = "The image wasn’t added. Connection interrupted. Retry when ready.";
+	await told.filter({ hasText: failed }).waitFor();
+	await quick.keyboard.insertText("On and on");
+	f.resolve();
+	await shownIn("f.png");
+	const both = failed + " Only the first image was added. Add the others one by one.";
+	assert.equal(await told.textContent(), both);
+	await quick.keyboard.press("ControlOrMeta+s");
+	await quick.locator("#messages .toast", { hasText: "Saved as version 1" }).waitFor();
+	assert.equal(await told.textContent(), both);
+	const [again, other] = await held("e.png", "g.png");
+	again.resolve();
+	await shownIn("e.png");
+	assert.equal(await told.textContent(), "");
+	assert.deepEqual((await written()).slice(-5), ["New too", "![d.png]", "![f.png]", "On and on", "![e.png]"]);
+	// Choosing an image that is there already clears it too.
+	other.resolve("lost");
+	await told.filter({ hasText: failed }).waitFor();
+	await quick.click("#assets");
+	await quick.locator("#choices").getByRole("button", { name: "a.png" }).first().click();
+	assert.equal(await told.textContent(), "");
+	assert.equal((await written()).at(-1), "![a.png]");
+	// Later on, a Save clears it.
+	const [lost] = await held("lost.png");
+	lost.resolve("lost");
+	await told.filter({ hasText: failed }).waitFor();
+	await quick.evaluate(() => {
+		const now = Date.now;
+		Date.now = () => now() + 11_000;
+	});
+	await quick.keyboard.insertText("!");
+	assert.equal(await told.textContent(), failed);
+	await quick.keyboard.press("ControlOrMeta+s");
+	await quick.locator("#messages .toast", { hasText: "Saved as version 2" }).waitFor();
+	assert.equal(await told.textContent(), "");
+	// With the text that is discarded goes the picture on its way to it, and "Undo" stays.
+	const last = await written();
+	await quick.keyboard.insertText(" A mistake");
+	const [mistake, broken] = await held("mistake.png", "broken.png");
+	await quick.click("#more");
+	await quick.click('#more-menu [data-command="discard"]');
+	const discarded = quick.locator("#messages .toast", { hasText: "Autosaved changes discarded" });
+	await discarded.waitFor();
+	mistake.resolve();
+	await told.filter({ hasText: "Choose it with Insert image." }).waitFor();
+	broken.resolve("lost");
+	await told.filter({ hasText: /Choose it with Insert image\. The image wasn’t added\./ }).waitFor();
+	assert.deepEqual(await written(), last);
+	await discarded.getByRole("button", { name: "Undo" }).click();
+	assert.match((await written()).join("\n"), /A mistake/);
+	await quick.context().close();
+
 	// Firefox can give a page noise instead of pixels, against tracking.
 	const guarded = await open("member", "/?view=write");
 	await guarded.click("#mount .cm-content");

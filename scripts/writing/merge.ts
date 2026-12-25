@@ -5,7 +5,7 @@ export type Fields = {
 	summary: string;
 	body: string;
 };
-type Edit = { from: number; to: number; insert: string };
+export type Edit = { from: number; to: number; insert: string };
 export function edits(base: string, next: string) {
 	const parts = diffChars(base, next, { maxEditLength: 1500, timeout: 80 });
 	if (!parts) return null;

@@ -12,6 +12,7 @@ import {
 	written,
 } from "./picture.js";
 import { edits, reconcile, type Fields } from "./merge.js";
+import { keepPlaces, type Place } from "./places.js";
 import {
 	load,
 	splitLayout,
@@ -139,8 +140,19 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	fill(withEarly(initial));
 
+	/** When the notice came by itself, for example that a picture is missing. Otherwise 0. */
+	let late = 0;
+	/** Clears or replaces the notice, but not one that came by itself: nobody may have read it yet. */
+	function mention(message = "") {
+		if (!late) notify(message);
+	}
 	/** Also fills the line of an open dialog, which hides the notice behind it. */
-	function notify(message: string) {
+	function notify(message: string, byItself = false) {
+		if (byItself && late) {
+			const unread = byId("notice").textContent;
+			message = unread.includes(message) ? unread : unread + " " + message;
+		}
+		late = byItself ? Date.now() : 0;
 		for (const node of [
 			byId("notice"),
 			...answers.querySelectorAll("[role=alert]"),
@@ -189,13 +201,15 @@ function writer(root: HTMLElement, viewer: string) {
 			body: editor.getText(),
 		};
 	}
+	const places = keepPlaces(() => editor, edits);
 	const editor: Editor = createEditor({
 		parent: byId("mount"),
 		text: state.fields.body,
 		documentId: post,
 		tokenClasses: true,
 		onChange: () => {
-			notify("");
+			places.follow();
+			mention();
 			changed();
 		},
 		onSelection: () => queueMicrotask(status),
@@ -419,7 +433,7 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	function report(error: unknown) {
 		if (error instanceof PictureError) {
-			notify(error.message);
+			notify(error.message, true);
 			return;
 		}
 		if (autosave.away) {
@@ -458,15 +472,14 @@ function writer(root: HTMLElement, viewer: string) {
 		if (composing) return false;
 		const body = editor.getText();
 		if (body !== next.body) {
-			const changes = edits(body, next.body) ?? [
-				{ from: 0, to: body.length, insert: next.body },
-			];
+			const changes = edits(body, next.body);
 			const result = editor.applyExternalChanges({
 				signal: editor.signal,
 				base: body,
-				changes,
+				changes: changes ?? [{ from: 0, to: body.length, insert: next.body }],
 			});
 			if (result !== "applied") return false;
+			places.follow(changes);
 		}
 		fill(next);
 		return true;
@@ -754,8 +767,8 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 		busy = true;
 		saving = fields();
-		// What was said while it waited stays, for example that an image is missing.
-		if (!waited) notify("");
+		// What was said while it waited or a moment ago stays, for example that an image is missing.
+		if (!waited && Date.now() - late > 10_000) notify("");
 		render();
 		let unanswered = false;
 		try {
@@ -891,6 +904,7 @@ function writer(root: HTMLElement, viewer: string) {
 		const before = { text: fields(), base: state.base, unsaved: unsaved() };
 		const { head } = state;
 		if (!apply(text)) return;
+		places.clear();
 		// Nothing of the newer version is lost, because it isn't combined with this text.
 		if (before.base !== head) autosave.adopt(autosave.revision, autosave.acked, head);
 		autosave.resume();
@@ -904,6 +918,7 @@ function writer(root: HTMLElement, viewer: string) {
 							label: "Undo",
 							run: () => {
 								if (!apply(before.text)) return;
+								places.clear();
 								changed();
 								if (before.base !== head) void rebase(state, before.base).catch(report);
 							},
@@ -1383,7 +1398,7 @@ function writer(root: HTMLElement, viewer: string) {
 	);
 	for (const field of [title, topic, summary])
 		field.oninput = () => {
-			notify("");
+			mention();
 			changed();
 		};
 	byId("undo").onclick = () => editor.undo();
@@ -1590,36 +1605,31 @@ function writer(root: HTMLElement, viewer: string) {
 	// Images.
 	function anchor(offset?: number | null) {
 		const { anchor, head } = editor.getSelection();
-		return editor.trackRange({
-			from: offset ?? Math.min(anchor, head),
-			to: offset ?? Math.max(anchor, head),
-		});
+		return places.add(offset ?? Math.min(anchor, head), offset ?? Math.max(anchor, head));
 	}
-	type Anchor = ReturnType<typeof anchor>;
-	function insertImage(asset: Asset, range: Anchor) {
-		const at = range.get();
-		range.dispose();
-		if (!at || composing) {
-			notify("Location changed. Choose a position and reopen Insert image.");
-			return false;
-		}
+	function insertImage(asset: Asset, place: Place) {
 		const label = asset.label.replace(/[\[\]<>{}]/g, "").trim() || "Image";
 		const text = "\n![" + label + "](asset:" + asset.id + ")\n";
 		const { anchor, head } = editor.getSelection();
-		const below = at.from + text.length;
-		editor.replace(
-			at.from,
-			at.to,
-			text,
-			// Whoever didn't move on writes below the image.
-			Math.min(anchor, head) === at.from && Math.max(anchor, head) === at.to
-				? { selection: { anchor: below, head: below }, scrollIntoView: true }
-				: undefined,
-		);
+		const at = places.take(place, text);
+		if (!at) return false;
+		const { from, to } = at;
+		const below = from + text.length;
+		// Whoever didn't move on writes below the image.
+		const stayed = Math.min(anchor, head) === from && Math.max(anchor, head) === to;
+		const moved = (at: number, other: number) => {
+			if (at >= to && at > from) return at + below - to;
+			return stayed || at > from || (at === from && other > at) ? below : at;
+		};
+		// With a selection, "Undo" takes the image back without what was typed around it.
+		editor.replace(from, to, text, {
+			selection: { anchor: moved(anchor, head), head: moved(head, anchor) },
+			scrollIntoView: stayed,
+		});
 		if (!document.activeElement?.matches("input, textarea")) editor.focus();
 		return true;
 	}
-	async function upload(file: File, range: Anchor, more = false) {
+	async function upload(file: File, place: Place, more = false) {
 		const signal = editor.signal;
 		uploading++;
 		render();
@@ -1635,33 +1645,38 @@ function writer(root: HTMLElement, viewer: string) {
 				file.name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim() || "Image",
 			);
 			if (picture.small) form.set("small", picture.small);
-			notify("Uploading…");
+			mention("Uploading…");
 			const asset = await request<Asset>("upload", form);
+			// The word that an input method still converts comes first.
+			while (composing && !signal.aborted) await pause(50);
 			if (!signal.aborted) {
-				notify("");
-				const inserted = insertImage(asset, range);
+				mention();
+				const added = insertImage(asset, place);
+				if (!added) withoutImage();
 				const { resized } = picture;
 				const notes = [
+					!added && "The text was replaced meanwhile, so the image wasn’t added. Choose it with Insert image.",
 					resized &&
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
 				].filter(Boolean);
-				if (!inserted) withoutImage();
 				// A Save clears the notice, so its own message says this.
-				else if (later) later.note += [...notes, ""].join(" ");
+				if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
-				else if (notes.length) notify(notes.join(" "));
+				else if (notes.length)
+					notify(notes.join(" "), !added || more || late > 0);
 			}
 		} catch (error) {
 			withoutImage();
+			const damaged = error instanceof Failure && error.code === "invalid";
 			if (!signal.aborted)
 				report(
-					error instanceof Failure && error.code === "invalid"
-						? new PictureError(unreadable)
-						: error,
+					error instanceof PictureError || autosave.away
+						? error
+						: new PictureError(damaged ? unreadable : "The image wasn’t added. " + explain(error)),
 				);
 		} finally {
-			range.dispose();
+			places.drop(place);
 			uploading--;
 			render();
 		}
@@ -1692,13 +1707,13 @@ function writer(root: HTMLElement, viewer: string) {
 				acceptImages(data.files, editor.getSelection().head);
 		});
 	byId("assets").onclick = async () => {
-		const range = anchor();
+		const place = anchor();
 		let transferred = false;
 		show("Insert image");
 		dialog.addEventListener(
 			"close",
 			() => {
-				if (!transferred) range.dispose();
+				if (!transferred) places.drop(place);
 			},
 			{ once: true },
 		);
@@ -1711,7 +1726,7 @@ function writer(root: HTMLElement, viewer: string) {
 			if (!picked) return;
 			transferred = true;
 			dialog.close();
-			void upload(picked, range);
+			void upload(picked, place);
 		};
 		answers.append(
 			element("p", "Upload an image, or choose an existing one. " + hint),
@@ -1724,7 +1739,8 @@ function writer(root: HTMLElement, viewer: string) {
 			for (const asset of assets) {
 				const b = choice(asset.label, () => {
 					dialog.close();
-					insertImage(asset, range);
+					notify("");
+					insertImage(asset, place);
 				});
 				const img = element("img");
 				img.loading = "lazy";
