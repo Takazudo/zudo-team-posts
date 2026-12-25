@@ -4,7 +4,7 @@ Creates a private [zudo-team-posts](https://github.com/Takazudo/zudo-team-posts)
 
 ## Start
 
-You need Linux x64, Node 26.15.0 or later, Git 2.32 or newer and pnpm. The build uses pnpm even in an npm project; `npm install -g pnpm` installs it.
+You need Linux x64 (on Windows: WSL), Node 26.15.0 or later, Git 2.32 or newer and pnpm. The build uses pnpm even in an npm project; `npm install -g pnpm` installs it.
 
 ```sh
 npm create zudo-team-posts@latest my-team
