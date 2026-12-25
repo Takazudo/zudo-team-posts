@@ -332,7 +332,10 @@ class Saver {
 			this.token,
 		).run();
 	}
-	/** Gives a Save up that is certainly not in Git. The text is still in the member's draft. */
+	/**
+	 * Gives a Save up that is certainly not in Git. The text is still in the member's draft.
+	 * It isn't certain any more when another run took over meanwhile.
+	 */
 	private async drop(row: PendingRow, problem?: "diverged") {
 		// A new post of an app has nothing else in it.
 		const empty =
@@ -349,7 +352,7 @@ class Saver {
 			`DELETE FROM tp_repositories WHERE post IN ${empty}`,
 			"DELETE FROM tp_pending WHERE post=?1 AND operation=?2 AND lease=?3",
 		];
-		await this.db.batch([
+		const results = await this.db.batch([
 			...steps.map((step) => this.sql(step, row.post, row.operation, this.token)),
 			this.sql(
 				`DELETE FROM tp_posts WHERE id=?1 AND head=0 AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE post=?1)
@@ -357,6 +360,7 @@ class Saver {
 				row.post,
 			),
 		]);
+		if (!results[steps.length - 1].meta.changes) throw unconfirmed();
 	}
 	/** Makes the version. Doing it twice changes nothing, because the last step removes what the others read. */
 	private async finish(row: { post: string; operation: string }) {
