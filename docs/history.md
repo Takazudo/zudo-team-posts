@@ -82,6 +82,6 @@ The same people can download any copied version as a ZIP with its images. The ar
 
 **When Git has versions that the database doesn't**, for example after the database was restored to an earlier point, nothing is overwritten and saving stops for that post. **Team settings → Saved versions → Try again** adds the missing versions from Git. If the two have no version in common, the post gets a new repository with the versions of the database, and the old one stays as it is.
 
-**What is kept.** Moving a post to draft or revoking a member deletes no repository. When a member deletes their account, the repositories of deleted posts and of posts nobody else edits are deleted with it.
+**What is kept.** Moving a post to draft or revoking a member deletes no repository. Deleting a post deletes its repository. When a member deletes their account, the repositories of posts that go and of posts nobody else edits are deleted with it.
 
 An image can be deleted on the page “Images and AI companions” when no version and nobody's unsaved text uses it.

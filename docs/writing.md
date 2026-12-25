@@ -34,8 +34,13 @@ offers Draft and Published. Choosing Draft for a published post asks for
 confirmation and runs Move to draft, which removes team and guest access at once.
 
 The "…" menu also has "Discard autosaved changes" and "Go back to the published
-version". Neither asks first; the message offers Undo for 12 seconds. A post that
-was never saved has "Delete this draft" there, which asks.
+version". Neither asks first; the message offers Undo for 12 seconds.
+
+The author can delete a post, saved or not, in the "…" menu or in My posts. After
+a question it goes for everybody, with its comments, versions, stars and places in
+collections, and nothing brings it back. Images that the author added stay in the
+author's list, because another post may use them. Co-editors can't delete a post.
+One who has it open keeps the text on the screen.
 
 The cloud next to the status says whether the text is backed up: a turning ring
 while it is sent, a crossed-out cloud when it is offline or failed. It opens the

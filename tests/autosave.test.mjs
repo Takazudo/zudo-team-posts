@@ -418,3 +418,28 @@ test("a question about the session that fails is asked again by itself", async (
 	assert.equal(h.autosave.status, "synced");
 	assert.equal(h.sends().at(-1)[3], "still here");
 });
+
+test("nothing of a deleted post is kept or sent, also when the page is left", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({ delay: 1 });
+	let answer;
+	h.responses.push(() => new Promise((resolve) => { answer = resolve; }));
+	h.edit("a");
+	t.mock.timers.tick(1000);
+	await settle();
+	assert.equal(h.sends().length, 1);
+	h.edit("ab");
+	h.autosave.end();
+	const { length } = h.log;
+	assert.equal(h.log.at(-1)[0], "clear");
+	assert.equal(h.autosave.pending, false);
+	// The answer to a request that was on its way, and what runs when the page goes away.
+	answer({ ok: false, reason: "denied" });
+	await settle();
+	h.autosave.persist();
+	assert.equal(await h.autosave.flush(true), true);
+	t.mock.timers.tick(maxDelay);
+	await settle();
+	const later = h.log.slice(length).map(([name]) => name);
+	assert.ok(!later.includes("store") && !later.includes("send"), later.join());
+});

@@ -264,7 +264,7 @@ Saving takes about half a second longer than the database alone. Versions from b
 
 `pages/git.tsx` serves a read token for `git clone` (`POST /git?action=access&id=<post>`) and single versions as a ZIP (`GET /git?action=export&id=<post>&version=<n>`). Only the owner of the post and its co-editors can use it, signed in as people. A member gets 5 tokens per repository every 10 minutes. The site gate applies.
 
-When a member deletes their account, the repositories of posts that go, and of kept posts without a co-editor, are deleted too, the next time copying runs. Copies that people downloaded or cloned stay with them.
+The repository of a deleted post is deleted too, the next time copying runs. When a member deletes their account, that also happens to the repositories of kept posts without a co-editor. Copies that people downloaded or cloned stay with them.
 
 **After restoring the database to an earlier point**, Git has versions that the database lost. Saving stops for those posts, and Team settings lists them. **Try again** brings the versions back from Git. Unsaved text, comments and publication are only as new as the restored database.
 
@@ -350,12 +350,14 @@ Migration 0013 (combined up/down SHA-256 `987135dda28e2bdd44ed875d4e78f9fe8d7952
 
 Migration 0014 (combined up/down SHA-256 `76f0f4822672f84ddabb60ce86b4da1c85391870f39fa83660b3d5a947432626`) adds the sign-in methods and the recent password attempts. Its down migration forgets the choice of methods. Passwords stay stored, and work again when it is reapplied.
 
-### Deleted accounts
+### Deleted posts and accounts
+
+Authors delete their own posts, in My posts or in the editor. The table `tp_audit` notes who deleted a post and when, without its title or text.
 
 Members delete their own account at the end of Your account. Nobody can undo it, and administrators can't do it for somebody else. Kept posts and comments show "Former member", which nobody can choose as a display name. What people wrote inside a post or comment is not changed, so a name in the text stays.
 
 Administrators can edit, unpublish or delete the published posts that stay. "Edit" on such a post makes the administrator a co-editor for good, who sees all its versions, also those that were never published. What somebody else typed since the last Save stays private. "Move to draft" in the editor unpublishes it. An unpublished post is open only to its co-editors. If the only one loses access, restore that member to get to the post; if they delete their account, the post goes too. Drafts that a deleted member shared stay with their co-editors, and administrators can't open them.
 
-Backups are not touched: D1 Time Travel and exports made before still hold the deleted person's data until they expire or you delete them. After restoring an older copy of the database, delete the account again.
+Backups are not touched: D1 Time Travel and exports made before still hold deleted posts and the data of deleted people until they expire or you delete them. After restoring an older copy of the database, delete the post or account again.
 
 Migration 0015 (combined up/down SHA-256 `872b4870936557660eba2891bfa01aa70f7a251262eb0137b02ee698b162ca53`) is required. It lets a deletion, and nothing else, remove stored versions. Its down migration keeps deleted accounts deleted, but shows them as "Former member" under Revoked.

@@ -846,10 +846,44 @@ try {
 	await lone.fill("#title", "Lone draft");
 	await synced(lone);
 	const loneId = idOf(lone);
+	assert.ok(await lone.locator("[data-command=delete]").isHidden());
+	// Not even what was typed just before stays in the browser.
+	const copies = (id) =>
+		lone.evaluate((part) => Object.keys(localStorage).filter((name) => name.includes(part)), id);
+	await lone.fill("#title", "Lone draft, changed");
 	await menu(lone, "discard");
 	await lone.getByRole("button", { name: "Delete draft" }).click();
 	await lone.waitForURL("**/?view=drafts");
 	assert.equal(await draftRow(loneId), null);
+	assert.deepEqual(await copies(loneId), []);
+
+	// A saved one goes for its author, but not for a co-editor.
+	assert.equal(await peerPage.locator("[data-command=delete]").count(), 0);
+	await lone.goto(url.href + "?view=write");
+	await lone.waitForSelector(".cm-content");
+	await lone.fill("#title", "Saved once");
+	await lone.click("#save");
+	await message(lone, "Saved as version 1");
+	const savedId = idOf(lone);
+	await lone.fill("#title", "Typed since then");
+	await menu(lone, "delete");
+	const question = lone.getByRole("dialog");
+	await question.getByRole("heading", { name: "Delete this draft?" }).waitFor();
+	const keep = question.getByRole("button", { name: "Cancel" });
+	await keep.and(lone.locator(":focus")).waitFor();
+	// If that fails, the dialog says so and stays, and the text is still backed up.
+	await lone.route("**/*action=delete*", (route) => route.abort(), { times: 1 });
+	await question.getByRole("button", { name: "Delete the draft" }).click();
+	await question.getByText("Connection interrupted.").waitFor();
+	await synced(lone);
+	assert.equal((await draftRow(savedId)).title, "Typed since then");
+	await keep.click();
+	await lone.fill("#title", "Typed at the end");
+	await menu(lone, "delete");
+	await question.getByRole("button", { name: "Delete the draft" }).click();
+	await lone.waitForURL("**/?view=drafts");
+	assert.equal(await db.prepare("SELECT 1 FROM tp_posts WHERE id=?").bind(savedId).first(), null);
+	assert.deepEqual(await copies(savedId), []);
 	await lone.context().close();
 
 	// A co-editor revoked mid-session keeps their edits on the device.

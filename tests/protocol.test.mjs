@@ -193,7 +193,7 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	assert.deepEqual(
 		tools.map((t) => [t.name, t.annotations]),
 		[
-			...["authoring_guide", "search", "fetch"].map((name) => [
+			...["authoring_guide", "search", "fetch", "list_drafts"].map((name) => [
 				name,
 				{ readOnlyHint: true, openWorldHint: false },
 			]),
@@ -307,7 +307,7 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	for (const [name, args, message] of [
 		["create_draft", { ...bad, body: "Other" }, /key was used/],
 		["create_draft", { ...bad, key: "a:b" }, /^key must be 1 to 80/],
-		["update", { ...next, key: "fix-4", expected: 9 }, /changed after/],
+		["update", { ...next, key: "fix-4", expected: 9 }, /again with fetch/],
 		["update", { ...next, key: "fix-5", id: "nothing" }, /not created by/],
 		["publish", { ...next, key: "fix-6", agentName: "A" }, /out agentName/],
 		["update", { ...next, key: "fix-7", topic: "x".repeat(81) }, /topic to 80/],
@@ -325,7 +325,24 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	const count = (table) =>
 		db.prepare("SELECT COUNT(*) AS n FROM " + table).first("n");
 	assert.equal(await count("tp_companions"), 0);
-	assert.equal((await api("/api/v1/articles/" + draft.id, rest)).status, 403);
+	const own = await (await api("/api/v1/articles/" + draft.id, rest)).json();
+	assert.deepEqual([own.body, own.version, own.published], ["Ready", 1, null]);
+	for (const token of [readOnly, writer])
+		assert.equal(
+			(await api("/api/v1/articles/" + draft.id, token)).status,
+			403,
+		);
+	const drafts = await (await api("/api/v1/list_drafts", rest)).json();
+	assert.deepEqual(drafts, await call("list_drafts", {}));
+	assert.deepEqual(
+		drafts.items.map((x) => [x.id, x.published, x.body]),
+		[
+			[draft.id, null, undefined],
+			[fixed.id, null, undefined],
+		],
+	);
+	assert.equal((await api("/api/v1/list_drafts", readOnly)).status, 403);
+	assert.equal((await api("/api/v1/list_drafts?q=Release", rest)).status, 400);
 	const update = {
 		id: draft.id,
 		expected: 1,
@@ -376,7 +393,7 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	const published = await (
 		await api("/api/v1/articles/" + live.id, rest)
 	).json();
-	assert.equal(published.version, 2);
+	assert.deepEqual([published.version, published.published], [3, 2]);
 	assert.equal(published.saved, undefined);
 	assert.equal(published.starred, undefined);
 	const connections = await (

@@ -38,6 +38,10 @@ export interface PostRow {
 	changed: number;
 	updated: number;
 	comments: number;
+	/** Whether it has co-editors. */
+	shared: number;
+	/** Whether its text shows images. */
+	pictures: number;
 }
 export interface TimelineEntry {
 	kind: "version" | "publish" | "withdraw";
@@ -612,7 +616,8 @@ export function memberLifecycle(
  coalesce(d.updated,h.recorded) updated,
  (v.post IS NOT NULL AND NOT (v.title=coalesce(d.title,h.title) AND v.summary=coalesce(d.summary,h.summary)
    AND v.topic=coalesce(d.topic,h.topic) AND v.body=coalesce(d.body,h.body))) changed,
- (SELECT count(*) FROM tp_comments c WHERE c.post=p.id) comments
+ (SELECT count(*) FROM tp_comments c WHERE c.post=p.id) comments,
+ EXISTS(SELECT 1 FROM tp_editors WHERE post=p.id AND member!=p.owner) shared,coalesce(d.assets,h.assets)!='[]' pictures
  ${scope}${where[filter]} AND p.rowid<?2 ORDER BY p.rowid DESC LIMIT 21`,
 				member,
 				cursor ? Number(cursor) : Number.MAX_SAFE_INTEGER,
