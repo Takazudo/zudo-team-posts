@@ -169,6 +169,7 @@ test("a block ends at its own last line, whatever a title or a decorative line l
 	for (const [first, last] of [[":::note", ":::"], ["<Note>", "</Note>"]]) {
 		const lone = names(`${first}\nOne\n\n~~~\n\nTwo\n${last}\n\nEnd`);
 		assert.deepEqual(lone, [["admonition", ["paragraph", "paragraph", "paragraph"]], ["paragraph", ["text"]]]);
+		assert.deepEqual(names(`${first}\n- ~~~\n${last}\n\nEnd`), [["admonition", ["list"]], ["paragraph", ["text"]]]);
 		const code = names(`${first}\n~~~\n${last}\n~~~\n${last}\n\nEnd`);
 		assert.deepEqual(code, [["admonition", ["code"]], ["paragraph", ["text"]]]);
 	}
