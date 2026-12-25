@@ -346,6 +346,23 @@ function guestShell(
 				"</script></body>",
 		);
 }
+/** Where guests read what a member's link shows, or null if they have to sign in for it. */
+export async function guestPage(env: Bindings, { pathname, searchParams }: URL) {
+	const view = pathname === "/" && searchParams.get("view");
+	if (view === "post") {
+		const id = searchParams.get("id") ?? "";
+		const open = await env.DB.prepare(
+			`SELECT 1 FROM ${released} WHERE p.id=?1 AND (?2 IS NULL OR v.version=?2)`,
+		)
+			.bind(id, searchParams.get("revision"))
+			.first();
+		return open ? article(id) : null;
+	}
+	if (view !== "feed" || !(await publicReading(env))) return null;
+	const query = new URLSearchParams(searchParams);
+	query.delete("view");
+	return "/public" + (query.size ? "?" + query : "");
+}
 export async function guest(request: Request, env: Bindings) {
 	const head = request.method === "HEAD";
 	const fail = (status = 404) =>

@@ -180,6 +180,34 @@ test("one team setting decides whether every published post is public", async (t
 		await (await browse("/")).text(),
 		await (await browse("/public")).text(),
 	);
+	// A link from a member's address bar opens for guests, also when a chat app
+	// asks for its preview. What isn't public leads to signing in, whether it exists or not.
+	for (const [from, to] of [
+		["/?view=post&id=" + id, "/public/articles/" + id],
+		["/?view=post&id=" + id + "&revision=1", "/public/articles/" + id],
+		["/?view=feed", "/public"],
+		[
+			"/?view=feed&topic=Studio&kind=human&sort=oldest",
+			"/public?topic=Studio&kind=human&sort=oldest",
+		],
+		...[
+			"/?view=post&id=" + id + "&revision=2",
+			"/?view=post&id=" + draft,
+			"/?view=post&id=none",
+			"/?view=post",
+			"/?view=drafts",
+			"/?view=profile&id=none",
+		].map((path) => [path, "/account?back=" + encodeURIComponent(path)]),
+	]) {
+		const answer = await browse(from);
+		assert.equal(answer.status, 303, from);
+		assert.equal(answer.headers.get("location"), to, from);
+		assert.equal(answer.headers.get("cache-control"), "private, no-store");
+		const preview = await fetch(origin + from, { redirect: "manual" });
+		const open = to.startsWith("/public");
+		assert.equal(preview.status, open ? 303 : 401, from);
+		if (open) assert.equal((await browse(to)).status, 200, to);
+	}
 	const guestHome = await (await get("/public", 200)).text();
 	assert.ok(
 		guestHome.includes(
