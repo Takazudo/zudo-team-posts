@@ -6907,6 +6907,11 @@ html[data-zfb-transition] [data-arriving="2"] {
 	padding: 6px 12px;
 	font-size: 14px;
 }
+/* Deleted just now. */
+.tp .library article:has([aria-disabled="true"]) {
+	opacity: 0.6;
+	pointer-events: none;
+}
 .tp .library.companions article {
 	grid-template-columns: 40px minmax(0, 1fr) auto;
 }

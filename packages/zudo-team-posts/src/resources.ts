@@ -198,8 +198,8 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		resume();
 	})();
 
-	// Small changes keep the place in a long list. A star changes where it is. The others
-	// change more than their own line, so the page loads again and returns to its place.
+	// Small changes keep the place in a long list. A star and a deleted image change where they
+	// are. The others change more than their own line, so the page loads again and returns to its place.
 	function staying() {
 		return Array.from(document.querySelectorAll("form[data-stay] button"));
 	}
@@ -245,10 +245,15 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				form.requestSubmit(button);
 				return;
 			}
-			if (
-				!button.matches(".reaction") ||
-				form.closest('[data-outlet="starred"]')
-			) {
+			if (button.value === "delete") {
+				// An image keeps its line. If the list moved up, somebody who deletes
+				// several in a row would hit the wrong one.
+				button.type = "button";
+				button.setAttribute("aria-disabled", "true");
+				button.textContent = "Deleted";
+				return;
+			}
+			if (!button.matches(".reaction")) {
 				if (form.querySelector(":focus-visible"))
 					history.replaceState(
 						{
@@ -270,6 +275,12 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				(starred ? "Unstar" : "Star") + " · " + count,
 			);
 			button.lastChild.data = " " + count;
+			// Under "Starred" the post keeps its place too. Only their number follows.
+			const total = form
+				.closest('[data-outlet="starred"]')
+				?.querySelector("h1 small");
+			if (total)
+				total.textContent = Number(total.textContent) + (starred ? 1 : -1);
 		},
 		{ signal },
 	);

@@ -406,12 +406,12 @@ try {
 	await sora
 		.locator("main article", { hasText: "海と川を刷り分ける" })
 		.waitFor();
-	await submit(
-		sora,
-		sora
-			.locator("article", { hasText: "海と川を刷り分ける" })
-			.locator("button.reaction"),
-	);
+	await sora
+		.locator("article", { hasText: "海と川を刷り分ける" })
+		.locator("button.reaction")
+		.click();
+	await sora.getByRole("heading", { name: /^Starred\s+0$/ }).waitFor();
+	await sora.reload();
 	await sora.locator("main").getByText("No starred posts yet").waitFor();
 	assert.match(sora.url(), /view=starred/);
 	// Denied: starring an unpublished draft.
@@ -469,8 +469,10 @@ try {
 		/^!\[港の校正 second\]\(asset:[\w-]+\)$/,
 	);
 	await fresh.locator("img").evaluate((img) => img.decode());
-	await submit(kit, fresh.getByRole("button", { name: "Delete" }));
-	await fresh.waitFor({ state: "detached" });
+	await fresh.getByRole("button", { name: "Delete" }).click();
+	await fresh.getByRole("button", { name: "Deleted" }).waitFor();
+	await kit.reload();
+	assert.equal(await fresh.count(), 0);
 	// Error: a file that is not really a JPEG fails local conversion, in place.
 	const bad = kit.locator("main form[data-upload]").first();
 	await bad.getByLabel("Image label").fill("not a jpeg");
