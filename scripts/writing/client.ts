@@ -1603,6 +1603,22 @@ function writer(root: HTMLElement, viewer: string) {
 		void upload(first, anchor(offset), others.length > 0);
 		return true;
 	}
+	// A file dropped beside the text would open, in Firefox and Safari instead of this page.
+	for (const type of ["dragover", "drop"] as const)
+		document.addEventListener(type, (event) => {
+			const { dataTransfer: data, target } = event;
+			if (
+				event.defaultPrevented ||
+				!data?.types.includes("Files") ||
+				(target instanceof HTMLInputElement && target.type === "file")
+			)
+				return;
+			event.preventDefault();
+			// A picture dragged out of a page, such as the preview, comes with HTML.
+			const { types, files } = data;
+			if (type === "drop" && !types.includes("text/html") && !root.hidden && !dialog.open)
+				acceptImages(files);
+		});
 	byId("assets").onclick = async () => {
 		const range = anchor();
 		let transferred = false;

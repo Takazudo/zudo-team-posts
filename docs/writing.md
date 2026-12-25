@@ -11,9 +11,10 @@ that could be read and shows the error above it. The toolbar inserts headings, b
 lists, code blocks and images, and links to the public
 [notation page](https://zudo-team-posts.zudolab.dev/notation.html).
 
-Images can be pasted, dropped or chosen with Insert image, one at a time. PNG,
-JPEG and WebP up to 30 MiB work, and the browser shrinks an image over two
-megapixels before the upload. The notice shows the new size.
+Images can be pasted, dropped or chosen with Insert image, one at a time. One that
+is dropped beside the text lands at the cursor. PNG, JPEG and WebP up to 30 MiB
+work, and the browser shrinks an image over two megapixels before the upload. The
+notice shows the new size.
 
 A photo is stored as JPEG, which takes about a tenth of the space of a PNG.
 Screenshots of text and images with transparency stay PNG. The place, the time

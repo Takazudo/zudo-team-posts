@@ -335,6 +335,33 @@ try {
 		/^!\[photo\.jpg\]\(asset:/,
 	);
 
+	// Beside the text, where the browser would open the file, it lands at the caret.
+	await page.locator("#mount .cm-line", { hasText: "Third line" }).click();
+	await page.keyboard.press("End");
+	const file = await transfer([as("beside.png", png())]);
+	const opens = (type, place) =>
+		page.locator(place).evaluate(
+			(node, [type, dataTransfer]) =>
+				node.dispatchEvent(
+					new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }),
+				),
+			[type, file],
+		);
+	assert.equal(await opens("dragover", "#title"), false);
+	await stored("beside.png", async () =>
+		assert.equal(await opens("drop", "#paper"), false),
+	);
+	const beside = await source();
+	assert.match(
+		beside[beside.indexOf("Third line") + 1],
+		/^!\[beside\.png\]\(asset:/,
+	);
+	// A picture of the preview that is let go there again is no new one.
+	await file.evaluate((data) => data.setData("text/html", "<img>"));
+	const known = uploads.length;
+	assert.equal(await opens("drop", "#paper"), false);
+	assert.equal(uploads.length, known);
+
 	// A large PNG, and a picture that is still over 5 MiB at two megapixels.
 	const wide = await stored("screen.png", async () => {
 		await pick(as("screen.png", screenshot));
