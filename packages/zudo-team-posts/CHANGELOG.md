@@ -1,3 +1,27 @@
+# Unreleased
+
+**Delete and rename what you made, stay signed in for 30 days, and store photos about ten times smaller.**
+
+- Delete your own posts and drafts, in My posts or in the "…" menu of the editor. A question first says what goes with the post. Co-editors can't delete it.
+- Delete your own comments. Administrators can delete any comment.
+- Rename and delete your collections, on the page of the collection. The posts in it stay.
+- You stay signed in until 30 days after your last visit, instead of eight hours. "Your account" says in how many browsers you are signed in, and can sign out all the others.
+- New photos are stored as JPEG and are about ten times smaller, so posts with photos load faster. Screenshots of text and pictures with transparency stay PNG.
+- AI apps can read and list the drafts they created, with the changes that people saved in them, and can update them without losing the pictures. This also applies to apps that are connected already. In ChatGPT, choose Refresh in the settings of the connection to get the new tool.
+- Dialogs open in Safari before 26.2, Firefox before 144 and Chrome before 135 too. Until now nobody could edit a profile, invite somebody or delete anything there.
+- When a save fails, the editor says whether your text is kept on this device or only on the page. A browser that can't store anything asks before an unsent comment is lost.
+- A browser that hides canvas data from pages stored noise instead of a photo. It now says why it can't convert the picture.
+- On a public team, links to posts and to the feed that members copy from the address bar open for guests too. They asked guests to sign in.
+- Pages, backups while typing and AI apps read far fewer database rows. On Cloudflare's free plan a team of ten with 300 posts used up the daily limit with about 80 visits, and the site then failed until midnight UTC. Now that takes about 580.
+
+**Upgrade from 0.20:** apply migration 0020 (combined up/down SHA-256 `241904947fac288379be5d6cb89c6058adc76f8b1ee426a3613e2a45045dad85`), then deploy the app. The migration only adds indexes, so the site works in between, and going back to 0.20 needs no down migration. To go back further, apply the down migration 0020 first. In 0.20, guests don't see pictures that were stored as JPEG. Members do.
+
+In `/server`:
+
+- `upload` of `memberMedia` stores a JPEG as a JPEG when its small copy comes as the fifth argument. Without one it needs your own decoder, as before, and is stored as a PNG.
+- `read` of `agentArticles` returns an article of the same app as it was last saved, and the new `ownDrafts` lists those that nobody published yet.
+- A custom `account` view gets `sessions`, the number of browsers in which the member is signed in, and can offer the action `logout-elsewhere`.
+
 # 0.20.0
 
 **Pictures load much faster, old text can leave the database, and many small defects are gone.**
