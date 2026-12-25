@@ -128,10 +128,14 @@ export class Autosave {
 		this.#detail = detail;
 		this.host.state(state, detail);
 	}
-	#report() {
-		const kept = this.#stored
+	/** Where the text is as long as the server doesn't have it. */
+	get kept() {
+		return this.#stored
 			? "Your changes are kept on this device."
 			: "Your changes are only on this page, so keep it open.";
+	}
+	#report() {
+		const { kept } = this;
 		if (this.#halted === "denied")
 			return this.#emit("error", "Access lost. " + kept);
 		if (this.#halted === "signed-out")
@@ -148,7 +152,7 @@ export class Autosave {
 				"error",
 				this.#why
 					? this.#why + " " + kept
-					: "The server refused this change. Your text is on this device. Back up now to try again.",
+					: "The server refused this change. " + kept + " Back up now to try again.",
 			);
 		if (this.#halted === "stale")
 			return this.#emit(

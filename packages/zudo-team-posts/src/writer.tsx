@@ -631,8 +631,16 @@ export function writingView({
 						</div>
 					)}
 				</div>
-				<div id="status-menu" class="status-menu" role="menu" hidden>
-					<h2>Post status</h2>
+				<div
+					id="status-menu"
+					class="status-menu"
+					role="menu"
+					aria-labelledby="status-heading"
+					hidden
+				>
+					<h2 id="status-heading" role="none">
+						Post status
+					</h2>
 					<button
 						type="button"
 						role="menuitemradio"

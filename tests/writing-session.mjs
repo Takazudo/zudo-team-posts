@@ -217,6 +217,18 @@ try {
 	await page.keyboard.insertText(" Twice.");
 	await page.click("#save");
 	await message.filter({ hasText: "kept on this device" }).waitFor();
+	// Without a copy here, for example when the storage is full, it doesn't say so.
+	await page.evaluate(() => {
+		Storage.prototype.setItem = () => {
+			throw new DOMException("Full", "QuotaExceededError");
+		};
+	});
+	await page.keyboard.insertText(" Or more.");
+	await state(page, "error");
+	await page.click("#save");
+	await message
+		.filter({ hasText: "Your changes are only on this page, so keep it open." })
+		.waitFor();
 	await context.setOffline(false);
 
 	// A text that the server doesn't take says why too, and goes on once it is changed.
@@ -235,7 +247,7 @@ try {
 	await write("Too long. ".repeat(10001));
 	await page.click("#save");
 	await message
-		.filter({ hasText: "Body must be at most 100000 characters. Your text is kept on this device." })
+		.filter({ hasText: "Body must be at most 100000 characters. Your changes are only on this page, so keep it open." })
 		.waitFor();
 	await write("Short enough.");
 	await page.click("#save");
