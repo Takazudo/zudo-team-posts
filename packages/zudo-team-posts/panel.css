@@ -5885,9 +5885,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 	background: var(--key);
 	border-radius: var(--radius-full);
 }
-/* Read just now. It still catches a second click, which would open the post otherwise. */
-.tp .unread-mark:disabled {
-	opacity: 0;
+/* Read just now. The button stays, because a second click or Enter would open the post otherwise. */
+.tp .unread-mark[aria-disabled] i {
+	visibility: hidden;
 }
 .tp .nothing {
 	display: grid;

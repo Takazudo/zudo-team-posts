@@ -879,45 +879,66 @@ const tests = {
 			(await db.prepare("SELECT id FROM tp_inbox WHERE member=? AND seen IS NULL").bind(editor).all()).results.map(
 				({ id }) => String(id),
 			);
-		for (const filter of ["", "&filter=unread"])
-			for (const menu of [true, false]) {
-				await db.prepare("UPDATE tp_inbox SET seen=NULL WHERE member=?").bind(editor).run();
-				const page = await open("editor", menu ? paths.feed : paths.notifications + filter);
-				const inbox = page.locator(".inbox");
-				if (menu) {
-					await page.locator("#notificationsBell").click();
-					if (filter) await inbox.getByRole("link", { name: /^Unread/ }).click();
-					await inbox.getByRole("link", { name: filter ? /^Unread/ : "All" }).and(page.locator("[aria-current]")).waitFor();
-				}
-				const lines = inbox.locator(".noti");
-				const count = await lines.count();
-				const before = (await unread()).length;
-				await lines.nth(14).scrollIntoViewIfNeeded();
-				const scrolled = () => page.evaluate(() => scrollY + (document.querySelector(".inbox-pop")?.scrollTop ?? 0));
-				const place = await scrolled();
-				assert.ok(place > 0);
-				const marks = await Promise.all(
-					[12, 13, 14].map(async (i) => {
-						const mark = lines.nth(i).getByRole("button", { name: /^Mark as read/ });
-						return { id: await lines.nth(i).getAttribute("data-notice"), ...(await mark.boundingBox()) };
-					}),
-				);
-				for (const [i, { id, x, y, width, height }] of marks.entries()) {
-					// The second click of a double click doesn't open the post.
-					await page.mouse.dblclick(x + width / 2, y + height / 2);
-					await inbox.getByRole("link", { name: "Unread " + (before - 1 - i), exact: true }).waitFor();
-					assert.ok(!(await unread()).includes(id));
-				}
-				assert.equal((await unread()).length, before - 3);
-				assert.equal(await lines.count(), count);
-				assert.equal(await scrolled(), place);
-				assert.equal(await page.locator("#notificationsBell .badge").innerText(), String(before - 3));
-				// The keyboard goes on from the same line.
-				assert.equal(
-					await page.evaluate(() => document.activeElement.closest(".noti")?.dataset.notice),
-					marks[2].id,
-				);
+		for (const [menu, filter] of [[true, ""], [true, "&filter=unread"], [false, ""], [false, "&filter=unread"]]) {
+			await db.prepare("UPDATE tp_inbox SET seen=NULL WHERE member=?").bind(editor).run();
+			const page = await open("editor", menu ? paths.feed : paths.notifications + filter);
+			const inbox = page.locator(".inbox");
+			if (menu) {
+				await page.locator("#notificationsBell").click();
+				if (filter) await inbox.getByRole("link", { name: /^Unread/ }).click();
+				await inbox.getByRole("link", { name: filter ? /^Unread/ : "All" }).and(page.locator("[aria-current]")).waitFor();
 			}
+			const lines = inbox.locator(".noti");
+			const count = await lines.count();
+			const before = await unread();
+			const left = (n) => inbox.getByRole("link", { name: "Unread " + (before.length - n), exact: true }).waitFor();
+			const scrolled = () => page.evaluate(() => scrollY + (document.querySelector(".inbox-pop")?.scrollTop ?? 0));
+			await lines.nth(15).scrollIntoViewIfNeeded();
+			const place = await scrolled();
+			assert.ok(place > 0);
+			const marks = await Promise.all(
+				[12, 13, 14, 15].map(async (i) => {
+					const mark = lines.nth(i).getByRole("button");
+					return { id: await lines.nth(i).getAttribute("data-notice"), mark, box: await mark.boundingBox() };
+				}),
+			);
+			const press = ({ box: { x, y, width, height } }) => page.mouse.dblclick(x + width / 2, y + height / 2);
+
+			// The second click of a double click and a second Enter don't open the post.
+			await press(marks[0]);
+			await left(1);
+			await page.keyboard.press("Tab");
+			await page.keyboard.press("Tab");
+			await page.keyboard.press("Enter");
+			await left(2);
+			await page.keyboard.press("Enter");
+			await marks[1].mark.and(page.locator(":focus")).and(inbox.getByRole("button", { name: /^Read · / })).waitFor();
+
+			// The answer for the first of two comes last.
+			let release;
+			const second = new Promise((done) => (release = done));
+			await page.route("**/*", async (route) => {
+				const request = route.request();
+				if (request.method() !== "POST") return route.continue();
+				const response = await route.fetch();
+				if (request.postData().includes(`id=${marks[2].id}&`)) await second;
+				else setTimeout(release, 200);
+				await route.fulfill({ response });
+			});
+			await press(marks[2]);
+			await press(marks[3]);
+			await marks[2].mark.and(inbox.getByRole("button", { name: /^Read · / })).waitFor();
+			await left(4);
+
+			const now = await unread();
+			assert.deepEqual(
+				before.filter((id) => !now.includes(id)).sort(),
+				marks.map(({ id }) => id).sort(),
+			);
+			assert.equal(await lines.count(), count);
+			assert.equal(await scrolled(), place);
+			assert.equal(await page.locator("#notificationsBell .badge").innerText(), String(now.length));
+		}
 		await db.prepare("DELETE FROM tp_inbox WHERE subject LIKE 'many-%'").run();
 	},
 
