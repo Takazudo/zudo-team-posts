@@ -1350,7 +1350,7 @@ function writer(root: HTMLElement, viewer: string) {
 	};
 	/** What a line has before its words: quote signs, a bullet or number with its check box, then heading signs. */
 	const lead =
-		/^(?:[^\S\n]|>|(?:[-*+]|\d+[.)])[^\S\n]+(?:\[[ xX]\][^\S\n]+)?)*(?:#{1,6}[^\S\n]+)?/;
+		/^(?:[^\S\n]|>|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)*(?:#{1,6}[^\S\n]+)?/;
 	for (const [id, mark] of [
 		["bold", "**"],
 		["italic", "*"],

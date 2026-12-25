@@ -319,6 +319,7 @@ try {
 		["- [ ] a task", "bold", "- [ ] **a task**"],
 		["> 2. a quoted number", "italic", "> 2. *a quoted number*"],
 		["## 2. a numbered heading", "bold", "## **2. a numbered heading**"],
+		["1.\u3000項目", "bold", "**1.\u3000項目**"],
 		["", "list", "- "],
 		["", "heading", "## "],
 	]) {
