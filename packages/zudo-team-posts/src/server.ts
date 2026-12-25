@@ -40,7 +40,7 @@ import { articlePage, typeAsset } from "./reader.js";
 export { enterHosted as siteGate } from "./closing.js";
 import { closeTeam, enter, siteName } from "./closing.js";
 import { siteGateEnabled } from "./gate.js";
-import { guest } from "./publicview.js";
+import { guest, guestPage } from "./publicview.js";
 export {
 	gateView,
 	siteGateEnabled,
@@ -180,15 +180,15 @@ async function asMember(
 		if (!sameOrigin(request, env)) return reply(403);
 		const me = await viewer(request, env, known);
 		if (!me) {
-			if (
-				request.method === "GET" &&
-				request.headers.get("accept")?.includes("text/html")
-			) {
+			if (request.method === "GET") {
 				const url = new URL(request.url);
-				return redirect(
-					"/account?back=" +
-						encodeURIComponent(safeReturn(url.pathname + url.search)),
-				);
+				const open = await guestPage(env, url);
+				if (open) return redirect(open);
+				if (request.headers.get("accept")?.includes("text/html"))
+					return redirect(
+						"/account?back=" +
+							encodeURIComponent(safeReturn(url.pathname + url.search)),
+					);
 			}
 			return (await revokedWriter(request, env))
 				? Response.json({ error: "forbidden" }, { status: 403, headers })
