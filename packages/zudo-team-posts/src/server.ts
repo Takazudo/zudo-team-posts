@@ -240,6 +240,8 @@ async function farewell(request: Request, env: Bindings, posts: string) {
 	);
 	return response;
 }
+const customAccount = ({ account }: Partial<TeamViews>) =>
+	account === teamViews.account ? undefined : account;
 async function renderAccount(
 	views: Partial<TeamViews>,
 	request: Request,
@@ -262,10 +264,16 @@ async function renderAccount(
 			: asked === "code" && methods.code
 				? asked
 				: undefined;
-	const custom =
-		views.account && views.account !== teamViews.account
-			? views.account
-			: undefined;
+	const custom = customAccount(views);
+	// Signed in meanwhile, in another tab: the page that led here can be read now.
+	if (
+		me &&
+		!custom &&
+		step !== "reset" &&
+		request.method === "GET" &&
+		url.searchParams.has("back")
+	)
+		return redirect(safeReturn(url.searchParams.get("back") ?? ""));
 	const notice =
 		request.method === "GET" &&
 		/(?:^|;\s*)tp-invitation=(accepted|cancelled)(?:;|$)/.exec(
@@ -475,6 +483,11 @@ async function settings(
 	const get = (key: string) => form.get(key)?.trim() ?? "";
 	const action = get("action"),
 		back = safeReturn(get("back"));
+	// The sign-in page can stay open in one tab while another one signs in.
+	const signedIn = async () =>
+		!customAccount(views) && !!(await identity(request, env));
+	if (["google", "request"].includes(action) && (await signedIn()))
+		return redirect(back);
 	if (action === "google" || action === "connect-google")
 		return googleStart(request, env, action === "connect-google", back);
 	const methods = await signInMethods(env);
@@ -495,7 +508,9 @@ async function settings(
 			methods.code ? "any" : "enroll",
 		);
 		if (!session?.response.ok)
-			return renderAccount(views, request, env, "code", 400, back);
+			return (await signedIn())
+				? redirect(back)
+				: renderAccount(views, request, env, "code", 400, back);
 		return redirect(
 			session.enrolled && !methods.code ? "/account?setup=1#sign-in" : back,
 			session.response,
@@ -511,8 +526,10 @@ async function settings(
 				get("email"),
 				password,
 			);
-			return typeof result === "string"
-				? renderAccount(
+			if (typeof result !== "string") return redirect(back, result);
+			return (await signedIn())
+				? redirect(back)
+				: renderAccount(
 						views,
 						request,
 						env,
@@ -521,8 +538,7 @@ async function settings(
 						back,
 						undefined,
 						get("email"),
-					)
-				: redirect(back, result);
+					);
 		}
 		if (action === "reset-request") {
 			const me = await identity(request, env);

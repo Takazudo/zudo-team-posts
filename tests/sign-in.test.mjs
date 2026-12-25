@@ -285,7 +285,7 @@ test("Google signs a member in without connecting first when it vouches for the 
 			redirect: "manual",
 		});
 	};
-	const failed = "/account?google=failed";
+	const failed = "/account?google=failed&back=%2F";
 	const linked = () =>
 		s.db
 			.prepare("SELECT count(*) n FROM account WHERE providerId='google'")
@@ -333,6 +333,42 @@ test("Google signs a member in without connecting first when it vouches for the 
 	assert.doesNotMatch(await s.page("/account"), /Sign in with Google/);
 	assert.equal((await s.send("google")).status, 404);
 	assert.equal((await fetch(pending.location)).status, 404);
+});
+
+test("a sign-in page that stayed open leads on once another tab has signed in", async (t) => {
+	const s = await site(t, googleSimulation());
+	assert.equal((await s.choose(["google", "password", "code"])).status, 303);
+	const member = await s.join(mina);
+	const wanted = "/?view=write&id=a1";
+	const back = "back=" + encodeURIComponent(wanted);
+	const leads = async (what, answer, to = wanted) =>
+		assert.deepEqual(
+			[answer.status, answer.headers.get("location")],
+			[303, to],
+			what,
+		);
+	for (const query of ["", "sent=1&", "step=code&", "google=failed&"])
+		await leads(query, await s.get("/account?" + query + back, member));
+	const mails = s.mf.messages.length;
+	for (const [action, values] of [
+		["google"],
+		["request", { email: mina }],
+		["verify", { code: "used up" }],
+		["password", { email: mina, password: secret }],
+	])
+		await leads(action, await s.send(action, { ...values, back: wanted }, member));
+	assert.equal(s.mf.messages.length, mails, "nobody needs that code any more");
+	await leads("another site", await s.get("/account?back=%2F%2Fexample.org", member), "/");
+
+	assert.match(await s.page("/account", member), /<title>Your account/);
+	assert.match(
+		await s.page("/account?step=reset&" + back, member),
+		/<title>Set your password/,
+	);
+	assert.match(await s.page("/account?" + back), /Sign in with Google/);
+	const wrong = await s.send("verify", { code: "used up", back: wanted });
+	assert.equal(wrong.status, 400);
+	assert.match(await wrong.text(), /That code is invalid or expired/);
 });
 
 test("an administrator cannot lock themselves out with Google alone", async (t) => {

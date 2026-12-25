@@ -1,3 +1,7 @@
+# Unreleased
+
+- After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed. A sign-in page that stayed open in another tab leads to its page too, once you are signed in. It showed "Your account", or said that Google sign-in was not completed or that the code is invalid.
+
 # 0.21.0
 
 **Delete and rename what you made, stay signed in for 30 days, and store photos about ten times smaller.**

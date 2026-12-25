@@ -37,7 +37,10 @@ export async function googleStatus(env: Bindings, me: Identity | null) {
 	return "available" as const;
 }
 const callback = "/api/auth/callback/google";
-const failure = "/account?google=failed";
+/** A sign-in that failed keeps the page that the person wanted. Connecting an account has none. */
+const failure = (back?: string) =>
+	"/account?google=failed" +
+	(back === undefined ? "" : "&back=" + encodeURIComponent(back));
 const headers = {
 	"Cache-Control": "private, no-store",
 	"Referrer-Policy": "no-referrer",
@@ -54,17 +57,24 @@ function redirect(location: string, source?: Response) {
 }
 /** An answer the flow expects, unlike a failing database or provider. */
 class Refused extends Error {}
-function refused(request: Request, error: unknown) {
+function refused(request: Request, error: unknown, back?: string) {
 	const expected =
 		error instanceof Refused ||
 		(error instanceof APIError && error.statusCode < 500);
 	if (!expected) report(request, error);
-	return redirect(failure);
+	return redirect(failure(back));
 }
 type Start = { connect: boolean; back: string };
+/** The page to return to, as soon as it is known. */
+type Wanted = { back?: string };
 // Keep the generic social sign-in and sign-up endpoints unmounted. The existing
 // code redemption flow alone owns invitations, bootstrap and account creation.
-async function flow(request: Request, env: GoogleBindings, start?: Start) {
+async function flow(
+	request: Request,
+	env: GoogleBindings,
+	wanted: Wanted,
+	start?: Start,
+) {
 	const redirectURI = env.BETTER_AUTH_URL + callback;
 	const provider = google({
 		clientId: env.GOOGLE_CLIENT_ID,
@@ -116,6 +126,10 @@ async function flow(request: Request, env: GoogleBindings, start?: Start) {
 			const record = await ctx.context.internalAdapter.findVerificationValue(
 				getAuthStateVerificationIdentifier(state),
 			);
+			// Also for an answer that is refused below, because it comes too late or
+			// because a sign-in in another tab has replaced the state of this browser.
+			const asked = record && JSON.parse(record.value);
+			if (asked?.teamGoogle === null) wanted.back = asked.teamBack;
 			if (!record || !(new Date(record.expiresAt).getTime() > Date.now()))
 				throw new Refused("Expired authorization");
 			const data = await parseState({ ...ctx, query: { state } });
@@ -208,7 +222,7 @@ async function flow(request: Request, env: GoogleBindings, start?: Start) {
 		headers: request.headers,
 		asResponse: true,
 	});
-	if (!response.ok) return redirect(failure);
+	if (!response.ok) return redirect(failure(wanted.back));
 	const { location } = (await response.json()) as { location: string };
 	const target = new URL(location, env.BETTER_AUTH_URL);
 	if (
@@ -216,7 +230,7 @@ async function flow(request: Request, env: GoogleBindings, start?: Start) {
 			? target.origin !== "https://accounts.google.com"
 			: target.origin !== env.BETTER_AUTH_URL || !/^\/(?!\/)/.test(location)
 	)
-		return redirect(failure);
+		return redirect(failure(wanted.back));
 	return redirect(location, response);
 }
 export async function googleStart(
@@ -227,10 +241,11 @@ export async function googleStart(
 ) {
 	if (!googleEnabled(env) || !(await signInMethods(env)).google)
 		return new Response(null, { status: 404, headers });
+	const wanted: Wanted = connect ? {} : { back };
 	try {
-		return await flow(request, env, { connect, back });
+		return await flow(request, env, wanted, { connect, back });
 	} catch (error) {
-		return refused(request, error);
+		return refused(request, error, wanted.back);
 	}
 }
 export async function googleCallback(request: Request, env: Bindings) {
@@ -238,9 +253,10 @@ export async function googleCallback(request: Request, env: Bindings) {
 		return new Response(null, { status: 404, headers });
 	if (request.method !== "GET" || !sameOrigin(request, env))
 		return new Response(null, { status: 403, headers });
+	const wanted: Wanted = {};
 	try {
-		return await flow(request, env);
+		return await flow(request, env, wanted);
 	} catch (error) {
-		return refused(request, error);
+		return refused(request, error, wanted.back);
 	}
 }

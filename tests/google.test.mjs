@@ -124,24 +124,25 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			"email",
 			"openid",
 		]);
-		const path =
-			callback +
-			"?" +
-			new URLSearchParams({ state: params.get("state"), code: "mock-code" });
-		return (extra = true) =>
-			get(path, [c, extra ? cookie(res) : ""].filter(Boolean).join("; "));
+		const state = params.get("state");
+		return (extra = true, answer = { code: "mock-code" }, session = c) =>
+			get(
+				callback + "?" + new URLSearchParams({ state, ...answer }),
+				[session, extra ? cookie(res) : ""].filter(Boolean).join("; "),
+			);
 	};
-	const denied = async (finish) => {
+	/** `back` is the page that a sign-in keeps. Connecting an account and an answer that was used have none. */
+	const denied = async (finish, back) => {
 		const result = await finish();
 		assert.equal(
 			result.headers.get("location"),
-			failure,
+			failure + (back ? "&back=" + encodeURIComponent(back) : ""),
 			JSON.stringify([...new Set(paths)]),
 		);
 		assert.doesNotMatch(cookie(result), /session_token/);
 	};
 	assert.match(await (await get("/account")).text(), /Sign in with Google/);
-	await denied(await start());
+	await denied(await start(), "/");
 	assert.equal(
 		await db.prepare("SELECT COUNT(*) FROM user").first("COUNT(*)"),
 		0,
@@ -158,7 +159,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		403,
 	);
 	const member = await seed(mf, "Test member");
-	await denied(await start());
+	await denied(await start(), "/");
 	claims = { email: "other@example.test" };
 	await denied(await start(member));
 	claims = {};
@@ -183,12 +184,18 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		{ exp: now() - 600 },
 	]) {
 		claims = override;
-		await denied(await start());
+		await denied(await start(), "/");
 	}
 	claims = {};
+	const cancelled = await start("", "/?view=team");
+	await denied(() => cancelled(true, { error: "access_denied" }), "/?view=team");
+	assert.match(
+		await (await get(failure + "&back=%2F%3Fview%3Dteam")).text(),
+		/Google sign-in was not completed.*name="back" value="\/\?view=team"/s,
+	);
 	const finish = await start("", "/?view=team");
 	const before = exchanges;
-	await denied(() => finish(false));
+	await denied(() => finish(false), "/?view=team");
 	assert.equal(exchanges, before);
 	const success = await finish();
 	assert.equal(
@@ -199,6 +206,16 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 	assert.match(cookie(success), /session_token/);
 	assert.equal((await get("/", cookie(success))).status, 200);
 	await denied(finish);
+	assert.equal(exchanges, before + 1);
+	// Two tabs asked. The one that signed in took the state of this browser with it.
+	const other = await start("", "/?view=team");
+	const late = await other(false, undefined, cookie(success));
+	const next = late.headers.get("location");
+	assert.equal(next, failure + "&back=%2F%3Fview%3Dteam");
+	assert.equal(
+		(await get(next, cookie(success))).headers.get("location"),
+		"/?view=team",
+	);
 	assert.equal(exchanges, before + 1);
 	assert.equal(
 		(await (await start("", "//example.org"))()).headers.get("location"),
@@ -274,12 +291,12 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 	await db
 		.prepare("UPDATE verification SET value=json_set(value,'$.expiresAt',0)")
 		.run();
-	await denied(stale);
+	await denied(stale, "/");
 	const expired = await start();
 	await db
 		.prepare("UPDATE verification SET expiresAt=datetime('now','-1 hour')")
 		.run();
-	await denied(expired);
+	await denied(expired, "/");
 	assert.deepEqual(
 		await db
 			.prepare("SELECT accessToken,idToken,refreshToken FROM account")
@@ -356,5 +373,5 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		.first("id");
 	assert.equal((await post(mf, { action: "revoked", id }, admin)).status, 303);
 	assert.equal((await get("/", asPeer)).status, 401);
-	await denied(pending);
+	await denied(pending, "/");
 });
