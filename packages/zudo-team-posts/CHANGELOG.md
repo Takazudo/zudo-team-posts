@@ -14,6 +14,8 @@
 - When you comment on a co-editor's version in History, you no longer get a notification about it yourself.
 - Co-editors get a notification when an AI app publishes a new version of a post.
 - History names the right part of a version without a comment. After a large rewrite it said that the title had changed too, and it took a line like `## step` in a code block for a heading.
+- An introduction with line breaks can use all 400 characters. It was refused as too long, and the typed text was lost.
+- When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
 
 # 0.21.0
 

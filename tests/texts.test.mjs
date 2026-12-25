@@ -7,7 +7,7 @@ import { copyAgain } from "../packages/zudo-team-posts/dist/copies.js";
 import { deliverGitHistory } from "../packages/zudo-team-posts/dist/delivery.js";
 import { leave } from "../packages/zudo-team-posts/dist/leaving.js";
 import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
-import { migrate, worker } from "../scripts/local.mjs";
+import { migrate, post, worker } from "../scripts/local.mjs";
 import { fields, setup } from "./git-fixture.mjs";
 
 const count =
@@ -362,6 +362,15 @@ test("an account deletion keeps the texts of the posts that stay", async (t) => 
 	assert.equal(await go(), "unread");
 	assert.deepEqual(await kept(s, id), [null, null, "Three", null, "Five"]);
 	assert.deepEqual(await s.all("SELECT name FROM tp_trash"), []);
+	const refused = await post(
+		s.mf,
+		{ action: "leave", id: s.coeditor, email: "mina@example.test", posts: "keep" },
+		s.mina,
+	);
+	assert.equal(refused.status, 503);
+	const page = await refused.text();
+	assert.match(page, /href="#delete-account"/);
+	assert.match(page, /id="delete-account"/);
 	plug();
 	// Without the step before it, the database itself refuses.
 	await assert.rejects(

@@ -256,7 +256,8 @@ async function renderAccount(
 	const url = new URL(request.url);
 	const [methods, me] = await Promise.all([
 		signInMethods(env),
-		error === "code" ? null : identity(request, env),
+		// Somebody else may have typed the code. Only a new password is for the member who is signed in.
+		error === "code" && step !== "reset" ? null : identity(request, env),
 	]);
 	const asked = step ?? url.searchParams.get("step");
 	step =
@@ -303,7 +304,7 @@ async function renderAccount(
 		admin ? invitationMails(request, env, admin) : undefined,
 		methods.google ? googleStatus(env, me) : undefined,
 		me ? ownSignIn(env, me.id) : undefined,
-		me && status < 409 ? leaving(env, me.id) : undefined,
+		me && (status < 409 || error === "leaveTexts") ? leaving(env, me.id) : undefined,
 		me && !custom && step !== "reset"
 			? memberFrame(request, env, me, "account").catch((error) => {
 					report(request, error);
@@ -371,6 +372,8 @@ async function renderAccount(
 									? "#email"
 							: ["leave", "leaveAdmin", "leaveTexts"].includes(error)
 								? "#delete-account"
+							: error === "close"
+								? "/?view=team#delete-team"
 							: error === "profile" || error === "name"
 								? "#profile"
 								: "#members",
@@ -626,7 +629,8 @@ async function settings(
 			const db = env.DB;
 			if (action === "profile") {
 				const name = get("name"),
-					intro = get("intro"),
+					// A form sends a line break as two characters, the field counts one.
+					intro = get("intro").replace(/\r\n?/g, "\n"),
 					avatar = get("avatar");
 				if (
 					!name ||

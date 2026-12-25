@@ -373,7 +373,7 @@ const dialog = "close-dialog";
 /** The last box of Team settings. Opens `CloseTeam`, which must be on the page. */
 export function DeleteTeam() {
 	return (
-		<section class="box delete-box" aria-label="Delete team">
+		<section id="delete-team" class="box delete-box" aria-label="Delete team">
 			<div class="line">
 				<div>
 					<strong>Delete team</strong>
