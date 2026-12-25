@@ -22,6 +22,7 @@
 - After a post or an account was deleted, every backup while typing asked Cloudflare again to delete its Git repositories, for an hour. That could use up the 1,000 operations a day of the free plan, and then nobody could save until midnight UTC. Now it asks twice for each deleted post.
 - After "Back up now" or another click in it, the autosave panel can be closed with Escape.
 - A picture dropped beside the text, for example on the preview, lands at the cursor. The browser opened it instead, in Firefox and Safari in place of the editor.
+- "Bold" and "Italic" work on a line that was selected with a triple click. They left the asterisks visible in the post, and "List" added an empty bullet.
 - In Safari, the keyboard can scroll a long version in History, as in other browsers.
 - Somebody who pressed Save, Publish or "Post comment" and closed the page a moment later cut it off without a word. The text was kept, but nothing was saved, published or posted. Now the browser asks before the page is left, and what was already sent is finished even when the page is closed.
 - Somebody who posted a comment and went on to another page at once found it in the box again, as unsent. Posting it again made a second one.
