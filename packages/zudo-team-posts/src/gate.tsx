@@ -33,7 +33,7 @@ const headers = {
 	"X-Content-Type-Options": "nosniff",
 	"X-Robots-Tag": "noindex",
 	"Content-Security-Policy":
-		"default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+		"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 };
 export const gateMessages = {
 	rejected: "That password did not match. Check it and try again.",

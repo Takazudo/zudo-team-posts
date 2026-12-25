@@ -322,6 +322,11 @@ document.addEventListener("zfb:after-swap", () => {
 	if ((active && active !== document.body) || location.hash) return;
 	const main = document.querySelector<HTMLElement>(".tp > main");
 	if (!main) return;
+	// The browser itself follows autofocus only on the first page.
+	const chosen = main.querySelector<HTMLElement>(
+		"[autofocus]:not(dialog [autofocus])",
+	);
+	if (chosen) return chosen.focus();
 	main.tabIndex = -1;
 	main.focus({ preventScroll: true });
 });

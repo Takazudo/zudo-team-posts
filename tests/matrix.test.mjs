@@ -187,6 +187,11 @@ const forms = [
 		member({ revoked: 401, anonymous: 401, admin: 204, member: 204 }),
 	],
 	[
+		"star a published post on the top page",
+		(i) => ["/", { action: "star", id: i.published }],
+		member({ revoked: 401, anonymous: 401, admin: 204, member: 204 }),
+	],
+	[
 		"save to a collection",
 		(i) => [
 			"/?view=feed",

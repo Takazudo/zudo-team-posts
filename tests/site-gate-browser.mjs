@@ -20,6 +20,13 @@ const browser = await chromium.launch({
 	executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
 });
 const report = [];
+/** What the policy of a page stopped, as its console names it. */
+const blocked = [];
+const watch = (page) =>
+	page.on("console", (message) => {
+		if (/Content Security Policy/.test(message.text()))
+			blocked.push(message.text());
+	});
 // Style probes shared by the gate and the shipped account sign-in form.
 const probe = (page) =>
 	page.evaluate(() => {
@@ -118,6 +125,7 @@ try {
 			const visitor = await browser.newContext(options);
 			const other = await browser.newContext(options);
 			const page = await visitor.newPage();
+			watch(page);
 			const response = await page.goto(gateUrl + "?view=feed");
 			assert.equal(response.status(), 401);
 			assert.equal(await page.title(), "Site password · zudo-team-posts");
@@ -183,6 +191,7 @@ try {
 			// An MCP client sends the member straight to the authorization page.
 			const connecting = await browser.newContext(options);
 			const app = await connecting.newPage();
+			watch(app);
 			const authorize = new URL("oauth/authorize", gateUrl);
 			authorize.search = new URLSearchParams({
 				client_id: client.id,
@@ -243,6 +252,18 @@ try {
 			// The member session opens nothing else on the gated site.
 			assert.equal((await app.goto(gateUrl + "account")).status(), 401);
 			assert.equal(await app.locator("h1").innerText(), "Site password");
+			// With the site password, connecting an app looks like the other pages.
+			await app.getByLabel("Password").fill(password);
+			await app.getByRole("button", { name: "Enter site" }).click();
+			await app.waitForURL(gateUrl + "account");
+			await app.goto(authorize.href);
+			await app.getByRole("heading", { name: "Connect an app" }).waitFor();
+			await app.waitForFunction(() =>
+				Array.from(document.fonts).some(
+					(font) => font.family === "Inter" && font.status === "loaded",
+				),
+			);
+			assert.deepEqual(blocked, []);
 			await connecting.close();
 			// Codes are limited to one a minute per address.
 			await (await gated.getD1Database("DB")).exec("DELETE FROM tp_codes");

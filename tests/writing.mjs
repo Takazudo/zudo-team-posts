@@ -150,10 +150,12 @@ try {
 			headers: { origin: url.origin, cookie: admin },
 		}),
 	);
-	const draftRow = (post) =>
+	const draftRow = (post, member = null) =>
 		db
-			.prepare("SELECT revision,base,title,body FROM tp_drafts WHERE post=?")
-			.bind(post)
+			.prepare(
+				"SELECT revision,base,title,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
+			)
+			.bind(post, member)
 			.first();
 	const idOf = (p) => new URL(p.url()).searchParams.get("id");
 
@@ -533,6 +535,16 @@ try {
 	await shot(page, "status-menu");
 	await page.getByRole("menuitemradio", { name: /Draft/ }).click();
 	await page.getByText("This removes the post from the team feed").waitFor();
+	await page.route(
+		"**/?view=write&action=withdraw**",
+		(route) => route.fulfill({ status: 409, json: { code: "stale", message: "stale" } }),
+		{ times: 1 },
+	);
+	await page.getByRole("button", { name: "Move to draft" }).click();
+	await page
+		.locator("dialog[open] [role=alert]")
+		.filter({ hasText: "Somebody else changed this post meanwhile." })
+		.waitFor();
 	await page.getByRole("button", { name: "Move to draft" }).click();
 	await notice(page, "Moved to draft");
 	assert.equal(await page.locator("#state").getAttribute("data-status"), "draft");
@@ -714,6 +726,18 @@ try {
 	await message(page, "Saved as version 5");
 	assert.equal(await page.inputValue("#title"), "Mine");
 
+	// An older page on which nothing was typed yet takes the newer version in, too.
+	const peerBody = peerPage.locator("#mount .cm-content");
+	assert.equal(await peerBody.innerText(), "A\nbody\nZ");
+	await peerBody.click();
+	await peerPage.keyboard.press(docEnd);
+	await peerPage.keyboard.insertText("?");
+	await peerPage.click("#save");
+	await message(peerPage, "Combined with version 5. ");
+	await message(peerPage, "Saved as version 6");
+	assert.equal(await peerBody.innerText(), "X\nA\nbody!\nZ?");
+	assert.equal(await peerPage.inputValue("#title"), "Mine");
+
 	// A new post that was never saved can go away completely.
 	const lone = await open(admin, endpoint);
 	await delay(lone, 1);
@@ -856,7 +880,7 @@ try {
 		.setInputFiles("scripts/studio/zudo-team-posts-slack.png");
 	await page.locator("#paper img").evaluate((img) => img.decode());
 	await synced(page);
-	assert.match((await draftRow(shared.id)).body, /asset:/);
+	assert.match((await draftRow(shared.id, owner)).body, /asset:/);
 	await shot(page, "private-media");
 	await body.click();
 	await page.keyboard.press(docEnd);

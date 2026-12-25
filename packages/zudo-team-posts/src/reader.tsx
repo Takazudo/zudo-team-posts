@@ -237,7 +237,7 @@ export async function articlePage(
 				throw new ArticleError("unavailable");
 			});
 		let rejected:
-			| { draft: string; problem: string; status: number }
+			| { draft: string; author?: string; problem: string; status: number }
 			| undefined;
 		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
@@ -779,6 +779,7 @@ export async function articlePage(
 								me={me}
 								times={times}
 								draft={rejected?.draft}
+								author={rejected?.author}
 								problem={rejected?.problem}
 							/>
 						</div>
