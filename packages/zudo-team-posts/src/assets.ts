@@ -6,8 +6,11 @@ import { paths } from "./writerbundle.js";
  * keep them for good. `private` because a site password may protect the site.
  */
 const kept = "private, max-age=31536000, immutable";
+/** For pictures: a browser may keep them, but asks each time before it shows them. */
+export const asked = "private, no-cache";
+/** Whether an answer says itself how a browser keeps it. Everything else is `no-store`. */
 export const isKept = (response: Response) =>
-	response.headers.get("Cache-Control") === kept;
+	[kept, asked].includes(response.headers.get("Cache-Control") ?? "");
 
 /**
  * Answers a fixed file. Another or a missing hash gets the current content

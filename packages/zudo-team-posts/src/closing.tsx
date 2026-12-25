@@ -6,6 +6,7 @@ import {
 } from "./administration.js";
 import { typographyLink } from "./assets.js";
 import { type Bindings, type Identity, identity, sameOrigin } from "./auth.js";
+import { formFields } from "./body.js";
 import { readable } from "./failure.js";
 import { type SiteGateBindings, siteGate } from "./gate.js";
 import { repositoriesToTrash, TypeToConfirm } from "./leaving.js";
@@ -247,8 +248,8 @@ async function shutOut(
 			request.headers.get("content-type")?.split(";")[0] ===
 			"application/x-www-form-urlencoded";
 		if (url.pathname !== "/account" || !urlencoded) return bare(403);
-		if (Number(request.headers.get("content-length")) > 16384) return bare(413);
-		const form = new URLSearchParams(await request.clone().text());
+		const form = await formFields(request.clone(), 16384);
+		if (!form) return bare(413);
 		const action = form.get("action");
 		if (action === "logout") return next();
 		if (action === "reopen" && me.role === "admin") {

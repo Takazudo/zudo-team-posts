@@ -1,3 +1,4 @@
+import { formFields } from "./body.js";
 import { report } from "./report.js";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { StudioMark } from "./studio.js";
@@ -21,7 +22,11 @@ import { passwordSignIn, signInMethods } from "./signin.js";
 import { gateMessages, mcpSignInAllowed, type SiteAccess } from "./gate.js";
 import type { Grant } from "./domain.js";
 
-import { connectionDetails, connectionList } from "./connectionview.js";
+import {
+	connectionDetails,
+	connectionList,
+	type ListedConnection,
+} from "./connectionview.js";
 import {
 	type Client,
 	clientFor,
@@ -33,6 +38,7 @@ import { memberFrame, plainFrame, problemPage } from "./shell.js";
 import { readerTimes } from "./time.js";
 const resources = ["/api/mcp", "/api/v1"];
 const offlineAccess = "offline_access";
+const codeMinutes = 5;
 const tokenLife = 900000;
 const connectionLife = 30 * 86400000;
 const retryWindow = 60000;
@@ -118,22 +124,6 @@ function page(title: string, body: string, status = 200) {
 function unique(p: URLSearchParams) {
 	return new Set(p.keys()).size === p.size;
 }
-export async function payload(request: Request, limit: number) {
-	const reader = request.body?.getReader();
-	if (!reader) return "";
-	const decoder = new TextDecoder("utf-8", { fatal: true });
-	let text = "";
-	while (true) {
-		const { value, done } = await reader.read();
-		if (done) return text + decoder.decode();
-		limit -= value.length;
-		if (limit < 0) {
-			await reader.cancel();
-			return null;
-		}
-		text += decoder.decode(value, { stream: true });
-	}
-}
 async function form(request: Request) {
 	if (
 		!request.headers
@@ -141,10 +131,8 @@ async function form(request: Request) {
 			?.startsWith("application/x-www-form-urlencoded")
 	)
 		return;
-	const content = await payload(request, 16384);
-	if (content === null) return;
-	const values = new URLSearchParams(content);
-	if (unique(values)) return values;
+	const values = await formFields(request, 16384);
+	if (values && unique(values)) return values;
 }
 interface Connection {
 	id: string;
@@ -179,10 +167,10 @@ async function connections(request: Request, env: Bindings, member: Identity) {
 	const [{ results: rows }, render] = await Promise.all([
 		db
 			.prepare(
-				"SELECT id,client,scopes,resource,coalesce(ends,expires) AS expires,last_used FROM tp_connections WHERE member=? AND coalesce(ends,expires)>? ORDER BY 5 DESC",
+				"SELECT id,client,scopes,resource,coalesce(ends,expires) AS expires,last_used,token_digest IS NULL AS pending FROM tp_connections WHERE member=? AND coalesce(ends,expires)>? ORDER BY 5 DESC",
 			)
 			.bind(member.id, Date.now())
-			.all<Connection>(),
+			.all<ListedConnection>(),
 		// Access can be revoked even while the frame's own data cannot be read.
 		memberFrame(request, env, member, "account").then(
 			(frame) => frame.render,
@@ -476,10 +464,12 @@ export async function authorization(
 	if (!sameOrigin(request, env) || (!get && request.method !== "POST"))
 		return error(403, "forbidden");
 	const member = await identity(request, env);
-	if (path === "/connections")
-		return member
-			? connections(request, env, member)
+	const signedOut = () =>
+		get && request.headers.get("Accept")?.includes("text/html")
+			? redirect("/account?back=" + encodeURIComponent(path + url.search))
 			: error(401, "unauthorized");
+	if (path === "/connections")
+		return member ? connections(request, env, member) : signedOut();
 	const now = Date.now();
 	const p = url.searchParams,
 		client = clientFor(clients, p.get("client_id"), p.get("redirect_uri"));
@@ -501,12 +491,8 @@ export async function authorization(
 		!allowed(client, scope)
 	)
 		return invalid();
-	if (!member) {
-		if (access === "mcp") return signIn(request, env, client);
-		return get && request.headers.get("Accept")?.includes("text/html")
-			? redirect("/account?back=" + encodeURIComponent(path + url.search))
-			: error(401, "unauthorized");
-	}
+	if (!member)
+		return access === "mcp" ? signIn(request, env, client) : signedOut();
 	const requested = permissions.filter((s) => scope.split(" ").includes(s));
 	const consent = (message = "") => {
 		return page(
@@ -520,8 +506,8 @@ export async function authorization(
 		target = new URL(client.redirect);
 	target.searchParams.set("state", state);
 	target.searchParams.set("iss", issuer);
-	if (choice?.get("decision") === "deny")
-		target.searchParams.set("error", "access_denied");
+	const denied = choice?.get("decision") === "deny";
+	if (denied) target.searchParams.set("error", "access_denied");
 	else {
 		const selected = requested.filter((s) => choice?.get(s) === "yes");
 		if (
@@ -553,7 +539,7 @@ export async function authorization(
 					selected.join(" "),
 					challenge,
 					await digest(code),
-					now + 60000,
+					now + codeMinutes * 60000,
 					Number(asked.includes(offlineAccess)),
 				),
 		]);
@@ -561,7 +547,7 @@ export async function authorization(
 	}
 	return page(
 		"Return to app",
-		`<p><a rel="noreferrer" href="${escapeHtml(target.href)}">Continue to ${escapeHtml(client.id)}</a></p>`,
+		`<p><a rel="noreferrer" href="${escapeHtml(target.href)}">Continue to ${escapeHtml(client.id)}</a></p>${denied ? "" : `<p>This link works once, within ${codeMinutes} minutes. After that, connect again from the app.</p>`}`,
 	);
 }
 export async function resolveConnection(

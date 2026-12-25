@@ -1,3 +1,4 @@
+import { payload } from "./body.js";
 import { enter } from "./closing.js";
 import { googleCallback } from "./google.js";
 import { guest } from "./publicview.js";
@@ -21,7 +22,6 @@ import {
 } from "./domain.js";
 import {
 	authorization,
-	payload,
 	resolveConnection,
 	error,
 	headers,
@@ -320,7 +320,8 @@ async function mcp(
 		typeof body.method !== "string"
 	)
 		return fail(-32600, "Invalid request");
-	if (body.method === "notifications/initialized" && !Object.hasOwn(body, "id"))
+	// Without an id it is a notification, which never gets an answer.
+	if (!Object.hasOwn(body, "id"))
 		return new Response(null, { status: 202, headers });
 	if (id === null) return fail(-32600, "Invalid request");
 	const params = body.params ?? {};
@@ -406,8 +407,8 @@ async function route(
 	const method = get ? "GET" : "POST";
 	if (request.method !== method)
 		return error(405, "method_not_allowed", { Allow: method });
-	const body = get ? "" : await payload(request, 650000);
-	if (body === null) return error(413, "too_large");
+	const body = await payload(request, 650000);
+	if (!body) return error(413, "too_large");
 	const grant = await resolveConnection(request, env, clients, resource);
 	if (grant instanceof Response) return grant;
 	if (path === "/api/v1")
@@ -427,7 +428,11 @@ async function route(
 		)
 			return error(415, "expected_json");
 		try {
-			input = JSON.parse(body);
+			input = JSON.parse(
+				new TextDecoder("utf-8", { fatal: true }).decode(
+					await body.arrayBuffer(),
+				),
+			);
 		} catch {
 			return rpc
 				? json({

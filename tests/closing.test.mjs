@@ -296,6 +296,17 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 			assert.ok([303, 403].includes(response.status), path + " " + action);
 		}
 	assert.deepEqual(await rows(), before);
+	const long = await fetch(new URL("/account", s.url), {
+		method: "POST",
+		headers: {
+			Cookie: member,
+			Origin: s.url.origin,
+			"Content-Type": "application/x-www-form-urlencoded",
+		},
+		body: new Blob(["x".repeat(16385)]).stream(),
+		duplex: "half",
+	});
+	assert.equal(long.status, 413);
 	assert.equal(await s.value("SELECT count(*) n FROM tp_closure"), 1);
 	assert.equal((await post(s.mf, { action: "reopen" })).status, 401);
 

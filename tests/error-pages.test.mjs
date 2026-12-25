@@ -39,7 +39,7 @@ test("a browser gets a page for every refusal, other clients the answer as it wa
 		["/account", 403, { method: "POST", from: "https://other.example.test" }],
 		["/account?mail=other", 400, { cookie: admin }],
 		["/?view=team", 403, { cookie: member }],
-		["/connections", 401],
+		["/connections", 401, { method: "POST" }],
 		["/oauth/authorize", 400],
 	]) {
 		const { method, body, cookie = "", type, from = origin } = init;
@@ -65,6 +65,24 @@ test("a browser gets a page for every refusal, other clients the answer as it wa
 		assert.equal(plain.status, status, name);
 		assert.doesNotMatch(plain.headers.get("content-type") ?? "", /html/, name);
 		assert.doesNotMatch(await plain.text(), /</, name);
+	}
+	// A sender can leave the length out, which a stream does.
+	const send = (path, cookie, size) =>
+		ask(path, {
+			method: "POST",
+			headers: { origin, cookie, "content-type": form },
+			body: new Blob(["x".repeat(size)]).stream(),
+			duplex: "half",
+		});
+	for (const [path, limit, cookie = ""] of [
+		["/account", 16384],
+		["/?view=notifications", 1024, member],
+		["/?view=public", 1024, admin],
+		["/?view=sign-in", 1024, admin],
+		["/?view=slack", 1024, admin],
+	]) {
+		assert.equal((await send(path, cookie, limit + 1)).status, 413, path);
+		assert.notEqual((await send(path, cookie, limit)).status, 413, path);
 	}
 	// A private article and an address that never existed look the same. Only
 	// the button to sign in repeats the address that was asked for.

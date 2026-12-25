@@ -1,0 +1,220 @@
+// Who gets a picture, what a browser may keep of it, and which files are stored.
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+	memberLifecycle,
+	memberMedia,
+} from "../packages/zudo-team-posts/dist/server.js";
+import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
+import { post, worker } from "../scripts/local.mjs";
+import { pixels, png } from "./pictures.mjs";
+
+async function setup(t) {
+	const mf = await worker(false, undefined, agentClients);
+	t.after(() => mf.dispose());
+	const pals = await studioPals(mf);
+	const env = await mf.getBindings();
+	const { origin } = await mf.ready;
+	const request = (who) =>
+		new Request(origin, {
+			method: "POST",
+			headers: { cookie: pals.cookies[who], origin },
+		});
+	/** Asks as a page does for its pictures, with the tag of the browser's copy. */
+	const ask = (path, who, tag, kind = "image") =>
+		fetch(origin + path, {
+			redirect: "manual",
+			headers: {
+				...(kind && { "Sec-Fetch-Dest": kind }),
+				...(who && { cookie: pals.cookies[who] }),
+				...(tag && { "If-None-Match": tag }),
+			},
+		});
+	const files = async (id) =>
+		(await env.MEDIA.list({ prefix: "articles/" + id })).objects.map(
+			({ key }) => key,
+		);
+	const stored = async (key) =>
+		Buffer.from(await (await env.MEDIA.get(key)).arrayBuffer());
+	return { ...pals, mf, env, origin, request, ask, files, stored };
+}
+
+test("a browser may keep a picture, but gets it only as long as the reader may see it", async (t) => {
+	const { mf, env, origin, ids, posts, image, cookies, request, ask } =
+		await setup(t);
+	const article = await (
+		await fetch(origin + "/public/articles/" + posts.harbour)
+	).text();
+	const address = {
+		guest: article.match(/src="(\/public\/images\/[^"]+)"/)[1],
+		full: "/?view=media&id=" + image,
+		small: "/?view=media&size=small&id=" + image,
+	};
+	const readers = [
+		["admin", address.full],
+		["admin", address.small],
+		["member", address.full],
+		["member", address.small],
+		["editor", address.full],
+		["editor", address.small],
+		[undefined, address.guest],
+	];
+	const tags = new Map();
+	for (const reader of readers) {
+		const [who, path] = reader;
+		const first = await ask(path, who);
+		const tag = first.headers.get("etag");
+		tags.set(reader, tag);
+		const label = who + " " + path;
+		assert.equal(first.status, 200, label);
+		const { width } = pixels(await first.arrayBuffer());
+		assert.equal(width, path === address.small ? 192 : 1024, label);
+		const again = await ask(path, who, tag);
+		assert.equal(again.status, 304, label);
+		assert.equal(await again.text(), "");
+		for (const answer of [first, again]) {
+			assert.equal(answer.headers.get("cache-control"), "private, no-cache");
+			assert.match(answer.headers.get("vary"), /Cookie, Sec-Fetch-Dest/);
+			assert.equal(answer.headers.get("x-content-type-options"), "nosniff");
+		}
+		// Opened by itself, or by a program, it is not kept at all.
+		for (const kind of ["document", ""]) {
+			const alone = await ask(path, who, tag, kind);
+			assert.equal(alone.status, 200, label);
+			assert.equal(alone.headers.get("cache-control"), "private, no-store");
+			assert.equal(alone.headers.get("etag"), null);
+			assert.equal(pixels(await alone.arrayBuffer()).width, width);
+		}
+	}
+	assert.equal(new Set(tags.values()).size, 2);
+	/** Who may still see the copy in the browser. Nobody else gets anything. */
+	const seen = async () => {
+		const kept = {};
+		for (const [[who = "guest", path], tag] of tags) {
+			const answer = await ask(path, cookies[who] && who, tag);
+			const allowed = answer.status === 304;
+			assert.equal(kept[who] ?? allowed, allowed, path);
+			kept[who] = allowed;
+			if (allowed) continue;
+			assert.ok([401, 404].includes(answer.status), who);
+			assert.equal(answer.headers.get("cache-control"), "private, no-store");
+			assert.equal(answer.headers.get("etag"), null);
+			assert.doesNotMatch(answer.headers.get("content-type") ?? "", /image/);
+		}
+		return Object.keys(kept).filter((who) => kept[who]);
+	};
+	assert.deepEqual(await seen(), ["admin", "member", "editor", "guest"]);
+
+	const off = await fetch(origin + "/?view=public", {
+		method: "POST",
+		redirect: "manual",
+		headers: { cookie: cookies.admin, origin },
+		body: new URLSearchParams({ action: "disable", generation: "1" }),
+	});
+	assert.equal(off.status, 303);
+	assert.deepEqual(await seen(), ["admin", "member", "editor"]);
+	// The picture's owner and the co-editor keep it when its posts are withdrawn.
+	const admin = memberLifecycle(env, request("admin"));
+	for (const id of [posts.harbour, posts.notation]) {
+		const { published } = await admin.draft(id);
+		await admin.withdraw(id, { published });
+	}
+	assert.deepEqual(await seen(), ["admin", "editor"]);
+	await post(mf, { action: "revoked", id: ids.editor }, cookies.admin);
+	assert.deepEqual(await seen(), ["admin"]);
+	await post(mf, { action: "logout" }, cookies.admin);
+	assert.deepEqual(await seen(), []);
+});
+
+test("a picture from an earlier version gets its small copy when it is first shown", async (t) => {
+	const { env, image, ask, files, stored } = await setup(t);
+	const [file, small] = await files(image);
+	assert.equal(small, file + ".small");
+	const copy = await stored(small);
+	const { width, height, rgba } = pixels(await stored(file));
+	const pixel = (x, y) => rgba.subarray((y * width + x) * 4);
+	const earlier = png({ width, height, pixel });
+	const path = "/?view=media&size=small&id=" + image;
+	const show = async () => {
+		const answer = await ask(path, "member");
+		assert.equal(answer.status, 200);
+		return Buffer.from(await answer.arrayBuffer());
+	};
+	await env.MEDIA.put(file, earlier);
+	await env.MEDIA.delete(small);
+	for (const shown of await Promise.all([show(), show(), show()]))
+		assert.ok(shown.equals(copy));
+	assert.ok((await stored(small)).equals(copy));
+	assert.ok((await show()).equals(copy));
+
+	// A file that cannot be read is sent as it is, and nothing is kept of it.
+	const damaged = earlier.subarray(0, 5000);
+	await env.MEDIA.put(file, damaged);
+	await env.MEDIA.delete(small);
+	assert.ok((await show()).equals(damaged));
+	assert.deepEqual(await files(image), [file]);
+	await env.MEDIA.delete(file);
+	assert.equal((await ask(path, "member")).status, 404);
+	assert.deepEqual(await files(image), []);
+});
+
+test("no file stays behind when a picture goes", async (t) => {
+	const { env, ids, request, files } = await setup(t);
+	const media = (bucket) =>
+		memberMedia(
+			{
+				...env,
+				MEDIA: {
+					get: (...values) => env.MEDIA.get(...values),
+					put: (...values) => env.MEDIA.put(...values),
+					delete: (...values) => env.MEDIA.delete(...values),
+					...bucket,
+				},
+			},
+			request("member"),
+		);
+	const file = () => new File([png()], "a.png", { type: "image/png" });
+	const id = await media().upload(file(), "Short-lived");
+	assert.equal((await files(id)).length, 2);
+	await media().remove(id);
+	assert.deepEqual(await files(id), []);
+
+	// Removed while its small copy is being made.
+	const late = await media().upload(file(), "Short-lived");
+	await env.MEDIA.delete("articles/" + late + ".small");
+	const race = media({
+		async put(...values) {
+			await media().remove(late);
+			return env.MEDIA.put(...values);
+		},
+	});
+	await race.get(late, "small");
+	assert.deepEqual(await files(late), []);
+
+	// A small copy that cannot be stored is made later.
+	const failing = media({
+		async put(...values) {
+			if (values[0].endsWith(".small")) throw Error("Storage is busy");
+			return env.MEDIA.put(...values);
+		},
+	});
+	const busy = await failing.upload(file(), "Stored");
+	assert.deepEqual(await files(busy), ["articles/" + busy]);
+	await media().get(busy, "small");
+	assert.equal((await files(busy)).length, 2);
+
+	// Access revoked during an upload.
+	const before = await files("");
+	const refused = media({
+		async put(...values) {
+			await env.DB.prepare("UPDATE tp_members SET role='revoked' WHERE id=?")
+				.bind(ids.member)
+				.run();
+			return env.MEDIA.put(...values);
+		},
+	});
+	await assert.rejects(refused.upload(file(), "Too late"), {
+		code: "unavailable",
+	});
+	assert.deepEqual(await files(""), before);
+});

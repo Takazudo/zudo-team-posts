@@ -72,9 +72,10 @@ export async function exerciseReading(mf, context, cookie) {
 		.setInputFiles("scripts/studio/zudo-team-posts-slack.png");
 	await page.getByRole("button", { name: "Upload PNG" }).click();
 	await page.getByAltText("Team icon").evaluate((img) => img.decode());
+	// The list shows its small copy.
 	assert.equal(
 		await page.getByAltText("Team icon").evaluate((img) => img.naturalWidth),
-		1024,
+		192,
 	);
 	await page
 		.getByRole("article")

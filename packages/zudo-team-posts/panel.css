@@ -5516,7 +5516,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-size: 16px;
 	line-height: 1.66;
 }
-.tp .no-comments {
+.tp .no-comments,
+.tp .more-comments {
 	color: var(--sub);
 	padding: 18px 0;
 }

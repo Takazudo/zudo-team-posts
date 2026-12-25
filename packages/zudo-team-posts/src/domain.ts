@@ -13,6 +13,7 @@ import {
 	searchWords,
 	type Topics,
 } from "./query.js";
+import { readableName } from "./studio.js";
 export { ArticleError, parseArticle };
 export type { Block } from "./content.js";
 
@@ -496,7 +497,7 @@ function service(
 		if (kind) add(kind === "agent" ? "p.client!=''" : "p.client=''");
 		if (q) {
 			check(q.length <= 200, "Shorten search");
-			for (const word of searchWords(q)) add(searchTerm, word);
+			for (const forms of searchWords(q)) add(searchTerm(forms), ...forms);
 		}
 		check(!(oldest && mostStars), "Choose one sort order");
 		if (cursor && mostStars) {
@@ -652,6 +653,10 @@ function service(
 			check(
 				change.name.trim() && change.name.length <= 80,
 				"Enter a collection name (80 characters maximum)",
+			);
+			check(
+				readableName(change.name.trim()),
+				"Choose a collection name with a visible character and no control characters",
 			);
 			const id = newId();
 			const [made] = await db.batch([

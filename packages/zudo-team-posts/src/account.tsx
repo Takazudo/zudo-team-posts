@@ -124,7 +124,8 @@ export const errors = {
 	heirs:
 		"Nothing changed, because no other administrator could sign in again. Ask one of them to connect Google on their account page first.",
 	profile:
-		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image. “Former member” is reserved.",
+		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
+	name: "Choose another display name. It needs a visible character and can’t contain control characters or change the reading direction. “Former member” is reserved.",
 	leave:
 		"Your account was not deleted. Type your own email address exactly as shown.",
 	close:

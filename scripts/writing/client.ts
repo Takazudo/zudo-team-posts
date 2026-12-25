@@ -1460,7 +1460,9 @@ function writer(root: HTMLElement, viewer: string) {
 					insertImage(asset, range);
 				});
 				const img = element("img");
-				img.src = "/?view=media&id=" + encodeURIComponent(asset.id);
+				img.loading = "lazy";
+				// The images page uses the same address, so both share a copy.
+				img.src = `/?view=media&id=${encodeURIComponent(asset.id)}&size=small`;
 				img.alt = "";
 				img.width = 40;
 				b.prepend(img);

@@ -262,10 +262,19 @@ async function setup(t) {
 		}
 		return found;
 	};
-	const stored = async () =>
-		(await env.MEDIA.list()).objects
+	/** The stored pictures. No small copy outlives its picture. */
+	const stored = async () => {
+		const keys = (await env.MEDIA.list()).objects
 			.map((object) => object.key.replace("articles/", ""))
 			.sort();
+		const files = keys.filter((key) => !key.endsWith(".small"));
+		const alone = keys.filter(
+			(key) => !files.includes(key.replace(".small", "")),
+		);
+		assert.ok(files.length < keys.length);
+		assert.deepEqual(alone, []);
+		return files;
+	};
 	const get = (path, who) =>
 		fetch(new URL(path, url), {
 			redirect: "manual",
@@ -517,7 +526,11 @@ test("an account is only deleted by its owner, on purpose", async (t) => {
 	await refused(foreign, 403);
 	// Versions stay as immutable as before.
 	await assert.rejects(s.run("DELETE FROM tp_versions"), /immutable/);
-	for (const taken of ["former MEMBER", "Former\u00a0 mem\u200bber"])
+	for (const taken of [
+		"former MEMBER",
+		"Former\u00a0 mem\u200bber",
+		"Former member\ufe0f",
+	])
 		assert.equal(
 			(await post(s.mf, { action: "profile", name: taken }, s.cookies.editor)).status,
 			400,
