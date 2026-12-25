@@ -1062,8 +1062,10 @@ async function targets() {
 async function access() {
 	const guest = await open("guest", "/public");
 	const member = await open("member", paths.feed);
+	const author = await open("member", paths.feed);
 	await mark(guest.page);
 	await mark(member.page);
+	await mark(author.page);
 	// A guest document must not show a member page under the guest policy.
 	await guest.context.addCookies([
 		{
@@ -1085,11 +1087,18 @@ async function access() {
 	assert.equal(await guest.page.evaluate(() => !!window.trace), false);
 	await guest.context.clearCookies();
 
+	// Signed out, a public post still opens, as the page that guests get.
 	await member.context.clearCookies();
 	await title(member.page, "member", posts.harbour).click();
-	await member.page.waitForURL(/\/account\?back=/);
-	assert.equal(await member.page.locator("[data-reader]").count(), 0);
+	await member.page.waitForURL(/\/public\/articles\//);
+	await member.page.locator("[data-reader=guest]").waitFor();
+	assert.equal(await member.page.evaluate(() => !!window.trace), false);
 	await member.context.close();
+	await author.context.clearCookies();
+	await author.page.locator('a[href="/?view=starred"]').first().click();
+	await author.page.waitForURL(/\/account\?back=/);
+	assert.equal(await author.page.locator("[data-reader]").count(), 0);
+	await author.context.close();
 
 	await guest.page.goto(origin + "/public");
 	await guest.page.waitForLoadState("networkidle");
