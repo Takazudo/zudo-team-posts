@@ -392,7 +392,7 @@ test("notification history lists, marks and follows only authorized items", asyn
 		mina = lifecycle(cookies.mina),
 		ren = lifecycle(cookies.ren);
 	const { id: commentId } = await ren.comment(id, {
-		body: "## Friday\n[Map](https://example.org/harbour)",
+		body: "## Friday\n[Map](https://example.org/harbour)\n\n- **Fold** it\n- 3 * 4 ~~cm~~",
 		key: key(),
 	});
 	await articles(cookies.kit).share(id, ids.mina, true, 0);
@@ -423,7 +423,7 @@ test("notification history lists, marks and follows only authorized items", asyn
 		await get("/?view=notifications&panel=1", cookies.kit)
 	).text();
 	assert.match(panel, /Ren Ito<\/bdi><\/b> commented/);
-	assert.match(panel, /Friday Map/);
+	assert.match(panel, />Friday Map Fold it 3 \* 4 cm</);
 	assert.match(panel, /Move the fold east/);
 	assert.match(panel, /Unread 2/);
 	assert.doesNotMatch(panel, /<html/);

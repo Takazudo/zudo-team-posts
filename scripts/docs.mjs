@@ -16,7 +16,7 @@ const summaries = {
 	cloudflare: "Create, deploy and check an isolated Cloudflare installation.",
 	"article-contract":
 		"Article syntax, storage, media and the migration sequence.",
-	history: "Working drafts, checkpoints, publication and restore.",
+	history: "Unsaved text, saved versions, publication and restore.",
 };
 const intro = `<h1>zudo-team-posts</h1>
 <p class="lead">A team blog where people and AI write together.</p>

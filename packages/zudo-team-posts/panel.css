@@ -1248,6 +1248,7 @@ html[data-theme-pack]
 	border: 0;
 }
 .tp [data-collections] .box a {
+	flex-wrap: nowrap;
 	font-size: 16px;
 	font-weight: 600;
 	margin-bottom: 6px;
@@ -1924,6 +1925,7 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 	padding: 0 12px 8px;
 }
 .tp[data-reader] nav .push {
+	white-space: nowrap;
 	font-size: 12px;
 	color: var(--sub);
 }
@@ -5383,6 +5385,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	height: 20px;
 	padding: 0 4px;
 	line-height: 1;
+	white-space: nowrap;
 	font-size: 12px;
 	font-weight: 670;
 	letter-spacing: -0.025em;
