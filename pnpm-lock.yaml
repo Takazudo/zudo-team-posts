@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@codemirror/view@^6.44.3': 6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328
+  '@codemirror/view@^6.44.5': c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071
 
 importers:
 
@@ -210,11 +210,11 @@ importers:
         specifier: 6.7.6
         version: 6.7.6
       '@codemirror/view':
-        specifier: 6.44.3
-        version: 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+        specifier: 6.44.5
+        version: 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@replit/codemirror-vim':
         specifier: 6.4.0
-        version: 6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328))
+        version: 6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071))
       '@takazudo/mdx-formatter':
         specifier: 1.3.4
         version: 1.3.4
@@ -241,10 +241,10 @@ importers:
         version: 19.2.0(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb-md-wasm@10.1.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@types/node@26.6.12)(diff@9.0.0)(zod@4.6.6)
       '@takazudo/zudo-editor':
         specifier: 0.1.5
-        version: 0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)))
+        version: 0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)))
       '@takazudo/zudo-sg':
         specifier: 0.16.5
-        version: 0.16.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)))(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@takazudo/zudo-doc@19.2.0(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb-md-wasm@10.1.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@types/node@26.6.12)(diff@9.0.0)(zod@4.6.6))
+        version: 0.16.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)))(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@takazudo/zudo-doc@19.2.0(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb-md-wasm@10.1.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@types/node@26.6.12)(diff@9.0.0)(zod@4.6.6))
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -648,8 +648,8 @@ packages:
   '@codemirror/streamparser@6.0.0':
     resolution: {integrity: sha512-JTFPF6xrfjt0mnfGPgzcLiMwYmvIyNaoizp8BYzv8FE8KrT6GBGDZ190rtt+O7Wke3gG/MFHyiY9YGNeimof4w==}
 
-  '@codemirror/view@6.44.3':
-    resolution: {integrity: sha512-mPhbIjcKO7ZM87ewSWnpQzatJgteDP9MQ8SFUtn0rluXiCPPot18Cu1PNlcrg+Ckt0+1uO2L0/2HqTC0eboi+g==}
+  '@codemirror/view@6.44.5':
+    resolution: {integrity: sha512-mFVeR1A4126S6l/N6kaCLENrbXu3JhLRC1ClR62l1vG8YtS8ACL5YM3WGvIM7SBezmFcrNvBVB+rnThHNM5iJQ==}
 
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
@@ -2574,14 +2574,14 @@ snapshots:
     dependencies:
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@lezer/common': 1.5.7
 
   '@codemirror/commands@6.11.2':
     dependencies:
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@lezer/common': 1.5.7
 
   '@codemirror/lang-css@6.3.1':
@@ -2599,7 +2599,7 @@ snapshots:
       '@codemirror/lang-javascript': 6.2.5
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@lezer/common': 1.5.7
       '@lezer/css': 1.3.9
       '@lezer/html': 1.3.14
@@ -2610,7 +2610,7 @@ snapshots:
       '@codemirror/language': 6.13.1
       '@codemirror/lint': 6.9.8
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@lezer/common': 1.5.7
       '@lezer/javascript': 1.5.8
 
@@ -2620,7 +2620,7 @@ snapshots:
       '@codemirror/lang-html': 6.4.12
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@lezer/common': 1.5.7
       '@lezer/markdown': 1.8.3
 
@@ -2628,7 +2628,7 @@ snapshots:
     dependencies:
       '@codemirror/state': 6.7.6
       '@codemirror/streamparser': 6.0.0
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
       '@lezer/lr': 1.4.14
@@ -2637,13 +2637,13 @@ snapshots:
   '@codemirror/lint@6.9.8':
     dependencies:
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       crelt: 1.0.7
 
   '@codemirror/search@6.7.3':
     dependencies:
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       crelt: 1.0.7
 
   '@codemirror/state@6.7.6':
@@ -2652,7 +2652,7 @@ snapshots:
 
   '@codemirror/streamparser@6.0.0': {}
 
-  '@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)':
+  '@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)':
     dependencies:
       '@codemirror/state': 6.7.6
       crelt: 1.0.7
@@ -3035,13 +3035,13 @@ snapshots:
 
   '@replit/codemirror-vim-core@0.1.0': {}
 
-  '@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328))':
+  '@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071))':
     dependencies:
       '@codemirror/commands': 6.11.2
       '@codemirror/language': 6.13.1
       '@codemirror/search': 6.7.3
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@replit/codemirror-vim-core': 0.1.0
 
   '@rolldown/binding-android-arm-eabi@1.4.0':
@@ -3227,7 +3227,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@takazudo/zudo-editor@0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)))':
+  '@takazudo/zudo-editor@0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)))':
     dependencies:
       '@codemirror/commands': 6.11.2
       '@codemirror/lang-css': 6.3.1
@@ -3235,26 +3235,26 @@ snapshots:
       '@codemirror/lang-markdown': 6.5.3
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@lezer/highlight': 1.2.5
     optionalDependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/search': 6.7.3
-      '@replit/codemirror-vim': 6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328))
+      '@replit/codemirror-vim': 6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071))
 
   '@takazudo/zudo-icons@0.1.1': {}
 
-  '@takazudo/zudo-sg@0.16.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)))(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@takazudo/zudo-doc@19.2.0(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb-md-wasm@10.1.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@types/node@26.6.12)(diff@9.0.0)(zod@4.6.6))':
+  '@takazudo/zudo-sg@0.16.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)))(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@takazudo/zudo-doc@19.2.0(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb-md-wasm@10.1.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@types/node@26.6.12)(diff@9.0.0)(zod@4.6.6))':
     dependencies:
       '@codemirror/commands': 6.11.2
       '@codemirror/lang-markdown': 6.5.3
       '@codemirror/language': 6.13.1
       '@codemirror/state': 6.7.6
-      '@codemirror/view': 6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)
+      '@codemirror/view': 6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)
       '@takazudo/zdtp': 0.11.5(@takazudo/zfb@10.1.0)
       '@takazudo/zfb': 10.1.0
       '@takazudo/zudo-doc': 19.2.0(@takazudo/zdtp@0.11.5(@takazudo/zfb@10.1.0))(@takazudo/zfb-md-wasm@10.1.0(supports-color@10.2.2))(@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0))(@takazudo/zfb@10.1.0)(@types/node@26.6.12)(diff@9.0.0)(zod@4.6.6)
-      '@takazudo/zudo-editor': 0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3(patch_hash=6667bdb36d7cfc2505a0ad6de2fecc9c90cb13d753d81d354ca830e819cd1328)))
+      '@takazudo/zudo-editor': 0.1.5(@codemirror/autocomplete@6.20.4)(@codemirror/commands@6.11.2)(@codemirror/lang-markdown@6.5.3)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071))(@replit/codemirror-vim@6.4.0(@codemirror/commands@6.11.2)(@codemirror/language@6.13.1)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/view@6.44.5(patch_hash=c8a4d667d72590527ce8fcedc264fa709684def262f156ae6af07cfc4e755071)))
       postcss: 8.5.35
     transitivePeerDependencies:
       - '@codemirror/autocomplete'
