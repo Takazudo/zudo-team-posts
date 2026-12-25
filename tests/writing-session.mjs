@@ -387,74 +387,98 @@ try {
 	const versions = async () =>
 		(
 			await f.db
-				.prepare("SELECT version, body FROM tp_versions WHERE post=? ORDER BY version")
+				.prepare("SELECT body FROM tp_versions WHERE post=? ORDER BY version")
 				.bind(f.id)
 				.all()
-		).results;
-	const saveButton = page.locator("#save");
+		).results.map((v) => v.body);
 	const { length: earlier } = await versions();
-	let words = "Short enough.";
+	const saved = (count) =>
+		message.filter({ hasText: "Saved as version " + (earlier + count) }).waitFor();
+	const saveButton = page.locator("#save");
+	const saveKey = () => page.keyboard.press("ControlOrMeta+s");
 	const add = async (more) => {
-		words += more;
 		await body.click();
 		await page.keyboard.press("ControlOrMeta+End");
 		await page.keyboard.insertText(more);
 	};
-	const during = async (action, start, more) => {
-		let release;
-		const held = new Promise((resolve) => (release = resolve));
+	const during = async (action, start, meanwhile, answer = (route) => route.continue()) => {
+		const held = Promise.withResolvers();
 		await page.route(
 			`**/?view=write&action=${action}**`,
 			async (route) => {
-				await held;
-				await route.continue();
+				await held.promise;
+				await answer(route);
 			},
 			{ times: 1 },
 		);
 		const sent = page.waitForRequest((r) => r.url().includes("action=" + action));
 		await start();
 		await sent;
-		await add(more);
-		await page.keyboard.press("ControlOrMeta+s");
-		assert.equal(await saveButton.getAttribute("aria-busy"), "true");
-		release();
+		await meanwhile();
+		held.resolve();
 	};
+	const refuse = (route) =>
+		route.fulfill({ status: 400, json: { code: "invalid", message: "Not now." } });
+	const update = () => page.click("#publish");
 	await add(" One.");
-	await during("checkpoint", () => page.click("#save"), " Two.");
-	await message.filter({ hasText: "Saved as version " + (earlier + 2) }).waitFor();
-	await during("publish", () => page.click("#publish"), " Three.");
-	await message.filter({ hasText: "Saved as version " + (earlier + 3) }).waitFor();
-	assert.equal(await saveButton.getAttribute("aria-busy"), "false");
-	assert.deepEqual(
-		(await versions()).slice(earlier).map((v) => v.body),
-		["Short enough. One.", "Short enough. One. Two.", words],
+	await during("checkpoint", saveKey, async () => {
+		await add(" Two.");
+		await saveKey();
+		assert.equal(await saveButton.getAttribute("aria-busy"), "true");
+	});
+	await saved(2);
+	await during("publish", update, async () => {
+		await add(" Three.");
+		await saveKey();
+	});
+	await saved(3);
+	await during(
+		"publish",
+		update,
+		async () => {
+			await add(" Four.");
+			await saveKey();
+		},
+		refuse,
 	);
+	await message.filter({ hasText: /Couldn’t update\. .+ until you update/ }).waitFor();
+	await saved(4);
+	assert.deepEqual((await versions()).slice(earlier), [
+		"Short enough. One.",
+		"Short enough. One. Two.",
+		"Short enough. One. Two. Three.",
+		"Short enough. One. Two. Three. Four.",
+	]);
+
+	// A double click on Save is one Save, also when somebody types on.
+	await add(" Five.");
+	await during(
+		"checkpoint",
+		() => saveButton.dblclick(),
+		() => add(" Six."),
+	);
+	await saved(5);
+	await page.waitForTimeout(500);
+	assert.equal(await saveButton.getAttribute("aria-busy"), "false");
+	assert.equal(await saveButton.getAttribute("aria-disabled"), "false");
+	assert.match((await versions()).at(-1), / Five\.$/);
+
+	// A text that is refused can be corrected and saved before the answer is there.
+	await write(":::note\nSix.");
+	await during("checkpoint", saveKey, async () => {
+		await write("Six.");
+		await saveKey();
+	});
+	await saved(6);
+	assert.equal((await versions()).at(-1), "Six.");
 
 	// "Try again" after a failed Update and more typing says what comes first.
-	await page.route(
-		"**/?view=write&action=publish**",
-		(route) => route.fulfill({ status: 400, json: { code: "invalid", message: "Not now." } }),
-		{ times: 1 },
-	);
-	await page.click("#publish");
+	await page.route("**/?view=write&action=publish**", refuse, { times: 1 });
+	await update();
 	await message.filter({ hasText: "Couldn’t update" }).waitFor();
-	await add(" Four.");
+	await add(" Seven.");
 	await message.getByRole("button", { name: "Try again" }).click();
 	await notice(page).filter({ hasText: "Save first, then you can update." }).waitFor();
-
-	// A double click on Save makes one version, and one message when it is refused.
-	const requests = [];
-	const count = (r) => r.url().includes("action=checkpoint") && requests.push(r);
-	page.on("request", count);
-	await saveButton.dblclick();
-	await message.filter({ hasText: "Saved as version " + (earlier + 4) }).waitFor();
-	await write(":::note\nFive.");
-	await saveButton.dblclick();
-	await message.filter({ hasText: ":::note is not closed" }).waitFor();
-	await page.waitForTimeout(500);
-	assert.equal(requests.length, 2);
-	assert.equal(await saveButton.getAttribute("aria-busy"), "false");
-	page.off("request", count);
 	await context.close();
 
 	// The autosave panel stays inside the window on phones.

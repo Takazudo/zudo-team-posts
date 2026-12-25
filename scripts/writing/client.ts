@@ -97,10 +97,11 @@ function writer(root: HTMLElement, viewer: string) {
 	let composing = false,
 		mode = "",
 		busy = false,
-		saving = false,
 		updating = false,
 		uploading = 0,
 		vimOn: boolean | undefined;
+	/** The text of a Save that is on its way. */
+	let saving: Fields | null = null;
 	const inputs = { title, summary, topic };
 	/**
 	 * A title, summary or topic without blanks at its ends: phone keyboards add one after a word
@@ -698,15 +699,19 @@ function writer(root: HTMLElement, viewer: string) {
 		render();
 		void save(name, note);
 	}
-	/** After a Save or an Update. An error or a question is for the person to answer first. */
-	function finished(well: boolean) {
-		busy = saving = updating = false;
-		if (!well) later = null;
+	/** After a Save or an Update, whichever way it went. */
+	function finished() {
+		busy = updating = false;
+		saving = null;
+		// The answer to a question goes on with the whole text.
+		if (autosave.halted === "conflict") later = null;
 		render();
 		void saveLater();
 	}
 	async function save(name = "", note = "") {
 		if (uploading || saving || updating) {
+			// The second press of a double click has nothing new to save.
+			if (!uploading && same(fields(), saving ?? state.headFields)) return;
 			// Pressing Save once more doesn't take the comment of the first one away.
 			const { name: given = "", note: said = "" } = later ?? {};
 			later = { name: name || given, note: said + note };
@@ -719,16 +724,17 @@ function writer(root: HTMLElement, viewer: string) {
 			title.focus();
 			return;
 		}
-		busy = saving = true;
+		busy = true;
+		saving = fields();
 		notify("");
 		render();
-		let well = false;
 		let unanswered = false;
 		try {
 			for (let tries = 0; ; tries++) {
 				if (["rejected", "stale"].includes(autosave.halted)) autosave.resume();
 				const { head } = state;
 				const kept = await autosave.capture();
+				if (kept) saving = kept.fields;
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
 				if (kept && state.base === state.head) {
 					try {
@@ -740,7 +746,6 @@ function writer(root: HTMLElement, viewer: string) {
 							key: keyFor("save", state.head, kept.revision, name),
 						});
 						saved(version, kept.fields, name, note);
-						well = true;
 						return;
 					} catch (error) {
 						if (!(error instanceof Failure) || error.code !== "stale" || tries > 3) throw error;
@@ -793,7 +798,7 @@ function writer(root: HTMLElement, viewer: string) {
 				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
 			});
 		} finally {
-			finished(well);
+			finished();
 		}
 	}
 	function saved(version: number, text: Fields, name: string, note: string) {
@@ -964,9 +969,10 @@ function writer(root: HTMLElement, viewer: string) {
 		busy = updating = true;
 		notify("");
 		render();
-		let well = false;
 		const heading = live ? "Couldn’t update" : "Couldn’t publish";
-		const failed = (text: string) =>
+		const failed = (text: string) => {
+			// The message of a Save that waits replaces this one, so it says it too.
+			if (later) later.note += heading + ". ";
 			toast.show(heading, {
 				tone: "danger",
 				stay: 0,
@@ -983,6 +989,7 @@ function writer(root: HTMLElement, viewer: string) {
 					},
 				],
 			});
+		};
 		try {
 			const { head } = state;
 			if (!(await autosave.capture())) {
@@ -993,7 +1000,6 @@ function writer(root: HTMLElement, viewer: string) {
 			await confirmed("publish", { head, key: keyFor("publish", head) });
 			last.sent = "";
 			state = { ...state, published: head, publishedFields: state.headFields };
-			well = true;
 			toast.show(live ? "Post updated" : "Post published", {
 				text: audience("now") + " version " + head + ".",
 				actions: [
@@ -1010,7 +1016,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (!dialog.open) failed("There is a newer version. Look at it first.");
 			} else failed(explain(error));
 		} finally {
-			finished(well);
+			finished();
 		}
 	}
 	function openWithdraw() {
@@ -1261,7 +1267,7 @@ function writer(root: HTMLElement, viewer: string) {
 		byId("view-published").hidden = !live;
 		byId("view-published-menu").hidden = !live;
 		byId("compare-menu").hidden = !behind;
-		const working = saving || !!later;
+		const working = !!(saving || later);
 		for (const button of saveButtons) {
 			button.setAttribute("aria-disabled", String(working || !dirty));
 			button.setAttribute("aria-busy", String(working));
@@ -1588,8 +1594,6 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	async function upload(file: File, range: Anchor, more = false) {
 		const signal = editor.signal;
-		// A Save that was pressed before the image came doesn't depend on it.
-		const earlier = later;
 		uploading++;
 		render();
 		try {
@@ -1615,14 +1619,14 @@ function writer(root: HTMLElement, viewer: string) {
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
 				].filter(Boolean);
-				if (!inserted) later = later && earlier;
+				if (!inserted) later = null;
 				// A Save clears the notice, so its own message says this.
 				else if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
 				else if (notes.length) notify(notes.join(" "));
 			}
 		} catch (error) {
-			later = later && earlier;
+			later = null;
 			if (!signal.aborted)
 				report(
 					error instanceof Failure && error.code === "invalid"
