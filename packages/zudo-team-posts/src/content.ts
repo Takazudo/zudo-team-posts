@@ -219,7 +219,10 @@ const lineOf = (state: StateBlock, line: number) =>
 	state.src
 		.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line])
 		.trimEnd();
-const fenceStart = /^(`{3,})[^`]*$|^(~{3,})/;
+/** Code can start on the line of a list mark, as in "1. ```sh". A "~~~" there is often a decoration. */
+const fenceStart = /^(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,})[^`]*$|^(~{3,})/;
+const endsFence = (text: string, mark: string) =>
+	text.startsWith(mark) && !text.replaceAll(mark[0], "");
 
 /** Finds the line that closes a block, skipping fenced code. */
 function closing(
@@ -234,7 +237,7 @@ function closing(
 		if (state.sCount[line] < state.blkIndent) return -1;
 		const text = lineOf(state, line);
 		if (fence) {
-			if (text.startsWith(fence) && !text.replaceAll(fence[0], "")) fence = "";
+			if (endsFence(text, fence)) fence = "";
 			continue;
 		}
 		const open = text.match(fenceStart);
@@ -378,7 +381,8 @@ function element(
 		return true;
 	}
 	let depth = 1;
-	const opens = new RegExp(`^<${name}(?:\\s[^>]*)?>$`);
+	// A title can hold a ">".
+	const opens = new RegExp(`^<${name}(?:\\s(?:[^>"']|"[^"]*"|'[^']*')*)?>$`);
 	const closes = new RegExp(`^</${name}\\s*>$`);
 	const close = closing(state, start + 1, end, (line) => {
 		if (closes.test(line)) depth--;
@@ -547,12 +551,18 @@ md.block.ruler.at(
 );
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
+/** The same in columns. A tab reaches to the next multiple of four. */
+function columnOf(line: string) {
+	let at = 0;
+	for (const space of line.slice(0, indentOf(line))) at += space === "\t" ? 4 - (at % 4) : 1;
+	return at;
+}
 
 /**
  * Finds the end of each fence and moves blocks whose content is written further
  * left than their first line, which Markdown would end early inside a list.
  */
-function closings(lines: string[]) {
+export function closings(lines: string[]) {
 	const close = new Map<number, number>();
 	const missing = { "`": Infinity, "~": Infinity };
 	const align = (from: number, to: number) => {
@@ -565,6 +575,25 @@ function closings(lines: string[]) {
 		if (least >= indent) return;
 		const pad = lines[from].slice(0, indent);
 		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
+		lines[to] = pad + lines[to].trim();
+	};
+	/** Moves code that starts after a list mark into the column after that mark. */
+	const follow = (mark: string, from: number, to: number) => {
+		const indent = columnOf(mark.replace(/\S/g, " ") + ".");
+		if (indent > 40) return;
+		const pad = " ".repeat(indent);
+		const code = lines.slice(from + 1, to).filter((line) => line.trim());
+		if (code.some((line) => columnOf(line) < indent)) {
+			// Only what all lines begin with goes away, so the code keeps its own spaces and tabs.
+			let shared = indentOf(code[0]);
+			for (const line of code) {
+				let same = 0;
+				while (same < shared && line[same] === code[0][same]) same++;
+				shared = same;
+			}
+			for (let i = from + 1; i < to; i++)
+				if (lines[i].trim()) lines[i] = pad + lines[i].slice(shared);
+		}
 		lines[to] = pad + lines[to].trim();
 	};
 	const ends = new Map<string, number[]>();
@@ -583,19 +612,14 @@ function closings(lines: string[]) {
 			const char = mark[0] as "`" | "~";
 			if (mark.length >= missing[char]) continue;
 			let end = i + 1;
-			while (
-				end < lines.length &&
-				!(
-					lines[end].trim().startsWith(mark) &&
-					!lines[end].trim().replaceAll(char, "")
-				)
-			)
-				end++;
+			while (end < lines.length && !endsFence(lines[end].trim(), mark)) end++;
 			if (end === lines.length) {
 				missing[char] = mark.length;
 				continue;
 			}
-			align(i, end);
+			const listed = lines[i].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)+/);
+			if (listed) follow(listed[0], i, end);
+			else align(i, end);
 			close.set(i, end);
 			i = end;
 			continue;
@@ -631,7 +655,7 @@ function normalize(source: string) {
 	for (const [index, line] of input.entries()) {
 		const text = line.trim();
 		if (fenced) {
-			const ends = text.startsWith(fenced) && !text.replaceAll(fenced[0], "");
+			const ends = endsFence(text, fenced);
 			if (ends) fenced = "";
 			if (inList) push(line, index);
 			else if (ends) push(text, index);

@@ -484,9 +484,10 @@ function service(
 		const { member } = await actor("personal");
 		return (
 			await sql(
-				"SELECT v.version,v.title,v.recorded,v.live,v.actor FROM tp_versions v JOIN tp_posts p ON p.id=v.post WHERE p.id=? AND " +
-					editor +
-					" ORDER BY v.version DESC",
+				// "live" alone only tells what was published while it was saved, as apps do.
+				`SELECT v.version,v.title,v.recorded,v.actor,v.live=1 OR v.version=p.published OR EXISTS(
+ SELECT 1 FROM tp_publications e WHERE e.post=p.id AND e.action='publish' AND e.version=v.version) live
+ FROM tp_versions v JOIN tp_posts p ON p.id=v.post WHERE p.id=? AND ${editor} ORDER BY v.version DESC`,
 				id,
 				member,
 				member,

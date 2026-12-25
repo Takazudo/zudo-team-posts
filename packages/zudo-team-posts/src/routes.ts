@@ -54,6 +54,7 @@ export const protocolPaths = [
 	"/api/v1/authoring_guide",
 	"/api/v1/search",
 	"/api/v1/articles/[id]",
+	"/api/v1/list_drafts",
 	"/api/v1/create_draft",
 	"/api/v1/update",
 	"/api/v1/publish",
