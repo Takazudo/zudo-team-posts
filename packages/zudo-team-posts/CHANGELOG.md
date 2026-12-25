@@ -1,10 +1,53 @@
 # Unreleased
 
-- Operators can make the database smaller: count and delete autosaves from before 0.19, and remove the text of old versions that Git has. Nothing happens by itself, and the texts can be brought back from Git. Setup has the commands.
-- History reads a removed text from Git, and says so when Git doesn't answer. In `/server`, `read()` of an old version and `snapshotOf()` then throw an `ArticleError` with the code `unread`.
+**Pictures load much faster, old text can leave the database, and many small defects are gone.**
+
+- The browser keeps pictures and only asks whether you may still see them. The image lists load small copies, pictures further down a post load when you come near them, and new photos take about a third less space.
+- "Back" on a post returns to the page you opened it from, at your place. A star, "Share with team" and "Delete" under Images keep your place too, and so does going back to a long feed.
+
+**Writing**
+
+- When two devices changed the same part of a post, the text of one of them can no longer be replaced without a question. That happened after a reload while the question was open, or after "Cancel" and a save.
+- The editor no longer freezes when you scroll away from the cursor in a long post and type, and the editor settings no longer freeze when somebody else changes the same post.
+- A co-editor can save again after somebody else saved first, and a refused text can be corrected and saved.
+- Text from Word and cells from Excel are pasted as text, not as a picture. Text and pictures added after a picture land below it, and Save waits for the upload.
+- A picture that only a draft uses is no longer offered for deletion.
+- A blank typed at the end of a topic no longer makes a second topic.
+- In Safari before 27 the preview stays where it is when you write above it.
+
+**Reading**
+
+- Search also finds posts when the words are typed in full-width letters or half-width kana.
+- Links to a comment and the keyboard focus are no longer hidden under the header. iPhones and iPads don't zoom in any more when you tap into a field.
+- Posts can be printed without the header, buttons and menus. With a high contrast theme you can see which page or filter is chosen.
+- A post with more than 500 comments shows the newest ones and leads to the older ones.
+- Star works on the team's top page. The number on the bell is readable from ten notifications on, and notifications show the words of a comment without Markdown marks.
+- An empty feed or collection says how to get a first post.
+
+**Accounts and connected apps**
+
+- After allowing an AI app, there are five minutes to return to it, and the page says so.
+- After a wrong password the email address stays in the form. A link from an invitation says so when somebody is signed in already.
+- A comment is never posted under the name of somebody who signed in later. Names need a visible character.
+
+**For operators**
+
+- The database can be made smaller: count and delete autosaves from before 0.19, and remove the text of old versions that Git has. Nothing happens by itself, and the texts can be brought back from Git. Setup has the commands.
+- History reads a removed text from Git, and says so when Git doesn't answer.
 - Setup explains how to back up and restore the database, the images and the Git repositories together.
+- The log says what keeps a site from being ready, which entry of `AGENT_CLIENTS` is wrong, and what Google answered when a sign-in fails.
+- Pictures in a page answer with `Cache-Control: private, no-cache` and an `ETag` instead of `no-store`. A proxy in front has to keep these headers and `Vary`.
 
 **Upgrade from 0.19:** apply migration 0019 (combined up/down SHA-256 `13eb78352ab1f8e329e6c2cdfa6ac228136d366d2a09253b7054e7e79c7715b3`), then deploy the app right after it. It drops the unused table `tp_git_intents`. To go back, bring removed texts back from Git first; the down migration refuses to run before that.
+
+A project made before 0.18.0 also needs the `local.mjs` and `cloudflare.config.ts` of a newly generated one. The old `local.mjs` refuses the bindings that saving needs.
+
+In `/server`:
+
+- `read()` of an old version and `snapshotOf()` throw an `ArticleError` with the code `unread` when Git has the text and doesn't answer.
+- `comments(id, part)` of `memberLifecycle` returns the newest 500 comments, and part 2 the 500 before them.
+- `get(id, "small")` of `memberMedia` returns the small copy of a picture.
+- A custom `account` view gets `email`, the address typed with a wrong password, to keep it in the form.
 
 # 0.19.0
 
