@@ -1369,6 +1369,22 @@ try {
 	await reads("Eight\n\nEnd and more words saved and on! Then more. Last");
 	await slow.reload();
 	await reads("Ten\n\nEnd and more words saved and on! Then more. Last");
+	// The same while the backup of the older version is on its way.
+	const versions = ["Ten", "Eleven", "Twelve"];
+	for (const [i, reload] of [false, true].entries()) {
+		await synced(slow);
+		await app(11 + i, versions[i + 1] + "\n\nEnd and more words saved and on! Then more.");
+		await held("version");
+		const backup = await held("sync", true);
+		await slow.goto(endpoint + "&id=" + distant + "&restore=1");
+		await message(slow, "Version 1 is in the editor");
+		await backup.asked;
+		await slow.locator("#messages").getByRole("button", { name: "Undo" }).click();
+		await reads(versions[i] + "\n\nEnd and more words saved and on! Then more. Last");
+		if (reload) await slow.reload();
+		else backup.release();
+		await reads(versions[i + 1] + "\n\nEnd and more words saved and on! Then more. Last");
+	}
 	assert.equal(await slow.locator("dialog[open]").count(), 0);
 	await slow.context().close();
 	console.log(

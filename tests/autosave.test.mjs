@@ -41,7 +41,7 @@ function harness(options = {}) {
 	const autosave = new Autosave(host, {
 		id: "post",
 		revision: options.revision ?? 3,
-		base: options.base,
+		base: options.base ?? 0,
 		fields: { ...fields },
 	});
 	return {
@@ -177,8 +177,8 @@ test("a rebase is sent even when the text is unchanged", async () => {
 	assert.equal(h.autosave.pending, true);
 	assert.equal(await h.autosave.flush(), true);
 	assert.deepEqual(h.sends()[0].slice(2), [5, "", 7]);
-	assert.equal(h.autosave.rebase, null);
-	assert.equal(h.autosave.basis, 7);
+	assert.equal(h.autosave.base, 7);
+	assert.equal(h.autosave.pending, false);
 });
 
 test("a newer version stays in the text when a draft comes that lacks it", () => {
@@ -194,6 +194,56 @@ test("a newer version stays in the text when a draft comes that lacks it", () =>
 	h.autosave.rebased(7);
 	h.autosave.adopt(draft(7, 9));
 	assert.equal(h.autosave.basis, 7, "an older text was put back");
+	h.autosave.saved(10);
+	assert.equal(h.autosave.basis, 7);
+	h.autosave.rebased(10);
+	h.autosave.saved(11);
+	assert.equal(h.autosave.basis, 11, "the text goes with the draft");
+	assert.equal(h.autosave.pending, false);
+});
+
+test("a text that was put back while a backup is on its way keeps its version", async () => {
+	let answer;
+	const h = harness({
+		base: 8,
+		stale: async (autosave) => {
+			autosave.rebased(10);
+			return true;
+		},
+	});
+	const late = (op) =>
+		new Promise((resolve) => {
+			answer = () => resolve({ ok: true, id: op.id, revision: op.revision + 1 });
+		});
+	h.responses.push(late, { ok: false, reason: "stale" });
+	h.edit("replaced");
+	h.autosave.rebased(10);
+	const sent = h.autosave.flush();
+	while (!answer) await settle();
+	assert.equal(h.autosave.apart, 10, "the server may not have it");
+	h.edit("put back");
+	h.autosave.rebased(8);
+	assert.equal(h.autosave.apart, 8);
+	h.autosave.adopt({ revision: 4, base: 10, fields: { ...h.autosave.acked, body: "replaced" } });
+	assert.equal(h.autosave.basis, 8, "the draft came before the answer");
+	answer();
+	assert.equal(await sent, true);
+	assert.deepEqual(
+		h.sends().map(([, , , body, base]) => [body, base]),
+		[["replaced", 10], ["put back", 8], ["put back", undefined]],
+	);
+	assert.equal(h.autosave.apart, null);
+});
+
+test("a backup that another device has saved already brings its version", async () => {
+	const h = harness({ base: 8 });
+	h.responses.push({ ok: false, reason: "network" });
+	h.edit("mine");
+	assert.equal(await h.autosave.flush(), false);
+	h.autosave.adopt({ revision: 4, base: 9, fields: { ...h.autosave.acked, body: "mine" } });
+	assert.equal(h.autosave.basis, 9);
+	assert.equal(h.autosave.pending, false);
+	h.autosave.dispose();
 });
 
 test("a backup that waits for a moment to merge doesn't say that it is on its way", async () => {

@@ -26,7 +26,7 @@ import {
 	position,
 } from "./editor-settings.js";
 import { isDark, watchDark } from "./scheme.js";
-import { Autosave, lostAccess, type SyncOp, type SyncRefusal, type SyncState } from "./sync.js";
+import { arrived, Autosave, lostAccess, type SyncRefusal, type SyncState } from "./sync.js";
 import { messages } from "./messages.js";
 import { menu, placeUnder } from "./popup.js";
 import { isNewDraft, newDraftId, recovery } from "./recovery.js";
@@ -317,7 +317,7 @@ function writer(root: HTMLElement, viewer: string) {
 				const ok = store.write({
 					post,
 					revision: autosave.revision,
-					base: autosave.rebase,
+					base: autosave.apart,
 					acked: autosave.acked,
 					current: fields(),
 					unsent: autosave.unsent,
@@ -517,10 +517,6 @@ function writer(root: HTMLElement, viewer: string) {
 	async function quiet() {
 		while (occupied()) await pause(50);
 	}
-
-	/** The draft on the server is a backup whose answer is late or got lost. */
-	const arrived = (unsent: SyncOp | null | undefined, draft: State) =>
-		!!unsent && draft.revision === unsent.revision + 1 && same(unsent.fields, draft.fields);
 
 	/**
 	 * Load the server draft and fold it into the editor. Non-overlapping edits merge;
@@ -755,6 +751,9 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	const compare = () => void leaveFor("/?view=history&mode=changes&id=" + encodeURIComponent(state.id));
 	async function leaveFor(href: string) {
+		// A tap can leave the cursor in the text, where a word that is still open would hold up the backup.
+		const active = document.activeElement as HTMLElement;
+		if (byId("mount").contains(active)) active.blur();
 		await autosave.capture();
 		go(href);
 	}
@@ -883,7 +882,7 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	function saved(version: number, text: Fields, name: string, note: string) {
 		state = { ...state, head: version, base: version, headFields: text };
-		autosave.base = version;
+		autosave.saved(version);
 		toast.show("Saved as version " + version, {
 			text:
 				note +

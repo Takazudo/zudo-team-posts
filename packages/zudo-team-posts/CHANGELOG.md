@@ -3,6 +3,7 @@
 - On Android phones, a backup waits for the end of the word that you are typing when another device has saved, and then goes on. It stopped with "This text keeps changing in another tab".
 - On a slow connection, the editor no longer asks "Both texts changed the same part" about your own words. That happened when you typed or saved before the newer version of somebody else had arrived.
 - When the connection breaks while a newer text comes in, the backup is tried again. It waited until you typed on. And after a lost connection, "Save" no longer says "Couldn't save" the first time when another device has changed the text meanwhile.
+- "Undo" after you restored an older version always keeps what a co-editor has saved meanwhile. The next Save could remove it when the page was reloaded, or a backup was on its way, at that moment.
 
 # 0.21.0
 

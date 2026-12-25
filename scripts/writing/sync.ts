@@ -50,6 +50,11 @@ const same = (a: Fields, b: Fields) =>
 	a.topic === b.topic &&
 	a.body === b.body;
 const empty = (f: Fields) => !f.title && !f.summary && !f.topic && !f.body;
+/** Whether a draft of the server is this backup, whose answer is late or got lost. */
+export const arrived = (
+	op: SyncOp | null | undefined,
+	draft: { revision: number; fields: Fields },
+) => !!op && draft.revision === op.revision + 1 && same(op.fields, draft.fields);
 
 /**
  * Working-draft autosave: a local recovery copy after a short pause, a server
@@ -60,11 +65,11 @@ export class Autosave {
 	id: string;
 	revision: number;
 	acked: Fields;
-	/** The version that the text is based on, if the draft on the server has another one. */
-	rebase: number | null = null;
 	/** The post was deleted, so nothing of it is sent or kept any more. */
 	ended = false;
-	/** The version that the draft on the server is based on. The first write to a post names it. */
+	/** The version that the text is based on. */
+	basis: number;
+	/** The version that the draft on the server is based on. */
 	base: number;
 	#started = 0;
 	#acked = 0;
@@ -101,11 +106,7 @@ export class Autosave {
 		this.id = start.id;
 		this.revision = start.revision;
 		this.acked = start.fields;
-		this.base = start.base;
-	}
-	/** The version that the text is based on. */
-	get basis() {
-		return this.rebase ?? this.base;
+		this.basis = this.base = start.base;
 	}
 	get status() {
 		return this.#current;
@@ -134,7 +135,7 @@ export class Autosave {
 		return (
 			!this.ended &&
 			(!!this.#retry ||
-				this.rebase !== null ||
+				this.basis !== this.base ||
 				!same(this.host.read(), this.acked))
 		);
 	}
@@ -281,19 +282,36 @@ export class Autosave {
 	knows(remote: { revision: number; base: number }) {
 		return remote.revision === this.revision && (!!remote.revision || remote.base === this.base);
 	}
-	/** The text has this draft of the server now, and its version unless it had a newer one. */
+	/**
+	 * The text has this draft of the server now, and with it the version of the draft. A newer
+	 * version stays, and so does the older one of a text that was put back.
+	 */
 	adopt(draft: { revision: number; fields: Fields; base: number }) {
+		if (arrived(this.#retry, draft)) this.base = this.#retry?.base ?? this.base;
+		if (this.basis >= this.base) this.basis = Math.max(this.basis, draft.base);
 		this.revision = draft.revision;
 		this.acked = draft.fields;
-		if (draft.base !== this.base && draft.base >= this.basis) this.rebase = null;
 		this.base = draft.base;
 		this.#retry = null;
 		this.#report();
 	}
 	/** The text is based on this version now. The next backup says so. */
 	rebased(version: number) {
-		this.rebase = version === this.base ? null : version;
+		this.basis = version;
 		this.#report();
+	}
+	/** The draft was saved as this version. */
+	saved(version: number) {
+		if (this.basis === this.base) this.basis = version;
+		this.base = version;
+	}
+	/**
+	 * The version of the text for the copy on the device. Without one the text goes with the
+	 * draft, which a Save can move on after the copy was written.
+	 */
+	get apart() {
+		const { basis, base } = this;
+		return basis === base && basis === (this.#retry?.base ?? base) ? null : basis;
 	}
 	/**
 	 * Send pending edits now. Resolves once the server acknowledged the edits
@@ -323,14 +341,15 @@ export class Autosave {
 			this.#report();
 			return true;
 		}
-		const base = this.rebase ?? (this.id && !this.revision ? this.base : null);
+		// The first write to a post names the version, too.
+		const named = this.basis !== this.base || (this.id && !this.revision);
 		const order = this.#retry ? 0 : ++this.#started;
 		const op: SyncOp = this.#retry ?? {
 			id: this.id,
 			revision: this.revision,
 			fields,
 			key: this.host.key(),
-			...(base === null ? {} : { base }),
+			...(named ? { base: this.basis } : {}),
 		};
 		this.#retry = op;
 		let retry = false;
@@ -345,10 +364,7 @@ export class Autosave {
 				this.revision = result.revision;
 				this.acked = op.fields;
 				if (order) this.#acked = order;
-				if (op.base !== undefined) {
-					this.base = op.base;
-					if (this.rebase === op.base) this.rebase = null;
-				}
+				if (op.base !== undefined) this.base = op.base;
 				retry = this.pending;
 				this.#firstChange = retry ? this.now() : 0;
 				return;
@@ -405,7 +421,8 @@ export class Autosave {
 	 */
 	async capture(): Promise<{ revision: number; fields: Fields } | null> {
 		const before = this.#started;
-		if (!(await this.flush()) && (this.#acked <= before || this.rebase !== null)) return null;
+		if (!(await this.flush()) && (this.#acked <= before || this.basis !== this.base))
+			return null;
 		// The revision went with the post.
 		if (this.#halted === "denied") return null;
 		return { revision: this.revision, fields: this.acked };
