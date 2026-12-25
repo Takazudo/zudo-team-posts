@@ -1513,28 +1513,47 @@ try {
 	await slow.reload();
 	await reads("All shared here and there");
 	await synced(slow);
-	const twoTabs = (body) => ({ title: "Two tabs, one text", summary: "", topic: "", body });
-	await slow.evaluate(
-		(copy) => {
-			const member = document.querySelector("[data-reader]").dataset.reader;
-			const names = ["team-posts:recovery", encodeURIComponent(location.origin), member];
-			const key = [...names, copy.post, "article", copy.tab].join(":");
-			localStorage.setItem(key, JSON.stringify(copy));
-		},
-		{
-			tab: "another",
-			post: idOf(slow),
-			revision: (await draftRow(idOf(slow))).revision,
-			base: 1,
-			drafted: 2,
-			acked: twoTabs("All shared here and there"),
-			current: twoTabs("Shared here and there, too"),
-			at: Date.now(),
-		},
-	);
-	await slow.reload();
-	await slow.getByRole("button", { name: "Recover draft" }).click();
+	const named = (body) => ({ title: "Two tabs, one text", summary: "", topic: "", body });
+	const recoverOlder = async (acked, current) => {
+		const { revision } = await draftRow(idOf(slow));
+		await slow.evaluate(
+			(copy) => {
+				const member = document.querySelector("[data-reader]").dataset.reader;
+				const names = ["team-posts:recovery", encodeURIComponent(location.origin), member];
+				const key = [...names, copy.post, "article", copy.tab].join(":");
+				localStorage.setItem(key, JSON.stringify(copy));
+			},
+			{
+				tab: "another",
+				post: idOf(slow),
+				revision,
+				base: 1,
+				drafted: 2,
+				acked: named(acked),
+				current: named(current),
+				at: Date.now(),
+			},
+		);
+		await slow.reload();
+		await slow.getByRole("button", { name: "Recover draft" }).click();
+	};
+	await recoverOlder("All shared here and there", "Shared here and there, too");
 	await reads("All shared here and there, too");
+	await synced(slow);
+	await left(0);
+	// "Keep mine" takes nothing of it, so the newer version is no question again.
+	await slow.locator("#mount .cm-content").click();
+	await slow.keyboard.press(selectAll);
+	await slow.keyboard.insertText("Everything shared here and there");
+	await synced(slow);
+	await recoverOlder("All shared here and there, too", "Shared here and there, too");
+	await slow.getByLabel("Resolve body").selectOption("mine");
+	await slow.getByRole("button", { name: "Use this text" }).click();
+	await notice(slow, "Recovered.");
+	await left(0);
+	await slow.waitForTimeout(300);
+	assert.equal(await slow.locator("dialog[open]").count(), 0);
+	await reads("Everything shared here and there");
 	await slow.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",

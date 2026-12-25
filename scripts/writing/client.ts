@@ -591,21 +591,24 @@ function writer(root: HTMLElement, viewer: string) {
 		merged: Fields,
 		conflicts: (keyof Fields)[],
 		rebaseTo: number | null = null,
-		recovered = false,
+		recovered?: () => void,
 	) {
-		autosave.halt("conflict");
-		const [why, theirs, use, done] = recovered
+		// What another tab left on this device doesn't stop the backups of this one.
+		if (!recovered) autosave.halt("conflict");
+		const [why, theirs, use, done, changedMeanwhile] = recovered
 			? [
 					"The text from this device doesn’t fit the one in the editor.",
 					"From this device",
 					"Use the one from this device",
 					"Recovered.",
+					"The text changed meanwhile. Load the page again to compare.",
 				]
 			: [
 					"There is a newer version than the one you started from.",
 					"Newer version",
 					"Use the newer one",
 					"Combined with the newer version.",
+					"The text changed meanwhile. Save again to compare.",
 				];
 		show(
 			conflicts.length ? "Both texts changed the same part" : "Review newer version",
@@ -666,11 +669,12 @@ function writer(root: HTMLElement, viewer: string) {
 				const next = afterReview;
 				dialog.close();
 				if (!same(local, fields()) || !apply(merged)) {
-					notify("The text changed meanwhile. Save again to compare.");
+					notify(changedMeanwhile);
 					autosave.resume();
 					return;
 				}
-				if (rebaseTo === null) autosave.adopt(remote);
+				if (recovered) recovered();
+				else if (rebaseTo === null) autosave.adopt(remote);
 				else autosave.rebased(rebaseTo);
 				autosave.resume();
 				notify(done);
@@ -1889,23 +1893,20 @@ function writer(root: HTMLElement, viewer: string) {
 		const known = arrived(copy.unsent, state) ? state.fields : copy.acked;
 		const local = fields();
 		const { merged, conflicts } = reconcile(known, local, copy.current);
-		// After "Undo" of a newer version, that text builds on an older one than its draft.
-		const put = copy.base !== null && copy.base < (copy.drafted ?? Infinity) ? copy.base : Infinity;
-		const basis = Math.min(autosave.basis, put);
-		if (!conflicts.length && apply(merged)) {
+		const taken = () => {
 			store.removeKey(copy.key);
-			autosave.rebased(basis);
-			changed();
-			catchUp();
-			return notify("Recovered.");
-		}
-		review(known, local, { ...state, fields: copy.current }, merged, conflicts, basis, true);
-		const answered = () => {
-			// "Cancel" leaves the copy for the next time, and the text in the editor goes on.
-			if (autosave.halted === "conflict") autosave.resume();
-			else if (same(fields(), merged)) store.removeKey(copy.key);
+			// After "Undo" of a newer version, that text builds on an older one than its draft.
+			if (copy.base !== null && copy.base < (copy.drafted ?? Infinity) && !same(merged, local))
+				autosave.rebased(Math.min(autosave.basis, copy.base));
 		};
-		dialog.addEventListener("close", answered, { once: true });
+		if (conflicts.length || !apply(merged)) {
+			const other = { ...state, fields: copy.current };
+			return review(known, local, other, merged, conflicts, null, taken);
+		}
+		taken();
+		changed();
+		catchUp();
+		notify("Recovered.");
 	}
 	function recover() {
 		const copies = store

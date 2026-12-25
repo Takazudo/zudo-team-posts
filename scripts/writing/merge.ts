@@ -25,9 +25,17 @@ export function edits(base: string, next: string) {
 	return changes;
 }
 const plain = String.raw`[^\s\p{P}\p{S}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]+`;
-/** Words and numbers with what joins them, such as 10:30 or example.com/a. Japanese has no spaces, so its scripts separate. */
+/**
+ * Words with what joins them, such as 10:30, 12月25日 or example.com/a. Japanese has no spaces,
+ * so its scripts separate.
+ */
 const words = new RegExp(
-	String.raw`\p{sc=Han}+|[\p{sc=Hiragana}ー]+|[\p{sc=Katakana}ー]+|${plain}(?:[-_.,:/@+–〜～'’&=?%#~]+${plain})*`,
+	[
+		String.raw`https?://[!-~]+`,
+		String.raw`\p{Nd}+(?:[年月日時分秒]\p{Nd}+)+[年月日時分秒]?`,
+		String.raw`\p{sc=Han}+|[\p{sc=Hiragana}ー]+|[\p{sc=Katakana}ー]+`,
+		String.raw`${plain}(?:[-_.,:/@+–〜～'’&=?%#~]+${plain})*`,
+	].join("|"),
 	"gu",
 );
 /** False when both changed one word. 100, changed to 105 and to 200, would become 205, which nobody wrote. */
@@ -42,6 +50,8 @@ function apart(base: string, local: string, remote: string, merged: string) {
 	count(remote, -1);
 	return [...counts.values()].every((left) => !left);
 }
+const splice = (text: string, changes: Edit[]) =>
+	changes.reduceRight((t, { from, to, insert }) => t.slice(0, from) + insert + t.slice(to), text);
 // Both diffs use the original LF document. Map only strictly separated splices.
 export function mergeBody(base: string, local: string, remote: string) {
 	if (local === remote || base === remote) return local;
@@ -49,6 +59,11 @@ export function mergeBody(base: string, local: string, remote: string) {
 	const mine = edits(base, local),
 		theirs = edits(base, remote);
 	if (!mine || !theirs) return null;
+	// What both changed in the same way is no question, and it counts once.
+	const agreed = theirs.filter((change) =>
+		mine.some((m) => m.from === change.from && m.to === change.to && m.insert === change.insert),
+	);
+	if (agreed.length) return mergeBody(splice(base, agreed), local, remote);
 	let result = local;
 	for (const change of theirs.reverse()) {
 		let delta = 0;
