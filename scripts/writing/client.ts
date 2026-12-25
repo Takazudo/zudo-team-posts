@@ -591,8 +591,22 @@ function writer(root: HTMLElement, viewer: string) {
 		merged: Fields,
 		conflicts: (keyof Fields)[],
 		rebaseTo: number | null = null,
+		recovered = false,
 	) {
 		autosave.halt("conflict");
+		const [why, theirs, use, done] = recovered
+			? [
+					"The text from this device doesn’t fit the one in the editor.",
+					"From this device",
+					"Use the one from this device",
+					"Recovered.",
+				]
+			: [
+					"There is a newer version than the one you started from.",
+					"Newer version",
+					"Use the newer one",
+					"Combined with the newer version.",
+				];
 		show(
 			conflicts.length ? "Both texts changed the same part" : "Review newer version",
 		);
@@ -605,7 +619,7 @@ function writer(root: HTMLElement, viewer: string) {
 		answers.append(
 			element(
 				"p",
-				"There is a newer version than the one you started from. Choose which text to keep. Your other changes stay as they are.",
+				why + " Choose which text to keep. Your other changes stay as they are.",
 			),
 		);
 		const selected = new Set<string>();
@@ -615,7 +629,7 @@ function writer(root: HTMLElement, viewer: string) {
 			answers.append(element("h3", key));
 			for (const [name, value] of [
 				["Before", known[key]],
-				["Newer version", remote.fields[key]],
+				[theirs, remote.fields[key]],
 				["Yours", local[key]],
 			])
 				answers.append(element("strong", name), element("pre", value));
@@ -625,7 +639,7 @@ function writer(root: HTMLElement, viewer: string) {
 				for (const [value, label] of [
 					["", "Choose a text"],
 					["mine", "Keep mine"],
-					["remote", "Use the newer one"],
+					["remote", use],
 				])
 					select.add(new Option(label, value));
 				select.onchange = () => {
@@ -659,7 +673,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (rebaseTo === null) autosave.adopt(remote);
 				else autosave.rebased(rebaseTo);
 				autosave.resume();
-				notify("Combined with the newer version.");
+				notify(done);
 				if (next) void save(next.name, next.note);
 				else catchUp();
 			},
@@ -1012,6 +1026,10 @@ function writer(root: HTMLElement, viewer: string) {
 	async function drop(action: "discard" | "delete") {
 		autosave.dispose();
 		try {
+			// The first backup makes the post, also when its answer is late or got lost.
+			const unknown = () => !state.id && autosave.unsent && !autosave.away;
+			if (unknown()) await autosave.flush();
+			if (unknown()) throw new Error("no answer");
 			if (state.id) await request(action, {});
 		} catch (error) {
 			// Only its owner can open a draft that was never saved, so it is gone already.
@@ -1866,6 +1884,29 @@ function writer(root: HTMLElement, viewer: string) {
 		catchUp();
 		return true;
 	}
+	/** Adds what another tab left on this device to the text in the editor. */
+	function combine(copy: ReturnType<typeof store.list>[number]) {
+		const known = arrived(copy.unsent, state) ? state.fields : copy.acked;
+		const local = fields();
+		const { merged, conflicts } = reconcile(known, local, copy.current);
+		// After "Undo" of a newer version, that text builds on an older one than its draft.
+		const put = copy.base !== null && copy.base < (copy.drafted ?? Infinity) ? copy.base : Infinity;
+		const basis = Math.min(autosave.basis, put);
+		if (!conflicts.length && apply(merged)) {
+			store.removeKey(copy.key);
+			autosave.rebased(basis);
+			changed();
+			catchUp();
+			return notify("Recovered.");
+		}
+		review(known, local, { ...state, fields: copy.current }, merged, conflicts, basis, true);
+		const answered = () => {
+			// "Cancel" leaves the copy for the next time, and the text in the editor goes on.
+			if (autosave.halted === "conflict") autosave.resume();
+			else if (same(fields(), merged)) store.removeKey(copy.key);
+		};
+		dialog.addEventListener("close", answered, { once: true });
+	}
 	function recover() {
 		const copies = store
 			.list(post)
@@ -1903,13 +1944,14 @@ function writer(root: HTMLElement, viewer: string) {
 			);
 			answers.append(item);
 			const recoverButton = choice("Recover draft", () => {
-				dialog.close();
 				if (isNewDraft(copy.post) && copy.post !== post) {
+					dialog.close();
 					location.assign("/?view=write&draft=" + copy.post);
 					return;
 				}
-				store.removeKey(copy.key);
-				if (restoreCopy(copy)) notify("Recovered.");
+				// Afterwards, because it may ask a question of its own.
+				dialog.addEventListener("close", () => combine(copy), { once: true });
+				dialog.close();
 			});
 			recoverButton.className = "primary";
 			choice("Discard", () => {

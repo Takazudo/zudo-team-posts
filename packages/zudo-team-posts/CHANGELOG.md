@@ -9,6 +9,9 @@
 - After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed.
 - A sign-in page that stayed open while you signed in in another tab leads to its page when you load it again. It showed "Your account". Its buttons say who is signed in already, instead of "Google sign-in was not completed" or that the code is invalid.
 - AI apps that follow the sign-in standard strictly can connect. They refused the site's answer, which names the site without announcing it.
+- When you and somebody else change the same word, number or address, the editor asks which one to keep. It could mix both: 100, changed to 105 by one and to 200 by the other, became 205.
+- "Recover draft" adds the text of another tab to the text in the editor, and asks when both changed the same part. It replaced the text that the tab had just recovered itself, and nothing could bring that back.
+- A new draft that you delete while its first backup is on its way is gone. It came back in My posts.
 
 # 0.21.0
 

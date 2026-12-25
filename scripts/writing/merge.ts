@@ -24,6 +24,24 @@ export function edits(base: string, next: string) {
 	}
 	return changes;
 }
+const plain = String.raw`[^\s\p{P}\p{S}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]+`;
+/** Words and numbers with what joins them, such as 10:30 or example.com/a. Japanese has no spaces, so its scripts separate. */
+const words = new RegExp(
+	String.raw`\p{sc=Han}+|[\p{sc=Hiragana}ー]+|[\p{sc=Katakana}ー]+|${plain}(?:[-_.,:/@+–〜～'’&=?%#~]+${plain})*`,
+	"gu",
+);
+/** False when both changed one word. 100, changed to 105 and to 200, would become 205, which nobody wrote. */
+function apart(base: string, local: string, remote: string, merged: string) {
+	const counts = new Map<string, number>();
+	const count = (text: string, by: number) => {
+		for (const [word] of text.matchAll(words)) counts.set(word, (counts.get(word) ?? 0) + by);
+	};
+	count(base, 1);
+	count(merged, 1);
+	count(local, -1);
+	count(remote, -1);
+	return [...counts.values()].every((left) => !left);
+}
 // Both diffs use the original LF document. Map only strictly separated splices.
 export function mergeBody(base: string, local: string, remote: string) {
 	if (local === remote || base === remote) return local;
@@ -43,7 +61,7 @@ export function mergeBody(base: string, local: string, remote: string) {
 			change.insert +
 			result.slice(change.to + delta);
 	}
-	return result;
+	return apart(base, local, remote, result) ? result : null;
 }
 export function reconcile(base: Fields, local: Fields, remote: Fields) {
 	const merged = { ...local },
