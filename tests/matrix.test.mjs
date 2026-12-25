@@ -419,22 +419,25 @@ matrix(
 				.sort();
 		assert.deepEqual(listed, {
 			read: ["authoring_guide", "fetch", "search"],
-			draft: ["authoring_guide", "create_draft", "update"],
+			draft: [
+				"authoring_guide",
+				"create_draft",
+				"fetch",
+				"list_drafts",
+				"update",
+			],
 			publish: ["authoring_guide", "publish"],
 		});
 		const all = [
 			"authoring_guide",
 			"search",
+			"list_drafts",
 			"fetch",
 			"create_draft",
 			"update",
 			"publish",
 		];
-		const allowed = {
-			read: ["authoring_guide", "search", "fetch"],
-			draft: ["authoring_guide", "create_draft", "update"],
-			publish: ["authoring_guide", "publish"],
-		};
+		const allowed = listed;
 		// Agents may only update drafts their own client created.
 		const own = await call(f.tokens["mcp:draft"], "create_draft", {
 			key: key(),
@@ -453,7 +456,10 @@ matrix(
 		const valid = {
 			authoring_guide: () => ({}),
 			search: () => ({ q: "Studio" }),
-			fetch: () => ({ id: f.ids.published }),
+			list_drafts: () => ({}),
+			fetch: (scope) => ({
+				id: scope === "draft" ? own.id : f.ids.published,
+			}),
 			create_draft: () => ({ key: key(), title: "MCP draft", body: "Body" }),
 			update: () => ({
 				id: own.id,
@@ -471,7 +477,7 @@ matrix(
 				const result = await call(
 					f.tokens["mcp:" + scope],
 					tool,
-					valid[tool](),
+					valid[tool](scope),
 				);
 				// A stale update is a conflict, not a permission failure.
 				if (permitted ? result.status === 403 : result.status !== 403)
@@ -486,7 +492,8 @@ matrix(
 							`${scope} ${tool} malformed: ${JSON.stringify(malformed)}`,
 						);
 				}
-				if (permitted && !["authoring_guide", "search"].includes(tool)) {
+				const optional = ["authoring_guide", "search", "list_drafts"];
+				if (permitted && !optional.includes(tool)) {
 					const empty = await call(f.tokens["mcp:" + scope], tool, {});
 					if (empty.status !== 400)
 						failures.push(`${scope} ${tool} empty: ${JSON.stringify(empty)}`);
@@ -507,6 +514,15 @@ matrix(
 		const hidden = await call(read, "fetch", { id: f.ids.draft });
 		if (hidden.status !== 404 && hidden.status !== 403)
 			failures.push("draft fetch " + JSON.stringify(hidden));
+		// The permission for drafts shows nothing but the client's own articles.
+		for (const id of [f.ids.published, f.ids.draft]) {
+			const other = await call(f.tokens["mcp:draft"], "fetch", { id });
+			if (other.error !== "unavailable")
+				failures.push("fetch by drafts " + JSON.stringify(other));
+		}
+		const mine = await call(f.tokens["mcp:draft"], "list_drafts", {});
+		if (!mine.items?.some(({ id }) => id === own.id))
+			failures.push("list_drafts " + JSON.stringify(mine));
 		const unknown = await call(read, "delete_everything", {});
 		if (unknown.rpc === undefined && unknown.status === undefined)
 			failures.push("unknown tool " + JSON.stringify(unknown));
