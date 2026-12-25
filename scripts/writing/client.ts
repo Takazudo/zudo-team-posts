@@ -135,6 +135,11 @@ function writer(root: HTMLElement, viewer: string) {
 	function show(label: string) {
 		byId("prompt").textContent = label;
 		answers.replaceChildren();
+		// Behind the settings nobody would see the dialog, and nothing there could be used.
+		if (root.hidden) {
+			closeSettings();
+			history.back();
+		}
 		if (!dialog.open) dialog.showModal();
 	}
 	function choice(label: string, run: () => void, primary = false) {
@@ -987,7 +992,11 @@ function writer(root: HTMLElement, viewer: string) {
 			delay: Number((event.target as HTMLSelectElement).value) as 1,
 		});
 	};
-	byId("sync-now").onclick = () => void autosave.retryNow();
+	byId("sync-now").onclick = () => {
+		// Asks once more which text to keep.
+		if (autosave.halted === "conflict") autosave.resume();
+		void autosave.retryNow();
+	};
 	addEventListener("online", () => void autosave.retryNow());
 	addEventListener("offline", () => autosave.changed());
 
@@ -1006,6 +1015,7 @@ function writer(root: HTMLElement, viewer: string) {
 		resumeScroll = scroller()?.scrollTop ?? 0;
 		autosave.persist();
 		if (resumeExpanded) view.maximize(false);
+		dialog.close();
 		if (push)
 			history.pushState(
 				{ editorSettings: true },

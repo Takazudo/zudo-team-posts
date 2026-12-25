@@ -660,6 +660,27 @@ try {
 	await page.getByText("Use this text").click();
 	await synced(page);
 	assert.equal((await draftRow(id)).title, "Page title");
+	// The same question brings the editor back when the settings are in front.
+	await tab.reload();
+	await tab.waitForSelector(".cm-content");
+	await tab.fill("#title", "Tab again");
+	await synced(tab);
+	await page.fill("#title", "Page again");
+	await page.click("#editor-settings");
+	await page.waitForSelector("#editor-settings-panel:not([hidden])");
+	await page.getByLabel("Resolve title").waitFor();
+	await page.waitForURL("**/?view=write&id=" + id);
+	assert.ok(await page.evaluate(() => document.querySelector("#choices").contains(document.activeElement)));
+	// Forward leads back to the settings, and they can be used.
+	await page.goForward();
+	await page.waitForSelector("#editor-settings-panel:not([hidden])");
+	await page.click("#back-to-editor");
+	await page.click("#backup");
+	await page.getByRole("button", { name: "Back up now" }).click();
+	await page.getByLabel("Resolve title").selectOption("mine");
+	await page.getByText("Use this text").click();
+	await synced(page);
+	assert.equal((await draftRow(id)).title, "Page again");
 	await tab.close();
 
 	// A version recorded elsewhere while the draft has edits is combined with it by a save.
@@ -780,6 +801,9 @@ try {
 	await peerPage.context().close();
 
 	// Preferences: gear from expanded mode, then back with draft, cursor, undo and mode.
+	// With the version of the co-editor in the text, no question comes in between.
+	await page.reload();
+	await page.waitForSelector(".cm-content");
 	await page.click("#zoom");
 	await body.click();
 	await page.keyboard.press(docEnd);
