@@ -24,7 +24,16 @@ function routeOf(request: Request) {
 }
 /** Error messages can quote input, so quoted text, addresses and keys go. */
 function describe(error: unknown) {
-	if (!(error instanceof Error)) return typeof error;
+	if (!(error instanceof Error)) {
+		// Better Auth throws the answer of a provider as a plain object. Its
+		// description can hold anything, its code is one of a fixed list.
+		const { status, error: code } = Object(error);
+		const answer = [
+			Number.isInteger(status) ? status : "",
+			/^[a-z_]{1,40}$/.test(code) ? code : "",
+		].filter(Boolean);
+		return answer.length ? "Answered " + answer.join(" ") : typeof error;
+	}
 	if (error instanceof SyntaxError) return error.name;
 	const message = error.message
 		.split("\n")[0]

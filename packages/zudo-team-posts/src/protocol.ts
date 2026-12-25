@@ -6,7 +6,7 @@ import { authoringGuide, bodyNotation, instructions } from "./guide.js";
 import { limits } from "./notation.js";
 import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
-import { validRegistry, type Client } from "./registry.js";
+import { registeredClients, type Client } from "./registry.js";
 import { type Bindings, identity } from "./auth.js";
 import { accountTheme, browserTheme } from "./theme.js";
 import {
@@ -552,8 +552,7 @@ async function answer(
 			return await guest(request, env);
 		// The catch-all route reaches here for paths no zudo-team-posts route claims.
 		if (!protocolRoute.test(path)) return await staticAsset(request, env);
-		const registry = clients ?? JSON.parse(env.AGENT_CLIENTS ?? "[]");
-		if (!validRegistry(registry)) return error(503, "unavailable");
+		const registry = registeredClients(clients ?? env.AGENT_CLIENTS);
 		return await route(request, env, registry, access);
 	} catch (e) {
 		return failed(request, e, error(503, "unavailable"));

@@ -135,6 +135,8 @@ function writer(root: HTMLElement, viewer: string) {
 	function show(label: string) {
 		byId("prompt").textContent = label;
 		answers.replaceChildren();
+		// Behind the settings nobody would see the dialog, and nothing there could be used.
+		if (root.hidden) leaveSettings();
 		if (!dialog.open) dialog.showModal();
 	}
 	function choice(label: string, run: () => void, primary = false) {
@@ -434,6 +436,7 @@ function writer(root: HTMLElement, viewer: string) {
 		if (!apply(first.merged)) return false;
 		autosave.adopt(remote.revision, remote.fields);
 		autosave.base = remote.base;
+		if (autosave.halted === "conflict") autosave.resume();
 		if (remote.base !== remote.head) return rebase(remote);
 		changed();
 		return true;
@@ -566,7 +569,7 @@ function writer(root: HTMLElement, viewer: string) {
 	/** Push local edits and confirm the server draft is current and reconciled. */
 	async function settled(): Promise<boolean> {
 		if (composing) return false;
-		if (!(await autosave.flush())) {
+		if (autosave.halted !== "conflict" && !(await autosave.flush())) {
 			notify(
 				autosave.away
 					? ""
@@ -664,14 +667,16 @@ function writer(root: HTMLElement, viewer: string) {
 		busy = saving = true;
 		notify("");
 		render();
+		let unanswered = false;
 		try {
 			for (let tries = 0; ; tries++) {
-				if (["conflict", "rejected", "stale"].includes(autosave.halted)) autosave.resume();
+				if (["rejected", "stale"].includes(autosave.halted)) autosave.resume();
 				const { head } = state;
 				const kept = await autosave.capture();
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
 				if (kept && state.base === state.head) {
 					try {
+						unanswered = true;
 						const { version } = await confirmed<{ version: number }>("checkpoint", {
 							head: state.head,
 							revision: kept.revision,
@@ -682,6 +687,7 @@ function writer(root: HTMLElement, viewer: string) {
 						return;
 					} catch (error) {
 						if (!(error instanceof Failure) || error.code !== "stale" || tries > 3) throw error;
+						unanswered = false;
 					}
 				} else if (autosave.away) {
 					askToSignIn("Couldn’t save");
@@ -716,13 +722,17 @@ function writer(root: HTMLElement, viewer: string) {
 				askToSignIn("Couldn’t save");
 				return;
 			}
-			const late = !(error instanceof Failure) || error.code === "checking";
+			const late = unanswered && (!(error instanceof Failure) || error.code === "checking");
 			toast.show(late ? "Not confirmed yet" : "Couldn’t save", {
 				tone: late ? "info" : "danger",
 				stay: 0,
 				text:
 					(late ? "The answer is late, so it isn’t clear whether this was saved." : explain(error)) +
-					(lost(error) ? "" : " Your text is still backed up."),
+					(lost(error)
+						? ""
+						: autosave.pending
+							? " Your text is kept on this device."
+							: " Your text is still backed up."),
 				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
 			});
 		} finally {
@@ -810,7 +820,16 @@ function writer(root: HTMLElement, viewer: string) {
 				: [],
 		});
 	}
-	function discard() {
+	/** An open question comes first: "Undo" could bring back only one of its two texts. */
+	async function answered() {
+		if (autosave.halted !== "conflict") return true;
+		busy = true;
+		const ready = await refresh(true).catch(report);
+		busy = false;
+		return !!ready;
+	}
+	async function discard() {
+		if (state.headFields && !(await answered())) return;
 		if (state.headFields)
 			return replace(
 				state.headFields,
@@ -942,12 +961,12 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 	});
 	const moreMenu = byId("more-menu");
-	menu(byId("more"), moreMenu, ({ dataset }) => {
+	menu(byId("more"), moreMenu, async ({ dataset }) => {
 		if (busy || dialog.open) return;
 		if (dataset.command === "comment") openComment(null);
 		else if (dataset.command === "see") compare();
-		else if (dataset.command === "discard") discard();
-		else if (state.publishedFields)
+		else if (dataset.command === "discard") await discard();
+		else if ((await answered()) && state.publishedFields)
 			replace(
 				state.publishedFields,
 				"Back to version " + state.published + ", the published one",
@@ -987,7 +1006,11 @@ function writer(root: HTMLElement, viewer: string) {
 			delay: Number((event.target as HTMLSelectElement).value) as 1,
 		});
 	};
-	byId("sync-now").onclick = () => void autosave.retryNow();
+	byId("sync-now").onclick = async () => {
+		// Asks once more which text to keep.
+		if (autosave.halted === "conflict") await refresh(true).catch(report);
+		void autosave.retryNow();
+	};
 	addEventListener("online", () => void autosave.retryNow());
 	addEventListener("offline", () => autosave.changed());
 
@@ -996,16 +1019,15 @@ function writer(root: HTMLElement, viewer: string) {
 		configure();
 	});
 	let resumeExpanded = false,
-		resumeSelection = editor.getSelection(),
 		resumeScroll = 0;
 	const scroller = () =>
 		byId("mount").querySelector<HTMLElement>(".cm-scroller");
 	function openSettings(push: boolean) {
 		resumeExpanded = view.maximized;
-		resumeSelection = editor.getSelection();
 		resumeScroll = scroller()?.scrollTop ?? 0;
 		autosave.persist();
 		if (resumeExpanded) view.maximize(false);
+		dialog.close();
 		if (push)
 			history.pushState(
 				{ editorSettings: true },
@@ -1023,10 +1045,14 @@ function writer(root: HTMLElement, viewer: string) {
 		panel.hidden = true;
 		root.hidden = false;
 		if (resumeExpanded) view.maximize(true);
-		editor.setSelection(resumeSelection);
 		const node = scroller();
 		if (node) node.scrollTop = resumeScroll;
 		editor.focus();
+	}
+	function leaveSettings() {
+		closeSettings();
+		if (history.state?.editorSettings) history.back();
+		else history.replaceState(null, "", editorHref());
 	}
 	byId("editor-settings").addEventListener("click", (event) => {
 		if (
@@ -1050,11 +1076,7 @@ function writer(root: HTMLElement, viewer: string) {
 		)
 			return;
 		event.preventDefault();
-		if (history.state?.editorSettings) history.back();
-		else {
-			history.replaceState(null, "", editorHref());
-			closeSettings();
-		}
+		leaveSettings();
 	});
 	addEventListener("popstate", (event) => {
 		if (event.state?.editorSettings && panel.hidden) openSettings(false);
@@ -1540,6 +1562,9 @@ function writer(root: HTMLElement, viewer: string) {
 			const result = reconcile(known, local, state.fields);
 			if (result.conflicts.length) {
 				apply(local);
+				// Until that is answered the text builds on the older one, so nothing sends it unasked.
+				autosave.adopt(knownRevision, known, copy.base);
+				autosave.base = 0;
 				review(known, local, state, result.merged, result.conflicts);
 				return true;
 			}

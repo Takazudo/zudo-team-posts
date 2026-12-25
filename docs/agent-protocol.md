@@ -15,7 +15,7 @@ Configure the client on the server. Give each integration a stable unique ID, on
 | draft | POST /api/v1/update | update | Replace the editing head without publishing |
 | publish | POST /api/v1/publish | publish | Explicitly publish new or replacement content |
 
-Set the server-only AGENT_CLIENTS text binding to a JSON array. The default empty list accepts no clients. Invalid registrations make readiness fail. For a generated local preview, put a synthetic example on one line in the ignored .dev.vars file and restart the preview.
+Set the server-only AGENT_CLIENTS text binding to a JSON array. The default empty list accepts no clients. A list with a mistake admits no client and makes readiness fail. The log of the Worker, or the local terminal, names the entry and the field. For a generated local preview, put a synthetic example on one line in the ignored .dev.vars file and restart the preview.
 
 ```text
 AGENT_CLIENTS=[{"id":"notes","redirect":"https://client.example.test/callback","scopes":["read","draft"]}]
@@ -66,7 +66,7 @@ Invalid fields return 400. The `message` names the argument, or the line of the 
 
 ## Verify locally
 
-Run `pnpm build` then `node --test tests/protocol.test.mjs`. Set PROTOCOL_BROWSER to the local Chromium executable for keyboard, pointer and viewport checks. PROTOCOL_SHOTS optionally names a private screenshot directory.
+Run `pnpm build` then `node --test tests/protocol.test.mjs`. With `PROTOCOL_BROWSER=1` it also opens the consent and connection pages in Chromium for keyboard, pointer and viewport checks. PROTOCOL_SHOTS optionally names a private screenshot directory.
 
 Run `node packages/create-zudo-team-posts/test/consumer.js --browser` to install the packed CLI and runtime through the synthetic registry, repeat the protocol suite against the generated Worker and compare browser captures. Run `node ops/isolated/build.mjs --fixture` to check the synthetic isolated installation.
 

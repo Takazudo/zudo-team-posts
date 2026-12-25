@@ -86,7 +86,7 @@ import {
 	type Identity,
 	identity,
 	issueCode,
-	ready,
+	readinessProblem,
 	redeem,
 	revokedWriter,
 	sameOrigin,
@@ -802,7 +802,9 @@ async function answer(
 	try {
 		if (route === "ready") {
 			if (request.method !== "GET") return reply(405);
-			return reply((await ready(request, env)) ? 204 : 503);
+			const problem = await readinessProblem(request, env);
+			if (problem) console.error("Not ready: " + problem);
+			return reply(problem ? 503 : 204);
 		}
 		if (!sameOrigin(request, env)) return reply(403);
 		if (route === "account") return await settings(request, env, views);

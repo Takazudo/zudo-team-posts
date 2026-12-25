@@ -1,4 +1,4 @@
-import { validRegistry } from "./registry.js";
+import { registryProblem } from "./registry.js";
 import {
 	type SiteGateBindings,
 	siteGateEnabled,
@@ -80,17 +80,24 @@ export function hasSecret(env: Bindings) {
 const ledgerCurrent = `(SELECT count(*) FROM tp_migrations WHERE (id,checksum) IN (VALUES ${migrations
 	.map(({ id, checksum }) => `('${id}','${checksum}')`)
 	.join(",")}))=${migrations.length}`;
-export async function ready(request: Request, env: Bindings) {
-	if (
-		!sameOrigin(request, env) ||
-		!hasSecret(env) ||
-		siteGateProblem(env) !== null ||
-		!validRegistry(JSON.parse(env.AGENT_CLIENTS ?? "[]")) ||
-		typeof env.MAIL?.fetch !== "function" ||
-		!env.ARTIFACTS ||
-		!env.ARTIFACTS_NAMESPACE
-	)
-		return false;
+/** What is missing in the setup, for the log. Visitors of /ready only see that something is. */
+export async function readinessProblem(request: Request, env: Bindings) {
+	if (!sameOrigin(request, env))
+		return "BETTER_AUTH_URL must be the exact https address of this site";
+	if (!hasSecret(env))
+		return "BETTER_AUTH_SECRET must be set to at least 32 characters";
+	const mistake = siteGateProblem(env) ?? registryProblem(env.AGENT_CLIENTS);
+	if (mistake) return mistake;
+	for (const name of [
+		"DB",
+		"MEDIA",
+		"MAIL",
+		"ARTIFACTS",
+		"ARTIFACTS_NAMESPACE",
+	] as const)
+		if (!env[name]) return name + " binding is missing";
+	if (typeof env.MAIL.fetch !== "function")
+		return "MAIL must be bound to the mail Worker";
 	const row =
 		await env.DB.prepare(`SELECT EXISTS(SELECT 1 FROM tp_installation WHERE singleton=1) enrolled,
  EXISTS(SELECT 1 FROM tp_members WHERE role='admin') hasAdmin
@@ -106,15 +113,12 @@ export async function ready(request: Request, env: Bindings) {
 			enrolled: number;
 			hasAdmin: number;
 		}>();
-	if (
-		!row ||
-		!(row.enrolled
-			? row.hasAdmin
-			: validEmail(env.BOOTSTRAP_EMAIL?.trim() ?? ""))
-	)
-		return false;
+	if (!row) return "the database lacks a migration of this version";
+	if (row.enrolled && !row.hasAdmin) return "no administrator has access";
+	if (!row.enrolled && !validEmail(env.BOOTSTRAP_EMAIL?.trim() ?? ""))
+		return "BOOTSTRAP_EMAIL must be the address of the first administrator";
 	await env.MEDIA.head("readiness");
-	return true;
+	return null;
 }
 export function authOptions(env: Bindings) {
 	if (!hasSecret(env)) throw Error("Missing configuration");

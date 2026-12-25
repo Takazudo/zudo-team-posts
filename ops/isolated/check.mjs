@@ -470,9 +470,11 @@ try {
 			(await denial("/", 303, "text/html")).headers.get("location"),
 			"/account?back=%2F",
 		);
+		// The page names its own address, for link previews, but nobody's email.
+		const account = await denial("/account", 200, "text/html");
 		assert.doesNotMatch(
-			await (await denial("/account", 200, "text/html")).text(),
-			/Manage members|example.test/,
+			(await account.text()).replaceAll(fixture.origin, ""),
+			/Manage members|example\.test/,
 		);
 		const result = await post({ action: "request", email: fixture.recipient });
 		assert.equal(result.status, 303);
