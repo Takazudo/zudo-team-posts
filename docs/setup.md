@@ -352,7 +352,7 @@ Migration 0014 (combined up/down SHA-256 `76f0f4822672f84ddabb60ce86b4da1c853918
 
 ### Deleted posts and accounts
 
-Authors delete their own posts, in My posts or in the editor. The table `tp_audit` notes who deleted a post and when, without its title or text.
+Authors delete their own posts, in My posts or in the editor. Members delete their own comments, and administrators any comment. The table `tp_audit` notes who deleted a post or somebody else's comment, and when, without the title or text.
 
 Members delete their own account at the end of Your account. Nobody can undo it, and administrators can't do it for somebody else. Kept posts and comments show "Former member", which nobody can choose as a display name. What people wrote inside a post or comment is not changed, so a name in the text stays.
 

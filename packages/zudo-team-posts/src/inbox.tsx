@@ -1,3 +1,4 @@
+import { markup } from "./account.js";
 import type { Bindings, Identity } from "./auth.js";
 import { formFields } from "./body.js";
 import {
@@ -7,6 +8,7 @@ import {
 	postComment,
 } from "./comments.js";
 import { ArticleError, identifier } from "./content.js";
+import { brief, plainText } from "./excerpt.js";
 import { Icon } from "./icons.js";
 import { commentPart, memberLifecycle, type Notice } from "./lifecycle.js";
 import { report } from "./report.js";
@@ -110,32 +112,6 @@ async function details(env: Bindings, member: string, items: Notice[]) {
 	for (const row of rows.results) map.set(row.id, row);
 	return map;
 }
-/** The words of a piece of Markdown on one line, without its notation. Code stays as written. */
-export function plainText(text: string) {
-	const code: string[] = [];
-	const keep = (_all: string, _marks: string, words: string) =>
-		"\ue000" + (code.push(words) - 1) + "\ue000";
-	return text
-		.replace(/^[ \t]*(```+|~~~+)[^`\n]*\n([\s\S]*?)(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm, keep)
-		.replace(/(`+)(.+?)\1/g, keep)
-		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|-]+)$/gm, "")
-		.replace(/<\/?[A-Z][^>]*>/g, " ")
-		.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
-		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-		.replace(/`+/g, "")
-		.replace(/[\s|]+/g, " ")
-		.replace(/(\*\*|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-		.replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
-		.replace(/\ue000(\d+)\ue000/g, (_all, index) => code[index] ?? "")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-const brief = (text: string, size = 98) =>
-	text.length > size
-		? // A cut can fall inside a surrogate pair.
-			text.slice(0, size - 1).replace(/[\ud800-\udbff]$/, "").trimEnd() + "…"
-		: text;
-
 /** Where a notification leads, if the member may still follow it. */
 function target(n: Notice, detail: Detail | undefined) {
 	const post = encodeURIComponent(n.post);
@@ -408,7 +384,7 @@ export async function inboxRequest(
 export async function commentRequest(
 	request: Request,
 	env: Bindings,
-	me: string,
+	me: Identity,
 	form: FormData,
 ): Promise<
 	Response | { draft: string; author?: string; problem: string; status: number }
@@ -418,8 +394,8 @@ export async function commentRequest(
 		key = String(form.get("key") ?? "");
 	const asJson = wantsJson(request);
 	// A comment must never go out under the name of whoever signed in since.
-	const author = String(form.get("as") || me);
-	if (author !== me) {
+	const author = String(form.get("as") || me.id);
+	if (author !== me.id) {
 		const message = "Someone else is signed in now. Your comment is kept here.";
 		return asJson
 			? json({ error: "other", message }, 403)
@@ -427,13 +403,13 @@ export async function commentRequest(
 	}
 	try {
 		if (!identifier.test(post)) throw new ArticleError("unavailable");
-		const result = await postComment(env, request, me, post, body, key);
+		const result = await postComment(env, request, me.id, post, body, key);
 		if (asJson)
 			return json({
 				id: result.id,
 				count: result.count,
-				html: renderToString(
-					<CommentItem c={result.comment} times={readerTimes(request)} />,
+				html: markup(
+					<CommentItem c={result.comment} times={readerTimes(request)} me={me} />,
 				),
 			});
 		return new Response(null, {

@@ -339,11 +339,15 @@ export async function articlePage(
 					break;
 				}
 				case "comment": {
-					const outcome = await commentRequest(request, env, me.id, form);
+					const outcome = await commentRequest(request, env, me, form);
 					if (outcome instanceof Response) return outcome;
 					rejected = outcome;
 					break;
 				}
+				case "delete-comment":
+					await lifecycle.uncomment(target);
+					location += "#comments";
+					break;
 				default:
 					return new Response(null, { status: 400 });
 			}
@@ -696,7 +700,13 @@ export async function articlePage(
 			const live = !!state?.live;
 			const discussion = !version && live;
 			const managed = !!state?.orphaned && me.role === "admin";
-			const thread = discussion ? comments : [];
+			// The only comment of an older part was deleted.
+			const emptied = discussion && part > 1 && !comments.length;
+			const thread = emptied
+				? await lifecycle.comments(id)
+				: discussion
+					? comments
+					: [];
 			const talk = thread[0]?.total ?? 0;
 			const { content, outline } = articleView(p.body);
 			return shell(
@@ -786,7 +796,7 @@ export async function articlePage(
 							<CommentSection
 								post={id}
 								comments={thread}
-								part={part}
+								part={emptied ? 1 : part}
 								me={me}
 								times={times}
 								draft={rejected?.draft}

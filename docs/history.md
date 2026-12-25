@@ -42,7 +42,7 @@ Restore puts an older version into the editor as unsaved text. Save to keep it, 
 
 ## Comments and notifications
 
-Members comment on published posts with 1–3,000 characters. Moving a post to draft hides its comments without deleting them. Revoked members, guests, REST and MCP clients can't read comments, their number or notifications.
+Members comment on published posts with 1–3,000 characters. They can delete their own comments, and administrators can delete any. Such a comment goes for everybody, with the notifications about it, and nothing brings it back. Moving a post to draft hides its comments without deleting them. Revoked members, guests, REST and MCP clients can't read comments, their number or notifications.
 
 Members are notified about comments, versions that a co-editor saved with a comment, and publication changes on posts they own or co-edit. Nobody is notified about their own actions or about autosaves. Notifications about a post stop when the member may no longer edit it.
 

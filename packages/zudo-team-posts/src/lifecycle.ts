@@ -782,6 +782,22 @@ export function memberLifecycle(
 		if (!(await existing())) deny();
 		return { id: commentId };
 	}
+	/** Deletes a comment and the notices about it. Administrators can delete anybody's. */
+	async function uncomment(id: string) {
+		const member = await me(true);
+		const deletable = `SELECT 1 FROM tp_comments WHERE id=?2 AND EXISTS(${active})
+ AND (author=?1 OR EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role='admin'))`;
+		await db.batch(
+			[
+				`INSERT INTO tp_audit(actor,subject,event) SELECT ?1,author,'comment' FROM tp_comments
+ WHERE id=?2 AND author!=?1 AND EXISTS(${deletable})`,
+				`DELETE FROM tp_inbox WHERE kind='comment' AND subject=?2 AND EXISTS(${deletable})`,
+				`DELETE FROM tp_comments WHERE id=?2 AND EXISTS(${deletable})`,
+			].map((step) => sql(step, member, id)),
+		);
+		// A second click finds the comment gone.
+		if (await sql("SELECT 1 FROM tp_comments WHERE id=?", id).first()) deny();
+	}
 	async function notices(unread = false, cursor = "") {
 		const member = await me();
 		check(!cursor || /^[1-9]\d{0,15}$/.test(cursor), "Invalid cursor");
@@ -845,6 +861,7 @@ export function memberLifecycle(
 		snapshotOf,
 		comments,
 		comment,
+		uncomment,
 		notices,
 		unread,
 		markRead,

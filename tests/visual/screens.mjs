@@ -134,6 +134,13 @@ export const screens = [
 	},
 	{ id: "article", role: "admin", path: "article", widths: allWidths },
 	{
+		id: "delete-comment",
+		role: "admin",
+		path: "article",
+		widths: [390, 1440],
+		state: "delete-comment",
+	},
+	{
 		id: "article-end",
 		role: "admin",
 		path: "article",

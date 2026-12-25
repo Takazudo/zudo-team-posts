@@ -376,6 +376,117 @@ test("a long discussion shows its newest comments and leads to the older ones", 
 	assert.deepEqual([first, last, inOrder], [602, 1101, true]);
 });
 
+test("a comment is deleted by its author or an administrator, and nobody else", async (t) => {
+	const { db, url, ids, cookies, get, send, count, lifecycle, articles } =
+		await setup(t);
+	const { id } = await articles(cookies.mina).save(
+		{ title: "Tide table", summary: "", topic: "", body: "Low at six." },
+		{ expected: 0, key: key(), publish: true },
+	);
+	await articles(cookies.mina).share(id, ids.kit, true, 0);
+	const path = "/?view=post&id=" + id;
+	const json = { accept: "application/json" };
+	const write = async (cookie, body) =>
+		(await lifecycle(cookie).comment(id, { body, key: key() })).id;
+	const remove = (comment, cookie, headers = json, query = "") =>
+		send(path + query, { action: "delete-comment", id: comment }, cookie, headers);
+	const left = async () =>
+		(
+			await db.prepare("SELECT id FROM tp_comments ORDER BY rowid").all()
+		).results.map((row) => row.id);
+	const notices = (comment) =>
+		count("SELECT count(*) n FROM tp_inbox WHERE subject=?", comment);
+	const offered = async (cookie) =>
+		[
+			...(await (await get(path, cookie)).text()).matchAll(
+				/commandfor="delete-([0-9a-f-]+)" command="show-modal"/g,
+			),
+		].map((m) => m[1]);
+
+	const rens = await write(cookies.ren, "Ren’s **first** words");
+	const second = await write(cookies.ren, "Ren’s second");
+	const minas = await write(cookies.mina, "Mina’s own");
+	const kits = await write(cookies.kit, "Kit’s own");
+	const all = [rens, second, minas, kits];
+	assert.deepEqual(await offered(cookies.ren), [rens, second]);
+	assert.deepEqual(await offered(cookies.mina), [minas]);
+	assert.deepEqual(await offered(cookies.kit), all);
+	// The answer to a comment that was just posted brings its button along.
+	const posted = await (
+		await send(path, { action: "comment", id, body: "Now", key: key() }, cookies.ren, json)
+	).json();
+	assert.match(
+		posted.html,
+		new RegExp(`commandfor="delete-${posted.id}" command="show-modal"`),
+	);
+	assert.equal((await remove(posted.id, cookies.ren)).status, 204);
+
+	// Not the author of the post, another member, a guest or another site.
+	assert.equal((await remove(rens, cookies.mina)).status, 404);
+	assert.equal((await remove(kits, cookies.mina)).status, 404);
+	assert.equal((await remove(minas, cookies.ren)).status, 404);
+	assert.equal((await remove(rens, "")).status, 401);
+	const foreign = await fetch(new URL(path, url), {
+		method: "POST",
+		redirect: "manual",
+		headers: { origin: "https://example.invalid", cookie: cookies.ren, ...json },
+		body: new URLSearchParams({ action: "delete-comment", id: rens }),
+	});
+	assert.equal(foreign.status, 403);
+	assert.deepEqual(await left(), all);
+	assert.equal(await notices(rens), 2);
+
+	// The author. A second click finds the comment gone.
+	for (const headers of [{}, {}, json]) {
+		const answer = await remove(rens, cookies.ren, headers);
+		assert.equal(answer.status, headers === json ? 204 : 303);
+		if (headers !== json)
+			assert.equal(answer.headers.get("location"), path + "#comments");
+	}
+	assert.deepEqual(await left(), [second, minas, kits]);
+	assert.equal(await notices(rens), 0);
+	assert.equal(await notices(second), 2);
+	assert.equal(await count("SELECT count(*) n FROM tp_audit WHERE event='comment'"), 0);
+	assert.match(await (await get(path, cookies.ren)).text(), /data-comment-count="">3</);
+	assert.match(
+		await (await get("/?view=feed", cookies.ren)).text(),
+		/Comments · 3 · Tide table/,
+	);
+	assert.equal(await lifecycle(cookies.mina).unread(), 2);
+
+	// An administrator, also after the author lost access.
+	await db
+		.prepare("UPDATE tp_members SET role='revoked',changed_by=? WHERE id=?")
+		.bind(ids.kit, ids.ren)
+		.run();
+	assert.equal((await remove(second, cookies.ren)).status, 401);
+	assert.equal((await remove(second, cookies.kit)).status, 204);
+	assert.equal((await remove(kits, cookies.kit)).status, 204);
+	assert.deepEqual(await left(), [minas]);
+	const audit = await db
+		.prepare("SELECT actor,subject FROM tp_audit WHERE event='comment'")
+		.all();
+	assert.deepEqual(audit.results, [{ actor: ids.kit, subject: ids.ren }]);
+
+	// The only comment of the older part goes: the newer ones are shown.
+	await db
+		.prepare(
+			`INSERT INTO tp_comments(id,post,author,body,request_key,digest,recorded)
+ WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<500)
+ SELECT 'later-'||i,?1,?2,'Later '||i,'k'||i,'d',unixepoch()+i FROM n`,
+		)
+		.bind(id, ids.kit)
+		.run();
+	const older = "&comments=2";
+	assert.match(await (await get(path + older, cookies.mina)).text(), /Mina’s own/);
+	const answer = await remove(minas, cookies.mina, {}, older);
+	assert.equal(answer.headers.get("location"), path + older + "#comments");
+	const page = await (await get(path + older, cookies.mina)).text();
+	assert.match(page, /<p>Later 500<\/p>/);
+	assert.match(page, /data-comment-form/);
+	assert.doesNotMatch(page, /No comments yet|(Older|Newer) comments/);
+});
+
 test("notification history lists, marks and follows only authorized items", async (t) => {
 	const {
 		db,

@@ -496,6 +496,125 @@ try {
 	await status.filter({ hasText: "Comment posted." }).waitFor();
 	assert.equal(await all(), already + 1);
 	assert.ok((await comments()).includes("Written by Ren"));
+	// Deleting a comment keeps the place, the keyboard focus and an unsent comment.
+	const talk = await memberArticles(env, request(kit)).save(
+		{ title: "Deleting comments", summary: "", topic: "", body: "Say something." },
+		{ expected: 0, key: crypto.randomUUID(), publish: true },
+	);
+	for (let n = 1; n <= 24; n++)
+		await memberLifecycle(env, request(n % 8 ? kit : ren)).comment(talk.id, {
+			body: "Comment " + n,
+			key: crypto.randomUUID(),
+		});
+	const talkUrl = url.href + "?view=post&id=" + talk.id;
+	const deleting = await open(await context(ren), talkUrl);
+	const thread = () =>
+		deleting
+			.locator("#thread .comment-body")
+			.allInnerTexts()
+			.then((all) => all.map((words) => words.trim()));
+	const bins = deleting.getByRole("button", { name: "Delete your comment" });
+	const ask = deleting.getByRole("dialog", { name: "Delete this comment?" });
+	const nearest = () =>
+		deleting.evaluate(() => {
+			const { activeElement: at } = document;
+			return at.id || at.closest(".message")?.querySelector(".comment-body").innerText;
+		});
+	const reloaded = async (action) => {
+		await deleting.evaluate(() => (window.__before = true));
+		await action();
+		await deleting.waitForFunction(() => !window.__before);
+		await editor(deleting).waitFor();
+	};
+	assert.equal(await bins.count(), 3);
+	await editor(deleting).click();
+	await deleting.keyboard.insertText("Still writing");
+	await bins.nth(1).focus();
+	const place = await deleting.evaluate(() => scrollY);
+	assert.ok(place > 300, "the second one is further down");
+	await deleting.keyboard.press("Enter");
+	await ask.waitFor();
+	assert.match(await ask.innerText(), /Comment 16\s+It goes for everybody/);
+	assert.equal(await deleting.locator("dialog :focus").innerText(), "Keep comment");
+	await deleting.keyboard.press("Enter");
+	await ask.waitFor({ state: "hidden" });
+	assert.equal(await nearest(), "Comment 16");
+	const erase = async () => {
+		await deleting.keyboard.press("Enter");
+		await ask.waitFor();
+		await deleting.keyboard.press("Tab");
+		await reloaded(() => deleting.keyboard.press("Enter"));
+	};
+	await erase();
+	assert.equal((await thread()).includes("Comment 16"), false);
+	assert.equal((await thread()).length, 23);
+	assert.equal(await deleting.locator("[data-comment-count]").first().innerText(), "23");
+	assert.equal(await text(deleting), "Still writing");
+	assert.equal(await nearest(), "Comment 24");
+	assert.equal(await deleting.evaluate(() => scrollY), place);
+	// The last of the list leads to the one before it, and the last of all to the heading.
+	await erase();
+	assert.equal(await nearest(), "Comment 8");
+	await erase();
+	assert.equal(await bins.count(), 0);
+	assert.equal(await nearest(), "comments-title");
+
+	// A comment that was just posted has the button too. With the mouse, nothing gets the focus.
+	await deleting.getByRole("button", { name: "Post comment" }).click();
+	await deleting
+		.locator("[data-comment-status]", { hasText: "Comment posted." })
+		.waitFor();
+	assert.equal((await thread()).at(-1), "Still writing");
+	await bins.click();
+	await reloaded(() => ask.getByRole("button", { name: "Delete comment" }).click());
+	assert.equal((await thread()).length, 21);
+	assert.equal(await text(deleting), "");
+	assert.equal(await deleting.evaluate(() => document.activeElement.tagName), "BODY");
+
+	// A browser that can't store the unsent comment asks before the page loads again.
+	await memberLifecycle(env, request(ren)).comment(talk.id, {
+		body: "Goes now",
+		key: crypto.randomUUID(),
+	});
+	const full = await context(ren);
+	await full.addInitScript(() => {
+		Storage.prototype.setItem = () => {
+			throw new DOMException("Full", "QuotaExceededError");
+		};
+	});
+	const unkept = await full.newPage();
+	const asks = async (leave) => {
+		const asked = unkept.waitForEvent("dialog").then(async (question) => {
+			await question.dismiss();
+			return question.type();
+		});
+		await leave.click();
+		assert.equal(await asked, "beforeunload");
+		assert.equal(await text(unkept), "Kept nowhere else");
+	};
+	await unkept.goto(talkUrl);
+	await editor(unkept).click();
+	await unkept.keyboard.insertText("Kept nowhere else");
+	await unkept.locator("form[data-unsynced]").waitFor();
+	await unkept.getByRole("button", { name: "Delete your comment" }).click();
+	await asks(unkept.getByRole("button", { name: "Delete comment" }));
+	assert.ok(!(await comments()).includes("Goes now"));
+	await unkept.keyboard.press("Escape");
+	await asks(unkept.locator(".article-tools").getByRole("link", { name: "Back" }));
+
+	// An administrator without JavaScript.
+	const bare = await open(await context(kit, { javaScriptEnabled: false }), talkUrl);
+	await memberLifecycle(env, request(ren)).comment(talk.id, {
+		body: "Not **here**",
+		key: crypto.randomUUID(),
+	});
+	await bare.reload();
+	await bare.getByRole("button", { name: "Delete the comment by Ren Ito" }).click();
+	const question = bare.getByRole("dialog", { name: "Delete this comment?" });
+	assert.match(await question.innerText(), /Not here\s+Ren Ito wrote it\. It goes for everybody/);
+	await question.getByRole("button", { name: "Delete comment" }).click();
+	await bare.waitForURL(/#comments$/);
+	assert.equal(await bare.getByText("Not here").count(), 0);
 	assert.deepEqual(errors, []);
 	console.log("Comment composer, thread and notification history passed");
 } finally {

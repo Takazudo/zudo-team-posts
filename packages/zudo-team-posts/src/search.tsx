@@ -2,7 +2,7 @@
 // server-rendered results it loads.
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { Icon } from "./icons.js";
-import { plainText } from "./inbox.js";
+import { plainText } from "./excerpt.js";
 import { fold, searchWords, type Topics } from "./query.js";
 import type { Times } from "./time.js";
 import { paths, searchHash } from "./writerbundle.js";

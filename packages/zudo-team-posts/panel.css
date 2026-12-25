@@ -4218,7 +4218,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	align-items: center;
 	justify-content: end;
 }
-.tp .row-actions :is(a, .icon-button) {
+.tp :is(.row-actions a, .icon-button) {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -4226,7 +4226,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	height: 36px;
 	color: var(--sub);
 }
-.tp .row-actions .icon-button {
+.tp :is(.row-actions, .comment-head) .icon-button {
 	padding: 0;
 	border: 0;
 	background: none;
@@ -4234,7 +4234,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 .tp .row-actions a:hover {
 	color: var(--key);
 }
-.tp .row-actions .icon-button:hover {
+.tp :is(.row-actions, .comment-head) .icon-button:hover {
 	color: var(--red);
 }
 .tp .row-actions .edit-link {
@@ -5503,10 +5503,20 @@ html[data-zfb-transition] [data-arriving="2"] {
 	height: 35px;
 	flex: none;
 }
-.tp .message .line {
+.tp .comment-head {
+	display: flex;
+	align-items: start;
+	justify-content: space-between;
+	gap: 9px;
+}
+.tp .comment-head > .line {
 	gap: 9px;
 	flex-wrap: wrap;
 	row-gap: 2px;
+	min-width: 0;
+}
+.tp .comment-head .icon-button {
+	margin: -6px -8px -6px 0;
 }
 .tp .message b {
 	font-size: 15px;
@@ -7552,9 +7562,19 @@ html.searching {
 	overflow-wrap: anywhere;
 	user-select: all;
 }
-.tp[data-reader] .article-tools .ask h2 {
-	margin: 0;
+/* A dialog on a post looks like the dialogs on the other pages. */
+.tp[data-reader] .reading .ask {
+	font-size: 15px;
+	line-height: 1.5;
 	color: var(--text);
+}
+.tp[data-reader] .reading .ask .line {
+	color: inherit;
+}
+.tp[data-reader] .reading .ask h2 {
+	margin: 0;
+	font-size: 20px;
+	line-height: 27px;
 }
 .tp .article-tools button.edit {
 	min-height: 39px;

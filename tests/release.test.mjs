@@ -296,6 +296,14 @@ test("credential and local reference scan", () => {
 		assert.throws(() => inspect("entry", Buffer.from(text)));
 });
 
+test("the package packs every module", () => {
+	assert.deepEqual(
+		inventory[0].filter((path) => /^dist\/.*\.js$/.test(path)).sort(),
+		readdirSync("packages/zudo-team-posts/src")
+			.map((name) => "dist/" + name.replace(/\.tsx?$/, ".js"))
+			.sort(),
+	);
+});
 test("the initializer packs every tracked template file", () => {
 	const dir = "packages/create-zudo-team-posts/";
 	const tracked = execFileSync("git", ["ls-files", dir + "template"], {
