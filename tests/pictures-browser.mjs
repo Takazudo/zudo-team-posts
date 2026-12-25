@@ -336,8 +336,10 @@ try {
 	);
 
 	// Beside the text, where the browser would open the file, it lands at the caret.
+	// What is selected stays.
 	await page.locator("#mount .cm-line", { hasText: "Third line" }).click();
-	await page.keyboard.press("End");
+	await page.keyboard.press("Home");
+	await page.keyboard.press("Shift+End");
 	const file = await transfer([as("beside.png", png())]);
 	const opens = (type, place) =>
 		page.locator(place).evaluate(
@@ -356,9 +358,19 @@ try {
 		beside[beside.indexOf("Third line") + 1],
 		/^!\[beside\.png\]\(asset:/,
 	);
+	// Nothing lands in a text that something else covers.
+	const known = uploads.length;
+	await page.click("#notificationsBell");
+	await page.locator("dialog[open]").waitFor();
+	assert.equal(await opens("drop", "dialog[open]"), false);
+	await page.keyboard.press("Escape");
+	await page.locator("header input[name=q]").fill("Third");
+	await page.locator("[inert] #paper").waitFor({ state: "attached" });
+	assert.equal(await opens("drop", "#paper"), false);
+	await page.keyboard.press("Escape");
+	await page.locator("[inert] #paper").waitFor({ state: "detached" });
 	// A picture of the preview that is let go there again is no new one.
 	await file.evaluate((data) => data.setData("text/html", "<img>"));
-	const known = uploads.length;
 	assert.equal(await opens("drop", "#paper"), false);
 	assert.equal(uploads.length, known);
 

@@ -1614,10 +1614,13 @@ function writer(root: HTMLElement, viewer: string) {
 			)
 				return;
 			event.preventDefault();
+			const covered =
+				root.hidden ||
+				root.closest("[inert]") ||
+				document.querySelector("dialog[open]");
 			// A picture dragged out of a page, such as the preview, comes with HTML.
-			const { types, files } = data;
-			if (type === "drop" && !types.includes("text/html") && !root.hidden && !dialog.open)
-				acceptImages(files);
+			if (type === "drop" && !covered && !data.types.includes("text/html"))
+				acceptImages(data.files, editor.getSelection().head);
 		});
 	byId("assets").onclick = async () => {
 		const range = anchor();
