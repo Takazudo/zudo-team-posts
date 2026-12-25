@@ -8,14 +8,19 @@ import { pathToFileURL } from "node:url";
 
 /** Characters in one statement. UTF-8 needs up to 3 bytes for each, and doubled quotes 2. */
 const PIECE = 20_000;
+/**
+ * Stands for a zero character, which a text can contain and at which SQLite stops reading a statement.
+ * Unicode uses this one for nothing.
+ */
+const ZERO = "\uFDD0";
 const name = (text) => `"${text.replaceAll('"', '""')}"`;
 const literal = (value) => {
 	if (value === null) return "NULL";
 	if (value instanceof Uint8Array)
 		return `X'${Buffer.from(value).toString("hex")}'`;
-	return typeof value === "string"
-		? `'${value.replaceAll("'", "''")}'`
-		: String(value);
+	if (typeof value !== "string") return String(value);
+	const text = `'${value.replaceAll("'", "''")}'`;
+	return value.includes(ZERO) ? `replace(${text},'${ZERO}',char(0))` : text;
 };
 /** Parts of a text that never cut a character in two. */
 function pieces(text) {
@@ -33,7 +38,7 @@ export function* splitExport(sql) {
 	const db = new DatabaseSync(":memory:", {
 		enableForeignKeyConstraints: false,
 	});
-	db.exec(sql);
+	db.exec(sql.replaceAll("\0", ZERO));
 	const schema = db
 		.prepare(
 			"SELECT type,name,sql FROM sqlite_schema WHERE sql IS NOT NULL ORDER BY rowid",
