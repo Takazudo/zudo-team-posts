@@ -1479,8 +1479,8 @@ function writer(root: HTMLElement, viewer: string) {
 	const risk = () => {
 		if (autosave.ended) return "";
 		if (!leave()) return "Leave without your changes?";
-		if (saving || updating)
-			return `This isn’t ${saving ? "saved" : "published"} yet. Leave anyway?`;
+		if (saving || updating || later)
+			return `This isn’t ${updating ? "published" : "saved"} yet. Leave anyway?`;
 		return uploading ? "Discard pending image insertions?" : "";
 	};
 	let asked = false;
@@ -1588,6 +1588,8 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	async function upload(file: File, range: Anchor, more = false) {
 		const signal = editor.signal;
+		// A Save that was pressed before the image came doesn't depend on it.
+		const earlier = later;
 		uploading++;
 		render();
 		try {
@@ -1613,14 +1615,14 @@ function writer(root: HTMLElement, viewer: string) {
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
 				].filter(Boolean);
-				if (!inserted) later = null;
+				if (!inserted) later = later && earlier;
 				// A Save clears the notice, so its own message says this.
 				else if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
 				else if (notes.length) notify(notes.join(" "));
 			}
 		} catch (error) {
-			later = null;
+			later = later && earlier;
 			if (!signal.aborted)
 				report(
 					error instanceof Failure && error.code === "invalid"

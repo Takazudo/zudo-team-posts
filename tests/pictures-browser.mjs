@@ -532,6 +532,10 @@ try {
 	await steps.waitForTimeout(500);
 	assert.equal(await busy(), "true");
 	assert.equal((await versions.all()).results.length, 1);
+	assert.ok(
+		await steps.evaluate(() => !dispatchEvent(new Event("beforeunload", { cancelable: true }))),
+		"leaving asks while a Save waits",
+	);
 	await steps.keyboard.press("Escape");
 	await saved(2).waitFor();
 	assert.match((await versions.all()).results[1].body, /last\.png/);
@@ -543,6 +547,31 @@ try {
 	await steps.locator("#notice", { hasText: "Connection interrupted" }).waitFor();
 	assert.equal(await busy(), "false");
 	assert.equal((await versions.all()).results.length, 2);
+
+	// A Save that waits for another one doesn't depend on a picture that came later.
+	const passes = Promise.withResolvers();
+	await steps.route("**/?view=write&action=**", async (route) => {
+		const { searchParams } = new URL(route.request().url());
+		if (searchParams.get("action") === "upload") return route.abort();
+		if (searchParams.get("action") === "checkpoint") await passes.promise;
+		await route.continue();
+	});
+	await steps.click("#mount .cm-content");
+	await steps.keyboard.press("ControlOrMeta+End");
+	const sent = steps.waitForRequest((r) => r.url().includes("action=checkpoint"));
+	for (const word of ["Once.", " Twice."]) {
+		await steps.keyboard.insertText(word);
+		await steps.keyboard.press("ControlOrMeta+s");
+		await sent;
+	}
+	await paste(as("lost.png", png()), steps);
+	await steps.locator("#notice", { hasText: "Connection interrupted" }).waitFor();
+	passes.resolve();
+	await saved(4).waitFor();
+	assert.deepEqual(
+		(await versions.all()).results.slice(2).map((v) => v.body.match(/Once.*/)?.[0]),
+		["Once.", "Once. Twice."],
+	);
 	await steps.context().close();
 
 	// Firefox can give a page noise instead of pixels, against tracking.
