@@ -499,7 +499,9 @@ export async function consumeCode(
 	code: string,
 	use: CodeUse = "any",
 ) {
-	if (!/^[a-f0-9]{32}$/.test(code)) return null;
+	// Phones begin a field with a capital letter, and Japanese keyboards can type wide digits.
+	const typed = code.normalize("NFKC").replace(/\s/g, "").toLowerCase();
+	if (!/^[a-f0-9]{32}$/.test(typed)) return null;
 	return env.DB.prepare(`UPDATE tp_codes SET consumed=unixepoch() WHERE digest=? AND consumed IS NULL
  AND expires>unixepoch() AND CASE ? WHEN 'member' THEN kind='login' WHEN 'enroll' THEN kind!='login' ELSE 1 END
  AND (kind='login' OR NOT EXISTS(SELECT 1 FROM tp_closure)) AND (
@@ -508,7 +510,7 @@ export async function consumeCode(
  OR (kind='invite' AND EXISTS(SELECT 1 FROM tp_members WHERE id=issuer AND role='admin')
  AND NOT EXISTS(SELECT 1 FROM user u WHERE u.email=tp_codes.email))) RETURNING email,kind`)
 		.bind(
-			await hash(code),
+			await hash(typed),
 			use,
 			env.BOOTSTRAP_EMAIL?.trim().toLowerCase() ?? "",
 		)
