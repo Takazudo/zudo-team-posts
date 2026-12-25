@@ -547,6 +547,14 @@ const tests = {
 				[1, 1, 1],
 				[1, 1, 1],
 			]);
+			// The tooltip is all that the compact menu shows of a collection.
+			for (const name of ["title", "aria-label"])
+				assert.equal(
+					await page
+						.locator("nav a", { hasText: "Spring risograph" })
+						.getAttribute(name),
+					"春のリソグラフ展 Spring risograph show 0",
+				);
 			// A long name wraps beside its folder, not below it.
 			const beside = await page
 				.locator("[data-collections] a", { hasText: "Spring risograph" })

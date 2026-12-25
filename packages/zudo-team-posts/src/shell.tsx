@@ -302,8 +302,7 @@ export async function memberFrame(
 								aria-current={c.id === shown ? "page" : undefined}
 							>
 								<Icon name={c.shared ? "folder" : "folder-lock"} />
-								{c.name}
-								<span class="push">{c.total}</span>
+								{c.name} <span class="push">{c.total}</span>
 							</a>
 						))}
 						{creation("menu")}

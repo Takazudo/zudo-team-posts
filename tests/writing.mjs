@@ -153,7 +153,7 @@ try {
 	const draftRow = (post, member = null) =>
 		db
 			.prepare(
-				"SELECT revision,base,title,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
+				"SELECT revision,base,title,topic,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
 			)
 			.bind(post, member)
 			.first();
@@ -745,6 +745,22 @@ try {
 	assert.equal(await body.innerText(), shorter + "!");
 	await tab.close();
 
+	// Phone keyboards add a blank after a word they suggest. It is no part of a topic or title.
+	const topicField = page.locator("#topic");
+	await topicField.fill("Design ");
+	await synced(page);
+	assert.equal((await draftRow(id)).topic, "Design");
+	await topicField.press("End");
+	await page.keyboard.type("Review ");
+	await synced(page);
+	assert.equal((await draftRow(id)).topic, "Design Review");
+	assert.equal(await topicField.inputValue(), "Design Review ");
+	await page.fill("#title", " \u3000");
+	await synced(page);
+	assert.equal((await draftRow(id)).title, "");
+	await page.fill("#title", "Page title");
+	await synced(page);
+
 	// A version recorded elsewhere while the draft has edits is combined with it by a save.
 	await post(mf, { action: "invite", email: "peer@example.test" }, admin);
 	const peer = (
@@ -763,7 +779,7 @@ try {
 		expiresAt: Date.now() + 60000,
 	}));
 	const shared = await agent.save(
-		{ body: "A\nbody\nZ", title: "Shared document", agentName: "Notebook" },
+		{ body: "A\nbody\nZ", title: "Shared document", topic: "Notes ", agentName: "Notebook" },
 		{ key: "first", expected: 0, publish: false },
 	);
 	const path = url.href + "?view=write&id=" + shared.id;
@@ -800,7 +816,7 @@ try {
 	await page.fill("#title", "Mine");
 	await synced(page);
 	await agent.save(
-		{ body: "X\nA\nbody!\nZ", title: "Theirs" },
+		{ body: "X\nA\nbody!\nZ", title: "Theirs", topic: "Review" },
 		{ id: shared.id, key: "agent-2", expected: 3, publish: false },
 	);
 	await page.click("#save");
@@ -808,8 +824,10 @@ try {
 	await page.getByText("Use this text").click();
 	await message(page, "Saved as version 5");
 	assert.equal(await page.inputValue("#title"), "Mine");
+	assert.equal(await page.inputValue("#topic"), "Review");
 
-	// An older page on which nothing was typed yet takes the newer version in, too.
+	// An older page on which nothing was typed yet takes the newer version in, too. The blank at the
+	// end of its topic was saved with version 1: it is no edit to ask about.
 	const peerBody = peerPage.locator("#mount .cm-content");
 	assert.equal(await peerBody.innerText(), "A\nbody\nZ");
 	await peerBody.click();
@@ -820,6 +838,7 @@ try {
 	await message(peerPage, "Saved as version 6");
 	assert.equal(await peerBody.innerText(), "X\nA\nbody!\nZ?");
 	assert.equal(await peerPage.inputValue("#title"), "Mine");
+	assert.equal(await peerPage.inputValue("#topic"), "Review");
 
 	// A new post that was never saved can go away completely.
 	const lone = await open(admin, endpoint);
