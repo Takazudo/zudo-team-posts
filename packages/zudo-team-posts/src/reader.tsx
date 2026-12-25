@@ -115,6 +115,7 @@ function star(p: Omit<Article, "body">) {
 				aria-label={(p.starred ? "Unstar" : "Star") + " · " + p.stars}
 				aria-pressed={!!p.starred}
 				value={p.starred ? "unstar" : "star"}
+				data-count={p.stars}
 			>
 				<Icon name="star" /> {p.stars}
 			</button>
