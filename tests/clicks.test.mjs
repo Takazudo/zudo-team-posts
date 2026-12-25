@@ -5,9 +5,17 @@ import { clickCode } from "../packages/zudo-team-posts/dist/clicks.js";
 /** Runs the script and returns a function that tells it about an event: true when it stopped it. */
 function page() {
 	const listeners = {};
-	new Function("addEventListener", clickCode)((type, listener) => {
+	const listen = (type, listener) => {
 		listeners[type] = listener;
-	});
+	};
+	const entries = function ({ fields = {} }) {
+		return Object.entries(fields);
+	};
+	new Function("addEventListener", "FormData", "globalThis", clickCode)(
+		listen,
+		entries,
+		{ navigation: { addEventListener: listen } },
+	);
 	return (type, event = {}) => {
 		let stopped = false;
 		listeners[type]({
@@ -46,7 +54,7 @@ test("a second click doesn't press a button of the dialog that the first one ope
 
 test("a form is not sent twice by a second click", () => {
 	const send = page();
-	const form = { method: "post" },
+	const form = { method: "post", fields: { code: "1" } },
 		[save, preview] = [{}, {}];
 	const submit = (timeStamp, more) =>
 		send("submit", { target: form, submitter: save, defaultPrevented: false, timeStamp, ...more });
@@ -56,11 +64,17 @@ test("a form is not sent twice by a second click", () => {
 	assert.equal(submit(5900), true);
 	assert.equal(submit(6000), false, "the first request may be lost");
 	assert.equal(submit(6100, { submitter: preview }), false, "another button");
-	assert.equal(submit(6200, { submitter: preview, target: { method: "post" } }), false, "another form");
+	assert.equal(submit(6200, { submitter: preview, target: { ...form } }), false, "another form");
 
 	assert.equal(submit(10_000), false);
+	form.fields.code = "2";
+	assert.equal(submit(10_100), false, "a corrected code");
+	assert.equal(submit(10_200), true);
 	send("pageshow");
-	assert.equal(submit(10_100), false, "after Back");
+	assert.equal(submit(10_300), false, "after Back");
+	send("navigateerror");
+	assert.equal(submit(10_400), false, "after Stop");
+	assert.equal(submit(10_500), true);
 
 	// A search, and a form that a script sends.
 	for (const more of [{ target: { method: "get" } }, { defaultPrevented: true }]) {

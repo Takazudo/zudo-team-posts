@@ -9,13 +9,17 @@ export const clickCode: string = String.raw`// The second click must not press a
 			event.stopImmediatePropagation();
 		} else last = { dialog, x, y, at };
 	}, true);
-	// Nor send a form again: the site refuses a code that was just used.
-	let sent = {};
+	// Nor send the same again: the site refuses a code that was just used.
+	let sent = [];
 	addEventListener("submit", (event) => {
-		const { target: form, submitter: button, timeStamp: at } = event;
+		const { target: form, submitter, timeStamp: at } = event;
 		if (event.defaultPrevented || form.method !== "post") return;
-		if (form === sent.form && button === sent.button && at - sent.at < 5000) event.preventDefault();
-		else sent = { form, button, at };
+		const now = [form, submitter, String(new URLSearchParams(new FormData(form)))];
+		if (at - sent.at < 5000 && now.every((part, i) => part === sent[i])) event.preventDefault();
+		else sent = Object.assign(now, { at });
 	});
+	const forget = () => (sent = []);
 	// Back can show this page again as it was.
-	addEventListener("pageshow", () => (sent = {}));`;
+	addEventListener("pageshow", forget);
+	// Somebody stopped, or chose to stay.
+	globalThis.navigation?.addEventListener("navigateerror", forget);`;
