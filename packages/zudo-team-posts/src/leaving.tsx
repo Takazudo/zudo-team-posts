@@ -12,8 +12,7 @@ import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { ArticleError } from "./content.js";
 import { startAgain } from "./githistory.js";
 import { Icon } from "./icons.js";
-import { pictureFiles } from "./media.js";
-import { report } from "./report.js";
+import { emptyTrash } from "./media.js";
 import { formerMember, StudioMark } from "./studio.js";
 import { bringTextsBack } from "./texts.js";
 
@@ -343,33 +342,6 @@ export async function justLeft(env: Bindings, member: string) {
 	)
 		.bind(member)
 		.first());
-}
-/**
- * Deletes the pictures that nothing refers to any more. What fails stays
- * listed for the next time. Git repositories are up to delivery.ts.
- */
-export async function emptyTrash(env: Bindings) {
-	const bucket = env.MEDIA as unknown as {
-		delete(keys: string[]): Promise<void>;
-	};
-	try {
-		for (;;) {
-			const names = (
-				await env.DB.prepare(
-					"SELECT name FROM tp_trash WHERE kind='picture' LIMIT 500",
-				).all<{ name: string }>()
-			).results.map(({ name }) => name);
-			if (!names.length) return;
-			await bucket.delete(names.flatMap(pictureFiles));
-			await env.DB.prepare(
-				"DELETE FROM tp_trash WHERE kind='picture' AND name IN (SELECT value FROM json_each(?))",
-			)
-				.bind(JSON.stringify(names))
-				.run();
-		}
-	} catch (error) {
-		report("deleted pictures", error);
-	}
 }
 
 const dialog = "leave-dialog";

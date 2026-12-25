@@ -12,6 +12,7 @@
 - When a save fails, the editor says whether your text is kept on this device or only on the page. A browser that can't store anything asks before an unsent comment is lost.
 - When a post is deleted or no longer shared while you write in it, the editor says that you should copy your text, and the browser asks before you leave. It said that the text is kept on this device, where you could not open it any more. When you have access again, the open editor goes on.
 - When a text has an image of somebody else, for example copied from their post, the editor says that this image is the reason why it can't be saved. It said "Access lost".
+- "Delete" under Images no longer ends on an error page that only says "in-use". That happened with an image that was already gone, for example in a second tab, and with an image in a draft whose Markdown is unfinished, which was listed as "Not used". If the storage can't delete the file at that moment, it is deleted later.
 - A browser that hides canvas data from pages stored noise instead of a photo. It now says why it can't convert the picture.
 - On a public team, links to posts and to the feed that members copy from the address bar open for guests too. They asked guests to sign in.
 - A heading called "Comments", "Timeline" or "Answer" is no longer mixed up with a part of the page. The link to the comments led to that heading, "Timeline" was missing in History on phones, and "Answer" was not printed.
