@@ -278,9 +278,15 @@ test("no file stays behind when a picture goes", async (t) => {
 	assert.deepEqual(await files(busy), ["articles/" + busy]);
 	await media().get(busy, "small");
 	assert.equal((await files(busy)).length, 2);
+	const before = await files("");
+	const photo = new File([jpeg()], "a.jpg", { type: "image/jpeg" });
+	await assert.rejects(
+		failing.upload(photo, "Lost", "", undefined, photo),
+		/Storage is busy/,
+	);
+	assert.deepEqual(await files(""), before);
 
 	// Access revoked during an upload.
-	const before = await files("");
 	const refused = media({
 		async put(...values) {
 			await env.DB.prepare("UPDATE tp_members SET role='revoked' WHERE id=?")

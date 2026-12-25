@@ -180,11 +180,13 @@ export function memberMedia(
 		const id = crypto.randomUUID();
 		const files = pictureFiles(id);
 		await bucket.put(files[0], data);
-		// If this fails, the copy is made when it is first asked for.
 		if (small)
-			await bucket
-				.put(files[1], small)
-				.catch((error) => report("a small picture", error));
+			await bucket.put(files[1], small).catch(async (error) => {
+				// The one of a PNG is made when it is first asked for.
+				if (mime === "image/png") return report("a small picture", error);
+				await bucket.delete(files);
+				throw error;
+			});
 		const insert = db
 			.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,?,?,? WHERE EXISTS(
  SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')`)
