@@ -61,9 +61,13 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		let observer;
 		let loading = false;
 		let failed = false;
-		let pages = 1;
-		const remember = () =>
-			history.replaceState({ ...history.state, pages, y: scrollY }, "");
+		let returning = false;
+		// The addresses of the added pages. Back asks for all of them at once.
+		const trail = [];
+		const remember = () => {
+			if (!returning)
+				history.replaceState({ ...history.state, trail, y: scrollY }, "");
+		};
 		window.addEventListener("pagehide", remember, { signal });
 		document.addEventListener(
 			"click",
@@ -108,41 +112,44 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			} catch {}
 			watch();
 		});
-		async function append() {
+		async function load(next) {
+			const response = await fetch(next, {
+				mode: "same-origin",
+				redirect: "error",
+				cache: "no-store",
+				signal,
+			});
+			if (
+				!response.ok ||
+				response.url !== next ||
+				!response.headers.get("content-type")?.startsWith("text/html")
+			)
+				throw Error();
+			const doc = new DOMParser().parseFromString(
+				await response.text(),
+				"text/html",
+			);
+			const batch = doc.querySelector("[data-reader] .posts");
+			if (
+				!batch ||
+				batch.closest("[data-reader]").dataset.reader !== app.dataset.reader
+			)
+				throw Error();
+			const link = doc.querySelector("[data-more]");
+			if (link && link.href === next) throw Error();
+			return { batch, link };
+		}
+		async function append(early) {
 			if (loading || signal.aborted || !more || more.hidden) return false;
 			loading = true;
 			observer?.disconnect();
 			status.textContent = "Loading…";
 			try {
 				const next = more.href;
-				const response = await fetch(next, {
-					mode: "same-origin",
-					redirect: "error",
-					cache: "no-store",
-					signal,
-				});
-				if (
-					!response.ok ||
-					response.url !== next ||
-					!response.headers.get("content-type")?.startsWith("text/html")
-				)
-					throw Error();
-				const doc = new DOMParser().parseFromString(
-					await response.text(),
-					"text/html",
-				);
-				const batch = doc.querySelector("[data-reader] .posts");
-				if (
-					!batch ||
-					batch.closest("[data-reader]").dataset.reader !==
-						feed.closest("[data-reader]").dataset.reader
-				)
-					throw Error();
-				const link = doc.querySelector("[data-more]");
-				if (link && link.href === next) throw Error();
+				const { batch, link } = await (early?.get(next) ?? load(next));
 				const count = batch.children.length;
 				feed.append(...batch.children);
-				pages++;
+				trail.push(next);
 				remember();
 				if (link) more.href = link.href;
 				else more.hidden = true;
@@ -162,11 +169,20 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		}
 		async function resume() {
 			const saved = history.state;
-			if (saved?.pages > 1) {
-				while (pages < saved.pages && (await append())) {}
-				if (!signal.aborted) scrollTo(0, saved.y);
+			let moved = false;
+			if (saved?.trail?.length) {
+				for (const type of ["wheel", "touchmove", "pointerdown", "keydown"])
+					addEventListener(type, () => (moved = true), { signal });
+				// A list that has changed goes on with other addresses, which load as usual.
+				const early = new Map(saved.trail.map((next) => [next, load(next)]));
+				for (const page of early.values()) page.catch(() => {});
+				returning = true;
+				while (trail.length < saved.trail.length && (await append(early))) {}
+				returning = false;
+				if (signal.aborted) return;
+				if (!moved) scrollTo(0, saved.y);
 			} else watch();
-			if (!signal.aborted) refocus();
+			refocus(moved);
 		}
 		resume();
 	})();
@@ -176,11 +192,11 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 	function staying() {
 		return Array.from(document.querySelectorAll("form[data-stay] button"));
 	}
-	function refocus() {
+	function refocus(moved) {
 		const pressed = history.state?.pressed;
 		if (pressed === undefined) return;
 		history.replaceState({ ...history.state, pressed: undefined }, "");
-		staying()[pressed]?.focus({ preventScroll: true });
+		if (!moved) staying()[pressed]?.focus({ preventScroll: true });
 	}
 	document.addEventListener(
 		"submit",

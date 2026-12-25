@@ -462,6 +462,56 @@ const tests = {
 		await page.getByRole("heading", { name: "Sign in first" }).waitFor();
 	},
 
+	async "Back returns to the place in a long feed"() {
+		await publish("editor", "Long way", 45);
+		const page = await open("member", paths.feed + "&topic=Long+way");
+		const articles = page.locator(".posts > article");
+		const complete = () =>
+			page.waitForFunction(
+				() => document.querySelectorAll(".posts > article").length === 45,
+			);
+		for (let n = 10; n < 45; n += 10) {
+			await articles.nth(n - 1).scrollIntoViewIfNeeded();
+			await page.mouse.wheel(0, 2000);
+			await articles.nth(n).waitFor();
+		}
+		await complete();
+		const link = articles.nth(38).locator("h3 a");
+		await link.scrollIntoViewIfNeeded();
+		await settled(page);
+		const y = await page.evaluate(() => scrollY);
+		const read = async () => {
+			await page.getByRole("heading", { level: 1, name: /^Long way/ }).waitFor();
+			await page.waitForLoadState("networkidle");
+		};
+		await link.click();
+		await read();
+
+		// The four added pages load side by side, not one after the other.
+		let loading = 0;
+		let most = 0;
+		await page.route(/cursor=/, async (route) => {
+			most = Math.max(most, ++loading);
+			await new Promise((resolve) => setTimeout(resolve, 400));
+			loading--;
+			await route.continue();
+		});
+		await page.goBack();
+		await page.waitForFunction((y) => Math.abs(scrollY - y) < 5, y);
+		await complete();
+		assert.equal(most, 4);
+
+		// Somebody who already moves on is not pulled back.
+		await page.goForward();
+		await read();
+		await page.goBack();
+		await articles.first().waitFor();
+		await page.mouse.wheel(0, -5000);
+		await complete();
+		await page.waitForTimeout(200);
+		assert.ok((await page.evaluate(() => scrollY)) < 100);
+	},
+
 	async "the count covers more than one page and follows the stars"() {
 		const { api, ids } = await publish("admin", "Kept", 12);
 		for (const post of ids)
