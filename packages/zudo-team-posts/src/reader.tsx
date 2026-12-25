@@ -20,7 +20,7 @@ import { paths, typographyCode } from "./writerbundle.js";
 import { memberMedia } from "./media.js";
 import { notificationSettings } from "./notificationview.js";
 import { released } from "./publication.js";
-import { report } from "./report.js";
+import { report, views } from "./report.js";
 import { publicSettings } from "./publicview.js";
 import {
 	creation,
@@ -218,6 +218,7 @@ export async function articlePage(
 			})
 		)?.render;
 	try {
+		if (!views.has(view ?? "")) throw new ArticleError("unavailable");
 		if (view === "write" && (request.method === "POST" || params.has("action")))
 			return await writingRequest(request, env, me);
 		if (view === "history" && request.method === "POST")

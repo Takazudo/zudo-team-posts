@@ -142,6 +142,17 @@ test("login is same-origin, bounded and redirects only within the site", async (
 		body: JSON.stringify({ password }),
 	});
 	assert.equal(json.status, 415);
+	// A sender can leave the length out, which a stream does.
+	const long = await request(origin, "/__site-gate", {
+		method: "POST",
+		headers: {
+			Origin: origin,
+			"Content-Type": "application/x-www-form-urlencoded",
+		},
+		body: new Blob(["x".repeat(4097)]).stream(),
+		duplex: "half",
+	});
+	assert.equal(long.status, 413);
 	const wrong = await login(origin, { password: "incorrect", back: "/public" });
 	assert.equal(wrong.status, 401);
 	closed(wrong);

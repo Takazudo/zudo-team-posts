@@ -1,4 +1,5 @@
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
+import { formFields } from "./body.js";
 import { BackLink, type PendingFrame, problemPage } from "./shell.js";
 import {
 	chosenMethods,
@@ -43,9 +44,8 @@ export async function signInSettings(
 			"application/x-www-form-urlencoded"
 		)
 			return reject(415);
-		if (Number(request.headers.get("content-length")) > 1024)
-			return reject(413);
-		const form = new URLSearchParams(await request.text());
+		const form = await formFields(request, 1024);
+		if (!form) return reject(413);
 		if (
 			Array.from(form).some(
 				([key, value]) =>

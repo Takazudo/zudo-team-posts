@@ -223,15 +223,29 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	});
 	assert.equal(read.isError, false);
 	assert.match(read.content[0].text, /^# Writing articles for zudo-team-posts/);
+	for (const method of [
+		"notifications/initialized",
+		"notifications/cancelled",
+		"notifications/roots/list_changed",
+		"notifications/unknown",
+	]) {
+		const heard = await api("/api/mcp", mcp, { jsonrpc: "2.0", method });
+		assert.deepEqual([heard.status, await heard.text()], [202, ""], method);
+	}
+	const unnumbered = { jsonrpc: "2.0", id: null, method: "ping" };
 	assert.equal(
-		(
-			await api("/api/mcp", mcp, {
-				jsonrpc: "2.0",
-				method: "notifications/initialized",
-			})
-		).status,
-		202,
+		(await (await api("/api/mcp", mcp, unnumbered)).json()).error.code,
+		-32600,
 	);
+	const broken = await request("/api/mcp", {
+		method: "POST",
+		headers: {
+			Authorization: "Bearer " + mcp,
+			"Content-Type": "application/json",
+		},
+		body: Buffer.from('{"jsonrpc":"2.0","id":1,"method":"\xff"}', "latin1"),
+	});
+	assert.equal((await broken.json()).error.code, -32700);
 	const limited = await grant("/api/mcp", "read");
 	assert.deepEqual(
 		(await rpc("tools/list", {}, limited)).result.tools.map((t) => t.name),
@@ -379,6 +393,39 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	assert.equal((await form("/connections", { revoke: id })).status, 400);
 	assert.equal((await request(manage, { headers: { cookie } })).status, 200);
 	assert.equal((await api("/api/v1", rest)).status, 200);
+	// The page after "Allow" says how long its link works.
+	const wait = /within 5 minutes\. After that, connect again from the app/;
+	for (const [seconds, status] of [
+		[290, 200],
+		[301, 400],
+	]) {
+		const { path, exchange } = consent("/api/v1", "read");
+		const page = await (
+			await form(path, { decision: "allow", read: "yes" })
+		).text();
+		assert.match(page, wait);
+		const link = page.match(/href="(https:[^"]+)"/)[1];
+		const code = new URL(link.replaceAll("&amp;", "&")).searchParams.get(
+			"code",
+		);
+		await db
+			.prepare(
+				"UPDATE tp_connections SET expires=expires-? WHERE code_digest IS NOT NULL",
+			)
+			.bind(seconds * 1000)
+			.run();
+		const answer = await form("/oauth/token", { ...exchange, code }, "");
+		assert.equal(answer.status, status, seconds + " s");
+	}
+	// An app that never came back for its code is not a connected app.
+	await form(narrow.path, { decision: "allow", read: "yes" });
+	const pending = await db
+		.prepare("SELECT id FROM tp_connections WHERE code_digest IS NOT NULL")
+		.first("id");
+	const apps = await request("/connections", { headers: { cookie } });
+	assert.ok(!(await apps.text()).includes(pending));
+	const denied = await form(narrow.path, { decision: "deny" });
+	assert.doesNotMatch(await denied.text(), wait);
 	const invalid = await form(narrow.path, { decision: "allow" });
 	assert.equal(invalid.status, 400);
 	assert.match(await invalid.text(), /role="alert".+Select at least one/);

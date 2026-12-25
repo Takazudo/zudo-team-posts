@@ -39,6 +39,8 @@ test("every member page and refusal has the same frame and only allowed scripts"
 		["/?view=notifications", 200],
 		["/?view=collection&id=missing", 404],
 		["/?view=post&id=missing", 404],
+		["/?view=nope", 404],
+		["/?view=", 404],
 	]) {
 		const page = await get(path, member);
 		assert.equal(page.status, status, path);

@@ -98,12 +98,6 @@ test("signing in leads back to the page", async () => {
 		// A link from the time when the team was public.
 		["/public/articles/gone", 404, "/?view=post&id=gone"],
 		["/nope", 404, "/?view=feed"],
-		["/connections", 401, "/connections"],
-		[
-			"/connections?manage=fixture-mcp",
-			401,
-			"/connections?manage=fixture-mcp",
-		],
 	]) {
 		const found = ways(await read(path, "", status));
 		assert.ok(found.length, path);
@@ -118,8 +112,11 @@ test("signing in leads back to the page", async () => {
 		],
 		["/account?section=revoked", "/account?section=revoked#members"],
 		["/account?section=other", "/"],
+		["/connections", "/connections"],
+		["/connections?manage=fixture-mcp", "/connections?manage=fixture-mcp"],
 	]) {
-		let page = await read(path);
+		const first = await ask(path);
+		let page = await read(first.headers.get("location") ?? path);
 		const link = page.match(/href="(\/account\?back=[^"]*)"/)?.[1];
 		if (link) page = await read(link);
 		for (const way of ways(page)) assert.equal(way, back, path);

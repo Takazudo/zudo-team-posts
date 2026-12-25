@@ -1,3 +1,4 @@
+import { formFields } from "./body.js";
 import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
 import { googleStart, googleStatus } from "./google.js";
@@ -465,8 +466,8 @@ async function settings(
 		"application/x-www-form-urlencoded"
 	)
 		return reply(415);
-	if (Number(request.headers.get("content-length")) > 16384) return reply(413);
-	const form = new URLSearchParams(await request.text());
+	const form = await formFields(request, 16384);
+	if (!form) return reply(413);
 	const get = (key: string) => form.get(key)?.trim() ?? "";
 	const action = get("action"),
 		back = safeReturn(get("back"));

@@ -1,4 +1,5 @@
 import type { Bindings, Identity } from "./auth.js";
+import { formFields } from "./body.js";
 import { CommentItem, commentFailure, postComment } from "./comments.js";
 import { ArticleError, identifier } from "./content.js";
 import { Icon } from "./icons.js";
@@ -305,7 +306,8 @@ export async function inboxRequest(
 				: new Response(null, { status: 404 });
 	const only = params.get("filter") === "unread";
 	if (request.method === "POST") {
-		const form = new URLSearchParams(await request.text());
+		const form = await formFields(request, 1024);
+		if (!form) return new Response(null, { status: 413 });
 		const action = form.get("action");
 		if (action === "read-all") await lifecycle.markRead("all");
 		else if (action === "read") {
