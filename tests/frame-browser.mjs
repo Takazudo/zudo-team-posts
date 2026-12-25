@@ -862,9 +862,16 @@ const tests = {
 		await post(mf, { action: "request", email: "mina@example.test" });
 		const guest = await open("guest", "/account?sent=1");
 		const sent = [];
-		guest.on("request", (request) => request.method() === "POST" && sent.push(request.url()));
+		// Over the internet the answer comes later than a second click.
+		await guest.route("**/account", async (route, request) => {
+			if (request.method() === "POST") {
+				sent.push(request.url());
+				await guest.waitForTimeout(300);
+			}
+			await route.continue();
+		});
 		await guest.getByLabel("Sign-in or invitation code").fill(mf.messages.at(-1).code);
-		await guest.getByRole("button", { name: "Continue" }).dblclick();
+		await guest.getByRole("button", { name: "Continue" }).dblclick({ delay: 50 });
 		await guest.waitForURL(origin + "/");
 		await guest.getByRole("link", { name: "My posts" }).first().waitFor();
 		assert.equal(sent.length, 1);
@@ -886,8 +893,7 @@ const tests = {
 		const place = await box(remove);
 		assert.ok(Math.abs(place.y - y) < 2);
 		const tap = () => phone.touchscreen.tap(place.x + 18, place.y + 18);
-		await tap();
-		await tap();
+		await Promise.all([tap(), tap()]);
 		await dialog.waitFor();
 		await phone.waitForTimeout(600);
 		await remove.waitFor();
