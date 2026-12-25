@@ -1213,26 +1213,16 @@ try {
 	await late.getByRole("button", { name: "Move to draft" }).click();
 	await notice(late, "Moved to draft");
 	assert.equal(await status(), "draft");
-	// A comment that can't be sent isn't lost, also when the next message replaces the one about it.
-	const commented = async (version, name) => {
-		await saves(version, " more");
-		await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
-		await late.getByRole("button", { name: "Add comment" }).click();
-		await late.fill("#comment-form input", name);
-		await late.keyboard.press("Enter");
-		await message(late, "Couldn’t add the comment");
-	};
-	const comments = async () =>
-		(await elsewhere.timeline(both)).filter((entry) => entry.comment).map((entry) => entry.comment);
-	await commented(4, "Sent again");
+	// A comment that can't be sent isn't lost.
+	await saves(4, " more");
+	await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
+	await late.getByRole("button", { name: "Add comment" }).click();
+	await late.fill("#comment-form input", "Sent again");
+	await late.keyboard.press("Enter");
+	await message(late, "Couldn’t add the comment");
 	await late.getByRole("button", { name: "Try again" }).click();
 	await message(late, "Comment added");
-	assert.deepEqual(await comments(), ["Sent again"]);
-	await commented(5, "Goes along");
-	await saves(6, " and more");
-	for (let i = 0; i < 50 && (await comments()).length < 2; i++) await late.waitForTimeout(100);
-	assert.deepEqual((await comments()).sort(), ["Goes along", "Sent again"]);
-	await message(late, "Saved as version 6");
+	assert.equal((await elsewhere.timeline(both)).find((entry) => entry.version === 4).comment, "Sent again");
 	// A draft that was never saved.
 	await late.goto(endpoint);
 	await delay(late, 1);

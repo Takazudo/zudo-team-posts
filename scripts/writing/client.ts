@@ -361,6 +361,8 @@ function writer(root: HTMLElement, viewer: string) {
 	};
 	let syncDetail = "";
 	let away = false;
+	/** What waits until the member of this page is signed in again. */
+	let back = () => {};
 	function showSync(value: SyncState, detail: string) {
 		syncDetail = detail;
 		const text = value === "synced" && !unsaved() ? "Everything is saved" : words[value];
@@ -375,17 +377,17 @@ function writer(root: HTMLElement, viewer: string) {
 		else
 			byId("sync-caption").textContent = detail || text + (text.endsWith("…") ? "" : ".");
 		if (away || autosave.away) notify("");
-		if (away && !autosave.away) toast.close();
+		if (away && !autosave.away) {
+			toast.close();
+			back();
+			back = () => {};
+		}
 		away = autosave.away;
 		// Really disabled it would lose the focus, and Escape no longer closed the panel.
 		byId("sync-now").setAttribute("aria-disabled", String(value === "synced"));
-		if (value === "synced") {
-			delete root.dataset.unsynced;
-			resend();
-		} else root.dataset.unsynced = "";
+		if (value === "synced") delete root.dataset.unsynced;
+		else root.dataset.unsynced = "";
 	}
-	/** Sends a comment that the connection or the end of a session cut off, with the next backup that arrives. */
-	let resend = () => {};
 	/** Closes a message whose "Undo" would drop what is typed now. */
 	let endUndo = () => {};
 	function changed() {
@@ -694,13 +696,12 @@ function writer(root: HTMLElement, viewer: string) {
 			try {
 				return await request<T>(action, data);
 			} catch (error) {
-				if (!unknown(error) || tries === 3) throw error;
+				const unknown =
+					!(error instanceof Failure) || error.code === "checking" || /^5\d\d$/.test(error.code);
+				if (!unknown || tries === 3) throw error;
 				await pause(1000 * 2 ** tries);
 			}
 	}
-	/** Whether a request got through is open. */
-	const unknown = (error: unknown) =>
-		!(error instanceof Failure) || error.code === "checking" || /^5\d\d$/.test(error.code);
 	/** The key of a request stays the same while it asks for the same and its outcome isn't known. */
 	const last = { sent: "", key: "" };
 	function keyFor(...content: unknown[]) {
@@ -708,7 +709,8 @@ function writer(root: HTMLElement, viewer: string) {
 		if (sent !== last.sent) Object.assign(last, { sent, key: crypto.randomUUID() });
 		return last.key;
 	}
-	function askToSignIn(heading: string) {
+	function askToSignIn(heading: string, then = back) {
+		back = then;
 		notify("");
 		toast.show(heading, {
 			tone: "danger",
@@ -884,28 +886,21 @@ function writer(root: HTMLElement, viewer: string) {
 			if (name) void addComment(version, name);
 		};
 	}
-	async function addComment(version: number, name: string, byItself = false) {
-		resend = () => {};
+	async function addComment(version: number, name: string) {
+		const again = () => void addComment(version, name);
 		try {
 			await request("comment", { version, name, notes: "" });
-			// Another message may have a button that is still needed.
-			if (!byItself || !toast.showing()) toast.show("Comment added", { stay: 3000 });
+			toast.show("Comment added", { stay: 3000 });
 		} catch (error) {
 			const heading = "Couldn’t add the comment";
-			let close = () => {};
-			if (autosave.away) askToSignIn(heading);
+			if (autosave.away) askToSignIn(heading, again);
 			else
-				close = toast.show(heading, {
+				toast.show(heading, {
 					tone: "danger",
 					stay: 0,
 					text: explain(error),
-					actions: [{ label: "Try again", run: () => void addComment(version, name) }],
+					actions: [{ label: "Try again", run: again }],
 				});
-			if (autosave.away || unknown(error))
-				resend = () => {
-					close();
-					void addComment(version, name, true);
-				};
 		}
 	}
 	function closeComment() {

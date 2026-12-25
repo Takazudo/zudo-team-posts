@@ -53,5 +53,5 @@ export function messages(region: HTMLElement) {
 			if (shown === node) close();
 		};
 	}
-	return { show, close, showing: () => shown !== null };
+	return { show, close };
 }
