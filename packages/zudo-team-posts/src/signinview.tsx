@@ -96,7 +96,14 @@ export function CodeForm({
 			)}
 			<label>
 				{back === undefined ? "Sign-in code" : "Sign-in or invitation code"}
-				<input id="code" name="code" required autocomplete="one-time-code" />
+				<input
+					id="code"
+					name="code"
+					required
+					autocomplete="one-time-code"
+					autocapitalize="none"
+					spellcheck={false}
+				/>
 			</label>
 			<button type="submit" class="primary" name="action" value="verify">
 				Continue
@@ -262,6 +269,8 @@ export function ResetPassword({
 								name="code"
 								required
 								autocomplete="one-time-code"
+								autocapitalize="none"
+								spellcheck={false}
 							/>
 						</label>
 						<label>

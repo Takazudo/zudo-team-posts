@@ -249,6 +249,23 @@ test("after three unused codes in an hour only one works at a time", async (t) =
 	assert.ok(!(await ask()));
 });
 
+test("a code works as people type it", async (t) => {
+	const { pass, ask, newest, use } = await mailbox(t);
+	const wide = (text) =>
+		text.replace(/[a-z0-9]/g, (one) => String.fromCodePoint(one.codePointAt() + 0xfee0));
+	for (const typed of [
+		(code) => code.toUpperCase(),
+		(code) => ` ${code.slice(0, 16)} ${code.slice(16)}\u3000`,
+		wide,
+	]) {
+		assert.ok(await ask());
+		assert.ok(await use(typed(newest())), typed);
+		await pass(60);
+	}
+	assert.ok(await ask());
+	assert.ok(!(await use(newest().slice(1))));
+});
+
 test("a code that was never sent holds the next one back for a minute at most", async (t) => {
 	let refused = false;
 	const { pass, ask, newest, use } = await mailbox(t, () =>
