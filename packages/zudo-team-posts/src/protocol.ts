@@ -276,6 +276,7 @@ async function execute(
 const reasons: Partial<Record<ArticleError["code"], string>> = {
 	stale:
 		"The article changed after the expected version. Ask the member how to combine the changes before you send it again",
+	invalid: "The article is not valid. It needs a title, and its Markdown must have no errors",
 	replay: "This key was used for a different request. Choose a new key",
 	unavailable:
 		"This article does not exist, was not created by this connection, or the connection has no permission for this",
@@ -286,9 +287,11 @@ function failure(e: unknown) {
 		status:
 			e.code === "unavailable"
 				? 403
-				: e.code === "stale" || e.code === "replay"
+				: e.code === "stale" || e.code === "replay" || e.code === "stopped"
 					? 409
-					: 400,
+					: e.code === "setup" || e.code === "unsaved" || e.code === "checking"
+						? 503
+						: 400,
 		error: e.code,
 		message: e.message === e.code ? (reasons[e.code] ?? e.code) : e.message,
 	};

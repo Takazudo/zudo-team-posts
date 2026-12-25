@@ -273,6 +273,22 @@ const paths = {
 			<path d="M3 3v5h5" />
 		</>
 	),
+	more: (
+		<>
+			<circle cx="5" cy="12" r="1.4" fill="currentColor" />
+			<circle cx="12" cy="12" r="1.4" fill="currentColor" />
+			<circle cx="19" cy="12" r="1.4" fill="currentColor" />
+		</>
+	),
+	send: <path d="M12 19V5m-6 6 6-6 6 6" />,
+	discard: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5" />,
+	compare: <path d="M12 3v14M5 10h14M5 21h14" />,
+	alert: (
+		<>
+			<circle cx="12" cy="12" r="9" />
+			<path d="M12 7v6m0 3.5v.01" />
+		</>
+	),
 	check: <path d="M20 6 9 17l-5-5" />,
 	x: <path d="M18 6 6 18M6 6l12 12" />,
 };

@@ -341,14 +341,6 @@ export async function articlePage(
 					rejected = outcome;
 					break;
 				}
-				case "restore":
-					await api.restore(
-						target,
-						Number(get("version")),
-						Number(get("expected")),
-						get("key"),
-					);
-					break;
 				default:
 					return new Response(null, { status: 400 });
 			}
@@ -829,26 +821,12 @@ export async function articlePage(
 						<details>
 							<summary>History</summary>
 							{history.map((v) => (
-								<form method="post">
+								<p>
 									<a href={href("post", id) + "&revision=" + v.version}>
 										v{v.version} · {v.title} · {v.live ? "Published" : "Draft"}
-									</a>
-									<input type="hidden" name="id" value={id} />
-									<input
-										type="hidden"
-										name="version"
-										value={String(v.version)}
-									/>
-									<input
-										type="hidden"
-										name="expected"
-										value={String(history[0].version)}
-									/>
-									<input type="hidden" name="key" value={crypto.randomUUID()} />
-									<button type="submit" name="action" value="restore">
-										Restore as draft
-									</button>
-								</form>
+									</a>{" "}
+									<a href={href("write", id) + "&restore=" + v.version}>Restore in the editor</a>
+								</p>
 							))}
 						</details>
 					)}

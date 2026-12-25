@@ -185,17 +185,27 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 			"CREATE TRIGGER fixture_failure BEFORE INSERT ON tp_outbox BEGIN SELECT RAISE(ABORT,'fixture failure'); END",
 		)
 		.run();
-	await assert.rejects(
-		a.save({ ...article, agentName: "Rollback" }, fresh()),
-		/fixture failure/,
-	);
-	await db.prepare("DROP TRIGGER fixture_failure").run();
+	// The commit is in Git, but the version isn't recorded: nothing shows until the same request comes again.
+	const halfway = fresh();
+	await assert.rejects(a.save({ ...article, agentName: "Halfway" }, halfway), { code: "checking" });
 	for (const [table, n] of [
 		["tp_companions", 2],
-		["tp_posts", 3],
 		["tp_requests", 3],
 		["tp_versions", 3],
 		["tp_outbox", 3],
+		["tp_pending", 1],
+	])
+		assert.equal(await count(table), n, table);
+	await db.prepare("DROP TRIGGER fixture_failure").run();
+	const finished = await a.save({ ...article, agentName: "Halfway" }, halfway);
+	assert.deepEqual(await a.save({ ...article, agentName: "Halfway" }, halfway), finished);
+	for (const [table, n] of [
+		["tp_companions", 3],
+		["tp_posts", 4],
+		["tp_requests", 4],
+		["tp_versions", 4],
+		["tp_outbox", 4],
+		["tp_pending", 0],
 	])
 		assert.equal(await count(table), n, table);
 	for (const bad of [
@@ -274,9 +284,8 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 		{ ...fresh(false), id: shared.id, expected: 2 },
 	);
 	assert.equal((await peer.read(shared.id)).title, article.title);
-	await api.restore(shared.id, 1, 3, crypto.randomUUID());
-	assert.equal((await api.history(shared.id)).length, 4);
-	assert.equal(await count("tp_outbox"), 4);
+	assert.equal((await api.history(shared.id)).length, 3);
+	assert.equal(await count("tp_outbox"), 5);
 	const collection = await api.organize({
 		action: "create",
 		name: "Reading list",
@@ -313,12 +322,12 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 		{ title: "Later", body: "New", agentName: "Future" },
 		fresh(false),
 	);
-	assert.equal(await count("tp_companions"), 2);
+	assert.equal(await count("tp_companions"), 3);
 	await a.save(
 		{ title: "Later", body: "New" },
 		{ ...fresh(), id: later.id, expected: 1 },
 	);
-	assert.equal(await count("tp_companions"), 3);
+	assert.equal(await count("tp_companions"), 4);
 	assert.equal(await count("tp_outbox"), events);
 	await db
 		.prepare("UPDATE tp_notification_policy SET enabled=0,version=3")
@@ -327,17 +336,17 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	assert.equal(page.items.length, 10);
 	await api.save(article, fresh());
 	const more = await peer.feed({ q: "日本語", cursor: page.next });
-	assert.equal(more.items.length, 3);
+	assert.equal(more.items.length, 4);
 	assert.equal(
 		new Set([...page.items, ...more.items].map((p) => p.id)).size,
-		13,
+		14,
 	);
 	const popular = await peer.feed({ mostStars: true });
 	assert.equal(popular.items[0].id, first.id);
 	const rest = await peer.feed({ mostStars: true, cursor: popular.next });
 	assert.equal(
 		new Set([...popular.items, ...rest.items].map((p) => p.id)).size,
-		15,
+		16,
 	);
 	assert.equal(rest.next, null);
 	await assert.rejects(peer.feed({ mostStars: true, cursor: "1" }), {

@@ -36,7 +36,8 @@ async function setup(t) {
 	const publish = async (who, id) => {
 		const lifecycle = memberLifecycle(env, as(who));
 		const { head, revision } = await lifecycle.draft(id);
-		await lifecycle.publish(id, { head, revision, key: key() });
+		const { version } = await lifecycle.checkpoint(id, { head, revision, key: key() });
+		await lifecycle.publish(id, { head: version, key: key() });
 	};
 	const fields = { title: "Sea", summary: "", topic: "Sea", body: "" };
 	const image = await memberMedia(env, as("member")).upload(

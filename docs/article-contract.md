@@ -4,7 +4,7 @@ Apply the migrations in the order of the list that `@takazudo/zudo-team-posts/mi
 
 `GET /ready` answers 204 when every listed migration is registered with its checksum and the identity, configuration and media checks pass. Otherwise it answers an empty 503. Keep a deployment out of service until then.
 
-The down migrations destroy article data and leave the R2 objects. Migration 0008 adds drafts, checkpoints, comments and notifications; 0009 makes saved versions immutable; 0017 adds the Git copies of every version. They are explained in [editing history](history.md). Saving never sends mail, Slack messages or anything else.
+The down migrations destroy article data and leave the R2 objects. Migration 0008 adds drafts, checkpoints, comments and notifications; 0009 makes saved versions immutable; 0017 adds the Git copies of every version; 0018 gives everybody their own unsaved text and makes Git the place where versions are saved. They are explained in [editing history](history.md). Saving never sends mail, Slack messages or anything else.
 
 ## Member services
 
@@ -25,7 +25,7 @@ Call `editors(id)` to read the current permission version. It returns `{owner, v
 
 ### Article notation
 
-`parseArticle(body)` returns `{blocks, assets, outline}` and throws `ArticleError("invalid", "Line N: …")` with the line and the fix for anything it refuses. Saving, checkpoints, publishing, comments, REST and MCP all call it, so one body is accepted or refused the same way everywhere.
+`parseArticle(body)` returns `{blocks, assets, outline}` and throws `ArticleError("invalid", "Line N: …")` with the line and the fix for anything it refuses. Saving, publishing, comments, REST and MCP all call it, so one body is accepted or refused the same way everywhere.
 
 The parser is markdown-it with markdown-it-cjk-friendly, so `**日本語。**です` is bold. It accepts headings 1 to 6, bold, italic, strikethrough, inline code, links, HTTPS addresses, nested lists, task lists, quotes, tables with alignment, rules and fenced code with a language and `title="…"`. A single newline is a line break. Admonitions are `:::note[Title]` or `<Note title="Title">` for Note, Tip, Info, Warning, Danger and Caution. `Details`, `Tabs` with `TabItem`, and `CodeGroup` hold Markdown too. Tabs do not nest.
 

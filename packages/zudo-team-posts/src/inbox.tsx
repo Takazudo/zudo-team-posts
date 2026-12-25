@@ -75,7 +75,7 @@ type Detail = {
 };
 const verbs: Record<Notice["kind"], string> = {
 	comment: "commented",
-	checkpoint: "saved a checkpoint",
+	checkpoint: "saved a version",
 	publish: "published a post",
 	withdraw: "moved a post to draft",
 };

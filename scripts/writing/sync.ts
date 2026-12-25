@@ -55,6 +55,10 @@ export class Autosave {
 	revision: number;
 	acked: Fields;
 	rebase: number | null = null;
+	/** The version that the text is based on. The first write to a post names it. */
+	base: number;
+	#started = 0;
+	#acked = 0;
 	#retry: SyncOp | null = null;
 	#localTimer: ReturnType<typeof setTimeout> | undefined;
 	#serverTimer: ReturnType<typeof setTimeout> | undefined;
@@ -77,7 +81,7 @@ export class Autosave {
 	readonly now: () => number;
 	constructor(
 		host: SyncHost,
-		start: { id: string; revision: number; fields: Fields },
+		start: { id: string; revision: number; fields: Fields; base: number },
 		now: () => number = Date.now,
 	) {
 		this.host = host;
@@ -85,6 +89,7 @@ export class Autosave {
 		this.id = start.id;
 		this.revision = start.revision;
 		this.acked = start.fields;
+		this.base = start.base;
 	}
 	get status() {
 		return this.#current;
@@ -126,29 +131,29 @@ export class Autosave {
 		if (this.#halted === "conflict")
 			return this.#emit(
 				"error",
-				"Review concurrent edits to continue syncing.",
+				"Somebody saved a newer version. Combine the two to go on.",
 			);
 		if (this.#halted === "rejected")
 			return this.#emit(
 				"error",
-				"The server refused this change. Your edits are on this device. Sync now to try again.",
+				"The server refused this change. Your text is on this device. Back up now to try again.",
 			);
 		if (this.#halted === "stale")
 			return this.#emit(
 				"error",
-				"The draft keeps changing elsewhere. Sync now to try again.",
+				"This text keeps changing in another tab. Back up now to try again.",
 			);
 		if (this.#inflight) return this.#emit("syncing");
 		if (!this.pending) return this.#emit("synced");
 		if (!this.#stored)
 			return this.#emit(
 				"error",
-				"Local recovery unavailable. Sync before leaving.",
+				"This browser can’t keep a copy. Back up before leaving.",
 			);
 		if (!this.host.online())
-			return this.#emit("offline", "Your changes are on this device.");
+			return this.#emit("offline", "Your text is on this device.");
 		if (this.#failures)
-			return this.#emit("error", "Sync failed. Retrying soon.");
+			return this.#emit("error", "Backing up failed. Trying again soon.");
 		this.#emit(this.#localTimer ? "saving" : "local");
 	}
 	setComposing(on: boolean) {
@@ -269,12 +274,14 @@ export class Autosave {
 			this.#report();
 			return true;
 		}
+		const base = this.rebase ?? (this.id && !this.revision ? this.base : null);
+		const order = this.#retry ? 0 : ++this.#started;
 		const op: SyncOp = this.#retry ?? {
 			id: this.id,
 			revision: this.revision,
 			fields,
 			key: this.host.key(),
-			...(this.rebase === null ? {} : { base: this.rebase }),
+			...(base === null ? {} : { base }),
 		};
 		this.#retry = op;
 		let retry = false;
@@ -288,8 +295,11 @@ export class Autosave {
 				this.id = result.id;
 				this.revision = result.revision;
 				this.acked = op.fields;
-				if (op.base !== undefined && this.rebase === op.base)
-					this.rebase = null;
+				if (order) this.#acked = order;
+				if (op.base !== undefined) {
+					this.base = op.base;
+					if (this.rebase === op.base) this.rebase = null;
+				}
 				retry = this.pending;
 				this.#firstChange = retry ? this.now() : 0;
 				return;
@@ -329,6 +339,15 @@ export class Autosave {
 		else this.persist();
 		this.#report();
 		return !this.pending;
+	}
+	/**
+	 * Backs up what is typed now, and returns the revision that holds it, or null
+	 * when that is impossible. What is typed meanwhile doesn't have to be in it.
+	 */
+	async capture(): Promise<{ revision: number; fields: Fields } | null> {
+		const before = this.#started;
+		if (!(await this.flush()) && (this.#acked <= before || this.rebase !== null)) return null;
+		return { revision: this.revision, fields: this.acked };
 	}
 	/** Asks whether the member of this page is back. Nothing else is sent until then. */
 	async #returned() {

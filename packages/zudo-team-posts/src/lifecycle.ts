@@ -5,6 +5,8 @@ import {
 	viewer,
 } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle } from "./content.js";
+import { describeEdits, type Edits } from "./edits.js";
+import { type SavingOptions, settle, submit } from "./saving.js";
 import { orphaned } from "./leaving.js";
 import { type Fields, fieldNames, sameFields } from "./fields.js";
 export { type Fields, sameFields };
@@ -19,6 +21,8 @@ export interface DraftState {
 	fields: Fields;
 	publishedFields: Fields | null;
 	headFields: Fields | null;
+	/** A Save of this post isn't confirmed yet. */
+	pending: boolean;
 }
 export type PostFilter = "all" | "drafts" | "published";
 export interface PostRow {
@@ -35,15 +39,15 @@ export interface PostRow {
 	comments: number;
 }
 export interface TimelineEntry {
-	kind: "checkpoint" | "save" | "publish" | "withdraw";
+	kind: "version" | "publish" | "withdraw";
 	at: number;
 	actor: string;
 	name: string;
 	version: number | null;
-	save: number | null;
-	label: string;
+	/** What the member wrote about the version, if anything. */
+	comment: string;
 	notes: string;
-	published: boolean;
+	edits: Edits | null;
 }
 export interface Comment {
 	id: string;
@@ -109,16 +113,15 @@ async function digest(value: unknown) {
 		b.toString(16).padStart(2, "0"),
 	).join("");
 }
-function checkpointText(name: unknown, notes: unknown) {
+function commentText(name: unknown, notes: unknown) {
 	check(
 		typeof name === "string" &&
 			typeof notes === "string" &&
-			name.trim().length >= 1 &&
 			[...name.trim()].length <= 100 &&
 			[...notes].length <= 1200,
-		"Name the checkpoint (1–100 characters) and keep notes under 1,200 characters",
+		"Keep the comment under 100 characters and the notes under 1,200",
 	);
-	return { name: name.trim(), notes: notes.trim() };
+	return { name: name.trim(), notes: name.trim() && notes.trim() };
 }
 function key(value: unknown) {
 	check(
@@ -136,13 +139,14 @@ function count(value: unknown) {
 }
 
 /**
- * Member-only editing lifecycle: shared working drafts, checkpoints, publication,
+ * Member-only editing lifecycle: each member's draft, Save, publication,
  * comments and notifications. Agents never reach these surfaces.
  */
 export function memberLifecycle(
 	env: Bindings,
 	request: Request,
 	known?: Identity,
+	saving?: SavingOptions,
 ) {
 	const db = env.DB;
 	const sql = (query: string, ...params: unknown[]) =>
@@ -158,14 +162,14 @@ export function memberLifecycle(
 		const member = await me();
 		check(typeof id === "string" && identifier.test(id), "Invalid post");
 		const row = await sql(
-			`SELECT p.id,p.owner,p.head,p.published,d.base,d.revision,
+			`SELECT p.id,p.owner,p.head,p.published,d.base,d.revision,EXISTS(SELECT 1 FROM tp_pending WHERE post=p.id) pending,
  d.title dt,d.summary ds,d.topic dp,d.body db,
  h.title ht,h.summary hs,h.topic hp,h.body hb,
  v.title vt,v.summary vs,v.topic vp,v.body vb
- FROM tp_posts p LEFT JOIN tp_drafts d ON d.post=p.id
+ FROM tp_posts p LEFT JOIN tp_drafts d ON d.post=p.id AND d.member=?1
  LEFT JOIN tp_versions h ON h.post=p.id AND h.version=p.head
  LEFT JOIN tp_versions v ON v.post=p.id AND v.version=p.published
- WHERE p.id=?2 AND ${editor} AND EXISTS(${active})`,
+ WHERE p.id=?2 AND ${editor} AND (p.head>0 OR p.owner=?1) AND EXISTS(${active})`,
 			member,
 			id,
 		).first<Record<string, string | number | null>>();
@@ -192,6 +196,7 @@ export function memberLifecycle(
 				headFields ?? { title: "", summary: "", topic: "", body: "" },
 			headFields,
 			publishedFields: pick("v"),
+			pending: !!row.pending,
 		};
 	}
 	async function replayOf(
@@ -218,7 +223,7 @@ export function memberLifecycle(
 		return [
 			sql(
 				`INSERT INTO tp_draft_requests(member,request_key,digest,post,revision)
- SELECT ?1,?2,?3,post,revision FROM tp_drafts WHERE post=?4 AND last_key=?5`,
+ SELECT ?1,?2,?3,post,revision FROM tp_drafts WHERE post=?4 AND member=?1 AND last_key=?5`,
 				member,
 				requestKey,
 				fingerprint,
@@ -232,8 +237,9 @@ export function memberLifecycle(
 		];
 	}
 	/**
-	 * Store the working draft. `revision` is the draft revision the client last saw.
-	 * Pass `base` (the current head) after reconciling a draft that fell behind.
+	 * Store the member's draft. `revision` is the draft revision the client last saw.
+	 * Pass `base` with the head that the text is based on: for the first write to a
+	 * post, and after reconciling a draft that fell behind.
 	 */
 	async function sync(
 		id: string | undefined,
@@ -260,7 +266,7 @@ export function memberLifecycle(
 					post,
 				),
 				sql(
-					`INSERT INTO tp_drafts(post,base,revision,actor,last_key,title,summary,topic,body,assets)
+					`INSERT INTO tp_drafts(post,base,revision,member,last_key,title,summary,topic,body,assets)
  VALUES(?2,0,1,?1,?3,?4,?5,?6,?7,?8)`,
 					member,
 					post,
@@ -283,8 +289,8 @@ export function memberLifecycle(
 			statements.push(
 				expected === 0
 					? sql(
-							`INSERT INTO tp_drafts(post,base,revision,actor,last_key,title,summary,topic,body,assets)
- SELECT ?2,p.head,1,?1,?3,?4,?5,?6,?7,?8 FROM tp_posts p WHERE p.id=?2 AND ${editor}`,
+							`INSERT INTO tp_drafts(post,base,revision,member,last_key,title,summary,topic,body,assets)
+ SELECT ?2,p.head,1,?1,?3,?4,?5,?6,?7,?8 FROM tp_posts p WHERE p.id=?2 AND p.head=?9 AND ${editor}`,
 							member,
 							post,
 							requestKey,
@@ -293,11 +299,12 @@ export function memberLifecycle(
 							fields.topic,
 							fields.body,
 							assets,
+							nextBase,
 						)
 					: sql(
-							`UPDATE tp_drafts SET revision=revision+1,actor=?1,last_key=?3,title=?4,summary=?5,topic=?6,body=?7,assets=?8,
+							`UPDATE tp_drafts SET revision=revision+1,last_key=?3,title=?4,summary=?5,topic=?6,body=?7,assets=?8,
  base=?10,updated=unixepoch()
- WHERE post=?2 AND revision=?9 AND ?10<=(SELECT head FROM tp_posts WHERE id=?2)`,
+ WHERE post=?2 AND member=?1 AND revision=?9 AND ?10<=(SELECT head FROM tp_posts WHERE id=?2)`,
 							member,
 							post,
 							requestKey,
@@ -342,112 +349,156 @@ export function memberLifecycle(
 		if (prior.digest !== fingerprint) throw new ArticleError("replay");
 		return { id: prior.post, version: prior.version };
 	}
-	/** Create a named checkpoint from the working draft. */
+	/** Runs `work` again once when another Save of the post got in between. */
+	async function serialized<T>(id: string, work: () => Promise<T>) {
+		await settle(env, id, saving);
+		try {
+			return await work();
+		} catch (error) {
+			if (!/UNIQUE constraint failed: tp_pending/.test(String(error))) throw translate(error);
+		}
+		await settle(env, id, saving);
+		return work().catch((error) => {
+			throw translate(error);
+		});
+	}
+	/**
+	 * Saves the member's draft as a new version. It is one commit, and the version
+	 * exists once Git confirmed it. Without changes, only the comment is stored.
+	 */
 	async function checkpoint(
 		id: string,
 		input: {
 			head: number;
 			revision: number;
-			name: unknown;
+			name?: unknown;
 			notes?: unknown;
 			key: unknown;
 		},
 	) {
 		const member = await me(true);
-		const text = checkpointText(input.name, input.notes ?? "");
+		const text = commentText(input.name ?? "", input.notes ?? "");
 		const requestKey = key(input.key);
 		const head = count(input.head),
 			revision = count(input.revision);
 		const fingerprint = await digest(["checkpoint", id, head, revision, text]);
-		const prior = await receipt(member, requestKey, fingerprint);
+		const replay = () => receipt(member, requestKey, fingerprint);
+		const prior = await replay();
 		if (prior) return prior;
-		const state = await draft(id);
-		if (
-			state.head !== head ||
-			state.revision !== revision ||
-			state.base !== state.head
-		)
-			throw new ArticleError("stale");
-		parseArticle(state.fields.body);
-		check(
-			state.fields.title.trim(),
-			"Title is required (240 characters maximum)",
-		);
-		const reuse = sameFields(state.fields, state.headFields);
-		const version = reuse ? state.head : state.head + 1;
-		const statements = [];
-		if (reuse) {
-			check(state.head > 0, "Write something before saving");
-			statements.push(
-				sql(
-					`INSERT INTO tp_checkpoints(revision,name,notes,kind)
- SELECT v.seq,?3,?4,'named' FROM tp_versions v JOIN tp_posts p ON p.id=v.post
- WHERE v.post=?2 AND v.version=p.head AND p.head=?5 AND ${editor} AND EXISTS(${active})
- ON CONFLICT(revision) DO UPDATE SET name=excluded.name,notes=excluded.notes,kind='named' WHERE kind='publish'`,
+		await draft(id);
+		return serialized(id, async () => {
+			const settled = await replay();
+			if (settled) return settled;
+			const state = await draft(id);
+			if (
+				state.head !== head ||
+				state.revision !== revision ||
+				state.base !== state.head
+			)
+				throw new ArticleError("stale");
+			const { assets } = parseArticle(state.fields.body);
+			check(
+				state.fields.title.trim(),
+				"Title is required (240 characters maximum)",
+			);
+			if (sameFields(state.fields, state.headFields)) {
+				if (!text.name) throw new ArticleError("stale", "Nothing new to save");
+				await setComment(member, id, state.head, text);
+				await sql(
+					"INSERT INTO tp_requests VALUES(?,'',?,?,?,?) ON CONFLICT DO NOTHING",
 					member,
+					requestKey,
+					fingerprint,
 					id,
-					text.name,
-					text.notes,
 					state.head,
-				),
+				).run();
+				return { id, version: state.head };
+			}
+			return submit(
+				env,
+				{
+					post: id,
+					kind: "save",
+					member,
+					client: "",
+					key: requestKey,
+					fingerprint,
+					head,
+					fields: state.fields,
+					assets: JSON.stringify(assets),
+					live: false,
+					...text,
+					revision,
+				},
+				saving,
 			);
-		} else
-			statements.push(
-				versionInsert(member, id, version, state.fields, 0),
-				sql(
-					"INSERT INTO tp_checkpoints SELECT seq,?,?,'named' FROM tp_versions WHERE post=? AND version=?",
-					text.name,
-					text.notes,
-					id,
-					version,
-				),
-			);
-		statements.push(
-			sql(
-				`INSERT INTO tp_requests SELECT ?1,'',?2,?3,?4,?5 WHERE EXISTS(
- SELECT 1 FROM tp_checkpoints c JOIN tp_versions v ON v.seq=c.revision
- WHERE v.post=?4 AND v.version=?5 AND c.kind='named' AND c.name=?6 AND c.notes=?7)`,
-				member,
-				requestKey,
-				fingerprint,
-				id,
-				version,
-				text.name,
-				text.notes,
-			),
-		);
-		try {
-			await db.batch(statements);
-		} catch (error) {
-			const other = await receipt(member, requestKey, fingerprint);
-			if (other) return other;
-			throw translate(error);
-		}
-		const done = await receipt(member, requestKey, fingerprint);
-		if (!done) throw new ArticleError("stale", "Nothing new to save");
-		return done;
+		});
 	}
-	function versionInsert(
+	async function setComment(
 		member: string,
 		id: string,
 		version: number,
-		f: Fields,
-		live: number,
+		text: { name: string; notes: string },
 	) {
-		return sql(
-			"INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live) VALUES(?,?,?,?,?,?,?,?,?)",
-			id,
-			version,
-			member,
-			f.title,
-			f.summary,
-			f.topic,
-			f.body,
-			JSON.stringify(parseArticle(f.body).assets),
-			live,
+		const target = `FROM tp_versions v JOIN tp_posts p ON p.id=v.post
+ WHERE v.post=?2 AND v.version=?3 AND ${editor} AND EXISTS(${active})`;
+		const [, changed] = await db.batch([
+			text.name
+				? sql(
+						`INSERT INTO tp_checkpoints(revision,name,notes,kind) SELECT v.seq,?4,?5,'named' ${target}
+ ON CONFLICT(revision) DO UPDATE SET name=excluded.name,notes=excluded.notes,kind='named'`,
+						member,
+						id,
+						version,
+						text.name,
+						text.notes,
+					)
+				: sql(
+						`DELETE FROM tp_checkpoints WHERE revision IN (SELECT v.seq ${target})`,
+						member,
+						id,
+						version,
+					),
+			sql(`SELECT 1 ${target}`, member, id, version),
+		]);
+		if (!changed.results.length) deny();
+	}
+	/** Adds, changes or removes what History says about a version. The commit keeps its message. */
+	async function annotate(id: string, input: { version: unknown; name: unknown; notes?: unknown }) {
+		const member = await me(true);
+		const version = count(input.version);
+		await setComment(member, id, version, commentText(input.name, input.notes ?? ""));
+		return { id, version };
+	}
+	/** Removes a post that was never saved, with its draft. */
+	async function discard(id: string) {
+		const member = await me(true);
+		const state = await draft(id);
+		if (state.head > 0) throw new ArticleError("stale");
+		await settle(env, id, saving);
+		const unsaved = `(SELECT id FROM tp_posts p WHERE p.id=?2 AND p.owner=?1 AND p.head=0
+ AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE post=p.id))`;
+		const results = await db.batch(
+			[
+				`INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'repository',repository_key||'/'||generation
+ FROM tp_repositories WHERE post IN ${unsaved}`,
+				...[
+					"tp_draft_requests",
+					"tp_drafts",
+					"tp_saves",
+					"tp_editors",
+					"tp_editor_changes",
+					"tp_sharing",
+					"tp_repositories",
+				].map((table) => `DELETE FROM ${table} WHERE post IN ${unsaved}`),
+				`DELETE FROM tp_posts WHERE id IN ${unsaved}`,
+			].map((step) => sql(step, member, id)),
 		);
+		if (!results.at(-1)?.meta.changes) throw new ArticleError("stale");
+		return { id };
 	}
 	function translate(error: unknown) {
+		if (error instanceof ArticleError) return error;
 		const message = String(error);
 		if (/stale revision|UNIQUE constraint failed/.test(message))
 			return new ArticleError("stale");
@@ -456,79 +507,49 @@ export function memberLifecycle(
 		return error;
 	}
 	/**
-	 * Publish or update the team-visible article from the working draft. Reuses the
-	 * head version when it already holds the draft content, otherwise records exactly
-	 * one implicit checkpoint.
+	 * Shows the newest saved version to the team. `head` is the version that the
+	 * member sees. It never makes a version, so unsaved changes have to be saved first.
 	 */
-	async function publish(
-		id: string,
-		input: { head: number; revision: number; key: unknown },
-	) {
+	async function publish(id: string, input: { head: number; key: unknown }) {
 		const member = await me(true);
 		const requestKey = key(input.key);
-		const head = count(input.head),
-			revision = count(input.revision);
-		const fingerprint = await digest(["publish", id, head, revision]);
+		const head = count(input.head);
+		const fingerprint = await digest(["publish", id, head]);
 		const prior = await receipt(member, requestKey, fingerprint);
 		if (prior) return prior;
 		const state = await draft(id);
-		if (
-			state.head !== head ||
-			state.revision !== revision ||
-			state.base !== state.head
-		)
-			throw new ArticleError("stale");
-		check(
-			state.fields.title.trim(),
-			"Title is required (240 characters maximum)",
-		);
-		parseArticle(state.fields.body);
-		if (
-			state.published !== null &&
-			sameFields(state.fields, state.publishedFields)
-		)
+		if (!sameFields(state.fields, state.headFields))
+			throw new ArticleError("unsaved", "Save your changes first");
+		if (state.head !== head) throw new ArticleError("stale");
+		if (state.published === head)
 			throw new ArticleError("stale", "The published version already matches");
-		const reuse = sameFields(state.fields, state.headFields);
-		const version = reuse ? state.head : state.head + 1;
-		const label =
-			state.published === null ? "Published to team" : "Updated for team";
-		const statements = [
-			reuse
-				? sql(
-						`UPDATE tp_posts SET published=head WHERE id=?2 AND head=?3 AND ${editor.replaceAll("p.", "tp_posts.")} AND EXISTS(${active})`,
-						member,
-						id,
-						state.head,
-					)
-				: versionInsert(member, id, version, state.fields, 1),
-		];
 		const published =
 			"EXISTS(SELECT 1 FROM tp_posts WHERE id=?1 AND published=?2)";
-		statements.push(
-			sql(
-				`INSERT INTO tp_checkpoints SELECT v.seq,?3,'','publish' FROM tp_versions v
- WHERE v.post=?1 AND v.version=?2 AND ${published} AND NOT EXISTS(SELECT 1 FROM tp_checkpoints c WHERE c.revision=v.seq)`,
-				id,
-				version,
-				label,
-			),
-			sql(
-				`INSERT INTO tp_publications(post,actor,action,version) SELECT ?1,?3,'publish',?2 WHERE ${published}`,
-				id,
-				version,
-				member,
-			),
-			sql(
-				`INSERT INTO tp_requests SELECT ?3,'',?4,?5,?1,?2 WHERE ${published}`,
-				id,
-				version,
-				member,
-				requestKey,
-				fingerprint,
-			),
-		);
 		try {
-			await db.batch(statements);
+			await db.batch([
+				sql(
+					`UPDATE tp_posts SET published=head WHERE id=?2 AND head=?3 AND ${editor.replaceAll("p.", "tp_posts.")} AND EXISTS(${active})`,
+					member,
+					id,
+					head,
+				),
+				sql(
+					`INSERT INTO tp_publications(post,actor,action,version) SELECT ?1,?3,'publish',?2 WHERE ${published}
+ AND NOT EXISTS(SELECT 1 FROM tp_publications WHERE post=?1 AND action='publish' AND version=?2
+   AND seq=(SELECT max(seq) FROM tp_publications WHERE post=?1))`,
+					id,
+					head,
+					member,
+				),
+				sql(
+					`INSERT INTO tp_requests SELECT ?3,'',?4,?5,?1,?2 WHERE ${published}`,
+					id,
+					head,
+					member,
+					requestKey,
+					fingerprint,
+				),
+			]);
 		} catch (error) {
 			const other = await receipt(member, requestKey, fingerprint);
 			if (other) return other;
@@ -563,107 +584,11 @@ export function memberLifecycle(
 		}
 		return { id };
 	}
-	/** Replace the working draft with an earlier state after sealing the current one. */
-	/**
-	 * Replace the working draft with an earlier state after sealing the current one.
-	 * The restored draft counts as reconciled with the current head.
-	 */
-	async function restore(
-		id: string,
-		input: {
-			from: { version: number } | { save: number };
-			revision: number;
-			key: unknown;
-		},
-	) {
-		const member = await me(true);
-		const requestKey = key(input.key);
-		const revision = count(input.revision);
-		const from =
-			"version" in input.from
-				? { version: count(input.from.version) }
-				: { save: count(input.from.save) };
-		const fingerprint = await digest(["restore", id, revision, from]);
-		const prior = await replayOf(member, requestKey, fingerprint);
-		if (prior) return prior;
-		const state = await draft(id);
-		if (state.revision !== revision) throw new ArticleError("stale");
-		const source = await snapshotOf(id, from);
-		const label = "version" in from ? "v" + from.version : "save:" + from.save;
-		const restoreKey = "restore:" + requestKey;
-		const restored =
-			"EXISTS(SELECT 1 FROM tp_drafts WHERE post=?2 AND last_key=?3)";
-		const statements = [];
-		if (state.revision === 0)
-			statements.push(
-				sql(
-					`INSERT INTO tp_drafts(post,base,revision,actor,last_key,title,summary,topic,body,assets)
- SELECT p.id,p.head,0,?1,'version:open',?3,?4,?5,?6,'[]' FROM tp_posts p WHERE p.id=?2 AND ${editor}`,
-					member,
-					id,
-					state.fields.title,
-					state.fields.summary,
-					state.fields.topic,
-					state.fields.body,
-				),
-			);
-		statements.push(
-			sql(
-				`UPDATE tp_drafts SET revision=revision+1,actor=?1,last_key=?3,title=?4,summary=?5,topic=?6,body=?7,assets=?8,
- base=(SELECT head FROM tp_posts WHERE id=?2),updated=unixepoch()
- WHERE post=?2 AND revision=?9 AND EXISTS(SELECT 1 FROM tp_posts p WHERE p.id=?2 AND ${editor}) AND EXISTS(${active})`,
-				member,
-				id,
-				restoreKey,
-				source.title,
-				source.summary,
-				source.topic,
-				source.body,
-				assetsOf(source.body),
-				revision,
-			),
-			// Keep the state being replaced unless it already exists as the head version.
-			sql(
-				`INSERT INTO tp_saves(post,actor,revision,title,summary,topic,body,started,recorded,sealed)
- SELECT ?2,?1,?4,?5,?6,?7,?8,unixepoch(),unixepoch(),1 WHERE ${restored}
- AND NOT EXISTS(SELECT 1 FROM tp_saves WHERE post=?2 AND revision=?4)
- AND NOT EXISTS(SELECT 1 FROM tp_versions v JOIN tp_posts p ON p.id=v.post AND v.version=p.head WHERE p.id=?2
-   AND v.title=?5 AND v.summary=?6 AND v.topic=?7 AND v.body=?8)`,
-				member,
-				id,
-				restoreKey,
-				state.revision,
-				state.fields.title,
-				state.fields.summary,
-				state.fields.topic,
-				state.fields.body,
-			),
-			sql(
-				`UPDATE tp_saves SET sealed=1 WHERE post=?2 AND sealed=0 AND ${restored}`,
-				member,
-				id,
-				restoreKey,
-			),
-			sql(
-				`INSERT INTO tp_saves(post,actor,revision,title,summary,topic,body,started,recorded,kind,source,sealed)
- SELECT post,actor,revision,title,summary,topic,body,updated,updated,'restore',?3,1 FROM tp_drafts
- WHERE post=?1 AND last_key=?2`,
-				id,
-				restoreKey,
-				label,
-			),
-			...remember(member, requestKey, fingerprint, id, restoreKey),
-		);
-		await db.batch(statements);
-		const done = await replayOf(member, requestKey, fingerprint);
-		if (!done) throw new ArticleError("stale");
-		return done;
-	}
 	async function posts(filter: PostFilter = "all", cursor = "") {
 		const member = await me();
 		check(["all", "drafts", "published"].includes(filter), "Invalid filter");
 		check(!cursor || /^[1-9]\d{0,15}$/.test(cursor), "Invalid cursor");
-		const scope = `FROM tp_posts p LEFT JOIN tp_drafts d ON d.post=p.id
+		const scope = `FROM tp_posts p LEFT JOIN tp_drafts d ON d.post=p.id AND d.member=?1
  LEFT JOIN tp_versions h ON h.post=p.id AND h.version=p.head
  LEFT JOIN tp_versions v ON v.post=p.id AND v.version=p.published
  WHERE ${editor} AND EXISTS(${active}) AND (h.post IS NOT NULL OR d.post IS NOT NULL)`;
@@ -706,18 +631,12 @@ export function memberLifecycle(
 	async function timeline(id: string) {
 		const member = await me();
 		await draft(id);
-		const [versions, saves, publications] = await db.batch([
+		const [versions, publications] = await db.batch<Record<string, string | number | null>>([
 			sql(
-				`SELECT v.version,v.seq,v.actor,u.name,v.recorded,v.live,c.name label,c.notes,c.kind,
- EXISTS(SELECT 1 FROM tp_sharing s WHERE s.post=v.post AND s.expected=v.version-1) permission
- FROM tp_versions v JOIN user u ON u.id=v.actor LEFT JOIN tp_checkpoints c ON c.revision=v.seq
- WHERE v.post=?2 AND EXISTS(${active}) ORDER BY v.version DESC`,
-				member,
-				id,
-			),
-			sql(
-				`SELECT s.id,s.actor,u.name,s.recorded,s.kind,s.source FROM tp_saves s JOIN user u ON u.id=s.actor
- WHERE s.post=?2 AND EXISTS(${active}) ORDER BY s.id DESC LIMIT 500`,
+				`SELECT v.version,v.actor,u.name,v.recorded,v.edits,c.name label,c.notes
+ FROM tp_versions v JOIN user u ON u.id=v.actor LEFT JOIN tp_checkpoints c ON c.revision=v.seq AND c.kind='named'
+ WHERE v.post=?2 AND EXISTS(${active})
+ AND NOT EXISTS(SELECT 1 FROM tp_sharing s WHERE s.post=v.post AND s.expected=v.version-1) ORDER BY v.version DESC`,
 				member,
 				id,
 			),
@@ -728,74 +647,65 @@ export function memberLifecycle(
 				id,
 			),
 		]);
-		const entries: TimelineEntry[] = [];
-		for (const v of versions.results as Record<
-			string,
-			string | number | null
-		>[]) {
-			if (v.permission) continue;
-			entries.push({
-				kind: "checkpoint",
+		await describeOlder(id, versions.results);
+		const entries: TimelineEntry[] = [
+			...versions.results.map((v) => ({
+				kind: "version" as const,
 				at: v.recorded as number,
 				actor: v.actor as string,
 				name: v.name as string,
 				version: v.version as number,
-				save: null,
-				label:
-					(v.label as string | null) ??
-					(v.live ? "Published to team" : "Saved version " + v.version),
+				comment: (v.label as string | null) ?? "",
 				notes: (v.notes as string | null) ?? "",
-				published: !!v.live || v.kind === "publish",
-			});
-		}
-		for (const s of saves.results as Record<string, string | number | null>[])
-			entries.push({
-				kind: "save",
-				at: s.recorded as number,
-				actor: s.actor as string,
-				name: s.name as string,
-				version: null,
-				save: s.id as number,
-				label:
-					s.kind === "restore" ? "Restored " + (s.source ?? "") : "Autosave",
-				notes: "",
-				published: false,
-			});
-		for (const t of publications.results as Record<
-			string,
-			string | number | null
-		>[])
-			entries.push({
+				edits: v.edits ? (JSON.parse(v.edits as string) as Edits) : null,
+			})),
+			...publications.results.map((t) => ({
 				kind: t.action as "publish" | "withdraw",
 				at: t.recorded as number,
 				actor: t.actor as string,
 				name: t.name as string,
 				version: t.version as number | null,
-				save: null,
-				label: t.action === "publish" ? "Published to team" : "Moved to draft",
+				comment: "",
 				notes: "",
-				published: t.action === "publish",
-			});
+				edits: null,
+			})),
+		];
 		return entries.sort((a, b) => b.at - a.at);
 	}
-	async function snapshotOf(
-		id: string,
-		ref: { version: number } | { save: number },
-	): Promise<Fields> {
+	/** Works out what versions from before release 0.19 changed, a few at a time, and keeps it. */
+	async function describeOlder(id: string, versions: Record<string, string | number | null>[]) {
+		const missing = versions.filter((v) => v.edits === null).slice(0, 20);
+		if (!missing.length) return;
+		const { results } = await sql(
+			`SELECT version,title,summary,topic,body FROM tp_versions WHERE post=?1
+ AND version IN (SELECT value FROM json_each(?2) UNION SELECT value-1 FROM json_each(?2))`,
+			id,
+			JSON.stringify(missing.map((v) => v.version)),
+		).all<Fields & { version: number }>();
+		const texts = new Map(results.map((row) => [row.version, row]));
+		const until = Date.now() + 200;
+		const updates = [];
+		for (const entry of missing) {
+			const version = entry.version as number;
+			const after = texts.get(version);
+			if (!after || Date.now() > until) break;
+			entry.edits = describeEdits(texts.get(version - 1) ?? null, after);
+			updates.push(
+				sql("UPDATE tp_versions SET edits=? WHERE post=? AND version=?", entry.edits, id, version),
+			);
+		}
+		if (updates.length) await db.batch(updates);
+	}
+	/** The text of a saved version. */
+	async function snapshotOf(id: string, ref: { version: number }): Promise<Fields> {
 		await draft(id);
-		const row =
-			"version" in ref
-				? await sql(
-						"SELECT title,summary,topic,body FROM tp_versions WHERE post=? AND version=?",
-						id,
-						count(ref.version),
-					).first<Fields>()
-				: await sql(
-						"SELECT title,summary,topic,body FROM tp_saves WHERE post=? AND id=?",
-						id,
-						count(ref.save),
-					).first<Fields>();
-		return row ?? deny();
+		return (
+			(await sql(
+				"SELECT title,summary,topic,body FROM tp_versions WHERE post=? AND version=?",
+				id,
+				count(ref.version),
+			).first<Fields>()) ?? deny()
+		);
 	}
 	async function comments(id: string) {
 		const member = await me();
@@ -907,7 +817,8 @@ export function memberLifecycle(
 		checkpoint,
 		publish,
 		withdraw,
-		restore,
+		annotate,
+		discard,
 		posts,
 		timeline,
 		snapshotOf,
