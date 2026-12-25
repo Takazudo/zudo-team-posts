@@ -157,6 +157,12 @@ function parseRef(value: string | null): Ref {
 	return value && /^(draft|v[1-9]\d{0,15})$/.test(value) ? value : "";
 }
 
+/** Undefined when the text of an old version is only in Git, and Git doesn't answer. */
+const readable = (text: Promise<Fields>) =>
+	text.catch((error) => {
+		if (error instanceof ArticleError && error.code === "unread") return undefined;
+		throw error;
+	});
 async function collect(
 	lifecycle: ReturnType<typeof memberLifecycle>,
 	id: string,
@@ -187,7 +193,7 @@ async function collect(
 			? null
 			: state.base === state.head
 				? state.headFields
-				: await lifecycle.snapshotOf(id, { version: state.base });
+				: await readable(lifecycle.snapshotOf(id, { version: state.base }));
 		points.unshift({
 			ref: "draft",
 			kind: "draft",
@@ -197,7 +203,7 @@ async function collect(
 			name: "",
 			notes: "",
 			comment: "",
-			edits: JSON.parse(describeEdits(before, state.fields)),
+			edits: before === undefined ? null : JSON.parse(describeEdits(before, state.fields)),
 			version: null,
 		});
 	}
@@ -381,12 +387,12 @@ export async function historyView(
 						: undefined,
 				}
 			: null;
-	const snapshot = async (p: Point): Promise<Fields> =>
+	const snapshot = async (p: Point): Promise<Fields | undefined> =>
 		p.version === null
 			? state.fields
 			: p.version === state.head && state.headFields
 				? state.headFields
-				: await lifecycle.snapshotOf(id, { version: p.version });
+				: await readable(lifecycle.snapshotOf(id, { version: p.version }));
 	const glyph = (p: Point) => (p.kind === "draft" ? "pencil" : p.comment ? "flag" : "check");
 	const numbers = ({ edits }: Point) =>
 		edits && (
@@ -403,14 +409,21 @@ export async function historyView(
 		);
 
 	const selectedFields = await snapshot(selected);
+	const pairFields = changes && pair && selectedFields ? await snapshot(pair) : undefined;
 	let body: Parameters<typeof page>[0];
-	if (changes && pair) {
+	if (!selectedFields || (changes && !pairFields))
+		body = (
+			<p>
+				The text of this version is in Git, which doesn’t answer right now. Reload the page in a moment.
+			</p>
+		);
+	else if (changes && pair && pairFields) {
 		const order = (p: Point) => points.indexOf(p);
 		const [older, newer] =
 			order(selected) > order(pair) ? [selected, pair] : [pair, selected];
 		const diff = compareFields(
-			older === selected ? selectedFields : await snapshot(older),
-			newer === selected ? selectedFields : await snapshot(newer),
+			older === selected ? selectedFields : pairFields,
+			newer === selected ? selectedFields : pairFields,
 		);
 		body = (
 			<>
@@ -546,7 +559,7 @@ export async function historyView(
 				</button>
 			</form>
 		)
-	) : sameFields(selectedFields, state.fields) ? null : (
+	) : !selectedFields || sameFields(selectedFields, state.fields) ? null : (
 		<a
 			class="outline hist-cta"
 			href={editHref + "&restore=" + selected.version}

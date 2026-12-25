@@ -357,7 +357,7 @@ async function renderAccount(
 								? "#new-password"
 								: error === "password" || error === "limited"
 									? "#email"
-							: error === "leave" || error === "leaveAdmin"
+							: ["leave", "leaveAdmin", "leaveTexts"].includes(error)
 								? "#delete-account"
 							: error === "profile" || error === "name"
 								? "#profile"
@@ -636,14 +636,11 @@ async function settings(
 					get("email").toLowerCase(),
 					posts,
 				);
-				if (problem)
-					return renderAccount(
-						views,
-						request,
-						env,
-						problem === "lastAdmin" ? "leaveAdmin" : "leave",
-						problem === "lastAdmin" ? 403 : 400,
-					);
+				if (problem === "lastAdmin")
+					return renderAccount(views, request, env, "leaveAdmin", 403);
+				if (problem === "unread")
+					return renderAccount(views, request, env, "leaveTexts", 503);
+				if (problem) return renderAccount(views, request, env, "leave", 400);
 				return farewell(
 					request,
 					env,
