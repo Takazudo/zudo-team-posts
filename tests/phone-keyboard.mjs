@@ -157,6 +157,15 @@ try {
 	await laptop.waitForSelector("#mount .cm-content");
 	assert.equal(await text(laptop), both);
 
+	// After a look at the title, the next words go where the cursor was.
+	await phone.tap("#title");
+	await phone.tap("#mount .cm-content");
+	await phone.keyboard.press(docEnd);
+	await finish("and");
+	await phone.waitForTimeout(100);
+	await finish("then");
+	assert.equal(await text(phone), both + "and then ");
+
 	assert.deepEqual(errors, []);
 	console.log("Passed the editor with the keyboard of an Android phone.");
 } finally {
