@@ -5,7 +5,7 @@ import test from "node:test";
 import { copyAgain } from "../packages/zudo-team-posts/dist/copies.js";
 import { deliverGitHistory } from "../packages/zudo-team-posts/dist/delivery.js";
 import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
-import { migrate } from "../scripts/local.mjs";
+import { migrate, worker } from "../scripts/local.mjs";
 import { fields, setup } from "./git-fixture.mjs";
 
 const count = "SELECT count(*) versions,coalesce(sum(bytes),0) bytes FROM tp_old_texts";
@@ -169,4 +169,36 @@ test("autosaves from before stay only as long as somebody could still need them"
 	assert.deepEqual(await old(), ["before"]);
 	await s.run("DELETE FROM tp_saves WHERE id IN (SELECT id FROM tp_old_autosaves)");
 	assert.deepEqual((await s.all("SELECT body FROM tp_saves ORDER BY id")).map((r) => r.body), ["after", "fresh"]);
+});
+
+test("an export of the database can be restored into a new one, and Git adds what it lacks", async (t) => {
+	const s = await setup(t);
+	const id = await five(s);
+	await s.run(clear);
+	// What `wrangler d1 export --local` runs.
+	const [statements] = await s.db.prepare("PRAGMA miniflare_d1_export(?,?,?);").bind(0, 0).raw();
+	const later = await s.commit(undefined, "Saved after the backup");
+	await s.commit(id, "Six");
+
+	const empty = await worker();
+	t.after(() => empty.dispose());
+	const db = await empty.getD1Database("DB");
+	await db.batch(statements.map((sql) => db.prepare(sql)));
+	const tables = async (from) => {
+		const { results } = await from
+			.prepare("SELECT type,name,sql FROM sqlite_schema WHERE sql NOT NULL AND name NOT LIKE '\\_cf%' ESCAPE '\\' ORDER BY type,name")
+			.all();
+		return results;
+	};
+	assert.deepEqual(await tables(db), await tables(s.db));
+
+	const restored = { ...s.env, DB: db };
+	await assert.rejects(s.commit(id, "Typed after the restore", "", s.as(s.admin, {}, restored)));
+	await copyAgain(restored);
+	await deliverGitHistory(restored, { now: () => Date.now() + 1e9, fetch: s.git });
+	const kit = s.as(s.admin, {}, restored);
+	for (const [version, body] of ["One\n", "二\n\nno line break at the end", "Three", "Four", "Five", "Six"].entries())
+		assert.equal((await kit.snapshotOf(id, { version: version + 1 })).body, body);
+	assert.equal((await kit.draft(id)).fields.body, "Typed after the restore");
+	await assert.rejects(kit.draft(later), /./, "a post that the backup doesn't know stays unknown");
 });
