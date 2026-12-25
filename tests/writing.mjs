@@ -404,10 +404,10 @@ try {
 				}),
 			);
 	let release;
-	const hold = () => {
+	const hold = (action = "checkpoint") => {
 		const held = new Promise((resolve) => (release = resolve));
 		return page.route(
-			"**/?view=write&action=checkpoint**",
+			`**/?view=write&action=${action}**`,
 			async (route) => {
 				await held;
 				await route.continue();
@@ -424,6 +424,15 @@ try {
 					return Math.round(y + height / 2);
 				})),
 		).size;
+	/** Leaving asks first, and the page stays. */
+	const asks = async () => {
+		const asked = page.waitForEvent("dialog").then(async (question) => {
+			await question.dismiss();
+			return question.type();
+		});
+		await page.getByRole("link", { name: "Back to my posts" }).click();
+		assert.equal(await asked, "beforeunload");
+	};
 	await hold();
 	await body.click();
 	await page.keyboard.press(docEnd);
@@ -446,6 +455,9 @@ try {
 		assert.deepEqual(await places(), placed[i], "nothing moves while saving at " + width);
 		await shot(page, "saving-" + width);
 	}
+	await asks();
+	await body.click();
+	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText(" typed");
 	release();
 	await message(page, "Saved as version 5");
@@ -498,7 +510,10 @@ try {
 			.prepare("SELECT count(*) n FROM tp_outbox WHERE post=?")
 			.bind(postID)
 			.first("n");
+	await hold("publish");
 	await page.click("#publish");
+	await asks();
+	release();
 	await message(page, "Post published");
 	assert.equal(await page.locator("#publish").textContent(), "Update");
 	assert.ok(await off(page.locator("#publish")));
@@ -1071,6 +1086,16 @@ try {
 		390,
 	);
 	await shot(touch, "narrow-write");
+	// Phones don't ask before a page is closed. What was sent is finished without it.
+	const edited = idOf(touch);
+	const newest = () =>
+		db.prepare("SELECT max(version) n FROM tp_versions WHERE post=?").bind(edited).first("n");
+	const earlier = await newest();
+	await touch.fill("#summary", "Saved from a page that was closed");
+	touch.on("request", (r) => r.url().includes("action=checkpoint") && touch.close());
+	await touch.tap("#save").catch(() => {});
+	for (let i = 0; i < 50 && (await newest()) === earlier; i++) await page.waitForTimeout(100);
+	assert.equal(await newest(), earlier + 1);
 	await touch.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",

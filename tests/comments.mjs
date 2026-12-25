@@ -583,14 +583,15 @@ try {
 		};
 	});
 	const unkept = await full.newPage();
-	const asks = async (leave) => {
-		const asked = unkept.waitForEvent("dialog").then(async (question) => {
+	const asks = async (leave, words = "Kept nowhere else") => {
+		const page = leave.page();
+		const asked = page.waitForEvent("dialog").then(async (question) => {
 			await question.dismiss();
 			return question.type();
 		});
 		await leave.click();
 		assert.equal(await asked, "beforeunload");
-		assert.equal(await text(unkept), "Kept nowhere else");
+		assert.equal(await text(page), words);
 	};
 	await unkept.goto(talkUrl);
 	await editor(unkept).click();
@@ -601,6 +602,31 @@ try {
 	assert.ok(!(await comments()).includes("Goes now"));
 	await unkept.keyboard.press("Escape");
 	await asks(unkept.locator(".article-tools").getByRole("link", { name: "Back" }));
+
+	// So does one that is posting a comment. A page that is closed anyway doesn't stop it.
+	const posting = await (await context(ren)).newPage();
+	await posting.goto(article);
+	let release;
+	const held = new Promise((resolve) => (release = resolve));
+	await posting.route(posts, async (route) => {
+		if (route.request().method() === "POST") await held;
+		await route.continue();
+	});
+	await editor(posting).click();
+	await posting.keyboard.insertText("Held");
+	await posting.getByRole("button", { name: "Post comment" }).click();
+	await asks(posting.locator(".article-tools").getByRole("link", { name: "Back" }), "Held");
+	release();
+	await posting.locator("[data-comment-status]", { hasText: "Comment posted." }).waitFor();
+	await posting.locator("form[data-unsynced]").waitFor({ state: "detached" });
+	await posting.unroute(posts);
+	posting.on("request", (r) => r.method() === "POST" && posting.close());
+	await editor(posting).click();
+	await posting.keyboard.insertText("Closed");
+	await posting.keyboard.press("Control+Enter").catch(() => {});
+	for (let i = 0; i < 50 && !(await comments()).includes("Closed"); i++)
+		await deleting.waitForTimeout(100);
+	assert.ok((await comments()).includes("Closed"));
 
 	// An administrator without JavaScript.
 	const bare = await open(await context(kit, { javaScriptEnabled: false }), talkUrl);

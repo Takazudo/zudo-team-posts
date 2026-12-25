@@ -95,8 +95,9 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			// Storage may be full or disabled. The text is only here, so leaving asks first.
 			kept = !text;
 		}
-		form.toggleAttribute("data-unsynced", !kept);
-		if (kept) removeEventListener("beforeunload", ask);
+		const done = kept && !sending;
+		form.toggleAttribute("data-unsynced", !done);
+		if (done) removeEventListener("beforeunload", ask);
 		else addEventListener("beforeunload", ask);
 	}
 	function schedule() {
@@ -306,8 +307,8 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		// cannot create a second comment.
 		if (!pending || pending.body !== body)
 			pending = { body, key: crypto.randomUUID() };
-		store();
 		sending = true;
+		store();
 		submit.disabled = true;
 		root.setAttribute("aria-busy", "true");
 		say("Posting…");
@@ -317,6 +318,8 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			action.hash = "";
 			const response = await fetch(action, {
 				method: "POST",
+				// Goes on when the page is closed. Phones don't ask before that.
+				keepalive: true,
 				credentials: "same-origin",
 				headers: {
 					Accept: "application/json",
@@ -335,7 +338,6 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			if (!response.ok || !result.id) {
 				if (result.error === "replay" || result.error === "invalid")
 					pending = undefined;
-				store();
 				const other = result.error === "other";
 				say(
 					response.status === 401
@@ -362,13 +364,11 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 				});
 				show(false);
 			}
-			store();
 			say("Comment posted.");
 			document
 				.getElementById("comment-" + result.id)
 				?.scrollIntoView({ block: "nearest" });
 		} catch {
-			store();
 			say(
 				navigator.onLine
 					? "Could not reach the server. Your comment is kept. Try again."
@@ -377,6 +377,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			);
 		} finally {
 			sending = false;
+			store();
 			root.removeAttribute("aria-busy");
 			refresh();
 		}

@@ -61,6 +61,8 @@ const el = (
 	attributes: Element["attributes"] = {},
 	...children: Child[]
 ): Element => ({ tag, attributes, children });
+/** A browser that translates a page would change code too, and "Copy" would copy that. */
+const source = (...children: Child[]) => el("code", { translate: "no" }, ...children);
 export const memberImage = (id: string) =>
 	"/?view=media&id=" + encodeURIComponent(id);
 
@@ -68,7 +70,7 @@ export const memberImage = (id: string) =>
 export function outlineText(nodes: Inline[]): Child[] {
 	return nodes.flatMap((node): Child[] =>
 		node.kind === "code"
-			? [el("code", {}, node.text)]
+			? [source(node.text)]
 			: node.kind === "break"
 				? [" "]
 				: "children" in node
@@ -108,7 +110,7 @@ export function view(
 			case "text":
 				return node.text;
 			case "code":
-				return el("code", {}, node.text);
+				return source(node.text);
 			case "break":
 				return el("br");
 			case "strong":
@@ -138,9 +140,7 @@ export function view(
 			el(
 				"pre",
 				{ tabindex: 0 },
-				el(
-					"code",
-					{},
+				source(
 					...(tokens
 						? tokens.map(({ role, text }) =>
 								role ? el("span", { class: "syntax-" + role }, text) : text,

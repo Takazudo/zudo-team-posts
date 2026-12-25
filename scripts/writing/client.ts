@@ -370,6 +370,8 @@ function writer(root: HTMLElement, viewer: string) {
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
 							body: JSON.stringify({ action, ...data }),
+							// These two go on when the page is closed. Phones don't ask before that.
+							keepalive: action === "checkpoint" || action === "publish",
 						}
 					: {},
 		);
@@ -1430,6 +1432,8 @@ function writer(root: HTMLElement, viewer: string) {
 	const risk = () => {
 		if (autosave.ended) return "";
 		if (!leave()) return "Leave without your changes?";
+		if (saving || updating)
+			return `This isn’t ${saving ? "saved" : "published"} yet. Leave anyway?`;
 		return uploading ? "Discard pending image insertions?" : "";
 	};
 	let asked = false;
@@ -1448,7 +1452,7 @@ function writer(root: HTMLElement, viewer: string) {
 		asked = false;
 	});
 	document.addEventListener("zfb:before-preparation", (event) => {
-		if (!leave()) event.preventDefault();
+		if (risk()) event.preventDefault();
 	});
 	byId("fresh").onclick = () => go("/?view=write");
 
