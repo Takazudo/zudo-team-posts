@@ -497,7 +497,7 @@ export async function guest(request: Request, env: Bindings) {
 				<>
 					<div class="reading">
 						<div class="line article-tools">
-							<a href="/public">
+							<a href="/public" data-back="">
 								<Icon name="chevron-left" />
 								Back
 							</a>

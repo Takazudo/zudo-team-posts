@@ -146,7 +146,7 @@ export function editorSettings(
 		} else if (action === "reset") {
 			if (
 				!confirm(
-					"Reset editor settings? Your posts, checkpoints and theme stay as they are.",
+					"Reset editor settings? Your posts, saved versions and theme stay as they are.",
 				)
 			)
 				return;

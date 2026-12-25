@@ -539,7 +539,7 @@ export async function articlePage(
 								</div>
 							)}
 						</div>
-						{list.next && <a href={link("cursor", list.next)}>Load more</a>}
+						{list.next && <a href={link("cursor", list.next)}>Older posts</a>}
 					</div>
 				</section>,
 				{ title: "My posts" },
@@ -692,7 +692,7 @@ export async function articlePage(
 				<>
 					<div class="reading">
 						<div class="line article-tools">
-							<a href="/?view=feed">
+							<a href="/?view=feed" data-back="">
 								<Icon name="chevron-left" />
 								Back
 							</a>

@@ -500,8 +500,11 @@ document.addEventListener(
 		const link = target.closest("a");
 		if (link) {
 			const at = hits().indexOf(link);
-			if (at < 0 || !plain || link.pathname + link.search !== place())
+			if (at < 0 || !plain || link.pathname + link.search !== place()) {
+				// A scroll just before must not write the entry again without the result.
+				clearTimeout(settle);
 				return remember(at);
+			}
 			// The article is already here, under the panel.
 			event.preventDefault();
 			return close(false);
