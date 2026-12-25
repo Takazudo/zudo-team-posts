@@ -107,6 +107,24 @@ const tests = {
 		}
 	},
 
+	async "dialogs open and close in a browser that doesn't know commandfor"() {
+		const page = await open("member", paths.account);
+		await page.addInitScript(() => {
+			delete HTMLButtonElement.prototype.commandForElement;
+			const ignore = (event) => event.target.closest("[commandfor]") && event.preventDefault();
+			addEventListener("click", ignore, true);
+		});
+		await page.reload();
+		const profile = page.getByRole("button", { name: "Edit profile" });
+		const dialog = page.getByRole("dialog");
+		await profile.focus();
+		await page.keyboard.press("Enter");
+		await dialog.getByLabel("Display name").waitFor();
+		await dialog.getByRole("button", { name: "Cancel" }).click();
+		await dialog.waitFor({ state: "hidden" });
+		assert.equal(await page.locator(":focus").innerText(), "Edit profile");
+	},
+
 	async "everybody sees the links they can open"() {
 		const site = "https://zudo-team-posts.zudolab.dev/";
 		const source = "https://github.com/Takazudo/zudo-team-posts";
