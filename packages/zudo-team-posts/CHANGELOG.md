@@ -19,7 +19,8 @@
 - History underlines links and shows large headings as large as in the post. In high contrast themes, switches show whether they are on. A printed page no longer ends with a heading. On phones, "99+" on the bell no longer covers the next icon.
 - Pages, backups while typing and AI apps read far fewer database rows. On Cloudflare's free plan a team of ten with 300 posts used up the daily limit with about 80 visits, and the site then failed until midnight UTC. Now that takes about 580.
 - After a post or an account was deleted, every backup while typing asked Cloudflare again to delete its Git repositories, for an hour. That could use up the 1,000 operations a day of the free plan, and then nobody could save until midnight UTC. Now it asks twice for each deleted post.
-- After "Back up now", the autosave panel can be closed with Escape.
+- After "Back up now" or another click in it, the autosave panel can be closed with Escape.
+- In Safari, the keyboard can scroll a long version in History, as in other browsers.
 - Somebody who pressed Save, Publish or "Post comment" and closed the page a moment later cut it off without a word. The text was kept, but nothing was saved, published or posted. Now the browser asks before the page is left, and what was already sent is finished even when the page is closed.
 - Somebody who posted a comment and went on to another page at once found it in the box again, as unsent. Posting it again made a second one.
 - Every post that opened in the same tab left a copy of the comment editor in the browser's memory. After 80 posts that was 60 MB.

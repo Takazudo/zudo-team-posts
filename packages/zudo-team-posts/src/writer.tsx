@@ -893,6 +893,7 @@ export function writingView({
 					id="sync-panel"
 					class="sync-panel"
 					role="dialog"
+					tabindex={-1}
 					aria-labelledby="sync-panel-title"
 					hidden
 				>

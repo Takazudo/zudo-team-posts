@@ -3082,7 +3082,8 @@ html.writing-full {
 	line-height: 1.8;
 	font-size: 1.02rem;
 }
-.writer #paper:focus-visible {
+.writer #paper:focus-visible,
+#historyBody:focus-visible {
 	outline-offset: -3px;
 }
 .writer #paper > .preview-problem {
