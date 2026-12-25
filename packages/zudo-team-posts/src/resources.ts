@@ -275,7 +275,8 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				"aria-label",
 				(starred ? "Unstar" : "Star") + " · " + count,
 			);
-			button.lastChild.data = " " + count;
+			// A browser that translates the page has put an element around the number.
+			button.lastChild.replaceWith(" " + count);
 			// Under "Starred" the post keeps its place too. Only their number follows.
 			const total = form
 				.closest('[data-outlet="starred"]')

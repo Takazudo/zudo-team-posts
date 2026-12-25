@@ -9,6 +9,7 @@
 - After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed.
 - A sign-in page that stayed open while you signed in in another tab leads to its page when you load it again. It showed "Your account". Its buttons say who is signed in already, instead of "Google sign-in was not completed" or that the code is invalid.
 - AI apps that follow the sign-in standard strictly can connect. They refused the site's answer, which names the site without announcing it.
+- The number next to a star follows your click when the browser translates the page, for example into Japanese in Chrome. It kept the old number, and the next click counted on from there.
 
 # 0.21.0
 

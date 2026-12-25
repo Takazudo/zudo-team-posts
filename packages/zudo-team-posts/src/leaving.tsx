@@ -367,7 +367,7 @@ export function TypeToConfirm({
 	return (
 		<label class="type">
 			<span>
-				{before} Type <code>{text}</code> to confirm.
+				{before} Type <code translate="no">{text}</code> to confirm.
 			</span>
 			<input
 				name={name}
