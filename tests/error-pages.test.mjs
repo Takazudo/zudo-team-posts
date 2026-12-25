@@ -5,6 +5,7 @@ import {
 	handleProtocol,
 } from "../packages/zudo-team-posts/dist/server.js";
 import { readable } from "../packages/zudo-team-posts/dist/failure.js";
+import { report } from "../packages/zudo-team-posts/dist/report.js";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
 
 const browser = { accept: "text/html,application/xhtml+xml,*/*;q=0.8" };
@@ -119,6 +120,27 @@ test("the link to try again stays on this site", async (t) => {
 		new Response(null, { status: 503 }),
 	).text();
 	assert.match(page, /href="\/other\.example\.test\/x\?y=1">Try again/);
+});
+
+test("the log names what a provider answered, without its text", (t) => {
+	const lines = listen(t);
+	for (const answer of [
+		{
+			status: 401,
+			statusText: "",
+			error: "invalid_client",
+			error_description: "No client for kit@example.test",
+		},
+		{ status: 502, statusText: "Bad Gateway" },
+		{ error: "kit@example.test" },
+		"kit@example.test",
+		undefined,
+	])
+		report("a sign-in", answer);
+	assert.deepEqual(
+		lines.map((line) => line.replace(/^Unexpected error \w{8} in a sign-in: /, "")),
+		["Answered 401 invalid_client", "Answered 502", "object", "string", "undefined"],
+	);
 });
 
 test("a failing database gives a page with the reference that the log holds", async (t) => {

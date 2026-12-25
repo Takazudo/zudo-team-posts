@@ -56,15 +56,16 @@
 		"sites:browser": "node tests/sites-browser.mjs",
 		"test": "node --test \"tests/*.test.mjs\"",
 		"boundary": "node scripts/boundary.mjs",
+		"isolated": "node ops/isolated/build.mjs --fixture-qa && node ops/isolated/build.mjs --fixture && node ops/isolated/build.mjs --fixture-google",
 		"browser": "pnpm browser:writing && pnpm browser:screens && pnpm browser:motion",
 		"browser:writing": "node tests/browser.mjs && node tests/writing.mjs && node tests/writing-session.mjs && node tests/writing-preview.mjs && node tests/pictures-browser.mjs && node tests/history.mjs && node tests/comments.mjs",
 		"browser:screens": "node tests/site-gate-browser.mjs && node tests/mail-browser.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/theme-picker.mjs && node tests/notation-browser.mjs && node tests/frame-browser.mjs",
-		"browser:motion": "node tests/transitions.mjs && node tests/search-browser.mjs && node tests/cached-assets-browser.mjs && node tests/copies-browser.mjs",
+		"browser:motion": "node tests/transitions.mjs && node tests/search-browser.mjs && node tests/cached-assets-browser.mjs && node tests/copies-browser.mjs && PROTOCOL_BROWSER=1 node --test tests/protocol.test.mjs",
 		"visual": "node tests/visual/run.mjs",
 		"visual:update": "node tests/visual/run.mjs --update",
 		"visual:container": "bash tests/visual/container.sh",
 		"gallery": "node scripts/gallery/build.mjs",
 		"verify": "pnpm verify:checks && pnpm test && pnpm browser",
-		"verify:checks": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run themes && pnpm run sites && pnpm run sites:browser && pnpm boundary && pnpm dry-run"
+		"verify:checks": "pnpm lint && pnpm build && pnpm typecheck && pnpm run docs && pnpm run catalog && pnpm run themes && pnpm run sites && pnpm run sites:browser && pnpm boundary && pnpm dry-run && pnpm run isolated"
 	}
 }

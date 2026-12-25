@@ -12,12 +12,13 @@ const browser = await chromium.launch({
 });
 const errors = [];
 const cookie = f.cookies.admin;
-async function open(options = {}) {
+async function open(options = {}, before = () => {}) {
 	const context = await browser.newContext({
 		viewport: { width: 1280, height: 850 },
 		reducedMotion: "reduce",
 		...options,
 	});
+	await context.addInitScript(before);
 	await context.addCookies([
 		{
 			name: cookie.split("=")[0],
@@ -93,30 +94,46 @@ try {
 	assert.equal(await problem.count(), 0);
 
 	// Typing elsewhere leaves what is being read in its place, and as the same elements.
-	const seen = await paper.getByText("The proof of part 9 ").elementHandle();
-	const place = () =>
-		seen.evaluate((node) => {
-			const frame = document.querySelector("#paper").getBoundingClientRect();
-			return node.isConnected && node.getBoundingClientRect().top - frame.top;
-		});
-	await paper.evaluate((node, target) => {
-		node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top - 60;
-	}, seen);
-	await page.waitForTimeout(100);
-	const before = await place();
-	for (const [key, text] of [
-		[docEnd, "\n\nWritten at the end"],
-		[docStart, "Written at the start\n\n## A new part\n\n"],
-	]) {
-		await page.keyboard.press(key);
-		await page.keyboard.type(text);
-		await paper.getByText(text.trim().split("\n")[0]).waitFor({ state: "attached" });
+	async function elsewhere(page) {
+		const paper = page.locator("#paper");
+		const seen = await paper.getByText("The proof of part 9 ").elementHandle();
+		const place = () =>
+			seen.evaluate((node) => {
+				const frame = document.querySelector("#paper").getBoundingClientRect();
+				return node.isConnected && node.getBoundingClientRect().top - frame.top;
+			});
+		await paper.evaluate((node, target) => {
+			node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().top - 60;
+		}, seen);
 		await page.waitForTimeout(100);
-		assert.ok(
-			Math.abs((await place()) - before) <= 2,
-			`${key}: ${before} became ${await place()}`,
-		);
+		const before = await place();
+		for (const [key, text] of [
+			[docEnd, "\n\nWritten at the end"],
+			[docStart, "Written at the start\n\n## A new part\n\n"],
+		]) {
+			await page.keyboard.press(key);
+			await page.keyboard.type(text);
+			await paper.getByText(text.trim().split("\n")[0]).waitFor({ state: "attached" });
+			await page.waitForTimeout(100);
+			assert.ok(
+				Math.abs((await place()) - before) <= 2,
+				`${key}: ${before} became ${await place()}`,
+			);
+		}
 	}
+	await elsewhere(page);
+	// Safari before 27 leaves that to the page.
+	const safari = await open({}, () => {
+		const supports = CSS.supports.bind(CSS);
+		CSS.supports = (...query) => query[0] !== "overflow-anchor" && supports(...query);
+	});
+	await safari.locator("#paper").evaluate((node) => {
+		node.style.overflowAnchor = "none";
+	});
+	await write(safari, parts);
+	await safari.getByRole("heading", { name: "Part 30" }).waitFor();
+	await elsewhere(safari);
+	await safari.context().close();
 
 	// Whoever scrolls away from the cursor and types goes on writing there.
 	await page.keyboard.press(docStart);

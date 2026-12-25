@@ -275,10 +275,14 @@ try {
 		assert.equal(await field.inputValue(), sent.code);
 		await landing.keyboard.press("Enter");
 		await landing.waitForURL(url.href);
-		// Signed in, the address is cleaned and nothing else happens.
+		// Signed in, the link changes nothing and the page says who is signed in.
+		const already = landing.getByText(/^You are already signed in as \S/);
+		await landing.goto(url.origin + "/account");
+		assert.ok(await already.isHidden());
 		await landing.goto(link);
 		await landing.waitForFunction(() => !location.hash);
 		assert.equal(await landing.locator("h1").innerText(), "Your account");
+		assert.ok(await already.isVisible());
 		assert.deepEqual(problems, []);
 		await visitor.close();
 		await context.close();

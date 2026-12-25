@@ -660,6 +660,89 @@ try {
 	await page.getByText("Use this text").click();
 	await synced(page);
 	assert.equal((await draftRow(id)).title, "Page title");
+	// The same question brings the editor back when the settings are in front.
+	await tab.reload();
+	await tab.waitForSelector(".cm-content");
+	await tab.fill("#title", "Tab again");
+	await synced(tab);
+	/** The answer to a backup arrives when the settings are in front. */
+	async function behindSettings(change) {
+		const front = Promise.withResolvers();
+		await page.route(
+			"**/?view=write&action=sync**",
+			async (route) => {
+				await front.promise;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await change();
+		await page.click("#editor-settings");
+		await page.waitForSelector("#editor-settings-panel:not([hidden])");
+		front.resolve();
+	}
+	await behindSettings(() => page.fill("#title", "Page again"));
+	await page.getByLabel("Resolve title").waitFor();
+	await page.waitForURL("**/?view=write&id=" + id);
+	assert.ok(await page.evaluate(() => document.querySelector("#choices").contains(document.activeElement)));
+	// It comes again until it is answered: neither text replaces the other unasked.
+	const cancel = () => page.getByRole("button", { name: "Cancel" }).click();
+	await page.reload();
+	await page.getByLabel("Resolve title").waitFor();
+	await cancel();
+	await page.reload();
+	await page.getByLabel("Resolve title").waitFor();
+	await cancel();
+	await page.context().setOffline(true);
+	await page.click("#save");
+	await message(page, "Couldn’t save");
+	await message(page, "Your text is kept on this device.");
+	await page.context().setOffline(false);
+	await page.click("#save");
+	await page.getByLabel("Resolve title").waitFor();
+	assert.equal((await draftRow(id)).title, "Tab again");
+	// Forward leads back to the settings, and they can be used.
+	await page.goForward();
+	await page.waitForSelector("#editor-settings-panel:not([hidden])");
+	await page.click("#back-to-editor");
+	await page.click("#backup");
+	await page.getByRole("button", { name: "Back up now" }).click();
+	await page.getByLabel("Resolve title").selectOption("mine");
+	await page.getByText("Use this text").click();
+	await synced(page);
+	assert.equal((await draftRow(id)).title, "Page again");
+	// Giving up the changes asks it first.
+	await tab.reload();
+	await tab.waitForSelector(".cm-content");
+	await tab.fill("#title", "Tab at last");
+	await synced(tab);
+	await page.fill("#title", "Page at last");
+	await page.getByLabel("Resolve title").waitFor();
+	await cancel();
+	await menu(page, "discard");
+	await page.getByLabel("Resolve title").selectOption("remote");
+	await page.getByText("Use this text").click();
+	await synced(page);
+	assert.equal(await page.inputValue("#title"), "Tab at last");
+	await menu(page, "discard");
+	await message(page, "Autosaved changes discarded");
+	await synced(page);
+	assert.doesNotMatch((await draftRow(id)).title, /at last/);
+	// Text that gets shorter behind the settings leaves the cursor in it.
+	await body.click();
+	await page.keyboard.press(docEnd);
+	await tab.reload();
+	await tab.waitForSelector(".cm-content");
+	await tab.locator("#mount .cm-content").click();
+	await tab.keyboard.press(docEnd);
+	for (let i = 0; i < 4; i++) await tab.keyboard.press("Backspace");
+	await synced(tab);
+	const shorter = (await draftRow(id)).body;
+	await behindSettings(() => page.fill("#summary", "Written on the page"));
+	await page.waitForSelector('#backup[data-state="synced"]', { state: "attached" });
+	await page.click("#back-to-editor");
+	await page.keyboard.type("!");
+	assert.equal(await body.innerText(), shorter + "!");
 	await tab.close();
 
 	// Phone keyboards add a blank after a word they suggest. It is no part of a topic or title.
@@ -796,6 +879,9 @@ try {
 	await peerPage.context().close();
 
 	// Preferences: gear from expanded mode, then back with draft, cursor, undo and mode.
+	// With the version of the co-editor in the text, no question comes in between.
+	await page.reload();
+	await page.waitForSelector(".cm-content");
 	await page.click("#zoom");
 	await body.click();
 	await page.keyboard.press(docEnd);

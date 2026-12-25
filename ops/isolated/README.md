@@ -34,8 +34,8 @@ connects MAIL to the packaged handler with an in-memory sender. It exercises
 denial, readiness, secure-cookie enrollment, membership, ledger drift, destructive
 rollback on ephemeral D1 and a fresh migration. The fake sender exists only in
 the test process. Rerun with `node ops/isolated/check.mjs .local/isolated-XXXXX`
-using the printed synthetic directory. Append `--fixture-qa` when checking the disabled build. Root CI runs the normal foundation suite.
-Run this separate review on changes to host configuration or the binding contract.
+using the printed synthetic directory. Append `--fixture-qa` when checking the disabled build. `pnpm run isolated` runs
+the three synthetic builds one after the other, and so does CI on every pull request.
 
 Google sign-in is off by default. On an enrolled, mail-enabled installation
 set `"googleSignIn": true` in the private inventory to declare the two app
