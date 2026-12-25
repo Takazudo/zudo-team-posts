@@ -163,10 +163,10 @@ try {
 
 	// A comment that the member couldn't add any more is added when they are back.
 	await page.click("#save");
-	const add = message.getByRole("button", { name: "Add comment" });
-	await add.waitFor();
+	const addComment = message.getByRole("button", { name: "Add comment" });
+	await addComment.waitFor();
 	await endSessions(f.ids.owner);
-	await add.click();
+	await addComment.click();
 	await page.fill("#comment-form input", "Kept while signed out");
 	await page.keyboard.press("Enter");
 	await message.filter({ hasText: "Couldn’t add the comment" }).waitFor();
