@@ -786,21 +786,28 @@ const tests = {
 		await page.waitForFunction(
 			() => document.querySelectorAll(".posts > article").length === 12,
 		);
-		// The post leaves the list. The place in it stays, for the keyboard too.
-		const stars = page.getByRole("button", { name: "Unstar · 1" });
-		await stars.nth(10).scrollIntoViewIfNeeded();
+		// The post keeps its place until the next visit, and the focus stays on its star.
+		const star = page.locator(".reaction[type=submit]").nth(10);
+		await star.scrollIntoViewIfNeeded();
 		await settled(page);
 		const y = await page.evaluate(() => scrollY);
-		await stars.nth(9).focus();
-		await page.keyboard.press("Tab");
-		await page.keyboard.press("Shift+Tab");
-		await page.keyboard.press("Enter");
-		await page.getByRole("heading", { name: /^Starred\s+11$/ }).waitFor();
+		await star.focus();
+		for (const [label, total] of [
+			["Star · 0", 11],
+			["Unstar · 1", 12],
+			["Star · 0", 11],
+		]) {
+			await page.keyboard.press("Enter");
+			await page.getByRole("heading", { name: RegExp(`^Starred\\s+${total}$`) }).waitFor();
+			assert.equal(await page.locator(":focus").getAttribute("aria-label"), label);
+			assert.equal(await rows(page), 12);
+			assert.equal(await page.evaluate(() => scrollY), y);
+		}
+		await page.reload();
 		await page.waitForFunction(
 			() => document.querySelectorAll(".posts > article").length === 11,
 		);
-		await stars.nth(9).and(page.locator(":focus")).waitFor();
-		assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 200);
+		assert.match(await heading(page), /^Starred\s+11$/);
 		// A withdrawn post leaves the list, so it is not counted either.
 		await (await mf.getD1Database("DB"))
 			.prepare("UPDATE tp_posts SET published=NULL WHERE id=(SELECT post FROM tp_stars WHERE member=? LIMIT 1)")
@@ -809,6 +816,55 @@ const tests = {
 		await page.reload();
 		assert.match(await heading(page), /^Starred\s+10$/);
 		assert.equal(await rows(page), 10);
+	},
+
+	async "images that are deleted one after the other keep their places"() {
+		const db = await mf.getD1Database("DB");
+		await db
+			.prepare("INSERT INTO tp_companions(id,owner,name,last_used) VALUES('quill',?1,'Quill',2),('reed',?1,'Reed',1)")
+			.bind(fixture.ids.editor)
+			.run();
+		const page = await open("editor", "/?view=assets");
+		await page.evaluate(async () => {
+			const canvas = document.createElement("canvas");
+			canvas.width = canvas.height = 40;
+			canvas.getContext("2d").fillRect(0, 0, 20, 20);
+			const image = await new Promise((done) => canvas.toBlob(done));
+			for (const label of ["One", "Two", "Three", "Four", "quill", "reed"]) {
+				const body = new FormData();
+				body.set("action", "upload");
+				if (label === label.toLowerCase()) body.set("companion", label);
+				else body.set("label", label);
+				body.set("image", image, "image.png");
+				await fetch(location, { method: "POST", body });
+			}
+		});
+		await page.reload();
+		const images = page.locator(".library:not(.companions) article");
+		const labels = () => images.locator("strong").allInnerTexts();
+		const before = await labels();
+		assert.equal(before.length, 4);
+		const buttons = await images.getByRole("button", { name: "Delete" }).all();
+		const places = await Promise.all(buttons.map((button) => button.boundingBox()));
+		for (const [i, { x, y, width, height }] of places.slice(0, 3).entries()) {
+			await Promise.all([
+				page.waitForResponse((response) => response.request().method() === "POST"),
+				page.mouse.click(x + width / 2, y + height / 2),
+			]);
+			await page.waitForLoadState("networkidle");
+			assert.deepEqual(await labels(), before);
+			assert.equal(await images.nth(i).getByRole("button").innerText(), "Deleted");
+		}
+		// The image of a companion loads the page again, and the keyboard goes on with the next one.
+		const remove = (name) =>
+			page.locator(".companions article", { hasText: name }).getByRole("button", { name: "Remove image" });
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Tab");
+		await remove("Quill").and(page.locator(":focus")).waitFor();
+		await page.keyboard.press("Enter");
+		await remove("Quill").waitFor({ state: "detached" });
+		await remove("Reed").and(page.locator(":focus")).waitFor();
+		assert.deepEqual(await labels(), before.slice(3));
 	},
 
 	async "deleting a post asks first and keeps the place in My posts"() {
