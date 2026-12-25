@@ -139,16 +139,22 @@ test("a name shows something and leaves the text around it alone", async (t) => 
 		assert.equal((await collect(name)).status, 400, what);
 	}
 	assert.equal(await stored(), "Mina Sato");
-	for (const name of [
-		"\u0639\u0644\u06cc\u200c\u0631\u0636\u0627",
-		"\u0915\u094d\u200d\u0937",
-		"\ud83d\udc69\u200d\ud83d\udcbb",
-		"e\u0301lan",
-		"佐藤\u3000美奈",
+	for (const [name, letter] of [
+		["\u0639\u0644\u06cc\u200c\u0631\u0636\u0627", "\u0639"],
+		["\u0915\u094d\u200d\u0937", "\u0915"],
+		["\ud83d\udc69\u200d\ud83d\udcbb", "\ud83d\udc69\u200d\ud83d\udcbb"],
+		["e\u0301lan", "e\u0301"],
+		["佐藤\u3000美奈", "佐"],
+		["\u{20bb7}田", "\u{20bb7}"],
 	]) {
 		assert.equal((await rename(name)).status, 303, name);
 		assert.equal(await stored(), name);
 		assert.equal((await collect(name)).status, 303, name);
+		const page = await fetch(new URL("/account", url), {
+			headers: { Cookie: cookies.member },
+		});
+		const portrait = /class="portrait"[^>]*>([^<]+)</.exec(await page.text());
+		assert.ok(portrait?.[1].startsWith(letter), name);
 	}
 	// A name from earlier versions doesn't stop its owner from changing the rest.
 	await db

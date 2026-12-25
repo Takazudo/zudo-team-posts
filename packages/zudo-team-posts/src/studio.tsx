@@ -91,6 +91,9 @@ export function StudioMark() {
 		</svg>
 	);
 }
+/** Rare kanji and emoji are longer than one code unit. */
+const firstLetter = (name: string) =>
+	new Intl.Segmenter().segment(name).containing(0)?.segment;
 export function Portrait({
 	person,
 	fallback,
@@ -103,7 +106,7 @@ export function Portrait({
 			{fallback && !person.image ? (
 				<Icon name={fallback} />
 			) : (
-				person.name.slice(0, 1) || "AI"
+				firstLetter(person.name) || "AI"
 			)}
 			{person.image?.startsWith("/") && !/^\/[/\\]/.test(person.image) && (
 				<img alt="" src={person.image} />
