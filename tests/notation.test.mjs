@@ -147,12 +147,30 @@ test("code can start on the line of a list mark", () => {
 		[[["code", "ls"]], [["code", "cd .."]]],
 	);
 	assert.deepEqual(kinds("- - ~~~\n    ls\n    ~~~\n\n| a |\n| --- |\n| b |\nEnd"), ["list", "table", "paragraph"]);
+	// The same when the lines below start further left, as after pasting it there.
+	assert.deepEqual(parseArticle(steps.replace(/^ +/gm, "")).blocks, [list]);
+	assert.equal(parseArticle("-\t```\n\tls\n\t```").blocks[0].items[0].children[0].text, "ls");
 	for (const box of [[":::note", ":::"], ['<Details title="Steps">', "</Details>"]]) {
 		const [first, ...others] = parseArticle(`${box[0]}\n${steps}${box[1]}\n\nEnd`).blocks;
 		assert.deepEqual(
 			[first.children.map(({ kind }) => kind), others.map(({ kind }) => kind)],
 			[["list"], ["paragraph"]],
 		);
+	}
+});
+
+test("a block ends at its own last line, whatever a title or a decorative line looks like", () => {
+	const names = (body) =>
+		parseArticle(body).blocks.map(({ kind, children }) => [kind, children.map(({ kind }) => kind)]);
+	assert.deepEqual(
+		names('<Details title="Menu">\n<Details title="Settings > Privacy">\nOne\n</Details>\n</Details>\n\nEnd'),
+		[["details", ["details"]], ["paragraph", ["text"]]],
+	);
+	for (const [first, last] of [[":::note", ":::"], ["<Note>", "</Note>"]]) {
+		const lone = names(`${first}\nOne\n\n~~~\n\nTwo\n${last}\n\nEnd`);
+		assert.deepEqual(lone, [["admonition", ["paragraph", "paragraph", "paragraph"]], ["paragraph", ["text"]]]);
+		const code = names(`${first}\n~~~\n${last}\n~~~\n${last}\n\nEnd`);
+		assert.deepEqual(code, [["admonition", ["code"]], ["paragraph", ["text"]]]);
 	}
 });
 

@@ -221,6 +221,8 @@ const lineOf = (state: StateBlock, line: number) =>
 		.trimEnd();
 /** Fenced code can start on the line of a list mark, as in "1. ```sh". */
 const fenceStart = /^(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:(`{3,})[^`]*$|(~{3,}))/;
+const endsFence = (text: string, mark: string) =>
+	text.startsWith(mark) && !text.replaceAll(mark[0], "");
 
 /** Finds the line that closes a block, skipping fenced code. */
 function closing(
@@ -229,17 +231,25 @@ function closing(
 	end: number,
 	step: (text: string) => boolean,
 ) {
-	let fence = "";
+	let fence = "",
+		lone = Infinity;
+	// A ~~~ without an end is only a decorative line.
+	const ended = (line: number, mark: string) => {
+		if (mark.length >= lone) return false;
+		while (++line < end) if (endsFence(lineOf(state, line), mark)) return true;
+		lone = mark.length;
+		return false;
+	};
 	for (let line = from; line < end; line++) {
 		if (state.isEmpty(line)) continue;
 		if (state.sCount[line] < state.blkIndent) return -1;
 		const text = lineOf(state, line);
 		if (fence) {
-			if (text.startsWith(fence) && !text.replaceAll(fence[0], "")) fence = "";
+			if (endsFence(text, fence)) fence = "";
 			continue;
 		}
-		const open = text.match(fenceStart);
-		if (open) fence = open[1] ?? open[2];
+		const [, ticks, tildes = ""] = text.match(fenceStart) ?? [];
+		if (ticks || (tildes && ended(line, tildes))) fence = ticks ?? tildes;
 		else if (step(text)) return line;
 	}
 	return -1;
@@ -379,7 +389,8 @@ function element(
 		return true;
 	}
 	let depth = 1;
-	const opens = new RegExp(`^<${name}(?:\\s[^>]*)?>$`);
+	// A title can hold a ">".
+	const opens = new RegExp(`^<${name}(?:\\s(?:[^>"']|"[^"]*"|'[^']*')*)?>$`);
 	const closes = new RegExp(`^</${name}\\s*>$`);
 	const close = closing(state, start + 1, end, (line) => {
 		if (closes.test(line)) depth--;
@@ -548,6 +559,12 @@ md.block.ruler.at(
 );
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
+/** The same in columns. A tab reaches to the next multiple of four. */
+function columnOf(line: string) {
+	let at = 0;
+	for (const space of line.slice(0, indentOf(line))) at += space === "\t" ? 4 - (at % 4) : 1;
+	return at;
+}
 
 /**
  * Finds the end of each fence and moves blocks whose content is written further
@@ -557,14 +574,16 @@ export function closings(lines: string[]) {
 	const close = new Map<number, number>();
 	const missing = { "`": Infinity, "~": Infinity };
 	const align = (from: number, to: number) => {
-		const indent = indentOf(lines[from]);
+		const [start] = lines[from].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)*/) ?? [""];
+		const pad = start.replace(/\S/g, " ");
+		const measure = start === pad ? indentOf : columnOf;
+		const indent = measure(pad + ".");
 		// Padding multiplies the text, so only plausible list indents are moved.
 		if (!indent || indent > 40) return;
 		let least = indent;
 		for (let i = from + 1; i <= to && least >= indent; i++)
-			if (lines[i].trim()) least = Math.min(least, indentOf(lines[i]));
+			if (lines[i].trim()) least = Math.min(least, measure(lines[i]));
 		if (least >= indent) return;
-		const pad = lines[from].slice(0, indent);
 		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
 		lines[to] = pad + lines[to].trim();
 	};
@@ -584,14 +603,7 @@ export function closings(lines: string[]) {
 			const char = mark[0] as "`" | "~";
 			if (mark.length >= missing[char]) continue;
 			let end = i + 1;
-			while (
-				end < lines.length &&
-				!(
-					lines[end].trim().startsWith(mark) &&
-					!lines[end].trim().replaceAll(char, "")
-				)
-			)
-				end++;
+			while (end < lines.length && !endsFence(lines[end].trim(), mark)) end++;
 			if (end === lines.length) {
 				missing[char] = mark.length;
 				continue;
@@ -632,7 +644,7 @@ function normalize(source: string) {
 	for (const [index, line] of input.entries()) {
 		const text = line.trim();
 		if (fenced) {
-			const ends = text.startsWith(fenced) && !text.replaceAll(fenced[0], "");
+			const ends = endsFence(text, fenced);
 			if (ends) fenced = "";
 			if (inList) push(line, index);
 			else if (ends) push(text, index);

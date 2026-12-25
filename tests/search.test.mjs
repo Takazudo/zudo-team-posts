@@ -54,6 +54,8 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["`src/*.ts` and `lib/*.ts`, **not `a || b` here**", "src/*.ts and lib/*.ts, not a || b here"],
 		["`<Info>` is wrong, use `Map<String>`", "<Info> is wrong, use Map<String>"],
 		["~~~tsx\n# <Tab>**\n- a\n~~~\n# **After**", "# <Tab>** - a After"],
+		["1. ```sh\n   npm ci\n   ```\n2. **Done**", "npm ci Done"],
+		["From List<String> to Map<A, B>\n<Details title=\"More\">\nText\n</Details>", "From List<String> to Map<A, B> Text"],
 		["An open block\n```\n<Tab> *", "An open block <Tab> *"],
 	])
 		assert.equal(plainText(text), words);
@@ -61,6 +63,8 @@ test("short texts from a post or comment leave out the notation, and nothing els
 	const body = "```tsx\n" + "<Row>\n".repeat(300) + "<Tab name={needle} />\n```\n## Then **bold**";
 	const [, shown] = excerpt({ title: "", summary: "", body }, ["needle"]).split("<Row> <Tab");
 	assert.equal(shown, " name={needle} /> Then bold");
+	const list = "- ```sh\n  npm ci\n  ```\n" + "\nWords".repeat(200) + "\n\n**A bold needle**";
+	assert.match(excerpt({ title: "", summary: "", body: list }, ["needle"]), /Words A bold needle$/);
 });
 
 test("the search panel finds published posts by every word, for members and guests", async (t) => {
