@@ -309,9 +309,10 @@ export async function mcpSignInAllowed(
 	);
 }
 /**
- * Runs `next` only for requests that may enter the site. With `SITE_GATE`
- * unset or `off` this is a pass-through. With `password`, every request needs a
- * valid site pass except the gate's own form, its stylesheet and `/ready`.
+ * Runs `next` only for requests that may enter the site. An http address leads
+ * to https first. With `SITE_GATE` unset or `off` everything else is passed on.
+ * With `password`, every request needs a valid site pass except the gate's own
+ * form, its stylesheet and `/ready`.
  * The pass only opens the site; member identity and permissions are unchanged.
  *
  * `mcp`, when given, answers the MCP OAuth requests in `mcpFlow` that carry no
@@ -323,11 +324,21 @@ export async function siteGate(
 	next: () => Promise<Response>,
 	mcp?: () => Promise<Response>,
 ): Promise<Response> {
-	const type = siteGateType(env);
-	if (type === "off") return next();
 	const url = new URL(request.url);
 	const head = request.method === "HEAD";
 	const read = head || request.method === "GET";
+	// Chat apps make an http link of a bare address, and Cloudflare only leads it
+	// to https when the zone is set to. To the app it would be another site.
+	if (
+		read &&
+		url.protocol === "http:" &&
+		env.BETTER_AUTH_URL === "https://" + url.host
+	)
+		return bare(301, {
+			Location: env.BETTER_AUTH_URL + url.pathname + url.search,
+		});
+	const type = siteGateType(env);
+	if (type === "off") return next();
 	if (url.origin !== env.BETTER_AUTH_URL) return bare(403);
 	const path = url.pathname;
 	// Readiness reports the gate configuration itself and never returns content.

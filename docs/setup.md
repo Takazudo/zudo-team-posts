@@ -76,7 +76,7 @@ An isolated installation needs these additional Worker bindings. The local runne
 
 | Binding | Required value |
 | --- | --- |
-| BETTER_AUTH_URL | Exact canonical HTTPS origin without trailing slash. Serve forms and private pages there. Only the local 127.0.0.1 origin permits HTTP. |
+| BETTER_AUTH_URL | Exact canonical HTTPS origin without trailing slash. Serve forms and private pages there. Links to the same host with http lead there too. Only the local 127.0.0.1 origin permits HTTP. |
 | BETTER_AUTH_SECRET | Private random signing secret of at least 32 characters, unique and stable per installation. Rotation signs everyone out. |
 | BOOTSTRAP_EMAIL | Intended first administrator's verified mailbox. Remove after enrollment. The installation record prevents a second bootstrap. |
 | MAIL | Private service binding accepting POST at `https://mail.internal/code` with JSON fields `email`, `code`, `origin`, `subject`, `text` and `html`. Send the subject, text and HTML to that mailbox unchanged, because administrators see exactly this mail in the app. Return 2xx on acceptance. Do not log the payload. See [Code emails](#code-emails). |
