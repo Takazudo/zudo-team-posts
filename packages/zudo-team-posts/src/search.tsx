@@ -74,7 +74,10 @@ export function excerpt(post: Found, words: string[]) {
 		const at = Math.min(...found);
 		const begin = Math.max(0, at - around);
 		from = at + around;
-		const text = plainText(post.body.slice(begin, from));
+		// The piece may begin inside a block of code.
+		const fences = post.body.slice(0, begin).match(/^[ \t]*(?:```+|~~~+)/gm) ?? [];
+		const open = fences.length % 2 ? fences.at(-1) + "\n" : "";
+		const text = plainText(open + post.body.slice(begin, from));
 		const first = matches(text, words)[0];
 		if (!first) continue;
 		const start = Math.max(0, first[0] - 50);

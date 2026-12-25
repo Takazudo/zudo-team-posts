@@ -95,27 +95,34 @@ document.addEventListener(
 
 loading();
 
-// "Back" on a post returns to the list that it was opened from, where the reader left it.
-// Each entry of the history keeps how many steps after that list it is. A post that was
+// "Back" on a post returns to the page that it was opened from, where the reader left it.
+// Each entry of the history keeps how many steps after that page it is. A post that was
 // opened directly has no steps, and there the link leads to the team feed.
-const inList = () =>
-	!!document.querySelector('[data-screen="feed"],[data-screen="profile"]') ||
-	!!history.state?.search;
+const onPost = () =>
+	!!document.querySelector('[data-screen="article"],[data-screen="history"]');
 let from: number | undefined;
+let left = "";
 function step() {
-	if (from !== undefined && history.state?.steps === undefined && !inList())
+	// The same address keeps its entry, for example when the search panel closes.
+	if (from === undefined || location.href === left || !onPost()) return;
+	if (history.state?.steps === undefined)
 		history.replaceState({ ...history.state, steps: from + 1 }, "");
 }
 document.addEventListener(
 	"click",
 	(event) => {
 		const steps: number | undefined = history.state?.steps;
-		from = inList() ? 0 : steps;
+		// Open search results are a page of their own, although they cover a post.
+		from = onPost() && !history.state?.search ? steps : 0;
+		// The router can write the new address a moment before the old page goes away.
+		left = onPost() ? location.href : "";
 		// A link within the page has added its entry by then.
 		setTimeout(step);
-		if (!steps || !(event.target as Element | null)?.closest?.("a[data-back]")) return;
+		if (!(event.target as Element | null)?.closest?.("a[data-back]")) return;
 		if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
 			return;
+		// Browsers drop the oldest entries of a tab, in Chrome from the 51st on.
+		if (!steps || steps >= history.length) return;
 		event.preventDefault();
 		history.go(-steps);
 	},

@@ -110,9 +110,14 @@ async function details(env: Bindings, member: string, items: Notice[]) {
 	for (const row of rows.results) map.set(row.id, row);
 	return map;
 }
-/** The words of a piece of Markdown on one line, without its notation. */
-export const plainText = (text: string) =>
-	text
+/** The words of a piece of Markdown on one line, without its notation. Code stays as written. */
+export function plainText(text: string) {
+	const code: string[] = [];
+	const keep = (_all: string, _marks: string, words: string) =>
+		"\ue000" + (code.push(words) - 1) + "\ue000";
+	return text
+		.replace(/^[ \t]*(```+|~~~+)[^`\n]*\n([\s\S]*?)(?:^[ \t]*\1[`~]*[ \t]*$|(?![\s\S]))/gm, keep)
+		.replace(/(`+)(.+?)\1/g, keep)
 		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|-]+)$/gm, "")
 		.replace(/<\/?[A-Z][^>]*>/g, " ")
 		.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
@@ -121,7 +126,10 @@ export const plainText = (text: string) =>
 		.replace(/[\s|]+/g, " ")
 		.replace(/(\*\*|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
 		.replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
+		.replace(/\ue000(\d+)\ue000/g, (_all, index) => code[index] ?? "")
+		.replace(/\s+/g, " ")
 		.trim();
+}
 const brief = (text: string, size = 98) =>
 	text.length > size
 		? // A cut can fall inside a surrogate pair.

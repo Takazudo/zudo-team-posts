@@ -433,6 +433,11 @@ const tests = {
 			const top = await panel(page).evaluate((node) => node.scrollTop);
 			assert.ok(top > 100);
 			const start = await page.evaluate(() => performance.timeOrigin);
+			// Longer than the pause after which a scroll is remembered.
+			await page.route(/view=post/, async (route) => {
+				await new Promise((resolve) => setTimeout(resolve, 400));
+				await route.continue();
+			});
 			await link.click();
 			await page
 				.getByRole("heading", { level: 1, name: "Paging 4" })

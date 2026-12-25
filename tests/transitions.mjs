@@ -301,11 +301,38 @@ async function returning(role) {
 	await back.click();
 	await returned(y, "after a jump and a reload");
 
-	// A post that was opened directly leads to the team feed.
+	// A post that was opened directly leads to the team feed, also after its search
+	// panel was open and after its own search result was chosen.
 	const direct = await context.newPage();
+	const home = async () => {
+		await direct.locator(".article-tools").getByRole("link", { name: "Back" }).click();
+		await direct.waitForURL(origin + list);
+	};
 	await direct.goto(origin + article);
-	await direct.locator(".article-tools").getByRole("link", { name: "Back" }).click();
-	await direct.waitForURL(origin + list);
+	await home();
+	for (const leave of [
+		() => direct.getByRole("button", { name: "Close search" }).click(),
+		() =>
+			direct
+				.locator("[data-hits]")
+				.getByRole("link", { name: "A fold through the harbour" })
+				.click(),
+	]) {
+		await direct.goto(origin + article);
+		await direct.locator("[data-search-open]").click();
+		await direct.locator("header input[name=q]").fill("harbour");
+		await direct.locator("[data-hits] a").first().waitFor();
+		await leave();
+		await direct.locator("[data-hits]").waitFor({ state: "hidden" });
+		await home();
+	}
+
+	// So does one whose list the browser has dropped from the history.
+	await direct.goto(origin + article);
+	await direct.evaluate(() =>
+		history.replaceState({ ...history.state, steps: history.length }, ""),
+	);
+	await home();
 	assert.deepEqual(errors, []);
 	await context.close();
 }

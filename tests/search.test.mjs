@@ -51,8 +51,16 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		[":::note[Hint]\nPrint twice\n:::", "Print twice"],
 		["| Ink | Price |\n| --- | ---: |\n| Green | 12 |", "Ink Price Green 12"],
 		["```js\nconst a = 1;\n```\n<Info title=\"x\">\nText\n</Info>", "const a = 1; Text"],
+		["`src/*.ts` and `lib/*.ts`, **not `a || b` here**", "src/*.ts and lib/*.ts, not a || b here"],
+		["`<Info>` is wrong, use `Map<String>`", "<Info> is wrong, use Map<String>"],
+		["~~~tsx\n# <Tab>**\n- a\n~~~\n# **After**", "# <Tab>** - a After"],
+		["An open block\n```\n<Tab> *", "An open block <Tab> *"],
 	])
 		assert.equal(plainText(text), words);
+	// A long block of code around the match, whose start is far away.
+	const body = "```tsx\n" + "<Row>\n".repeat(300) + "<Tab name={needle} />\n```\n## Then **bold**";
+	const [, shown] = excerpt({ title: "", summary: "", body }, ["needle"]).split("<Row> <Tab");
+	assert.equal(shown, " name={needle} /> Then bold");
 });
 
 test("the search panel finds published posts by every word, for members and guests", async (t) => {
