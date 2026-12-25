@@ -33,6 +33,12 @@ export function pictured(file: File) {
 	);
 }
 
+/** Word and Excel add a picture of the text that was copied. There the text counts. */
+export function written(data: DataTransfer) {
+	const html = new DOMParser().parseFromString(data.getData("text/html"), "text/html");
+	return !!data.getData("text/plain").trim() && !!html.body.textContent?.trim();
+}
+
 const text = (bytes: Uint8Array, from: number, to: number) =>
 	String.fromCharCode(...bytes.subarray(from, to));
 

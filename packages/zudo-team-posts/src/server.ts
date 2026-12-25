@@ -247,6 +247,7 @@ async function renderAccount(
 	status = 200,
 	returnPath?: string,
 	step?: AccountProps["step"],
+	email?: string,
 ) {
 	const url = new URL(request.url);
 	const [methods, me] = await Promise.all([
@@ -338,6 +339,7 @@ async function renderAccount(
 							: "/"),
 			),
 		siteGate: siteGateEnabled(env),
+		email,
 		sent: (!me || step === "reset") && !error && url.searchParams.has("sent"),
 		invitations: list,
 		mails,
@@ -515,6 +517,8 @@ async function settings(
 						result,
 						result === "limited" ? 429 : 401,
 						back,
+						undefined,
+						get("email"),
 					)
 				: redirect(back, result);
 		}
