@@ -606,8 +606,9 @@ async function deliverOutstanding(env: GitHistoryBindings, options: DeliveryOpti
 
 /**
  * Copies new versions to Git after the response, never before it: after a
- * successful write, and when someone opens a post's history or Team settings,
- * which also picks up what is left from earlier. Returns the response unchanged.
+ * successful write, and when someone opens the editor, a post's history or Team
+ * settings, which also finds posts that nothing was copied of yet. Returns the
+ * response unchanged.
  */
 export function afterGitWrites(
 	request: Request,
