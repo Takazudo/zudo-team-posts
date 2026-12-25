@@ -23,6 +23,31 @@ export const pictureFiles = (id: string) => [
 	"articles/" + id,
 	"articles/" + id + ".small",
 ];
+/**
+ * Deletes the pictures that nothing refers to any more. What fails stays
+ * listed for the next time. Git repositories are up to delivery.ts.
+ */
+export async function emptyTrash(env: Bindings) {
+	const bucket = env.MEDIA as unknown as Bucket;
+	try {
+		for (;;) {
+			const names = (
+				await env.DB.prepare(
+					"SELECT name FROM tp_trash WHERE kind='picture' LIMIT 500",
+				).all<{ name: string }>()
+			).results.map(({ name }) => name);
+			if (!names.length) return;
+			await bucket.delete(names.flatMap(pictureFiles));
+			await env.DB.prepare(
+				"DELETE FROM tp_trash WHERE kind='picture' AND name IN (SELECT value FROM json_each(?))",
+			)
+				.bind(JSON.stringify(names))
+				.run();
+		}
+	} catch (error) {
+		report("deleted pictures", error);
+	}
+}
 interface Picture {
 	id: string;
 	mime: string;
@@ -92,6 +117,11 @@ export function memberMedia(
 ) {
 	const db = env.DB,
 		bucket = env.MEDIA as unknown as Bucket;
+	const changed = () =>
+		new ArticleError(
+			"stale",
+			"The image of this AI companion has changed. Look at it before you try again",
+		);
 	async function owner(write = false) {
 		if (!sameOrigin(request, env) || (write && request.method !== "POST"))
 			throw new ArticleError("unavailable");
@@ -143,15 +173,24 @@ export function memberMedia(
 	}
 	async function remove(id: string) {
 		const member = await owner(true);
-		const result = await db
-			.prepare(`DELETE FROM tp_assets WHERE id=?1 AND owner=?2 AND EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role!='revoked')
+		const [, , left] = await db.batch(
+			[
+				`INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'picture',id FROM tp_assets WHERE id=?1 AND owner=?2
+ AND EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role!='revoked')
  AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=?1) AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=?1)
  AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE instr(body,'asset:'||?1))
- AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE instr(body,'asset:'||?1))`)
-			.bind(id, member)
-			.run();
-		if (!result.meta.changes) throw new ArticleError("in-use");
-		await bucket.delete(pictureFiles(id));
+ AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE instr(body,'asset:'||?1))`,
+				"DELETE FROM tp_assets WHERE owner=?2 AND id=?1 AND id IN (SELECT name FROM tp_trash WHERE kind='picture')",
+				"SELECT 1 FROM tp_assets WHERE owner=?2 AND id=?1",
+			].map((step) => db.prepare(step).bind(id, member)),
+		);
+		// A second click finds the image gone.
+		if (left.results.length)
+			throw new ArticleError(
+				"in-use",
+				"This image is used in a post or draft, so it can’t be deleted",
+			);
+		await emptyTrash(env);
 	}
 	async function upload(
 		file: File,
@@ -224,7 +263,7 @@ export function memberMedia(
 		}
 		if (companion && !results[1].meta.changes) {
 			await remove(id);
-			throw new ArticleError("stale");
+			throw changed();
 		}
 		if (old?.image) await remove(old.image);
 		return id;
@@ -247,7 +286,7 @@ export function memberMedia(
 			)
 			.bind(id, member, old.image, member)
 			.run();
-		if (!result.meta.changes) throw new ArticleError("stale");
+		if (!result.meta.changes) throw changed();
 		await remove(old.image);
 	}
 	return { get, list, upload, remove, clear };

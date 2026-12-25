@@ -255,6 +255,23 @@ test("no file stays behind when a picture goes", async (t) => {
 	await media().remove(id);
 	assert.deepEqual(await files(id), []);
 
+	// Files that the storage couldn't delete go with the next picture.
+	const [stuck, next] = [
+		await media().upload(file(), "Stuck"),
+		await media().upload(file(), "Next"),
+	];
+	const busyStorage = media({
+		delete: () => Promise.reject(Error("Storage is busy")),
+	});
+	await busyStorage.remove(stuck);
+	assert.equal((await files(stuck)).length, 2);
+	assert.deepEqual(
+		(await media().list()).assets.map(({ label }) => label),
+		["Next"],
+	);
+	await media().remove(next);
+	assert.deepEqual([...(await files(stuck)), ...(await files(next))], []);
+
 	// Removed while its small copy is being made.
 	const late = await media().upload(file(), "Short-lived");
 	await env.MEDIA.delete("articles/" + late + ".small");
