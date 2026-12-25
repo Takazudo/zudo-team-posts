@@ -17,7 +17,7 @@
 - An introduction with line breaks can use all 400 characters. It was refused as too long, and the typed text was lost.
 - When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
 - A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
-- A title such as "Settings > Privacy" inside a block of the same kind, and a line of "~~~" inside a notice, no longer make an article fail with "not closed".
+- A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
 - Search results and notifications quote words such as `List<String>` as they are. They left out the part in angle brackets.
 
 # 0.21.0

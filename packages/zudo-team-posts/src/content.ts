@@ -219,8 +219,8 @@ const lineOf = (state: StateBlock, line: number) =>
 	state.src
 		.slice(state.bMarks[line] + state.tShift[line], state.eMarks[line])
 		.trimEnd();
-/** Fenced code can start on the line of a list mark, as in "1. ```sh". */
-const fenceStart = /^(?:(?:[-*+]|\d{1,9}[.)])\s+)*(?:(`{3,})[^`]*$|(~{3,}))/;
+/** Code can start on the line of a list mark, as in "1. ```sh". A "~~~" there is often a decoration. */
+const fenceStart = /^(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,})[^`]*$|^(~{3,})/;
 const endsFence = (text: string, mark: string) =>
 	text.startsWith(mark) && !text.replaceAll(mark[0], "");
 
@@ -231,15 +231,7 @@ function closing(
 	end: number,
 	step: (text: string) => boolean,
 ) {
-	let fence = "",
-		lone = Infinity;
-	// A ~~~ without an end is only a decorative line.
-	const ended = (line: number, mark: string) => {
-		if (mark.length >= lone) return false;
-		while (++line < end) if (endsFence(lineOf(state, line), mark)) return true;
-		lone = mark.length;
-		return false;
-	};
+	let fence = "";
 	for (let line = from; line < end; line++) {
 		if (state.isEmpty(line)) continue;
 		if (state.sCount[line] < state.blkIndent) return -1;
@@ -248,8 +240,8 @@ function closing(
 			if (endsFence(text, fence)) fence = "";
 			continue;
 		}
-		const [, ticks, tildes = ""] = text.match(fenceStart) ?? [];
-		if (ticks || (tildes && ended(line, tildes))) fence = ticks ?? tildes;
+		const open = text.match(fenceStart);
+		if (open) fence = open[1] ?? open[2];
 		else if (step(text)) return line;
 	}
 	return -1;

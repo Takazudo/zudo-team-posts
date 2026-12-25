@@ -55,6 +55,7 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["`<Info>` is wrong, use `Map<String>`", "<Info> is wrong, use Map<String>"],
 		["~~~tsx\n# <Tab>**\n- a\n~~~\n# **After**", "# <Tab>** - a After"],
 		["1. ```sh\n   npm ci\n   ```\n2. **Done**", "npm ci Done"],
+		["- ~~~gone~~~ **bold**\n- **two**", "~gone~ bold two"],
 		["From List<String> to Map<A, B>\n<Details title=\"More\">\nText\n</Details>", "From List<String> to Map<A, B> Text"],
 		["An open block\n```\n<Tab> *", "An open block <Tab> *"],
 	])
