@@ -596,8 +596,10 @@ export async function historyView(
 					</span>
 				</a>
 			)}
-			<div
+			<section
 				id="historyBody"
+				aria-label={changes ? "Changes" : "Preview"}
+				tabindex={0}
 				data-outlet="version"
 				data-query="at with mode compare"
 			>
@@ -616,7 +618,7 @@ export async function historyView(
 						</div>
 					)}
 				</div>
-			</div>
+			</section>
 		</>
 	);
 	let lastDate = "";

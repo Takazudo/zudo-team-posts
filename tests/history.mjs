@@ -222,6 +222,24 @@ try {
 		await context.close();
 	}
 
+	// The keyboard scrolls a long version. Safari only does that for a box with a tabindex.
+	for (const [name, query] of [
+		["Preview", "&at=v3"],
+		["Changes", "&at=v3&mode=changes"],
+	]) {
+		const { page, context } = await open(f.cookies.admin, query, {
+			height: 360,
+		});
+		const text = page.getByRole("region", { name, exact: true });
+		assert.equal(await text.getAttribute("tabindex"), "0");
+		await text.focus();
+		await page.keyboard.press("PageDown");
+		await page.waitForFunction(
+			() => document.querySelector("#historyBody").scrollTop > 100,
+		);
+		await context.close();
+	}
+
 	// Restore puts a version in the editor. Nothing is saved, and there is a way back.
 	{
 		const before = await f.kit.draft(f.id);

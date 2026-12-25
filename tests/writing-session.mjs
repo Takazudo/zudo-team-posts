@@ -155,6 +155,11 @@ try {
 	assert.equal(await page.evaluate(() => document.activeElement.id), "sync-now");
 	await page.keyboard.press("Escape");
 	assert.ok(await page.locator("#sync-panel").isHidden());
+	// Safari never gives the focus to a button that is clicked, as it is here with the text.
+	await page.click("#backup");
+	await page.click("#sync-panel .muted");
+	await page.keyboard.press("Escape");
+	assert.ok(await page.locator("#sync-panel").isHidden());
 
 	// Somebody else signs in: nothing is stored under that name, and the text waits.
 	const drafts = () =>

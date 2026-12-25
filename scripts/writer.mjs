@@ -27,7 +27,9 @@ const result = await editorBundle("scripts/writing/client.ts");
 // Every post that opens in place runs this script again. Each new copy of the
 // editor would stay in memory, so later runs only call the first one.
 const comment = await editorBundle("scripts/writing/comment.ts", {
-	banner: { js: 'if(typeof tpComposer=="function")tpComposer();else{' },
+	banner: {
+		js: '"use strict";if(typeof tpComposer=="function")tpComposer();else{',
+	},
 	footer: { js: "}" },
 });
 const inbox = (
