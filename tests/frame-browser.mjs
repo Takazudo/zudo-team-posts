@@ -680,11 +680,12 @@ const tests = {
 		const none = ["Star · 0", "false", "0"];
 		const mine = ["Unstar · 1", "true", "1"];
 		assert.deepEqual(await look(), none);
-		// The page translation of a browser puts an element around each text.
+		// The page translation of a browser puts an element around each text, and
+		// some languages have digits of their own.
 		await button.evaluate((node) => {
 			const translated = document.createElement("font");
 			node.lastChild.replaceWith(translated);
-			translated.append(" 0");
+			translated.append(" ۰");
 		});
 		for (const [act, label, expected] of [
 			[() => button.click(), "Unstar · 1", mine],

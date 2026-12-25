@@ -195,7 +195,7 @@ export function StarredHeading({
 			</span>
 			<div class="words">
 				<h1>
-					Starred{!!total && <> <small>{total}</small></>}
+					Starred{!!total && <> <small data-count={total}>{total}</small></>}
 				</h1>
 				<p>
 					{chosen ? (
