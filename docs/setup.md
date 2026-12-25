@@ -323,7 +323,7 @@ To go back, bring all texts back first, as above. Then apply the down migration 
 
 ### Upgrade from 0.18
 
-Apply migration 0018 (combined up/down SHA-256 `9a4b92abc7d3991418c0ea98322b95206ea38294e2768fab0d40e97cb6950cfd`) and deploy the app right after it. In between, the earlier app can't back up what people type. You don't have to wait until every old version is copied. [Editing history](history.md#upgrade-and-rollback) explains what happens to drafts, and how to go back.
+Apply migration 0018 (combined up/down SHA-256 `9a4b92abc7d3991418c0ea98322b95206ea38294e2768fab0d40e97cb6950cfd`) and deploy the app right after it. In between, the earlier app can't back up what people type. An editor that stays open during the update keeps its text and can save, but **Update** fails there until the page is reloaded. You don't have to wait until every old version is copied. [Editing history](history.md#upgrade-and-rollback) explains what happens to drafts, and how to go back.
 
 ### Upgrade from optional Git history
 

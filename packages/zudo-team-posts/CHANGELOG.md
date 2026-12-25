@@ -1,4 +1,4 @@
-# Unreleased
+# 0.21.0
 
 **Delete and rename what you made, stay signed in for 30 days, and store photos about ten times smaller.**
 
