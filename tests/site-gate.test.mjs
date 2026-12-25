@@ -43,6 +43,40 @@ function closed(res) {
 	assert.match(res.headers.get("vary") ?? "", /Cookie/);
 }
 
+test("an http address leads to the same place on https", async (t) => {
+	const site = "https://team.example.test";
+	const plain = "http://team.example.test";
+	for (const gate of [undefined, password]) {
+		const extra = { BETTER_AUTH_URL: site };
+		const mf = await worker(false, undefined, [], undefined, gate, extra);
+		t.after(() => mf.dispose());
+		await migrate(await mf.getD1Database("DB"));
+		const ask = (address, init) =>
+			mf.dispatchFetch(address, { redirect: "manual", ...init });
+		for (const path of [
+			"/",
+			"/?view=post&id=a%20b&q=%E5%B7%9D",
+			"/account",
+			"/ready",
+			"/public",
+			"/api/v1",
+		])
+			for (const method of ["GET", "HEAD"]) {
+				const res = await ask(plain + path, { method });
+				assert.equal(res.status, 301, method + " " + path);
+				assert.equal(res.headers.get("location"), site + path);
+				assert.equal(res.headers.get("set-cookie"), null);
+				closed(res);
+			}
+		// A form is not sent again, and another address is still refused.
+		const body = new URLSearchParams({ action: "code" });
+		const sent = await ask(plain + "/account", { method: "POST", body });
+		assert.equal(sent.status, 403);
+		for (const other of ["http://other.example.test/", plain + ":8080/"])
+			assert.equal((await ask(other)).status, 403, other);
+	}
+});
+
 test("an unset gate keeps the existing open behavior", async (t) => {
 	const { origin } = await start(t);
 	const home = await request(origin, "/", { headers: html });

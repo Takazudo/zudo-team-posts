@@ -24,6 +24,7 @@
 - A topic that an AI app sends with a blank at its end is no longer a second topic with the same name.
 - Text that you select and copy from a post no longer has the word "Copy" of the button beside code in it. Lines copied from "What changed" come without line numbers and signs.
 - Text keeps its size when you turn an iPhone sideways. Safari enlarged long texts, but not the rest of the page.
+- Links to the site with http lead to https. They showed an empty page with an error (403), unless the Cloudflare zone redirects them. Some chat apps make such a link when somebody types only the address.
 - The Cloudflare guide says why a team should take the Workers Paid plan. On the free one, mail only reaches addresses that are verified in your account.
 
 **Upgrade from 0.20:** apply migration 0020 (combined up/down SHA-256 `241904947fac288379be5d6cb89c6058adc76f8b1ee426a3613e2a45045dad85`), then deploy the app. The migration only adds indexes, so the site works in between, and going back to 0.20 needs no down migration. To go back further, apply the down migration 0020 first. In 0.20, guests don't see pictures that were stored as JPEG. Members do.
