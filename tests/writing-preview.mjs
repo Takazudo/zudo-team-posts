@@ -318,6 +318,7 @@ try {
 		["- an item", "bold", "- **an item**"],
 		["- [ ] a task", "bold", "- [ ] **a task**"],
 		["> 2. a quoted number", "italic", "> 2. *a quoted number*"],
+		["## 2. a numbered heading", "bold", "## **2. a numbered heading**"],
 		["", "list", "- "],
 		["", "heading", "## "],
 	]) {
