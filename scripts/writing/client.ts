@@ -528,8 +528,8 @@ function writer(root: HTMLElement, viewer: string) {
 		changed();
 		return true;
 	}
-	/** What to go on with once the member has combined the two texts. */
-	let afterReview: (() => void) | null = null;
+	/** The Save to go on with once the member has combined the two texts. */
+	let afterReview: { name: string; note: string } | null = null;
 	dialog.addEventListener("close", () => {
 		afterReview = null;
 	});
@@ -547,8 +547,7 @@ function writer(root: HTMLElement, viewer: string) {
 		);
 		if (later) {
 			// The answer goes on with the Save that waits, and "Cancel" drops it.
-			const { name, note } = later;
-			afterReview ??= () => void save(name, note + "Combined with a newer version. ");
+			afterReview = { ...later, note: later.note + "Combined with a newer version. " };
 			later = null;
 			render();
 		}
@@ -610,7 +609,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (rebaseTo === null) autosave.base = state.base;
 				autosave.resume();
 				notify("Combined with the newer version.");
-				if (next) next();
+				if (next) void save(next.name, next.note);
 				else catchUp();
 			},
 			true,
@@ -712,12 +711,16 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 
 	/** A Save that waits, for the one before it, an image on its way or a word of an input method. */
-	let later: { name: string; note: string } | null = null;
+	let later: { name: string; note: string; image: boolean } | null = null;
 	async function saveLater() {
 		// What the person opened meanwhile comes first.
 		while (later && (busy || uploading || composing || dialog.open))
 			await pause(200);
 		if (later) void save();
+	}
+	/** A Save that was asked for with an image is dropped with it. */
+	function withoutImage() {
+		if (later?.image) later = null;
 	}
 	/** After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost. */
 	function finished(comment = "") {
@@ -734,16 +737,16 @@ function writer(root: HTMLElement, viewer: string) {
 			// The second press of a double click has nothing new to save.
 			if (!uploading && same(fields(), saving ?? state.headFields)) return;
 			const first = !later;
-			later = { name, note };
+			later = { name, note, image: uploading > 0 };
 			render();
 			if (first) void saveLater();
 			return;
 		}
-		if (later) {
-			later = null;
-			render();
-		}
-		if (dialog.open || !unsaved()) return;
+		if (dialog.open) return;
+		const waited = !!later;
+		later = null;
+		if (waited) render();
+		if (!unsaved()) return;
 		if (!title.value.trim()) {
 			notify("Give the post a title first.");
 			title.focus();
@@ -751,7 +754,8 @@ function writer(root: HTMLElement, viewer: string) {
 		}
 		busy = true;
 		saving = fields();
-		notify("");
+		// What was said while it waited stays, for example that an image is missing.
+		if (!waited) notify("");
 		render();
 		let unanswered = false;
 		try {
@@ -796,7 +800,8 @@ function writer(root: HTMLElement, viewer: string) {
 				if (!dialog.open && !(await refresh(true)) && !dialog.open)
 					throw new Failure("stale", "The text changed meanwhile. Save again.");
 				if (dialog.open) {
-					afterReview = () => void save(name, "Combined with a newer version. ");
+					name ||= afterReview?.name ?? "";
+					afterReview = { name, note: "Combined with a newer version. " };
 					return;
 				}
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
@@ -1641,14 +1646,14 @@ function writer(root: HTMLElement, viewer: string) {
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
 				].filter(Boolean);
-				if (!inserted) later = null;
+				if (!inserted) withoutImage();
 				// A Save clears the notice, so its own message says this.
 				else if (later) later.note += [...notes, ""].join(" ");
 				// Inserting clears the notice, so this one is shown afterwards.
 				else if (notes.length) notify(notes.join(" "));
 			}
 		} catch (error) {
-			later = null;
+			withoutImage();
 			if (!signal.aborted)
 				report(
 					error instanceof Failure && error.code === "invalid"
