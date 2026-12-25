@@ -545,6 +545,13 @@ function writer(root: HTMLElement, viewer: string) {
 		show(
 			conflicts.length ? "Both texts changed the same part" : "Review newer version",
 		);
+		if (later) {
+			// The answer goes on with the Save that waits, and "Cancel" drops it.
+			const { name, note } = later;
+			afterReview ??= () => void save(name, note + "Combined with a newer version. ");
+			later = null;
+			render();
+		}
 		answers.append(
 			element(
 				"p",
@@ -710,38 +717,31 @@ function writer(root: HTMLElement, viewer: string) {
 		// What the person opened meanwhile comes first.
 		while (later && (busy || uploading || composing || dialog.open))
 			await pause(200);
-		if (!later) return;
-		const { name, note } = later;
-		later = null;
-		render();
-		void save(name, note);
+		if (later) void save();
 	}
 	/** After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost. */
 	function finished(comment = "") {
 		busy = updating = false;
 		saving = null;
-		if (later) {
-			later.name ||= comment;
-			// The answer to a question goes on with the whole text, and "Cancel" with nothing.
-			if (autosave.halted === "conflict") {
-				const { name, note } = later;
-				afterReview ??= () => void save(name, note);
-				later = null;
-			}
-		}
+		if (later) later.name ||= comment;
 		render();
 	}
 	async function save(name = "", note = "") {
+		// Pressing Save once more doesn't take the comment of the first one away.
+		name ||= later?.name ?? "";
+		note = (later?.note ?? "") + note;
 		if (busy || uploading || composing) {
 			// The second press of a double click has nothing new to save.
 			if (!uploading && same(fields(), saving ?? state.headFields)) return;
 			const first = !later;
-			// Pressing Save once more doesn't take the comment of the first one away.
-			const { name: given = "", note: said = "" } = later ?? {};
-			later = { name: name || given, note: said + note };
+			later = { name, note };
 			render();
 			if (first) void saveLater();
 			return;
+		}
+		if (later) {
+			later = null;
+			render();
 		}
 		if (dialog.open || !unsaved()) return;
 		if (!title.value.trim()) {
