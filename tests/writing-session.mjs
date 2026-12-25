@@ -201,7 +201,18 @@ try {
 	await mina.page.click("#backup");
 	await mina.page.click("#sync-now");
 	await mina.page.waitForTimeout(500);
-	assert.match(await mina.page.locator("#sync-caption").innerText(), /^Access lost/);
+	assert.match(
+		await mina.page.locator("#sync-caption").innerText(),
+		/^Access lost\. Copy your changes before you leave/,
+	);
+	// The copy on the device can't be opened any more.
+	const asked = mina.page.waitForEvent("dialog");
+	const leaving = mina.page.reload().catch(() => {});
+	const question = await asked;
+	assert.equal(question.type(), "beforeunload");
+	await question.dismiss();
+	await leaving;
+	assert.equal(await mina.page.inputValue("#summary"), "Mina’s words");
 	assert.equal(await mina.page.getByRole("link", { name: "Sign in" }).count(), 0);
 	await mina.context.close();
 

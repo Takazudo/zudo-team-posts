@@ -25,7 +25,7 @@ import {
 	position,
 } from "./editor-settings.js";
 import { isDark, watchDark } from "./scheme.js";
-import { Autosave, type SyncRefusal, type SyncState } from "./sync.js";
+import { Autosave, lostAccess, type SyncRefusal, type SyncState } from "./sync.js";
 import { messages } from "./messages.js";
 import { menu, placeUnder } from "./popup.js";
 import { isNewDraft, newDraftId, recovery } from "./recovery.js";
@@ -398,7 +398,7 @@ function writer(root: HTMLElement, viewer: string) {
 	const lost = (error: unknown) =>
 		error instanceof Failure && ["403", "unavailable", "404"].includes(error.code);
 	function explain(error: unknown) {
-		if (lost(error)) return "Access lost. Your changes are still here.";
+		if (lost(error)) return lostAccess;
 		if (error instanceof Failure) {
 			if (error.code === "codec") return "Choose an 8-bit RGB or RGBA PNG.";
 			if (error.code === "413") return "Choose an image up to 5 MiB.";
@@ -588,7 +588,7 @@ function writer(root: HTMLElement, viewer: string) {
 				autosave.away
 					? ""
 					: autosave.halted === "denied"
-						? "Access lost. Your changes are still here."
+						? lostAccess
 						: autosave.halted === "rejected" || autosave.halted === "stale"
 							? "Backing up stopped. Open Autosave and try again."
 							: "Reconnect to continue. " + autosave.kept,
@@ -712,7 +712,7 @@ function writer(root: HTMLElement, viewer: string) {
 						stay: 0,
 						text:
 							autosave.halted === "denied"
-								? "Access lost. Your changes are still here."
+								? lostAccess
 								: (autosave.why + " " + autosave.kept).trim(),
 						actions: [{ label: "Try again", run: () => void save(name, note) }],
 					});
@@ -1387,7 +1387,7 @@ function writer(root: HTMLElement, viewer: string) {
 		autosave.persist();
 		const safe =
 			!autosave.unstored &&
-			(autosave.status !== "error" || autosave.halted !== "");
+			(autosave.status !== "error" || !["", "denied"].includes(autosave.halted));
 		if (state.id) void autosave.flush(true);
 		return safe;
 	}

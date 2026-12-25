@@ -39,6 +39,8 @@ export interface SyncHost {
 }
 export const localDelay = 500;
 export const maxDelay = 60000;
+/** The copy on the device is no help: a post that was deleted or isn't shared any more can't be opened. */
+export const lostAccess = "Access lost. Copy your changes before you leave this page.";
 const same = (a: Fields, b: Fields) =>
 	a.title === b.title &&
 	a.summary === b.summary &&
@@ -136,8 +138,7 @@ export class Autosave {
 	}
 	#report() {
 		const { kept } = this;
-		if (this.#halted === "denied")
-			return this.#emit("error", "Access lost. " + kept);
+		if (this.#halted === "denied") return this.#emit("error", lostAccess);
 		if (this.#halted === "signed-out")
 			return this.#emit("error", "You’re signed out. " + kept);
 		if (this.#halted === "other")

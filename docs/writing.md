@@ -68,9 +68,12 @@ the same request is sent up to three more times. After that the message says tha
 it isn't clear whether it was saved, and "Check again" finds out.
 
 When somebody else saved a newer version, Save combines both texts and goes on.
-Overlapping edits open a dialog, and Save goes on after "Use this text". A revoked
-member keeps their edits in the editor and on the device; backing up stops with
-Access lost.
+Overlapping edits open a dialog, and Save goes on after "Use this text".
+
+When a post is deleted or no longer shared, or its writer is revoked, backing up
+stops with Access lost. What they typed stays in the editor, and the browser asks
+before they leave the page. The copy on the device can only be opened again when
+the access comes back.
 
 A session ends 30 days after the last visit, or when somebody signs out. When it
 ends while they write, the editor says so, keeps the edits on the device and
