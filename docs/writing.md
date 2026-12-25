@@ -19,6 +19,9 @@ A photo is stored as JPEG, which takes about a tenth of the space of a PNG.
 Screenshots of text and images with transparency stay PNG. The place, the time
 and the camera of a photo are not stored.
 
+A text copied from somebody else's post can't be saved with their images. Insert
+the images yourself or remove them.
+
 ## Typing, Save and Publish
 
 The writer keeps three operations apart.
@@ -72,8 +75,9 @@ Overlapping edits open a dialog, and Save goes on after "Use this text".
 
 When a post is deleted or no longer shared, or its writer is revoked, backing up
 stops with Access lost. What they typed stays in the editor, and the browser asks
-before they leave the page. Browsers on iPhones and iPads can't ask. The copy on
-the device can only be opened again when the access comes back.
+before they leave the page. On iPhones and iPads only New draft and History can
+ask. The copy on the device can only be opened again when the access comes back.
+In an editor that stayed open, Save or Back up now go on then.
 
 A session ends 30 days after the last visit, or when somebody signs out. When it
 ends while they write, the editor says so, keeps the edits on the device and

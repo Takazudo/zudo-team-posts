@@ -190,13 +190,40 @@ try {
 	assert.equal(owner, f.ids.owner);
 	await fresh.context.close();
 
-	// Access that was taken away stays lost, however often the page asks.
+	// Somebody who typed nothing leaves without a question when a post isn't shared any more.
 	const mina = await open(f.cookies.coeditor, editor + "&id=" + f.id);
+	const shared = (yes) =>
+		f.db
+			.prepare(
+				yes
+					? "INSERT INTO tp_editors VALUES(?,?)"
+					: "DELETE FROM tp_editors WHERE post=? AND member=?",
+			)
+			.bind(f.id, f.ids.coeditor)
+			.run();
+	const lost = mina.page.locator('#backup[title*="Access lost"]');
+	await shared(false);
+	await mina.page.click("#share");
+	await lost.waitFor();
+	await mina.page.reload();
+
+	// The same page goes on once the post is shared again.
+	await shared(true);
+	await mina.page.goto(editor + "&id=" + f.id);
+	await mina.page.waitForSelector(".cm-content");
+	await shared(false);
+	await mina.page.fill("#summary", "Between two shares");
+	await lost.waitFor();
+	await shared(true);
+	await mina.page.click("#backup");
+	await mina.page.click("#sync-now");
+	await state(mina.page, "synced");
+	await mina.page.click("#backup");
+
+	// Access that was taken away stays lost, however often the page asks.
 	await mina.page.fill("#summary", "Mina’s words");
 	await post(f.mf, { action: "revoked", id: f.ids.coeditor }, await signIn("admin@example.test"));
-	await mina.page
-		.locator('#backup[title*="Access lost"]')
-		.waitFor();
+	await lost.waitFor();
 	await mina.page.evaluate(() => dispatchEvent(new Event("focus")));
 	await mina.page.click("#backup");
 	await mina.page.click("#sync-now");
@@ -216,7 +243,7 @@ try {
 	assert.equal(await mina.page.getByRole("link", { name: "Sign in" }).count(), 0);
 	await mina.context.close();
 
-	// Only the draft tells whether the post is gone: here it is the person.
+	// A refusal about a person or an image says so, and nothing of the text is at risk.
 	const lone = await open(await signIn("admin@example.test"), editor);
 	await lone.page.fill("#title", "Deleted elsewhere");
 	await lone.page.locator("#mount .cm-content").click();
@@ -234,7 +261,18 @@ try {
 	await invite.waitFor();
 	await left.bind("revoked").run();
 	await invite.click();
-	await notice(lone.page).filter({ hasText: "Editors changed." }).waitFor();
+	await notice(lone.page)
+		.filter({ hasText: "This person isn’t in the team any more." })
+		.waitFor();
+	const answer = lone.page.locator("#messages .toast");
+	await lone.page.locator("#mount .cm-content").click();
+	await lone.page.keyboard.press("Control+End");
+	await lone.page.keyboard.insertText("\n\n![Theirs](asset:theirs)");
+	await state(lone.page, "synced");
+	await lone.page.click("#save");
+	await answer
+		.filter({ hasText: /An image in this text belongs to somebody else.+ still backed up\./s })
+		.waitFor();
 	await state(lone.page, "synced");
 
 	// A post that is deleted elsewhere takes its backup along, so the page has the only copy.
@@ -244,10 +282,13 @@ try {
 		headers: { origin },
 	});
 	await lone.page.click("#save");
-	await lone.page
-		.locator("#messages .toast")
+	await answer
 		.filter({ hasText: "Access lost. Copy your changes before you leave this page." })
 		.waitFor();
+	// iPhones have no question before leaving, so the page asks itself.
+	await lone.page.evaluate(() =>
+		addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), true),
+	);
 	const kinds = [];
 	lone.page.on("dialog", (dialog) => {
 		kinds.push(dialog.type());

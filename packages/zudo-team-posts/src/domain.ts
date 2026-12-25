@@ -4,7 +4,7 @@ import {
 	sameOrigin,
 	viewer,
 } from "./auth.js";
-import { ArticleError, check, identifier, parseArticle } from "./content.js";
+import { ArticleError, check, identifier, parseArticle, unusableImage } from "./content.js";
 import { type SavingOptions, settle, submit } from "./saving.js";
 import { fillTexts } from "./texts.js";
 import {
@@ -340,7 +340,8 @@ function service(
 				if (other) return other;
 				if (/stale revision|UNIQUE constraint failed/.test(message))
 					throw new ArticleError("stale");
-				if (/invalid asset|unavailable/.test(message)) deny();
+				if (/invalid asset/.test(message)) throw unusableImage();
+				if (/unavailable/.test(message)) deny();
 				throw error;
 			}
 	}
@@ -515,21 +516,18 @@ function service(
 				Number(allow),
 			).run();
 		} catch (error) {
-			if (
-				/stale revision|UNIQUE constraint failed: tp_editor_changes/.test(
-					String(error),
-				)
-			) {
-				const own = await sql(
-					"SELECT 1 FROM tp_posts WHERE id=? AND owner=?",
-					id,
-					member,
-				).first();
-				if (!own) deny();
-				throw new ArticleError("stale");
-			}
-			if (/unavailable|FOREIGN KEY/.test(String(error))) deny();
-			throw error;
+			const stale = /stale revision|UNIQUE constraint failed: tp_editor_changes/.test(
+				String(error),
+			);
+			if (!stale && !/unavailable|FOREIGN KEY/.test(String(error))) throw error;
+			const own = await sql(
+				"SELECT 1 FROM tp_posts WHERE id=? AND owner=?",
+				id,
+				member,
+			).first();
+			if (!own) deny();
+			if (stale) throw new ArticleError("stale");
+			throw new ArticleError("unavailable", "This person isn’t in the team any more");
 		}
 		return { id, sharing: expected + 1 };
 	}

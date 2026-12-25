@@ -10,7 +10,8 @@
 - AI apps can read and list the drafts they created, with the changes that people saved in them, and can update them without losing the pictures. This also applies to apps that are connected already. In ChatGPT, choose Refresh in the settings of the connection to get the new tool.
 - Dialogs open in Safari before 26.2, Firefox before 144 and Chrome before 135 too. Until now nobody could edit a profile, invite somebody or delete anything there.
 - When a save fails, the editor says whether your text is kept on this device or only on the page. A browser that can't store anything asks before an unsent comment is lost.
-- When a post is deleted or no longer shared while you write in it, the editor says that you should copy your text, and the browser asks before you leave. It said that the text is kept on this device, where you could not open it any more.
+- When a post is deleted or no longer shared while you write in it, the editor says that you should copy your text, and the browser asks before you leave. It said that the text is kept on this device, where you could not open it any more. When you have access again, the open editor goes on.
+- When a text has an image of somebody else, for example copied from their post, the editor says that this image is the reason why it can't be saved. It said "Access lost".
 - A browser that hides canvas data from pages stored noise instead of a photo. It now says why it can't convert the picture.
 - On a public team, links to posts and to the feed that members copy from the address bar open for guests too. They asked guests to sign in.
 - A heading called "Comments", "Timeline" or "Answer" is no longer mixed up with a part of the page. The link to the comments led to that heading, "Timeline" was missing in History on phones, and "Answer" was not printed.
