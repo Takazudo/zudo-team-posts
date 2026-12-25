@@ -343,6 +343,7 @@ export async function justLeft(env: Bindings, member: string) {
 		.bind(member)
 		.first());
 }
+
 const dialog = "leave-dialog";
 const count = (n: number, one: string, many = one + "s") =>
 	`${n} ${n === 1 ? one : many}`;
