@@ -258,6 +258,30 @@ const tests = {
 		}
 	},
 
+	async "a printed post has no header over its text"() {
+		const page = await open("member", paths.notation);
+		await page.evaluate(() => {
+			document.documentElement.dataset.colorMode = "dark";
+		});
+		await page.emulateMedia({ media: "print" });
+		assert.equal(await page.locator(".tp > header").isVisible(), false);
+		assert.equal(await page.locator(".tp > .rail").isVisible(), false);
+		assert.equal(await page.locator(".article-body").isVisible(), true);
+		assert.equal(
+			await page.evaluate(
+				() => getComputedStyle(document.documentElement).colorScheme,
+			),
+			"light",
+		);
+		// Long lines of code wrap, because paper doesn't scroll sideways.
+		assert.deepEqual(
+			await page.locator(".code-block pre").evaluateAll((blocks) =>
+				blocks.filter((pre) => pre.scrollWidth > pre.clientWidth).length,
+			),
+			0,
+		);
+	},
+
 	async "fields are large enough that iPhones don't zoom into them"() {
 		for (const [who, path] of [
 			["member", paths.feed],

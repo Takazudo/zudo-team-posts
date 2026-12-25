@@ -4524,7 +4524,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 }
 
 /* Post history: timeline, preview, comparison and restore */
-.tp[data-screen="history"] main {
+.tp[data-screen="history"] main:has(#historyScreen) {
 	max-width: none;
 	padding: 0;
 }
@@ -7569,6 +7569,36 @@ html.searching {
 }
 .closed .date .nowrap {
 	white-space: nowrap;
+}
+
+/* High contrast themes drop the backgrounds that mark what is chosen. */
+@media (forced-colors: active) {
+	.tp :is([aria-current], [aria-pressed="true"]):not(:focus-visible) {
+		outline: 3px solid;
+		outline-offset: -3px;
+	}
+}
+
+/* The fixed header would cover the top of every sheet, and paper doesn't scroll sideways. */
+@media print {
+	:root,
+	html[data-color-mode] {
+		color-scheme: light;
+	}
+	.tp {
+		padding: 0;
+	}
+	.tp > :is(header, .skip, .rail, button, footer),
+	.tp main > :is(button, aside, details),
+	.tp .reading > :is(.article-tools, details),
+	.tp #answer,
+	.tp .code-block button {
+		display: none;
+	}
+	.tp .code-block pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
 }
 
 /* iPhones zoom into a field with smaller text, and the page stays enlarged. */

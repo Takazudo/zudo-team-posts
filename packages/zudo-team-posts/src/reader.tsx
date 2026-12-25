@@ -158,7 +158,7 @@ async function notFound(
 	refusalFrame: () => Promise<Frame | undefined>,
 ) {
 	const browser =
-		request.method === "GET" &&
+		request.method !== "HEAD" &&
 		(request.headers.get("accept") ?? "").includes("text/html");
 	if (!browser) return new Response(null, { status: 404 });
 	const inside = (
