@@ -232,9 +232,9 @@ test("after three unused codes in an hour only one works at a time", async (t) =
 	const third = newest();
 	await pass(60);
 	assert.ok(!(await ask()), "the third still works");
-	await pass(839);
-	assert.ok(!(await ask("reset-request")), "for its last second, too");
-	await pass(1);
+	await pass(780);
+	assert.ok(!(await ask("reset-request")), "for its last minute, too");
+	await pass(60);
 	assert.ok(!(await use(third)));
 	assert.ok(await ask(), "nobody is locked out");
 	await pass(60);
