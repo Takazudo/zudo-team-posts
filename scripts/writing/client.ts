@@ -101,9 +101,25 @@ function writer(root: HTMLElement, viewer: string) {
 		updating = false,
 		uploading = 0,
 		vimOn: boolean | undefined;
-	title.value = state.fields.title;
-	summary.value = state.fields.summary;
-	topic.value = state.fields.topic;
+	const inputs = { title, summary, topic };
+	/**
+	 * A title, summary or topic without blanks at its ends: phone keyboards add one after a word
+	 * they suggest, and "Design " would be another topic. A text that the field was given (its
+	 * `defaultValue`) stays as it is.
+	 */
+	function trimmed(name: keyof typeof inputs) {
+		const { value, defaultValue } = inputs[name];
+		return value === defaultValue ? value : value.trim();
+	}
+	function fill(next: Fields) {
+		for (const name of ["title", "summary", "topic"] as const) {
+			// The blank before the next word stays while somebody types.
+			const shown = trimmed(name) === next[name];
+			inputs[name].defaultValue = next[name];
+			if (!shown) inputs[name].value = next[name];
+		}
+	}
+	fill(state.fields);
 
 	/** Also fills the line of an open dialog, which hides the notice behind it. */
 	function notify(message: string) {
@@ -146,19 +162,6 @@ function writer(root: HTMLElement, viewer: string) {
 		b.onclick = run;
 		answers.append(b);
 		return b;
-	}
-	const inputs = { title, summary, topic };
-	/**
-	 * A title, summary or topic without blanks at its ends: phone keyboards add one after a word
-	 * they suggest, and "Design " would be another topic. What was saved with them stays.
-	 */
-	function trimmed(name: keyof typeof inputs) {
-		const { value } = inputs[name];
-		return [state.fields, state.headFields, state.publishedFields].some(
-			(known) => known?.[name] === value,
-		)
-			? value
-			: value.trim();
 	}
 	function fields(): Fields {
 		return {
@@ -423,9 +426,7 @@ function writer(root: HTMLElement, viewer: string) {
 			});
 			if (result !== "applied") return false;
 		}
-		// The blank before the next word stays while somebody types.
-		for (const name of ["title", "summary", "topic"] as const)
-			if (trimmed(name) !== next[name]) inputs[name].value = next[name];
+		fill(next);
 		return true;
 	}
 
