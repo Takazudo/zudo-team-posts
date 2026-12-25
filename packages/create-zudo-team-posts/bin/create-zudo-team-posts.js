@@ -27,9 +27,13 @@ Example:
   npm create zudo-team-posts@latest my-team
   npm create zudo-team-posts@latest my-team -- --yes --package-manager pnpm
 
-The project needs Node ${pkg.engines.node.replace(">=", "")} or later, and pnpm for its build.`;
-/** Fails when this Node is older than the generated project needs. */
-function checkNode() {
+The project needs Node ${pkg.engines.node.replace(">=", "")} or later, and pnpm for its build. On Windows, use WSL.`;
+/** Fails where the generated project can't run: on Windows, and with an older Node. */
+function checkSystem() {
+	if (process.platform === "win32")
+		throw Error(
+			"The project doesn't run directly on Windows. Nothing was created. Set up WSL with a Node of its own, see https://learn.microsoft.com/windows/dev-environment/javascript/nodejs-on-wsl, then run this again in its terminal.",
+		);
 	const needed = pkg.engines.node.replace(">=", "");
 	const [have, want] = [process.versions.node, needed].map((version) =>
 		version.split(".").map(Number),
@@ -109,7 +113,7 @@ async function main() {
 	});
 	if (values.help) return console.log(help);
 	if (values.version) return console.log(pkg.version);
-	checkNode();
+	checkSystem();
 	if (positionals.length > 1)
 		throw Error(
 			`Expected one directory but got ${positionals.length}: ${positionals.map((name) => JSON.stringify(name)).join(", ")}. If the name has spaces, use hyphens instead.`,

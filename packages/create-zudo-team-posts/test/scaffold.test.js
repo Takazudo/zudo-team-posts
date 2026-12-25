@@ -82,19 +82,25 @@ test("a refusal names the value, the reason and what to do", (t) => {
 	}
 	assert.deepEqual(readdirSync(dir), []);
 });
-test("an older Node is refused before anything is written", (t) => {
+test("Windows and an older Node are refused before anything is written", (t) => {
 	const dir = sandbox(t);
-	const old = (version, ...args) =>
+	const other = (key, value, ...args) =>
 		spawnSync(
 			process.execPath,
 			[
 				"--import",
-				`data:text/javascript,Object.defineProperty(process,"versions",{value:{...process.versions,node:"${version}"}})`,
+				`data:text/javascript,Object.defineProperty(process,"${key}",{value:${value}})`,
 				cli,
 				...args,
 			],
 			{ cwd: dir, encoding: "utf8", env: { PATH: dir }, timeout: 5000 },
 		);
+	const windows = other("platform", '"win32"', "app", "--yes");
+	assert.equal(windows.status, 1);
+	assert.match(windows.stderr, /Nothing was created.*WSL.*nodejs-on-wsl/);
+	assert.deepEqual(readdirSync(dir), []);
+	const old = (version, ...args) =>
+		other("versions", `{...process.versions,node:"${version}"}`, ...args);
 	for (const version of ["24.11.0", "26.14.9"]) {
 		const result = old(version, "app", "--yes", "--no-install", "--no-git");
 		assert.equal(result.status, 1);

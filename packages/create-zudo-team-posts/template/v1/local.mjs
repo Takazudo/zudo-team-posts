@@ -16,6 +16,16 @@ import {
 	protocolSource,
 	routeSource,
 } from "@takazudo/zudo-team-posts/routes";
+/** Whether .dev.vars exists. Fails when others can read the secrets in it. */
+function secretsFile() {
+	const info = lstatSync(".dev.vars", { throwIfNoEntry: false });
+	if (info && !info.isFile()) throw Error(".dev.vars is not a regular file.");
+	if (info && info.mode & 0o077)
+		throw Error(
+			"Other users of this computer can read .dev.vars, which holds secrets. Run chmod 600 .dev.vars. If that changes nothing, the project is on a drive without Linux permissions, such as a Windows drive in WSL: move it to your home directory.",
+		);
+	return Boolean(info);
+}
 function prepare(action) {
 	if (action === "css") {
 		try {
@@ -48,15 +58,14 @@ function prepare(action) {
 		if (readFileSync("pages/git.tsx", "utf8") !== gitRouteSource)
 			throw Error("Review route changes for git.tsx. No files changed.");
 	} else if (action === "setup") {
-		const old = lstatSync(".dev.vars", { throwIfNoEntry: false });
-		if (!old)
+		if (!secretsFile()) {
 			writeFileSync(
 				".dev.vars",
 				"BETTER_AUTH_SECRET=" + randomBytes(32).toString("hex") + "\n",
 				{ flag: "wx", mode: 0o600 },
 			);
-		else if (!old.isFile() || old.mode & 0o077)
-			throw Error("Check local file permissions");
+			secretsFile();
+		}
 		console.log(
 			"Local preview only. Run db:migrate:local then dev. Visit /account and use admin@example.test with the local terminal code.",
 		);
@@ -95,9 +104,7 @@ export async function worker(displayCodes = false, clients) {
 			};
 	if (Object.keys(config.env).some((key) => !Object.hasOwn(expected, key)))
 		throw Error("Unexpected local fixture binding");
-	const info = lstatSync(".dev.vars");
-	if (!info.isFile() || info.mode & 0o077)
-		throw Error("Check local file permissions");
+	if (!secretsFile()) throw Error("Run setup:local first");
 	const vars = readFileSync(".dev.vars", "utf8");
 	const secret = /^BETTER_AUTH_SECRET=([a-f0-9]{64})$/m.exec(vars)?.[1];
 	// Without a local SITE_PASSWORD line the gated preview stays closed.

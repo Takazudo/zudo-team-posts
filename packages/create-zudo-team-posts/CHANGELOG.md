@@ -1,3 +1,8 @@
+# Unreleased
+
+- On Windows, the initializer says that the project needs WSL. It stopped with "Invalid template".
+- The template's `local.mjs` says what to do when others can read `.dev.vars`, as on a Windows drive in WSL, and `dev` asks for `setup:local` when it was forgotten. An existing app doesn't need this change.
+
 # 0.21.0
 
 Generate a private app pinned to runtime 0.21.0, and migration 0020. A new project accepts Node 26.15.0 or later, instead of only 26.15.0. The template is otherwise unchanged. An existing app needs the migration and a new build. To get rid of the warning "Unsupported engine" there, change `engines.node` in `package.json` to `>=26.15.0`.

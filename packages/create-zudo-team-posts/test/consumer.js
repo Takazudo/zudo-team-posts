@@ -9,6 +9,7 @@ import { copyFileSync, cpSync, renameSync, appendFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -316,7 +317,15 @@ try {
 		"team-fonts/OFL.txt",
 	])
 		assert.ok(existsSync(join(app, "public", path)), path);
-	assert.equal(statSync(join(app, ".dev.vars")).mode & 0o777, 0o600);
+	const secrets = join(app, ".dev.vars");
+	assert.equal(statSync(secrets).mode & 0o777, 0o600);
+	// A Windows drive in WSL keeps no permissions. The first step already says what to do then.
+	chmodSync(secrets, 0o644);
+	await assert.rejects(run("npm", ["run", "setup:local"], app), /move it to your home/);
+	chmodSync(secrets, 0o600);
+	renameSync(secrets, secrets + ".away");
+	await assert.rejects(run("node", ["local.mjs", "serve"], app), /Run setup:local first/);
+	renameSync(secrets + ".away", secrets);
 	writeFileSync(
 		join(app, "verify.mjs"),
 		`
