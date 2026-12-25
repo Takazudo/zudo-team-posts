@@ -41,7 +41,7 @@ function harness(options = {}) {
 	const autosave = new Autosave(host, {
 		id: "post",
 		revision: options.revision ?? 3,
-		base: options.base,
+		base: options.base ?? 0,
 		fields: { ...fields },
 	});
 	return {
@@ -146,7 +146,7 @@ test("stale writes reconcile through the host, and revocation halts with the edi
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	const h = harness({
 		stale: (autosave) => {
-			autosave.adopt(9, { ...autosave.acked, body: "remote" });
+			autosave.adopt({ revision: 9, fields: { ...autosave.acked, body: "remote" }, base: 0, head: 0 });
 			return true;
 		},
 	});
@@ -171,11 +171,150 @@ test("stale writes reconcile through the host, and revocation halts with the edi
 
 test("a rebase is sent even when the text is unchanged", async () => {
 	const h = harness();
-	h.autosave.adopt(5, h.autosave.acked, 7);
+	h.autosave.adopt({ revision: 5, fields: h.autosave.acked, base: 6, head: 7 });
+	assert.equal(h.autosave.pending, false);
+	h.autosave.rebased(7);
 	assert.equal(h.autosave.pending, true);
 	assert.equal(await h.autosave.flush(), true);
 	assert.deepEqual(h.sends()[0].slice(2), [5, "", 7]);
-	assert.equal(h.autosave.rebase, null);
+	assert.equal(h.autosave.base, 7);
+	assert.equal(h.autosave.pending, false);
+});
+
+test("a newer version stays in the text when a draft comes that lacks it", () => {
+	const h = harness({ base: 6 });
+	const draft = (revision, base) => ({ revision, base, head: 9, fields: h.autosave.acked });
+	h.autosave.rebased(8);
+	h.autosave.adopt(draft(5, 7));
+	assert.equal(h.autosave.basis, 8);
+	assert.equal(h.autosave.pending, true, "the server doesn't know it yet");
+	h.autosave.adopt(draft(6, 9));
+	assert.equal(h.autosave.basis, 9);
+	assert.equal(h.autosave.pending, false);
+	h.autosave.rebased(7);
+	h.autosave.adopt(draft(7, 9));
+	assert.equal(h.autosave.basis, 7, "an older text was put back");
+	h.autosave.saved(10);
+	assert.equal(h.autosave.basis, 7);
+	h.autosave.rebased(10);
+	h.autosave.saved(11);
+	assert.equal(h.autosave.basis, 11, "the text goes with the draft");
+	assert.equal(h.autosave.pending, false);
+});
+
+test("a text that was put back while a backup is on its way keeps its version", async () => {
+	let answer;
+	const h = harness({
+		base: 8,
+		stale: async (autosave) => {
+			autosave.rebased(10);
+			return true;
+		},
+	});
+	const late = (op) =>
+		new Promise((resolve) => {
+			answer = () => resolve({ ok: true, id: op.id, revision: op.revision + 1 });
+		});
+	h.responses.push(late, { ok: false, reason: "stale" });
+	h.edit("replaced");
+	h.autosave.rebased(10);
+	const sent = h.autosave.flush();
+	while (!answer) await settle();
+	h.edit("put back");
+	h.autosave.rebased(8);
+	const replaced = { ...h.autosave.acked, body: "replaced" };
+	h.autosave.adopt({ revision: 4, base: 10, head: 10, fields: replaced });
+	assert.equal(h.autosave.basis, 8, "the draft came before the answer");
+	answer();
+	assert.equal(await sent, true);
+	assert.deepEqual(
+		h.sends().map(([, , , body, base]) => [body, base]),
+		[["replaced", 10], ["put back", 8], ["put back", undefined]],
+	);
+});
+
+test("a copy on the device keeps the version of its text", () => {
+	const draft = (revision, base, body = "", head = 10) => ({
+		revision,
+		base,
+		head,
+		fields: { ...blank, body },
+	});
+	const basis = (copy, now) => {
+		const h = harness({ revision: now.revision, base: now.base });
+		h.autosave.restore({ revision: 5, acked: draft(5, 0).fields, current: blank, ...copy }, now.base);
+		h.autosave.adopt(now);
+		return h.autosave.basis;
+	};
+	const unsent = { ...draft(5, 10, "replaced"), id: "post", key: "k" };
+	assert.equal(basis({ base: 8, drafted: 8 }, draft(5, 9)), 9, "saved, and the answer got lost");
+	assert.equal(basis({ base: 10, drafted: 8 }, draft(5, 8)), 10, "merged, and not backed up yet");
+	assert.equal(basis({ base: 10, drafted: 8, unsent }, draft(6, 10, "replaced")), 10);
+	assert.equal(basis({ base: 8, drafted: 8, unsent }, draft(6, 10, "replaced")), 8, "put back");
+	assert.equal(basis({ base: 8, drafted: 10 }, draft(6, 10, "typed elsewhere")), 8, "put back");
+	const restored = draft(3, 8, "", 8);
+	assert.equal(basis({ base: 10, drafted: 10 }, restored), 8, "that version is gone");
+	assert.equal(basis({ base: null }, draft(5, 8)), 8, "from 0.21.0");
+	assert.equal(basis({ base: 10 }, draft(5, 8)), 10, "from 0.21.0");
+	assert.equal(basis({ base: 8 }, draft(5, 10)), 8, "from 0.21.0");
+	const first = { revision: 0, acked: blank, current: blank, base: null };
+	assert.equal(basis(first, draft(0, 10)), 10, "from 0.21.0, without a draft");
+	const h = harness({ revision: 0, base: 10 });
+	h.autosave.restore(first, 10);
+	assert.equal(h.autosave.basis, 0, "a question about both texts comes first");
+});
+
+test("a backup that another device has saved already brings its version", async () => {
+	const h = harness({ base: 8 });
+	h.responses.push({ ok: false, reason: "network" });
+	h.edit("mine");
+	assert.equal(await h.autosave.flush(), false);
+	const mine = { ...h.autosave.acked, body: "mine" };
+	h.autosave.adopt({ revision: 4, base: 9, head: 9, fields: mine });
+	assert.equal(h.autosave.basis, 9);
+	assert.equal(h.autosave.pending, false);
+	h.autosave.dispose();
+});
+
+test("a backup that waits for a moment to merge doesn't say that it is on its way", async () => {
+	let end;
+	const h = harness({
+		stale: async (autosave) => {
+			await autosave.after(new Promise((resolve) => (end = resolve)));
+			return true;
+		},
+	});
+	h.responses.push({ ok: false, reason: "stale" });
+	h.edit("an open word");
+	const sent = h.autosave.flush();
+	assert.equal(h.autosave.status, "syncing");
+	while (!end) await settle();
+	assert.equal(h.autosave.status, "saving");
+	end();
+	assert.equal(await sent, true);
+	assert.equal(h.autosave.status, "synced");
+});
+
+test("a backup is tried again when the newer text couldn't be fetched", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	let connected = false;
+	const h = harness({
+		stale: () => {
+			if (!connected) throw new TypeError("Failed to fetch");
+			return true;
+		},
+	});
+	h.responses.push({ ok: false, reason: "stale" }, { ok: false, reason: "stale" });
+	h.edit("typed last");
+	assert.equal(await h.autosave.flush(), false);
+	assert.equal(h.autosave.status, "error");
+	assert.equal(h.sends().length, 1);
+	connected = true;
+	t.mock.timers.tick(2000);
+	await settle();
+	await settle();
+	assert.equal(h.sends().length, 3, "refused, merged and sent again at once");
+	assert.equal(h.autosave.status, "synced");
 });
 
 test("without a draft, the text belongs to a version", async () => {
