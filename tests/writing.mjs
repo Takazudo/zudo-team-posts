@@ -1198,6 +1198,12 @@ try {
 	// Also when this page learns of it only while it backs up what was typed and taken back.
 	await saves(3, " three");
 	await late.keyboard.insertText("x");
+	await late.click("#backup");
+	await late.getByRole("button", { name: "Back up now" }).click();
+	await synced(late);
+	await late.keyboard.press("Escape");
+	await late.locator("#mount .cm-content").click();
+	await late.keyboard.press(docEnd);
 	await late.keyboard.press("Backspace");
 	const { revision, fields: unchanged } = await elsewhere.draft(both);
 	for (const [i, topic] of ["Meanwhile", ""].entries())

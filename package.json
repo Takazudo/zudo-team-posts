@@ -58,7 +58,7 @@
 		"boundary": "node scripts/boundary.mjs",
 		"isolated": "node ops/isolated/build.mjs --fixture-qa && node ops/isolated/build.mjs --fixture && node ops/isolated/build.mjs --fixture-google",
 		"browser": "pnpm browser:writing && pnpm browser:screens && pnpm browser:motion",
-		"browser:writing": "node tests/browser.mjs && node tests/writing.mjs && node tests/writing-session.mjs && node tests/writing-preview.mjs && node tests/pictures-browser.mjs && node tests/history.mjs && node tests/comments.mjs",
+		"browser:writing": "node tests/browser.mjs && node tests/writing.mjs && node tests/writing-session.mjs && node tests/writing-preview.mjs && node tests/pictures-browser.mjs && node tests/phone-keyboard.mjs && node tests/history.mjs && node tests/comments.mjs",
 		"browser:screens": "node tests/site-gate-browser.mjs && node tests/mail-browser.mjs && node tests/notifications-browser.mjs && node tests/fixtures-browser.mjs && node tests/views-browser.mjs && node tests/theme-picker.mjs && node tests/notation-browser.mjs && node tests/frame-browser.mjs",
 		"browser:motion": "node tests/transitions.mjs && node tests/search-browser.mjs && node tests/cached-assets-browser.mjs && node tests/copies-browser.mjs && PROTOCOL_BROWSER=1 node --test tests/protocol.test.mjs",
 		"visual": "node tests/visual/run.mjs",
