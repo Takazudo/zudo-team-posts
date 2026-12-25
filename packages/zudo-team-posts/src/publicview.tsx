@@ -430,6 +430,9 @@ export async function guest(request: Request, env: Bindings) {
 					/>
 					<FeedFilters action="/public" params={params} />
 					<div data-outlet="feed" data-query={feedQuery}>
+						{!!title && !!feed.items.length && (
+							<h2 class="visually-hidden">Posts</h2>
+						)}
 						<PostList>
 							{feed.items.map((p) => (
 								<article>

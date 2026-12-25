@@ -12,7 +12,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 	});
 	(() => {
 		const feed = document.querySelector("[data-reader] .posts");
-		if (!feed) return;
+		if (!feed) return refocus();
 		const more = document.querySelector("[data-more]");
 		const status = document.querySelector("[data-progress]");
 		const automatic = document.querySelector("[data-auto]");
@@ -61,9 +61,13 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		let observer;
 		let loading = false;
 		let failed = false;
-		let pages = 1;
-		const remember = () =>
-			history.replaceState({ ...history.state, pages, y: scrollY }, "");
+		let returning = false;
+		// The addresses of the added pages. Back asks for all of them at once.
+		const trail = [];
+		const remember = () => {
+			if (!returning)
+				history.replaceState({ ...history.state, trail, y: scrollY }, "");
+		};
 		window.addEventListener("pagehide", remember, { signal });
 		document.addEventListener(
 			"click",
@@ -108,41 +112,44 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			} catch {}
 			watch();
 		});
-		async function append() {
+		async function load(next) {
+			const response = await fetch(next, {
+				mode: "same-origin",
+				redirect: "error",
+				cache: "no-store",
+				signal,
+			});
+			if (
+				!response.ok ||
+				response.url !== next ||
+				!response.headers.get("content-type")?.startsWith("text/html")
+			)
+				throw Error();
+			const doc = new DOMParser().parseFromString(
+				await response.text(),
+				"text/html",
+			);
+			const batch = doc.querySelector("[data-reader] .posts");
+			if (
+				!batch ||
+				batch.closest("[data-reader]").dataset.reader !== app.dataset.reader
+			)
+				throw Error();
+			const link = doc.querySelector("[data-more]");
+			if (link && link.href === next) throw Error();
+			return { batch, link };
+		}
+		async function append(early) {
 			if (loading || signal.aborted || !more || more.hidden) return false;
 			loading = true;
 			observer?.disconnect();
 			status.textContent = "Loading…";
 			try {
 				const next = more.href;
-				const response = await fetch(next, {
-					mode: "same-origin",
-					redirect: "error",
-					cache: "no-store",
-					signal,
-				});
-				if (
-					!response.ok ||
-					response.url !== next ||
-					!response.headers.get("content-type")?.startsWith("text/html")
-				)
-					throw Error();
-				const doc = new DOMParser().parseFromString(
-					await response.text(),
-					"text/html",
-				);
-				const batch = doc.querySelector("[data-reader] .posts");
-				if (
-					!batch ||
-					batch.closest("[data-reader]").dataset.reader !==
-						feed.closest("[data-reader]").dataset.reader
-				)
-					throw Error();
-				const link = doc.querySelector("[data-more]");
-				if (link && link.href === next) throw Error();
+				const { batch, link } = await (early?.get(next) ?? load(next));
 				const count = batch.children.length;
 				feed.append(...batch.children);
-				pages++;
+				trail.push(next);
 				remember();
 				if (link) more.href = link.href;
 				else more.hidden = true;
@@ -162,13 +169,98 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		}
 		async function resume() {
 			const saved = history.state;
-			if (saved?.pages > 1) {
-				while (pages < saved.pages && (await append())) {}
-				if (!signal.aborted) scrollTo(0, saved.y);
+			let moved = false;
+			if (saved?.trail?.length) {
+				// Input counts only if it scrolls: the swipe that goes back runs on for a while.
+				let from = scrollY;
+				let touched = false;
+				addEventListener(
+					"scroll",
+					() => {
+						if (!touched) from = scrollY;
+					},
+					{ signal },
+				);
+				for (const type of ["wheel", "touchmove", "pointerdown", "keydown"])
+					addEventListener(type, () => (touched = true), { signal });
+				// A list that has changed goes on with other addresses, which load as usual.
+				const early = new Map(saved.trail.map((next) => [next, load(next)]));
+				for (const page of early.values()) page.catch(() => {});
+				returning = true;
+				while (trail.length < saved.trail.length && (await append(early))) {}
+				returning = false;
+				if (signal.aborted) return;
+				moved = touched && from !== scrollY;
+				if (!moved) scrollTo(0, saved.y);
 			} else watch();
+			refocus(moved);
 		}
 		resume();
 	})();
+
+	// Small changes keep the place in a long list. A star changes where it is. The others
+	// change more than their own line, so the page loads again and returns to its place.
+	function staying() {
+		return Array.from(document.querySelectorAll("form[data-stay] button"));
+	}
+	function refocus(moved) {
+		const pressed = history.state?.pressed;
+		if (pressed === undefined) return;
+		history.replaceState({ ...history.state, pressed: undefined }, "");
+		if (!moved) staying()[pressed]?.focus({ preventScroll: true });
+	}
+	document.addEventListener(
+		"submit",
+		async (event) => {
+			const form = event.target;
+			if (!form.matches("[data-stay]")) return;
+			event.preventDefault();
+			if (form.hasAttribute("aria-busy")) return;
+			form.setAttribute("aria-busy", "true");
+			const button = form.querySelector("button");
+			const body = new URLSearchParams(new FormData(form));
+			body.set(button.name, button.value);
+			const saved = await fetch(location.href, {
+				method: "POST",
+				headers: { Accept: "application/json" },
+				body,
+				keepalive: true,
+			}).then(
+				(response) => response.status === 204,
+				() => false,
+			);
+			if (signal.aborted) return;
+			form.removeAttribute("aria-busy");
+			if (!saved) {
+				// Sent the normal way, the answer says what is wrong.
+				form.removeAttribute("data-stay");
+				form.requestSubmit(button);
+				return;
+			}
+			if (
+				!button.matches(".reaction") ||
+				form.closest('[data-outlet="starred"]')
+			) {
+				if (button.matches(":focus-visible"))
+					history.replaceState(
+						{ ...history.state, pressed: staying().indexOf(button) },
+						"",
+					);
+				location.reload();
+				return;
+			}
+			const starred = button.value === "star";
+			const count = Number(button.textContent) + (starred ? 1 : -1);
+			button.value = starred ? "unstar" : "star";
+			button.setAttribute("aria-pressed", String(starred));
+			button.setAttribute(
+				"aria-label",
+				(starred ? "Unstar" : "Star") + " · " + count,
+			);
+			button.lastChild.data = " " + count;
+		},
+		{ signal },
+	);
 
 	for (const form of document.querySelectorAll("form[data-upload]")) {
 		const field = form.querySelector("input[type=file]");

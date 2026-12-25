@@ -6,6 +6,7 @@ if (bellOf()) {
 	const menu = document.createElement("dialog");
 	menu.className = "pop inbox-pop";
 	menu.setAttribute("aria-label", "Notifications");
+	menu.tabIndex = -1;
 	let current = new URL("/?view=notifications", location.href);
 	let loading = 0;
 
@@ -41,48 +42,70 @@ if (bellOf()) {
 		close.onclick = () => menu.close();
 		menu.prepend(close);
 	};
-	const message = (text: string, retry: boolean) => {
+	/** New content must not drop the focus: Escape closes the menu from inside. */
+	const fill = (change: () => void, target: string) => {
+		const inside = menu.contains(document.activeElement);
+		change();
+		addClose();
+		if (inside)
+			(menu.querySelector<HTMLElement>(target) ?? menu).focus();
+	};
+	const message = (text: string, ...actions: HTMLElement[]) => {
 		const box = document.createElement("div");
 		box.className = "nothing";
-		box.setAttribute("role", retry ? "alert" : "status");
-		box.append(text);
-		if (retry) {
-			const again = document.createElement("button");
-			again.type = "button";
-			again.className = "quiet";
-			again.textContent = "Try again";
-			again.onclick = () => void load(current);
-			const full = document.createElement("a");
-			full.href = current.href;
-			full.textContent = "Open notifications";
-			box.append(again, full);
-		}
-		menu.replaceChildren(box);
-		addClose();
+		box.setAttribute("role", actions.length ? "alert" : "status");
+		box.append(text, ...actions);
+		fill(() => menu.replaceChildren(box), ".nothing :is(a, button)");
 	};
-	async function load(url: URL, focus = false) {
+	const anchor = (text: string, href: string) => {
+		const a = document.createElement("a");
+		a.href = href;
+		a.textContent = text;
+		return a;
+	};
+	const failed = (text: string, status?: number) => {
+		if (status === 401)
+			return message(
+				"Your session has ended.",
+				anchor(
+					"Sign in",
+					"/account?back=" +
+						encodeURIComponent(location.pathname + location.search),
+				),
+			);
+		const again = document.createElement("button");
+		again.type = "button";
+		again.className = "quiet";
+		again.textContent = "Try again";
+		again.onclick = () => void load(current);
+		message(text, again, anchor("Open notifications", current.href));
+	};
+	async function load(url: URL) {
 		current = new URL(url);
 		const ticket = ++loading;
 		const request = new URL(url);
 		request.searchParams.set("panel", "1");
-		if (!menu.querySelector(".inbox")) message("Loading notifications…", false);
+		if (!menu.querySelector(".inbox")) message("Loading notifications…");
 		menu.setAttribute("aria-busy", "true");
+		let status: number | undefined;
 		try {
 			const response = await fetch(request, {
 				credentials: "same-origin",
 				headers: { Accept: "text/html" },
+				// A redirect leads to a sign-in page.
+				redirect: "manual",
 			});
-			if (!response.ok) throw Error(String(response.status));
+			status = response.type === "opaqueredirect" ? 401 : response.status;
+			if (!response.ok) throw Error(String(status));
 			const html = await response.text();
 			if (ticket !== loading) return;
-			menu.innerHTML = html;
-			addClose();
+			fill(() => {
+				menu.innerHTML = html;
+			}, ".switch [aria-current=page]");
 			const panel = menu.querySelector<HTMLElement>(".inbox");
 			badge(Number(panel?.dataset.unread ?? 0));
-			if (focus)
-				menu.querySelector<HTMLElement>(".switch [aria-current=page]")?.focus();
 		} catch {
-			if (ticket === loading) message("Couldn’t load notifications.", true);
+			if (ticket === loading) failed("Couldn’t load notifications.", status);
 		} finally {
 			if (ticket === loading) menu.removeAttribute("aria-busy");
 		}
@@ -109,7 +132,7 @@ if (bellOf()) {
 			if (menu.parentElement !== root) root.append(menu);
 			menu.show();
 			place(bell);
-			void load(new URL(bell.href), true);
+			void load(new URL(bell.href));
 		},
 		true,
 	);
@@ -120,7 +143,7 @@ if (bellOf()) {
 		if (!link) return;
 		event.preventDefault();
 		event.stopPropagation();
-		void load(new URL(link.href), true);
+		void load(new URL(link.href));
 	});
 	menu.addEventListener("submit", async (event) => {
 		const form = event.target as HTMLFormElement;
@@ -129,6 +152,7 @@ if (bellOf()) {
 		const body = new URLSearchParams(
 			new FormData(form, event.submitter) as unknown as Record<string, string>,
 		);
+		let status: number | undefined;
 		try {
 			const response = await fetch(
 				// form.action would name the submit button called "action".
@@ -143,10 +167,11 @@ if (bellOf()) {
 					body,
 				},
 			);
-			if (!response.ok) throw Error(String(response.status));
+			status = response.status;
+			if (!response.ok) throw Error(String(status));
 			badge(((await response.json()) as { unread: number }).unread);
 		} catch {
-			return message("Couldn’t update notifications.", true);
+			return failed("Couldn’t update notifications.", status);
 		}
 		await load(current);
 	});

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
 import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
-import { worker } from "../scripts/local.mjs";
+import { migrate, seed, worker } from "../scripts/local.mjs";
 
 const mf = await worker(false, undefined, agentClients);
 after(() => mf.dispose());
@@ -247,7 +247,7 @@ test("a collection made inside a post holds it", async () => {
 	);
 	assert.match(
 		await read(plain.headers.get("location"), cookies.editor),
-		/No posts found\./,
+		/No posts yet\. Press the bookmark/,
 	);
 
 	// A refused name comes back in its field, for the same place.
@@ -296,4 +296,44 @@ test("a collection made inside a post holds it", async () => {
 		/Save to collection|value="(create|save|remove|star|unstar)"/,
 	);
 	assert.match(main(await read(page, cookies.editor)), /value="unstar"|value="star"/);
+});
+
+test("a team without posts is told how to get one, a search without results is not", async (t) => {
+	const fresh = await worker();
+	t.after(() => fresh.dispose());
+	const store = await fresh.getD1Database("DB");
+	await migrate(store);
+	const origin = await fresh.ready;
+	const kit = await seed(fresh, "Kit Vale");
+	const id = await store.prepare("SELECT id FROM user").first("id");
+	const list = async (path) => {
+		const response = await fetch(new URL(path, origin), {
+			headers: { cookie: kit, accept: "text/html" },
+		});
+		assert.equal(response.status, 200, path);
+		return main(await response.text())
+			.replace(/<[^>]*>/g, " ")
+			.replace(/\s+/g, " ")
+			.match(/No posts .*?(?= Load automatically)/)?.[0]
+			.trim();
+	};
+	assert.equal(await list("/"), "No posts yet. Write the first post");
+	for (const narrow of ["q=fold", "topic=Design", "kind=agent"])
+		assert.equal(await list("/?view=feed&" + narrow), "No posts found.", narrow);
+	assert.equal(await list("/?view=profile&id=" + id), "No posts yet.");
+	const made = await fetch(new URL("/?view=feed", origin), {
+		method: "POST",
+		headers: { cookie: kit, origin: origin.origin },
+		body: new URLSearchParams({
+			action: "create",
+			name: "Later",
+			visibility: "public",
+		}),
+		redirect: "manual",
+	});
+	assert.equal(made.status, 303);
+	assert.equal(
+		await list(made.headers.get("location")),
+		"No posts yet. Press the bookmark on a post to keep it here. Open the team feed",
+	);
 });
