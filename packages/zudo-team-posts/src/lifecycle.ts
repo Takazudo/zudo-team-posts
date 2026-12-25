@@ -66,6 +66,8 @@ export interface Comment {
 	isOwner: number;
 	/** How many the post has, where they are listed. */
 	total?: number;
+	/** What the author's browser sent it with, for the author where they are listed. */
+	key?: string | null;
 }
 export interface Notice {
 	id: number;
@@ -732,7 +734,7 @@ export function memberLifecycle(
 		return (
 			await sql(
 				`SELECT c.id,c.author,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,c.body,c.recorded,c.author=p.owner isOwner,
- (SELECT count(*) FROM tp_comments WHERE post=?2) total
+ (SELECT count(*) FROM tp_comments WHERE post=?2) total,CASE WHEN c.author=?1 THEN c.request_key END key
  FROM tp_comments c JOIN tp_posts p ON p.id=c.post AND p.published IS NOT NULL
  JOIN user u ON u.id=c.author JOIN tp_members m ON m.id=c.author
  WHERE c.post=?2 AND EXISTS(${active}) ORDER BY c.recorded DESC,c.rowid DESC LIMIT ${commentPart} OFFSET ?3`,

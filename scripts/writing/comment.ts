@@ -76,7 +76,17 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		return { text: "" };
 	}
 	const recovery = read();
-	let pending = recovery.pending;
+	/** The comment arrived, but its page was closed before the answer. */
+	const arrived =
+		!!recovery.pending &&
+		!!thread.querySelector(`[data-key="${CSS.escape(recovery.pending.key)}"]`);
+	let { pending } = recovery;
+	if (arrived) {
+		if (recovery.text === pending?.body) recovery.text = "";
+		// On the way back to a page, Safari has filled the field by itself.
+		if (field.value === pending?.body) field.value = "";
+		pending = undefined;
+	}
 	let sending = false,
 		composing = false,
 		previewing = false,
@@ -106,7 +116,8 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		// Storage may be full or disabled. The text is only here, so leaving asks first.
 		const kept = storing || !text;
 		form.toggleAttribute("data-unsynced", !kept);
-		if (kept) removeEventListener("beforeunload", ask);
+		// Another page of the team opens in this one, and the comment is sent meanwhile.
+		if (kept && !sending) removeEventListener("beforeunload", ask);
 		else addEventListener("beforeunload", ask);
 	}
 	function schedule() {
@@ -318,8 +329,8 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		// cannot create a second comment.
 		if (!pending || pending.body !== body)
 			pending = { body, key: crypto.randomUUID() };
-		store();
 		sending = true;
+		store();
 		submit.disabled = true;
 		root.setAttribute("aria-busy", "true");
 		say("Posting…");
@@ -329,6 +340,8 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			action.hash = "";
 			const response = await fetch(action, {
 				method: "POST",
+				// Goes on when the page is closed. Phones don't ask before that.
+				keepalive: true,
 				credentials: "same-origin",
 				headers: {
 					Accept: "application/json",
@@ -347,7 +360,6 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			if (!response.ok || !result.id) {
 				if (result.error === "replay" || result.error === "invalid")
 					pending = undefined;
-				store();
 				const other = result.error === "other";
 				say(
 					response.status === 401
@@ -361,6 +373,11 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			}
 			const acknowledged = pending.body;
 			pending = undefined;
+			if (!form.isConnected) {
+				// Another page opened in this one. Only the stored text is left to clear.
+				if (read().text === acknowledged) localStorage.removeItem(slot);
+				return;
+			}
 			if (!document.getElementById("comment-" + result.id)) {
 				const holder = document.createElement("div");
 				holder.innerHTML = result.html;
@@ -374,13 +391,11 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 				});
 				show(false);
 			}
-			store();
 			say("Comment posted.");
 			document
 				.getElementById("comment-" + result.id)
 				?.scrollIntoView({ block: "nearest" });
 		} catch {
-			store();
 			say(
 				navigator.onLine
 					? "Could not reach the server. Your comment is kept. Try again."
@@ -389,9 +404,11 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			);
 		} finally {
 			sending = false;
+			if (form.isConnected) store();
 			root.removeAttribute("aria-busy");
 			refresh();
 		}
 	}
 	refresh();
+	if (arrived) store();
 }

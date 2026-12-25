@@ -240,13 +240,15 @@ function writer(root: HTMLElement, viewer: string) {
 			key: () => crypto.randomUUID(),
 			delay: () => preferences.delay,
 			online: () => navigator.onLine,
-			send: async (op, keepalive) => {
+			send: async (op) => {
 				try {
+					const body = JSON.stringify({ action: "sync", ...op });
 					const response = await send("sync&id=" + encodeURIComponent(op.id), {
 						method: "POST",
-						keepalive,
+						// Goes on when the page is closed. Browsers refuse that from 64 KB on.
+						keepalive: new Blob([body]).size < 64_000,
 						headers: { "Content-Type": "application/json" },
-						body: JSON.stringify({ action: "sync", ...op }),
+						body,
 					});
 					if (!response.ok) {
 						const reason = await refusal(response.clone());
@@ -370,6 +372,8 @@ function writer(root: HTMLElement, viewer: string) {
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
 							body: JSON.stringify({ action, ...data }),
+							// These two go on, too. Phones don't ask before a page is closed.
+							keepalive: action === "checkpoint" || action === "publish",
 						}
 					: {},
 		);
@@ -1403,7 +1407,7 @@ function writer(root: HTMLElement, viewer: string) {
 	);
 
 	// Lifecycle: keep a local copy and push what we can before the page goes away.
-	/** Returns false when leaving would lose edits; decided before the keepalive flush changes the status. */
+	/** Returns false when leaving would lose edits; decided before the flush changes the status. */
 	function leave() {
 		if (autosave.ended) return true;
 		const { pending, halted } = autosave;
@@ -1414,7 +1418,7 @@ function writer(root: HTMLElement, viewer: string) {
 		const safe =
 			!autosave.unstored &&
 			(autosave.status !== "error" || halted !== "");
-		if (state.id) void autosave.flush(true);
+		if (state.id) void autosave.flush();
 		return safe;
 	}
 	addEventListener("pagehide", () => void leave());
@@ -1430,6 +1434,8 @@ function writer(root: HTMLElement, viewer: string) {
 	const risk = () => {
 		if (autosave.ended) return "";
 		if (!leave()) return "Leave without your changes?";
+		if (saving || updating)
+			return `This isn’t ${saving ? "saved" : "published"} yet. Leave anyway?`;
 		return uploading ? "Discard pending image insertions?" : "";
 	};
 	let asked = false;
@@ -1448,7 +1454,7 @@ function writer(root: HTMLElement, viewer: string) {
 		asked = false;
 	});
 	document.addEventListener("zfb:before-preparation", (event) => {
-		if (!leave()) event.preventDefault();
+		if (risk()) event.preventDefault();
 	});
 	byId("fresh").onclick = () => go("/?view=write");
 

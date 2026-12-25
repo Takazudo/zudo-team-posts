@@ -1,5 +1,6 @@
 import { placeholderContrast } from "./placeholder.mjs";
 import { docEnd, docStart, selectAll, undo } from "./browser-keys.mjs";
+import { slowLine } from "./slow-line.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -153,7 +154,7 @@ try {
 	const draftRow = (post, member = null) =>
 		db
 			.prepare(
-				"SELECT revision,base,title,topic,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
+				"SELECT revision,base,title,summary,topic,body FROM tp_drafts WHERE post=?1 AND member=coalesce(?2,member)",
 			)
 			.bind(post, member)
 			.first();
@@ -404,10 +405,10 @@ try {
 				}),
 			);
 	let release;
-	const hold = () => {
+	const hold = (action = "checkpoint") => {
 		const held = new Promise((resolve) => (release = resolve));
 		return page.route(
-			"**/?view=write&action=checkpoint**",
+			`**/?view=write&action=${action}**`,
 			async (route) => {
 				await held;
 				await route.continue();
@@ -424,6 +425,15 @@ try {
 					return Math.round(y + height / 2);
 				})),
 		).size;
+	/** Leaving asks first, and the page stays. */
+	const asks = async () => {
+		const asked = page.waitForEvent("dialog").then(async (question) => {
+			await question.dismiss();
+			return question.type();
+		});
+		await page.getByRole("link", { name: "Back to my posts" }).click();
+		assert.equal(await asked, "beforeunload");
+	};
 	await hold();
 	await body.click();
 	await page.keyboard.press(docEnd);
@@ -446,6 +456,9 @@ try {
 		assert.deepEqual(await places(), placed[i], "nothing moves while saving at " + width);
 		await shot(page, "saving-" + width);
 	}
+	await asks();
+	await body.click();
+	await page.keyboard.press(docEnd);
 	await page.keyboard.insertText(" typed");
 	release();
 	await message(page, "Saved as version 5");
@@ -498,7 +511,10 @@ try {
 			.prepare("SELECT count(*) n FROM tp_outbox WHERE post=?")
 			.bind(postID)
 			.first("n");
+	await hold("publish");
 	await page.click("#publish");
+	await asks();
+	release();
 	await message(page, "Post published");
 	assert.equal(await page.locator("#publish").textContent(), "Update");
 	assert.ok(await off(page.locator("#publish")));
@@ -1071,7 +1087,26 @@ try {
 		390,
 	);
 	await shot(touch, "narrow-write");
+	// Phones don't ask before a page is closed. What was sent is finished without it.
+	const edited = idOf(touch);
 	await touch.context().close();
+	await page.goto(url.href);
+	const far = path.replace(url.href, await slowLine(url));
+	const closed = async (action, summary, done) => {
+		const phone = await open(admin, far, true);
+		await phone.fill("#summary", summary);
+		phone.on("request", (r) => r.url().includes("action=" + action) && phone.close());
+		await phone.tap("#save").catch(() => {});
+		for (let i = 0; i < 50 && !(await done()); i++) await page.waitForTimeout(100);
+		assert.ok(await done(), summary);
+		await phone.context().close();
+	};
+	const newest = () =>
+		db.prepare("SELECT max(version) n FROM tp_versions WHERE post=?").bind(edited).first("n");
+	const next = (await newest()) + 1;
+	await closed("checkpoint", "Closed while it was saved", async () => (await newest()) === next);
+	const backup = () => draftRow(edited, owner).then((row) => row.summary);
+	await closed("sync", "Closed before that", async () => (await backup()) === "Closed before that");
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
 	);

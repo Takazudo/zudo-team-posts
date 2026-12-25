@@ -45,7 +45,7 @@ test("inline Markdown works beside Japanese punctuation", () => {
 		"<strong>日本語。</strong>です",
 		"<em>「斜体」</em>と",
 		"<del>取り消し</del>",
-		"<code>a&lt;b</code>",
+		'<code translate="no">a&lt;b</code>',
 	);
 	has("one\ntwo", "<p>one<br>two</p>");
 	has(
@@ -71,7 +71,7 @@ test("lists, tasks, quotes, tables and rules nest", () => {
 	has(
 		"|左|Mid|R|\n|:--|:-:|--:|\n|**a**|`b\\|c`|x|",
 		'<th class="align-left">左</th>',
-		'<td class="align-center"><code>b|c</code></td>',
+		'<td class="align-center"><code translate="no">b|c</code></td>',
 		'<td class="align-right">x</td>',
 		'role="group"',
 	);
@@ -266,7 +266,7 @@ test("stored lists, boxes, sources, tables and anchors keep working", () => {
 	);
 	has(
 		"1. Install:\n\n    ```bash\nnpm i\n    ```\nafter",
-		"<code>npm i</code>",
+		'<code translate="no">npm i</code>',
 		"<p>after</p>",
 	);
 	has("- a\n  <Note>\nhi\n  </Note>\n- b", "<p>hi</p></div></li><li>");
