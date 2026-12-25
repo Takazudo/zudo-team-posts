@@ -1385,6 +1385,40 @@ try {
 		else backup.release();
 		await reads(versions[i + 1] + "\n\nEnd and more words saved and on! Then more. Last");
 	}
+	// Another device saves the same draft. "Undo" doesn't ask about that version.
+	await synced(slow);
+	const twin = await slow.context().newPage();
+	await twin.goto(endpoint + "&id=" + distant);
+	await twin.click("#save");
+	await message(twin, "Saved as version 13");
+	await twin.close();
+	await slow.click("#share");
+	await slow.locator("dialog[open] h2", { hasText: "Co-editors" }).waitFor();
+	await slow.keyboard.press("Escape");
+	await typed(" words");
+	await menu(slow, "discard");
+	await message(slow, "Autosaved changes discarded");
+	await slow.locator("#messages").getByRole("button", { name: "Undo" }).click();
+	await reads("Twelve\n\nEnd and more words saved and on! Then more. Last words");
+	await synced(slow);
+	assert.equal(await slow.locator("dialog[open]").count(), 0);
+	// A backup that waited for the end of a question doesn't ask it again.
+	await app(14, "Twelve\n\nAnother end");
+	const conflict = await held("version", true);
+	await slow.reload();
+	await conflict.asked;
+	const overtaken = await held("sync");
+	await typed("!");
+	await overtaken.asked;
+	await db.prepare("UPDATE tp_drafts SET revision=revision+1 WHERE post=?").bind(distant).run();
+	conflict.release();
+	await slow.getByLabel("Resolve body").waitFor();
+	const refusal = slow.waitForResponse((r) => r.status() === 409);
+	overtaken.release();
+	await refusal;
+	await slow.waitForTimeout(100);
+	await slow.keyboard.press("Escape");
+	await slow.waitForTimeout(300);
 	assert.equal(await slow.locator("dialog[open]").count(), 0);
 	await slow.context().close();
 	console.log(

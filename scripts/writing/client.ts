@@ -334,11 +334,13 @@ function writer(root: HTMLElement, viewer: string) {
 			},
 			clear: () => store.remove(post),
 			stale: async () => {
-				for (;;) {
+				// A question that was asked and cancelled meanwhile isn't asked again.
+				while (!autosave.halted) {
 					if (occupied()) await autosave.after(quiet());
-					if (await refresh(true)) return true;
-					if (autosave.halted || busy || !wordOpen()) return false;
+					else if (await refresh(true)) return true;
+					else if (busy || !wordOpen()) return false;
 				}
+				return false;
 			},
 			state: (value, detail) => showSync(value, detail),
 		},
@@ -532,7 +534,10 @@ function writer(root: HTMLElement, viewer: string) {
 		const known = arrived(autosave.unsent, remote) ? remote.fields : autosave.acked;
 		state = { ...remote };
 		render();
-		if (!reconcileEdits && autosave.knows(remote)) return true;
+		if (!reconcileEdits && autosave.knows(remote)) {
+			autosave.saved(remote.base);
+			return true;
+		}
 		const local = fields();
 		const first = reconcile(known, local, remote.fields);
 		if (first.conflicts.length) {
@@ -699,6 +704,7 @@ function writer(root: HTMLElement, viewer: string) {
 			return false;
 		}
 		state = remote;
+		autosave.saved(remote.base);
 		render();
 		return true;
 	}

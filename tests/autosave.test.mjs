@@ -146,7 +146,7 @@ test("stale writes reconcile through the host, and revocation halts with the edi
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	const h = harness({
 		stale: (autosave) => {
-			autosave.adopt({ revision: 9, fields: { ...autosave.acked, body: "remote" }, base: 0 });
+			autosave.adopt({ revision: 9, fields: { ...autosave.acked, body: "remote" }, base: 0, head: 0 });
 			return true;
 		},
 	});
@@ -171,7 +171,7 @@ test("stale writes reconcile through the host, and revocation halts with the edi
 
 test("a rebase is sent even when the text is unchanged", async () => {
 	const h = harness();
-	h.autosave.adopt({ revision: 5, fields: h.autosave.acked, base: 6 });
+	h.autosave.adopt({ revision: 5, fields: h.autosave.acked, base: 6, head: 7 });
 	assert.equal(h.autosave.pending, false);
 	h.autosave.rebased(7);
 	assert.equal(h.autosave.pending, true);
@@ -183,7 +183,7 @@ test("a rebase is sent even when the text is unchanged", async () => {
 
 test("a newer version stays in the text when a draft comes that lacks it", () => {
 	const h = harness({ base: 6 });
-	const draft = (revision, base) => ({ revision, base, fields: h.autosave.acked });
+	const draft = (revision, base) => ({ revision, base, head: 9, fields: h.autosave.acked });
 	h.autosave.rebased(8);
 	h.autosave.adopt(draft(5, 7));
 	assert.equal(h.autosave.basis, 8);
@@ -222,7 +222,8 @@ test("a text that was put back while a backup is on its way keeps its version", 
 	while (!answer) await settle();
 	h.edit("put back");
 	h.autosave.rebased(8);
-	h.autosave.adopt({ revision: 4, base: 10, fields: { ...h.autosave.acked, body: "replaced" } });
+	const replaced = { ...h.autosave.acked, body: "replaced" };
+	h.autosave.adopt({ revision: 4, base: 10, head: 10, fields: replaced });
 	assert.equal(h.autosave.basis, 8, "the draft came before the answer");
 	answer();
 	assert.equal(await sent, true);
@@ -233,7 +234,12 @@ test("a text that was put back while a backup is on its way keeps its version", 
 });
 
 test("a copy on the device keeps the version of its text", () => {
-	const draft = (revision, base, body = "") => ({ revision, base, fields: { ...blank, body } });
+	const draft = (revision, base, body = "", head = 10) => ({
+		revision,
+		base,
+		head,
+		fields: { ...blank, body },
+	});
 	const basis = (copy, now) => {
 		const h = harness({ revision: now.revision, base: now.base });
 		h.autosave.restore({ revision: 5, acked: draft(5, 0).fields, current: blank, ...copy }, now.base);
@@ -246,6 +252,8 @@ test("a copy on the device keeps the version of its text", () => {
 	assert.equal(basis({ base: 10, drafted: 8, unsent }, draft(6, 10, "replaced")), 10);
 	assert.equal(basis({ base: 8, drafted: 8, unsent }, draft(6, 10, "replaced")), 8, "put back");
 	assert.equal(basis({ base: 8, drafted: 10 }, draft(6, 10, "typed elsewhere")), 8, "put back");
+	const restored = draft(3, 8, "", 8);
+	assert.equal(basis({ base: 10, drafted: 10 }, restored), 8, "that version is gone");
 	assert.equal(basis({ base: null }, draft(5, 8)), 8, "from 0.21.0");
 	assert.equal(basis({ base: 10 }, draft(5, 8)), 10, "from 0.21.0");
 	assert.equal(basis({ base: 8 }, draft(5, 10)), 8, "from 0.21.0");
@@ -256,7 +264,8 @@ test("a backup that another device has saved already brings its version", async 
 	h.responses.push({ ok: false, reason: "network" });
 	h.edit("mine");
 	assert.equal(await h.autosave.flush(), false);
-	h.autosave.adopt({ revision: 4, base: 9, fields: { ...h.autosave.acked, body: "mine" } });
+	const mine = { ...h.autosave.acked, body: "mine" };
+	h.autosave.adopt({ revision: 4, base: 9, head: 9, fields: mine });
 	assert.equal(h.autosave.basis, 9);
 	assert.equal(h.autosave.pending, false);
 	h.autosave.dispose();

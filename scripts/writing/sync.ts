@@ -285,11 +285,13 @@ export class Autosave {
 	}
 	/**
 	 * The text has this draft of the server now, and with it the version of the draft. A newer
-	 * version stays, and so does the older one of a text that was put back.
+	 * version stays, and so does the older one of a text that was put back. After the database was
+	 * restored to an earlier point, the version of the text may be gone.
 	 */
-	adopt(draft: { revision: number; fields: Fields; base: number }) {
+	adopt(draft: { revision: number; fields: Fields; base: number; head: number }) {
 		if (arrived(this.#retry, draft)) this.base = this.#retry?.base ?? this.base;
 		if (this.basis >= this.base) this.basis = Math.max(this.basis, draft.base);
+		this.basis = Math.min(this.basis, draft.head);
 		this.revision = draft.revision;
 		this.acked = draft.fields;
 		this.base = draft.base;
@@ -301,7 +303,7 @@ export class Autosave {
 		this.basis = version;
 		this.#report();
 	}
-	/** The draft was saved as this version. */
+	/** The draft was saved as this version, here or on another device of the member. */
 	saved(version: number) {
 		if (this.basis === this.base) this.basis = version;
 		this.base = version;
