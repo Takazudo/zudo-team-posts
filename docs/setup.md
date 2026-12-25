@@ -342,7 +342,7 @@ Apply the complete [migration sequence](article-contract.md) and verify /ready b
 
 Use the canonical origin and primary D1 reads for every request. Bypass host, CDN and service-worker caches on these paths, including redirects and errors. Preserve the Cache-Control, Vary and CSP headers. Never map an R2 bucket to a public origin or publish static copies. Each image URL requires public reading to be on and an exact reference from the published version. Do not rewrite an unavailable URL to another article.
 
-An administrator opens Team settings → Public reading, confirms that anyone can read every published post, and turns it on. Verify `/`, an article and an image signed out. Turn public reading off and fetch those URLs again. The article and image should return 404, and `/` should ask for sign-in. Use synthetic data in a disposable local host for this rehearsal.
+An administrator opens Team settings → Public reading, confirms that anyone can read every published post, and turns it on. Links to posts and to the feed that members copy from the address bar then open for guests too. Verify `/`, an article and an image signed out. Turn public reading off and fetch those URLs again. The article and image should return 404, and `/` should ask for sign-in. Use synthetic data in a disposable local host for this rehearsal.
 
 ### Admin invitation lifecycle
 
