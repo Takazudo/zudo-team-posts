@@ -1,9 +1,14 @@
 import type { Bindings, Identity } from "./auth.js";
 import { formFields } from "./body.js";
-import { CommentItem, commentFailure, postComment } from "./comments.js";
+import {
+	CommentItem,
+	commentFailure,
+	discussion,
+	postComment,
+} from "./comments.js";
 import { ArticleError, identifier } from "./content.js";
 import { Icon } from "./icons.js";
-import { memberLifecycle, type Notice } from "./lifecycle.js";
+import { commentPart, memberLifecycle, type Notice } from "./lifecycle.js";
 import { report } from "./report.js";
 import { Portrait } from "./studio.js";
 import { readerTimes, type Times } from "./time.js";
@@ -73,6 +78,8 @@ type Detail = {
 	version: number | null;
 	live: number;
 	avatar: string | null;
+	/** How many comments followed the one that the notice is about. */
+	newer: number | null;
 };
 const verbs: Record<Notice["kind"], string> = {
 	comment: "commented",
@@ -92,7 +99,8 @@ async function details(env: Bindings, member: string, items: Notice[]) {
   WHEN 'checkpoint' THEN (SELECT k.name FROM tp_checkpoints k JOIN tp_versions v ON v.seq=k.revision WHERE k.revision=CAST(n.subject AS INTEGER) AND v.post=n.post)
  END excerpt,
  CASE WHEN n.kind='checkpoint' THEN (SELECT v.version FROM tp_versions v WHERE v.seq=CAST(n.subject AS INTEGER) AND v.post=n.post) END version,
- (SELECT m.avatar FROM tp_members m WHERE m.id=n.actor AND m.role!='revoked') avatar
+ (SELECT m.avatar FROM tp_members m WHERE m.id=n.actor AND m.role!='revoked') avatar,
+ CASE WHEN n.kind='comment' THEN (SELECT count(*) FROM tp_comments c JOIN tp_comments l ON l.post=c.post AND (l.recorded,l.rowid)>(c.recorded,c.rowid) WHERE c.id=n.subject) END newer
  FROM tp_inbox n JOIN tp_posts p ON p.id=n.post
  WHERE n.member=?1 AND n.id IN (SELECT value FROM json_each(?2))
  AND EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role IN ('member','admin'))`,
@@ -122,7 +130,12 @@ function target(n: Notice, detail: Detail | undefined) {
 	switch (n.kind) {
 		case "comment":
 			return detail.live
-				? "/?view=post&id=" + post + "#comment-" + encodeURIComponent(n.subject)
+				? discussion(
+						n.post,
+						Math.floor((detail.newer ?? 0) / commentPart) + 1,
+					) +
+						"#comment-" +
+						encodeURIComponent(n.subject)
 				: "/?view=write&id=" + post;
 		case "checkpoint":
 			return detail.version
@@ -404,10 +417,7 @@ export async function commentRequest(
 			status: 303,
 			headers: {
 				Location:
-					"/?view=post&id=" +
-					encodeURIComponent(post) +
-					"#comment-" +
-					encodeURIComponent(result.id),
+					discussion(post) + "#comment-" + encodeURIComponent(result.id),
 			},
 		});
 	} catch (error) {

@@ -172,13 +172,13 @@ async function publicFeed(
 		return null;
 	const where = ["1=1"],
 		values: string[] = [];
-	const add = (term: string, value?: string) => {
+	const add = (term: string, ...bound: string[]) => {
 		where.push(term);
-		if (value !== undefined) values.push(value);
+		values.push(...bound);
 	};
 	if (kind === "agent") add("p.client!=''");
 	if (kind === "human") add("p.client=''");
-	for (const word of searchWords(q)) add(searchTerm, word);
+	for (const forms of searchWords(q)) add(searchTerm(forms), ...forms);
 	// The panel offers the other topics too, so they are counted before that filter.
 	const topics =
 		size === pageSize

@@ -10,8 +10,13 @@ import { excerpt } from "../packages/zudo-team-posts/dist/search.js";
 
 test("queries split into words on any white space", () => {
 	assert.deepEqual(searchWords("  Harbour\u3000fold \n HARBOUR "), [
-		"harbour",
-		"fold",
+		["harbour"],
+		["fold"],
+	]);
+	assert.deepEqual(searchWords("ＦＯＬＤ ﾎﾟｽﾄ 印刷"), [
+		["ＦＯＬＤ", "fold"],
+		["ﾎﾟｽﾄ", "ポスト"],
+		["印刷"],
 	]);
 	assert.deepEqual(searchWords("\u3000 "), []);
 	assert.equal(searchWords("a b c d e f g h i j k l").length, 10);
@@ -81,6 +86,7 @@ test("the search panel finds published posts by every word, for members and gues
 		title: "海と川を刷り分ける",
 		summary: "青を二色に分けた記録",
 		topic: "印刷",
+		body: "カードの裏にＱＲを刷る",
 	});
 	await write({
 		title: `100% "done" <img src=x onerror=alert(1)>`,
@@ -172,6 +178,11 @@ test("the search panel finds published posts by every word, for members and gues
 		assert.deepEqual(await titles("fold missing"), []);
 		assert.deepEqual(await titles("刷り 二色"), ["海と川を刷り分ける"]);
 		assert.deepEqual(await titles("川"), ["海と川を刷り分ける"]);
+		// As a Japanese keyboard types them, in full or half width.
+		const wide = await load({ q: "ＨＡＲＢＯＵＲ\u3000ｆｏｌｄ" }, cookie);
+		assert.deepEqual(wide.titles, both.titles);
+		assert.match(wide.html, /<mark>fold<\/mark> through the <mark>harbour</);
+		assert.deepEqual(await titles("ｶｰﾄﾞ ＱＲ"), ["海と川を刷り分ける"]);
 		assert.deepEqual(await titles("%"), [
 			`100% "done" &lt;img src=x onerror=alert(1)&gt;`,
 		]);

@@ -7,13 +7,19 @@ import {
 } from "./commentmarkup.js";
 import { ArticleError } from "./content.js";
 import { Icon } from "./icons.js";
-import { memberLifecycle, type Comment } from "./lifecycle.js";
+import { commentPart, memberLifecycle, type Comment } from "./lifecycle.js";
 import { Portrait } from "./studio.js";
 import type { Times } from "./time.js";
 import { commentHash, paths } from "./writerbundle.js";
 
 const avatar = (id: string, image: string | null) =>
 	image ? "/account?image=" + encodeURIComponent(id) : undefined;
+
+/** A post with its newest comments, or with those that many parts before them. */
+export const discussion = (post: string, part = 1) =>
+	"/?view=post&id=" +
+	encodeURIComponent(post) +
+	(part > 1 ? "&comments=" + part : "");
 
 export function CommentItem({ c, times }: { c: Comment; times: Times }) {
 	return (
@@ -46,6 +52,7 @@ export function CommentItem({ c, times }: { c: Comment; times: Times }) {
 export function CommentSection({
 	post,
 	comments,
+	part,
 	me,
 	times,
 	draft = "",
@@ -53,89 +60,105 @@ export function CommentSection({
 }: {
 	post: string;
 	comments: Comment[];
+	part: number;
 	me: Identity;
 	times: Times;
 	draft?: string;
 	problem?: string;
 }) {
+	const total = comments[0]?.total ?? 0;
+	const other = (to: number, label: string) => (
+		<p class="more-comments">
+			<a class="outlined" href={discussion(post, to) + "#comments"}>
+				{label}
+			</a>
+		</p>
+	);
 	return (
 		<section id="comments" class="comments" aria-labelledby="comments-title">
 			<div class="between">
 				<h2 id="comments-title">
-					Comments <span data-comment-count="">{comments.length}</span>
+					Comments <span data-comment-count="">{total}</span>
 				</h2>
 				<small>
 					<Icon name="lock" /> Team members
 				</small>
 			</div>
+			{part * commentPart < total && other(part + 1, "Older comments")}
 			<div id="thread" data-thread="">
 				{comments.map((c) => (
 					<CommentItem c={c} times={times} />
 				))}
 				{!comments.length && <p class="no-comments">No comments yet.</p>}
 			</div>
-			<form
-				id="answer"
-				method="post"
-				action={"/?view=post&id=" + encodeURIComponent(post) + "#answer"}
-				data-comment-form=""
-				data-member={me.id}
-				data-post={post}
-			>
-				<Portrait
-					fallback="user-round"
-					person={{ id: me.id, name: me.name, image: avatar(me.id, me.avatar) }}
-				/>
-				<div class="composer" data-preview="false">
-					<div class="comment-modes" hidden>
-						<button type="button" data-mode="write" aria-pressed="true">
-							Write
-						</button>
-						<button type="button" data-mode="preview" aria-pressed="false">
-							Preview
-						</button>
-					</div>
-					<textarea
-						name="body"
-						rows={3}
-						required
-						maxlength={commentLimit}
-						aria-label="Write a comment"
-						aria-describedby="comment-help"
-						placeholder="Write a comment…"
+			{part > 1 ? (
+				other(part - 1, "Newer comments")
+			) : (
+				<>
+					<form
+						id="answer"
+						method="post"
+						action={"/?view=post&id=" + encodeURIComponent(post) + "#answer"}
+						data-comment-form=""
+						data-member={me.id}
+						data-post={post}
 					>
-						{draft}
-					</textarea>
-					<div class="comment-mount" hidden />
-					<section
-						class="comment-body comment-preview"
-						tabindex={0}
-						aria-label="Comment preview"
-						hidden
+						<Portrait
+							fallback="user-round"
+							person={{ id: me.id, name: me.name, image: avatar(me.id, me.avatar) }}
+						/>
+						<div class="composer" data-preview="false">
+							<div class="comment-modes" hidden>
+								<button type="button" data-mode="write" aria-pressed="true">
+									Write
+								</button>
+								<button type="button" data-mode="preview" aria-pressed="false">
+									Preview
+								</button>
+							</div>
+							<textarea
+								name="body"
+								rows={3}
+								required
+								maxlength={commentLimit}
+								aria-label="Write a comment"
+								aria-describedby="comment-help"
+								placeholder="Write a comment…"
+							>
+								{draft}
+							</textarea>
+							<div class="comment-mount" hidden />
+							<section
+								class="comment-body comment-preview"
+								tabindex={0}
+								aria-label="Comment preview"
+								hidden
+							/>
+							<div class="comment-bar" hidden>
+								<span data-comment-mode="" />
+								<span data-comment-length="">0 / 3,000</span>
+							</div>
+							<div class="between">
+								<small id="comment-help">Markdown · ⌘ / Ctrl + Enter to post</small>
+								<output data-comment-status="" role={problem ? "alert" : undefined}>
+									{problem}
+								</output>
+								<button type="submit" class="fill" name="action" value="comment">
+									Post comment
+								</button>
+							</div>
+							<input type="hidden" name="id" value={post} />
+							<input type="hidden" name="key" value={crypto.randomUUID()} />
+						</div>
+					</form>
+					<script
+						src={paths.comment}
+						integrity={commentHash}
+						defer
+						data-zfb-rerun=""
 					/>
-					<div class="comment-bar" hidden>
-						<span data-comment-mode="" />
-						<span data-comment-length="">0 / 3,000</span>
-					</div>
-					<div class="between">
-						<small id="comment-help">Markdown · ⌘ / Ctrl + Enter to post</small>
-						<output data-comment-status="" role={problem ? "alert" : undefined}>
-							{problem}
-						</output>
-						<button type="submit" class="fill" name="action" value="comment">
-							Post comment
-						</button>
-					</div>
-					<input type="hidden" name="id" value={post} />
-					<input type="hidden" name="key" value={crypto.randomUUID()} />
-				</div>
-			</form>
-			<script
-				src={paths.comment}
-				integrity={commentHash}
-				defer
-				data-zfb-rerun=""
-			/>
+				</>
+			)}
 		</section>
 	);
 }

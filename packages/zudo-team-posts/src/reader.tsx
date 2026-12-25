@@ -653,6 +653,7 @@ export async function articlePage(
 		}
 		if (view === "post") {
 			const version = params.get("revision");
+			const part = Number(params.get("comments")?.match(/^[1-9]\d{0,5}$/)?.[0] ?? 1);
 			const [p, state, history, comments] = await Promise.all([
 				api.read(id, version ? Number(version) : undefined),
 				env.DB.prepare(
@@ -669,7 +670,7 @@ export async function articlePage(
 						holders: string;
 					}>(),
 				api.history(id),
-				version ? [] : lifecycle.comments(id),
+				version ? [] : lifecycle.comments(id, part),
 			]);
 			const holders = new Set<string>(JSON.parse(state?.holders ?? "[]"));
 			const collections = (await frame).collections.map((c) => ({
@@ -683,6 +684,7 @@ export async function articlePage(
 			const discussion = !version && live;
 			const managed = !!state?.orphaned && me.role === "admin";
 			const thread = discussion ? comments : [];
+			const talk = thread[0]?.total ?? 0;
 			const { content, outline } = articleView(p.body);
 			return shell(
 				<>
@@ -754,8 +756,8 @@ export async function articlePage(
 								<a class="commentlink push" href="#comments">
 									<Icon name="message-square" />
 									<span>
-										<span data-comment-count="">{thread.length}</span>{" "}
-										{thread.length === 1 ? "comment" : "comments"}
+										<span data-comment-count="">{talk}</span>{" "}
+										{talk === 1 ? "comment" : "comments"}
 									</span>
 								</a>
 							)}
@@ -771,6 +773,7 @@ export async function articlePage(
 							<CommentSection
 								post={id}
 								comments={thread}
+								part={part}
 								me={me}
 								times={times}
 								draft={rejected?.draft}
@@ -782,7 +785,7 @@ export async function articlePage(
 						{discussion && (
 							<a class="outline-comments" href="#comments">
 								<Icon name="message-square" />
-								Comments <span data-comment-count="">{thread.length}</span>
+								Comments <span data-comment-count="">{talk}</span>
 							</a>
 						)}
 					</OutlineRail>
