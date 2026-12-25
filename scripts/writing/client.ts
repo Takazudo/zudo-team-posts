@@ -136,10 +136,7 @@ function writer(root: HTMLElement, viewer: string) {
 		byId("prompt").textContent = label;
 		answers.replaceChildren();
 		// Behind the settings nobody would see the dialog, and nothing there could be used.
-		if (root.hidden) {
-			closeSettings();
-			history.back();
-		}
+		if (root.hidden) leaveSettings();
 		if (!dialog.open) dialog.showModal();
 	}
 	function choice(label: string, run: () => void, primary = false) {
@@ -824,8 +821,13 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 	}
 	/** An open question comes first: "Undo" could bring back only one of its two texts. */
-	const answered = async () =>
-		autosave.halted !== "conflict" || !!(await refresh(true).catch(report));
+	async function answered() {
+		if (autosave.halted !== "conflict") return true;
+		busy = true;
+		const ready = await refresh(true).catch(report);
+		busy = false;
+		return !!ready;
+	}
 	async function discard() {
 		if (state.headFields && !(await answered())) return;
 		if (state.headFields)
@@ -1047,6 +1049,11 @@ function writer(root: HTMLElement, viewer: string) {
 		if (node) node.scrollTop = resumeScroll;
 		editor.focus();
 	}
+	function leaveSettings() {
+		closeSettings();
+		if (history.state?.editorSettings) history.back();
+		else history.replaceState(null, "", editorHref());
+	}
 	byId("editor-settings").addEventListener("click", (event) => {
 		if (
 			event.button ||
@@ -1069,11 +1076,7 @@ function writer(root: HTMLElement, viewer: string) {
 		)
 			return;
 		event.preventDefault();
-		if (history.state?.editorSettings) history.back();
-		else {
-			history.replaceState(null, "", editorHref());
-			closeSettings();
-		}
+		leaveSettings();
 	});
 	addEventListener("popstate", (event) => {
 		if (event.state?.editorSettings && panel.hidden) openSettings(false);
