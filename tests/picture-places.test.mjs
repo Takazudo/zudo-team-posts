@@ -1,135 +1,245 @@
+// Where a picture lands that is still on its way while somebody writes on.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keepPlaces } from "../scripts/writing/places.ts";
 
-/** An editor with a caret, marked "|", or a selection between two of them. */
-function editor(marked) {
-	const parts = marked.split("|");
-	const from = parts[0].length;
-	let text = parts.join("");
-	const places = keepPlaces(() => text);
-	const pick = (at = from, to = at + (parts.length > 2 ? parts[1].length : 0)) => places.add(at, to);
+/** A small editor. "|" marks the cursor, or both ends of the selection. */
+function pad(marked, { exact = false } = {}) {
+	const [first, second, third] = marked.split("|");
+	let text = marked.replaceAll("|", "");
+	let from = first.length;
+	let to = third === undefined ? from : from + second.length;
+	const places = keepPlaces(() => ({
+		getText: () => text,
+		getSelection: () => ({ anchor: from, head: to }),
+	}));
+	function edit(start, end, insert) {
+		text = text.slice(0, start) + insert + text.slice(end);
+		from = to = start + insert.length;
+		places.follow(exact ? [{ from: start, to: end, insert }] : undefined);
+	}
 	return {
 		places,
-		pick,
 		text: () => text,
-		/** Somebody types, deletes or pastes. */
-		change(next) {
+		paste: () => places.add(from, to),
+		type(words) {
+			for (const letter of words) edit(from, to, letter);
+			return this;
+		},
+		insert(words) {
+			edit(from, to, words);
+			return this;
+		},
+		/** Backspace. An emoji goes as a whole. */
+		back(times = 1) {
+			for (; times; times--)
+				if (from < to) edit(from, to, "");
+				else if (from) edit(from - [...text.slice(0, from)].at(-1).length, from, "");
+			return this;
+		},
+		erase() {
+			if (from < to) edit(from, to, "");
+			else if (to < text.length) edit(to, to + [...text.slice(to)][0].length, "");
+			return this;
+		},
+		select(start, end = start) {
+			from = start;
+			to = end;
+			return this;
+		},
+		/** A command that changes any part of the text, and keeps a selection or the cursor. */
+		command(next, start = 0, end = next.length) {
 			text = next;
+			from = start;
+			to = end;
 			places.follow();
 		},
 		arrive(place, name) {
-			const { from, to } = places.take(place, `[${name}]`);
-			text = text.slice(0, from) + `[${name}]` + text.slice(to);
+			const at = places.take(place, `[${name}]`);
+			text = text.slice(0, at.from) + `[${name}]` + text.slice(at.to);
+			from = to = text.length;
 			places.follow();
 		},
 	};
 }
-const typed = (edit, ...steps) => {
-	for (const step of steps) edit.change(step);
-};
 
-test("a picture goes where it was pasted, whatever is written meanwhile", () => {
-	for (const [what, start, steps, end] of [
-		["nothing", "one two|", [], "one two[a]"],
-		["on in the same place", "one two|", ["one twoT", "one twoThree"], "one two[a]Three"],
-		["the same letters again", "aa|aa", ["aaaaa", "aaaaaa"], "aa[a]aaaa"],
-		["a new line there", "one|\n\ntwo", ["one\n\n\ntwo", "one\nx\n\ntwo"], "one[a]\nx\n\ntwo"],
-		["before it", "one| two", ["zero one two"], "zero one[a] two"],
-		["behind it", "one| two", ["one two three"], "one[a] two three"],
-		["both, one after the other", "one| two", ["one two three", "zero one two three"], "zero one[a] two three"],
-		["less before it", "one two|", ["one tw", "one t", "one "], "one [a]"],
-		["another last word", "one tow| three", ["one two three"], "one two[a] three"],
-		["the last word anew", "one tow|", ["one to", "one t", "one tw", "one two", "one two now"], "one two[a] now"],
-		["another word before it", "one two|", ["one tw", "one t", "one ", "one n", "one new"], "one new[a]"],
-		["no blank before it", "one |", ["one", "oneT", "oneTwo"], "one[a]Two"],
-		["the words around it", "a\nThe picture| below.", ["a\nThe p.", "a\nThe plot."], "a\n[a]The plot."],
-		["all of it anew", "one| two", ["x", "xyz"], "[a]xyz"],
-		["all lines indented", "one\ntwo|\nthree", ["  one\n  two\n  three"], "  one\n  two[a]\n  three"],
-		["a word everywhere", "a b| a\na b", ["xy b xy\nxy b"], "[a]xy b xy\nxy b"],
-		["a word in every other line", "a\nb|\na", ["xyz\nb\nxyz"], "xyz\nb[a]\nxyz"],
-		["fewer lines around it", "one\ntwo\nthr|ee\nfour", ["one\ntwelve"], "one\n[a]twelve"],
-		["nothing at all any more", "one| two", [""], "[a]"],
-		["another half of an emoji", "😀| x", ["😁 x"], "😁[a] x"],
-		["another emoji with the same end", "\u{1f600}| x", ["\u{1fa00} x"], "\u{1fa00}[a] x"],
-		["an emoji around it", "a\u{1f600}|b\u{1f600}", ["a\u{1f601}"], "[a]a\u{1f601}"],
-	]) {
-		const edit = editor(start);
-		const place = edit.pick();
-		typed(edit, ...steps);
-		edit.arrive(place, "a");
-		assert.equal(edit.text(), end, what);
-		assert.ok(edit.text().isWellFormed(), what);
-	}
+/** Chooses a picture, does the steps and gives the text after the picture has arrived. */
+function landed(start, steps = () => {}) {
+	const editor = pad(start);
+	const place = editor.paste();
+	steps(editor);
+	editor.arrive(place, "a");
+	return editor.text();
+}
+
+test("a picture goes where it was pasted, and what is typed there comes after it", () => {
+	for (const [start, steps, end] of [
+		["one two|", undefined, "one two[a]"],
+		["one two|", (e) => e.type("Three"), "one two[a]Three"],
+		["one two| three", (e) => e.type(" and"), "one two[a] and three"],
+		["aa|aa", (e) => e.type("aa"), "aa[a]aaaa"],
+		["one|\n\ntwo", (e) => e.type("\nx"), "one[a]\nx\n\ntwo"],
+		["one\n\n|\ntwo", (e) => e.type("\n\nx"), "one\n\n[a]\n\nx\ntwo"],
+		["one|", (e) => e.insert("\ntwo\nthree"), "one[a]\ntwo\nthree"],
+		["one| two", (e) => e.select(0).type("zero "), "zero one[a] two"],
+		["one| two", (e) => e.select(7).type(" three"), "one[a] two three"],
+		["one| two", (e) => e.type("!").select(0).type("zero ").select(9).type("?"), "zero one[a]!? two"],
+		["one| two", (e) => e.command(""), "[a]"],
+	])
+		assert.equal(landed(start, steps), end);
+});
+
+test("a picture stays behind the word before it, also when that is corrected", () => {
+	for (const [start, steps, end] of [
+		["one two|", (e) => e.back(2), "one t[a]"],
+		["one tow|", (e) => e.back(2).type("wo and on"), "one two[a] and on"],
+		["one two|", (e) => e.back(3).type("new"), "one new[a]"],
+		["one two| three", (e) => e.back().type("O"), "one twO[a] three"],
+		["今日は晴れた|。明日は雨。", (e) => e.back().type("で"), "今日は晴れで[a]。明日は雨。"],
+		["晴れた|", (e) => e.back().type("でした。次は雨"), "晴れでした。[a]次は雨"],
+		// One step of an input method or of a spelling correction.
+		["one tow|", (e) => e.select(4, 7).insert("two").type(" x"), "one two[a] x"],
+		// Blanks and line breaks before it aren't a word.
+		["one |", (e) => e.back().type("Two"), "one[a]Two"],
+		["a\n\n\n|b", (e) => e.back().type("XY"), "a\n\n[a]XYb"],
+		["a\n\n|\nb", (e) => e.back().type("XY"), "a\n[a]XY\nb"],
+		["a\n|\n\nb", (e) => e.erase().type("XY"), "a\n[a]XY\nb"],
+	])
+		assert.equal(landed(start, steps), end);
+});
+
+test("a picture goes in front of the line when the words around it are replaced", () => {
+	for (const [start, steps, end] of [
+		["a\nThe picture| below.", (e) => e.select(6, 19).type("plot"), "a\n[a]The plot."],
+		["one| two", (e) => e.select(0, 7).type("xyz"), "[a]xyz"],
+		["one| two", (e) => e.back().select(0, 6).type("xyz"), "[a]xyz"],
+		["one\ntwo\nthr|ee\nfour", (e) => e.select(4, 18).type("twelve"), "one\n[a]twelve"],
+	])
+		assert.equal(landed(start, steps), end);
+});
+
+test("a picture never cuts an emoji in two", () => {
+	// The first two share their first half, the last two share their second half.
+	for (const [start, next, end] of [
+		["😀| x", "😁 x", "😁[a] x"],
+		["a|😀", "aa😁", "a[a]a😁"],
+		["\u{1f600}| x", "\u{1fa00} x", "\u{1fa00}[a] x"],
+	])
+		assert.equal(landed(start, (e) => e.command(next)), end);
+});
+
+test("a command that changes several lines leaves the picture in its line", () => {
+	for (const [start, next, end] of [
+		["one\ntwo|\nthree", "  one\n  two\n  three", "  one\n  two[a]\n  three"],
+		["one\n|\nthree", "> one\n> \n> three", "> one\n[a]> \n> three"],
+		["a\nb|\na", "xyz\nb\nxyz", "xyz\nb[a]\nxyz"],
+		["x\na b| a\na b", "x\nxy b xy\nxy b", "x\n[a]xy b xy\nxy b"],
+	])
+		assert.equal(landed(start, (e) => e.command(next)), end);
+	// The cursor isn't always where the text changed.
+	assert.equal(landed("one two| three x", (e) => e.command("one two thr x", 5, 5)), "one two[a] thr x");
+	assert.equal(landed("one two| three", (e) => e.command("a two three", 9, 9)), "a two[a] three");
 });
 
 test("a picture replaces the selection, but never what was written instead", () => {
-	for (const [what, start, steps, end] of [
-		["nothing", "one |two| three", [], "one [a] three"],
-		["before it", "one |two| three", ["zero one two three"], "zero one [a] three"],
-		["behind it", "one |two| three", ["one two three four"], "one [a] three four"],
-		["behind it, at the end", "one |two|", ["zero one two"], "zero one [a]"],
-		["over the selection", "one |two| three", ["one n three", "one new three"], "one [a]new three"],
-		["into the selection", "one |two| three", ["one t.wo three"], "one [a]t.wo three"],
-		["right in front of it", "one |two| three", ["one xtwo three"], "one x[a] three"],
-		["right behind it", "one |two| three", ["one twox three"], "one [a]x three"],
-		["the end of the word before it", "one|two| three", ["ontwo three", "onetwo three"], "one[a] three"],
-	]) {
-		const edit = editor(start);
-		const place = edit.pick();
-		typed(edit, ...steps);
-		edit.arrive(place, "a");
-		assert.equal(edit.text(), end, what);
-	}
+	for (const [steps, end] of [
+		[undefined, "one [a] three"],
+		[(e) => e.select(0).type("zero "), "zero one [a] three"],
+		[(e) => e.select(7).type(", too"), "one [a], too three"],
+		[(e) => e.select(4).type("x"), "one x[a] three"],
+		[(e) => e.select(3).back(2), "o [a] three"],
+		[(e) => e.type("new"), "one [a]new three"],
+		[(e) => e.type("today"), "one [a]today three"],
+		[(e) => e.select(5).type("."), "one [a]t.wo three"],
+		[(e) => e.select(2, 5).type("n"), "[a]onnwo three"],
+	])
+		assert.equal(landed("one |two| three", steps), end);
+	assert.equal(landed("one (|two|)", (e) => e.select(5).back()), "one [a])");
+	assert.equal(landed("one (|two|)", (e) => e.select(6).type(".").select(5).back()), "one [a]t.wo)");
 });
 
 test("pictures for the same place keep the order in which they were chosen", () => {
-	for (const start of ["one|", "one|two|"])
+	for (const [start, steps, end] of [
+		["one|", (e) => e.type(" more"), "one[a][b][c] more"],
+		["one|two|", (e) => e.select(6).type(" more"), "one[a][b][c] more"],
+		["oen|", (e) => e.back(2).type("ne more"), "one[a][b][c] more"],
+	])
 		for (const order of ["abc", "acb", "bac", "bca", "cab", "cba"]) {
-			const edit = editor(start);
-			const chosen = { a: edit.pick(), b: edit.pick(), c: edit.pick() };
-			edit.change(edit.text() + " more");
-			for (const name of order) edit.arrive(chosen[name], name);
-			assert.equal(edit.text(), "one[a][b][c] more", start + " " + order);
+			const editor = pad(start);
+			const chosen = { a: editor.paste(), b: editor.paste(), c: editor.paste() };
+			steps(editor);
+			for (const name of order) editor.arrive(chosen[name], name);
+			assert.equal(editor.text(), end, order);
 		}
-	// Also behind a word that was typed anew.
-	for (const order of ["ab", "ba"]) {
-		const edit = editor("on|");
-		const chosen = { a: edit.pick(), b: edit.pick() };
-		typed(edit, "o", "", "t", "tw", "two", "two.\n");
-		for (const name of order) edit.arrive(chosen[name], name);
-		assert.equal(edit.text(), "two.[a][b]\n", order);
-	}
-	// The second one replaces what was selected after the first one.
-	for (const order of ["ab", "ba"]) {
-		const edit = editor("one| two");
-		const chosen = { a: edit.pick(), b: edit.pick(3, 7) };
-		for (const name of order) edit.arrive(chosen[name], name);
-		assert.equal(edit.text(), "one[a][b]", order);
+});
+
+test("a picture that replaces a selection leaves the others where they are", () => {
+	for (const [first, second, order, end] of [
+		[[5, 8], [8, 8], "ab", "see ([a][b])three four"],
+		[[5, 8], [8, 8], "ba", "see ([a][b])three four"],
+		[[5, 8], [7, 7], "ab", "see ([a][b])three four"],
+		[[5, 8], [7, 7], "ba", "see ([a]tw[b]o)three four"],
+		[[7, 7], [5, 8], "ab", "see ([b]tw[a]o)three four"],
+		[[7, 7], [5, 8], "ba", "see ([b][a])three four"],
+		[[4, 4], [5, 8], "ba", "see [a]([b])three four"],
+	]) {
+		const editor = pad("see (two|)three four");
+		const chosen = { a: editor.select(...first).paste(), b: editor.select(...second).paste() };
+		for (const name of order) editor.arrive(chosen[name], name);
+		assert.equal(editor.text(), end);
 	}
 });
 
-test("several changes at once, from another device, keep the place between them", () => {
-	const edit = editor("one two| three four");
-	const place = edit.pick();
-	const gone = edit.pick();
-	edit.places.drop(gone);
-	edit.places.drop(gone);
-	const next = "1 two three 4 five";
-	let text = "one two three four";
-	const changes = [
-		{ from: 0, to: 3, insert: "1" },
-		{ from: 14, to: 18, insert: "4 five" },
-	];
-	for (const { from, to, insert } of changes.toReversed())
-		text = text.slice(0, from) + insert + text.slice(to);
-	assert.equal(text, next);
-	const places = keepPlaces(() => text);
-	text = "one two three four";
-	const other = places.add(7);
-	text = next;
-	places.follow(changes);
-	assert.deepEqual(other, { from: 5, to: 5 });
-	edit.arrive(place, "a");
-	assert.equal(edit.text(), "one two[a] three four");
+test("edits from another device keep the place between them", () => {
+	let text = "a b c d";
+	const places = keepPlaces(() => ({
+		getText: () => text,
+		getSelection: () => ({ anchor: 0, head: 0 }),
+	}));
+	const place = places.add(3);
+	places.drop(places.add(0));
+	text = "long b d";
+	places.follow([
+		{ from: 0, to: 1, insert: "long" },
+		{ from: 3, to: 5, insert: "" },
+	]);
+	assert.deepEqual(places.take(place, "[a]"), { from: 6, to: 6 });
+});
+
+test("the text and the cursor say as much as the edits themselves", () => {
+	let seed = 7;
+	const random = (limit) => {
+		seed = (seed * 48271) % 2147483647;
+		return seed % limit;
+	};
+	// Many equal ones side by side, because those are hard to tell apart.
+	const letters = ["a", "a", "b", " ", "\n", "\n", "😀", "😁"];
+	const word = () => letters[random(letters.length)];
+	for (let round = 0; round < 2000; round++) {
+		const before = Array.from({ length: random(6) }, word).join("");
+		const start = before + "|" + Array.from({ length: random(6) }, word).join("");
+		const known = pad(start, { exact: true });
+		const seen = pad(start);
+		const places = [known.paste(), seen.paste()];
+		const told = [start];
+		for (let step = random(7); step >= 0; step--) {
+			const letter = word();
+			const run = [
+				(e) => e.type(letter),
+				(e) => e.back(),
+				(e) => e.erase(),
+				(e) => e.insert("ab\na"),
+			][random(4)];
+			const ends = [0];
+			for (const { length } of known.text()) ends.push(ends.at(-1) + length);
+			const at = random(3) ? undefined : ends[random(ends.length)];
+			for (const editor of [known, seen]) {
+				if (at !== undefined) editor.select(at);
+				run(editor);
+			}
+			told.push(known.text());
+			assert.equal(seen.text(), known.text());
+			assert.deepEqual(places[1], places[0], JSON.stringify(told));
+		}
+	}
 });

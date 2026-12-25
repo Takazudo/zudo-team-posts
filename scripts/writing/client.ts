@@ -197,7 +197,7 @@ function writer(root: HTMLElement, viewer: string) {
 			body: editor.getText(),
 		};
 	}
-	const places = keepPlaces(() => editor.getText());
+	const places = keepPlaces(() => editor);
 	const editor: Editor = createEditor({
 		parent: byId("mount"),
 		text: state.fields.body,
