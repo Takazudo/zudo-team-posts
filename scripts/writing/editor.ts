@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view";
 import {
 	createEditor as create,
 	type EditorOptions,
@@ -12,22 +13,25 @@ export function createEditor(options: EditorOptions) {
 	const editor = create(options);
 	const content = options.parent.querySelector<HTMLElement>(".cm-content");
 	content?.setAttribute("tabindex", "0");
-	// Dictation, text replacements and some keyboards insert several lines at once. Safari does it
-	// line by line, and CodeMirror redraws in between: everything after the first line got lost.
-	if (/Apple Computer/.test(navigator.vendor))
-		content?.addEventListener("textInput", (event) => {
+	// Dictation and some keyboards insert several lines at once. Safari does it line by line, and
+	// CodeMirror redraws in between: everything after the first line got lost.
+	if (content && /Apple Computer/.test(navigator.vendor))
+		content.addEventListener("textInput", (event) => {
 			const { data } = event as Event & { data?: string };
-			const text = (data ?? "").replace(/\r\n?/g, "\n");
-			const { anchor, head } = editor.getSelection();
+			const view = EditorView.findFromDOM(content);
 			// A line break alone works, and so does text that takes the place of a selection.
-			if (text === "\n" || !text.includes("\n")) return;
-			if (anchor !== head || !getSelection()?.isCollapsed) return;
+			if (!view || !data?.includes("\n") || data === "\n") return;
+			const { from, to, empty } = view.state.selection.main;
+			if (!empty || !getSelection()?.isCollapsed) return;
 			event.preventDefault();
-			const end = head + text.length;
-			editor.replace(head, head, text, {
-				selection: { anchor: end, head: end },
-				scrollIntoView: true,
-			});
+			const insert = () =>
+				view.state.update(view.state.replaceSelection(data), {
+					userEvent: "input.type",
+					scrollIntoView: true,
+				});
+			const handlers = view.state.facet(EditorView.inputHandler);
+			if (!handlers.some((handler) => handler(view, from, to, data, insert)))
+				view.dispatch(insert());
 		});
 	return editor;
 }

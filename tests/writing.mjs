@@ -1258,6 +1258,169 @@ try {
 	await late.getByRole("button", { name: "Delete draft" }).click();
 	await late.waitForURL(/view=drafts/);
 	await late.context().close();
+
+	// On a slow line, an answer comes after a backup or a Save that began later, or after another
+	// version. Nobody else changed the same part, so there is no question.
+	const slow = await open(admin, endpoint);
+	// While one route stays, Playwright keeps holding what the others hold.
+	await slow.route("**/stays", (route) => route.continue());
+	const held = async (action, late = false) => {
+		let ask, release;
+		const asked = new Promise((resolve) => (ask = resolve));
+		const released = new Promise((resolve) => (release = resolve));
+		await slow.route(
+			"**/?view=write&action=" + action + "**",
+			async (route) => {
+				const response = late ? await route.fetch() : null;
+				ask();
+				await released;
+				await (response ? route.fulfill({ response }) : route.continue());
+			},
+			{ times: 1 },
+		);
+		return { asked, release };
+	};
+	const typed = async (words) => {
+		await slow.locator("#mount .cm-content").click();
+		await slow.keyboard.press(docEnd);
+		await slow.keyboard.insertText(words);
+	};
+	const accepted = () =>
+		slow.waitForResponse((r) => r.url().includes("action=sync") && r.status() === 200);
+	const reads = (words) =>
+		slow.waitForFunction((words) => {
+			const lines = [...document.querySelectorAll("#mount .cm-line")];
+			return lines.map((line) => line.textContent).join("\n") === words;
+		}, words);
+	let distant;
+	const app = async (version, body) => {
+		const { id } = await agent.save(
+			{ title: "Slow line", body, ...(distant ? {} : { agentName: "Notebook" }) },
+			{ id: distant, key: "slow-" + version, expected: version - 1, publish: false },
+		);
+		distant = id;
+	};
+	await app(1, "One\n\nEnd");
+	await slow.goto(endpoint + "&id=" + distant);
+	await delay(slow, 1);
+	await typed(" and");
+	await synced(slow);
+	await app(2, "Two\n\nEnd");
+	const older = await held("version", true);
+	await slow.reload();
+	await older.asked;
+	const first = accepted();
+	await typed(" more");
+	await first;
+	await typed(" words");
+	const unsent = await held("sync");
+	older.release();
+	await reads("Two\n\nEnd and more words");
+	await unsent.asked;
+	await app(3, "Three\n\nEnd");
+	unsent.release();
+	await reads("Three\n\nEnd and more words");
+	await synced(slow);
+	await app(4, "Four\n\nEnd");
+	const again = await held("version", true);
+	await slow.reload();
+	await again.asked;
+	await typed(" saved");
+	await slow.click("#save");
+	await message(slow, "Saved as version 5");
+	again.release();
+	await typed(" and");
+	await synced(slow);
+	await app(6, "Six\n\nEnd and more words saved");
+	const draft = await held("draft", true);
+	await slow.click("#save");
+	await draft.asked;
+	const third = accepted();
+	await typed(" on");
+	await third;
+	await typed("!");
+	draft.release();
+	await message(slow, "Saved as version 7");
+	await reads("Six\n\nEnd and more words saved and on!");
+	// The backup has arrived, but its answer comes after the draft.
+	await typed(" Then");
+	await synced(slow);
+	await app(8, "Eight\n\nEnd and more words saved and on!");
+	const later = await held("draft");
+	const answer = await held("sync", true);
+	await slow.click("#save");
+	await later.asked;
+	await typed(" more");
+	await answer.asked;
+	await typed(".");
+	later.release();
+	await reads("Eight\n\nEnd and more words saved and on! Then more.");
+	answer.release();
+	await message(slow, "Saved as version 9");
+	// "Undo" brings back a text that lacks the newest version, also after a reload.
+	await typed(" Last");
+	await synced(slow);
+	await app(10, "Ten\n\nEnd and more words saved and on! Then more.");
+	await held("version");
+	await slow.goto(endpoint + "&id=" + distant + "&restore=1");
+	await message(slow, "Version 1 is in the editor");
+	await synced(slow);
+	await slow.locator("#messages").getByRole("button", { name: "Undo" }).click();
+	await reads("Eight\n\nEnd and more words saved and on! Then more. Last");
+	await slow.reload();
+	await reads("Ten\n\nEnd and more words saved and on! Then more. Last");
+	// The same while the backup of the older version is on its way.
+	const versions = ["Ten", "Eleven", "Twelve"];
+	for (const [i, reload] of [false, true].entries()) {
+		await synced(slow);
+		await app(11 + i, versions[i + 1] + "\n\nEnd and more words saved and on! Then more.");
+		await held("version");
+		const backup = await held("sync", true);
+		await slow.goto(endpoint + "&id=" + distant + "&restore=1");
+		await message(slow, "Version 1 is in the editor");
+		await backup.asked;
+		await slow.locator("#messages").getByRole("button", { name: "Undo" }).click();
+		await reads(versions[i] + "\n\nEnd and more words saved and on! Then more. Last");
+		if (reload) await slow.reload();
+		else backup.release();
+		await reads(versions[i + 1] + "\n\nEnd and more words saved and on! Then more. Last");
+	}
+	// Another device saves the same draft. "Undo" doesn't ask about that version.
+	await synced(slow);
+	const twin = await slow.context().newPage();
+	await twin.goto(endpoint + "&id=" + distant);
+	await twin.click("#save");
+	await message(twin, "Saved as version 13");
+	await twin.close();
+	await slow.click("#share");
+	await slow.locator("dialog[open] h2", { hasText: "Co-editors" }).waitFor();
+	await slow.keyboard.press("Escape");
+	await typed(" words");
+	await menu(slow, "discard");
+	await message(slow, "Autosaved changes discarded");
+	await slow.locator("#messages").getByRole("button", { name: "Undo" }).click();
+	await reads("Twelve\n\nEnd and more words saved and on! Then more. Last words");
+	await synced(slow);
+	assert.equal(await slow.locator("dialog[open]").count(), 0);
+	// A backup that waited for the end of a question doesn't ask it again.
+	await app(14, "Twelve\n\nAnother end");
+	const conflict = await held("version", true);
+	await slow.reload();
+	await conflict.asked;
+	const overtaken = await held("sync");
+	await typed("!");
+	await overtaken.asked;
+	await db.prepare("UPDATE tp_drafts SET revision=revision+1 WHERE post=?").bind(distant).run();
+	conflict.release();
+	await slow.getByLabel("Resolve body").waitFor();
+	const refusal = slow.waitForResponse((r) => r.status() === 409);
+	overtaken.release();
+	await refusal;
+	await slow.waitForTimeout(100);
+	await slow.keyboard.press("Escape");
+	await slow.waitForTimeout(300);
+	assert.equal(await slow.locator("dialog[open]").count(), 0);
+	await slow.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",
 	);

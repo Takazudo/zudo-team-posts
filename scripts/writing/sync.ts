@@ -1,4 +1,5 @@
 import type { Fields } from "./merge.js";
+import type { RecoveryCopy } from "./recovery.js";
 
 export type SyncState =
 	| "synced"
@@ -50,6 +51,11 @@ const same = (a: Fields, b: Fields) =>
 	a.topic === b.topic &&
 	a.body === b.body;
 const empty = (f: Fields) => !f.title && !f.summary && !f.topic && !f.body;
+/** Whether a draft of the server is this backup, whose answer is late or got lost. */
+export const arrived = (
+	op: SyncOp | null | undefined,
+	draft: { revision: number; fields: Fields },
+) => !!op && draft.revision === op.revision + 1 && same(op.fields, draft.fields);
 
 /**
  * Working-draft autosave: a local recovery copy after a short pause, a server
@@ -60,10 +66,11 @@ export class Autosave {
 	id: string;
 	revision: number;
 	acked: Fields;
-	rebase: number | null = null;
 	/** The post was deleted, so nothing of it is sent or kept any more. */
 	ended = false;
-	/** The version that the text is based on. The first write to a post names it. */
+	/** The version that the text is based on. */
+	basis: number;
+	/** The version that the draft on the server is based on. */
 	base: number;
 	#started = 0;
 	#acked = 0;
@@ -72,6 +79,7 @@ export class Autosave {
 	#serverTimer: ReturnType<typeof setTimeout> | undefined;
 	#firstChange = 0;
 	#inflight: Promise<void> | null = null;
+	#waiting = false;
 	#again = false;
 	#composing = false;
 	#stored = true;
@@ -99,7 +107,7 @@ export class Autosave {
 		this.id = start.id;
 		this.revision = start.revision;
 		this.acked = start.fields;
-		this.base = start.base;
+		this.basis = this.base = start.base;
 	}
 	get status() {
 		return this.#current;
@@ -128,7 +136,7 @@ export class Autosave {
 		return (
 			!this.ended &&
 			(!!this.#retry ||
-				this.rebase !== null ||
+				this.basis !== this.base ||
 				!same(this.host.read(), this.acked))
 		);
 	}
@@ -167,7 +175,7 @@ export class Autosave {
 				"error",
 				"This text keeps changing in another tab. Back up now to try again.",
 			);
-		if (this.#inflight) return this.#emit("syncing");
+		if (this.#inflight && !this.#waiting) return this.#emit("syncing");
 		if (!this.pending) return this.#emit("synced");
 		if (!this.#stored)
 			return this.#emit(
@@ -179,6 +187,14 @@ export class Autosave {
 		if (this.#failures)
 			return this.#emit("error", "Backing up failed. Trying again soon.");
 		this.#emit(this.#localTimer ? "saving" : "local");
+	}
+	/** For `stale`, when something has to end first. That can take long, and nothing is sent meanwhile. */
+	async after(end: Promise<void>) {
+		this.#waiting = true;
+		this.#report();
+		await end;
+		this.#waiting = false;
+		this.#report();
 	}
 	setComposing(on: boolean) {
 		this.#composing = on;
@@ -267,13 +283,41 @@ export class Autosave {
 	knows(remote: { revision: number; base: number }) {
 		return remote.revision === this.revision && (!!remote.revision || remote.base === this.base);
 	}
-	/** Adopt a newer server draft (after reconciliation or an operation). */
-	adopt(revision: number, fields: Fields, rebase: number | null = null) {
-		this.revision = revision;
-		this.acked = fields;
-		this.rebase = rebase;
+	/**
+	 * The text has this draft of the server now, and with it the version of the draft. A newer
+	 * version stays, and so does the older one of a text that was put back. After the database was
+	 * restored to an earlier point, the version of the text may be gone.
+	 */
+	adopt(draft: { revision: number; fields: Fields; base: number; head: number }) {
+		if (arrived(this.#retry, draft)) this.base = this.#retry?.base ?? this.base;
+		if (this.basis >= this.base) this.basis = Math.max(this.basis, draft.base);
+		this.basis = Math.min(this.basis, draft.head);
+		this.revision = draft.revision;
+		this.acked = draft.fields;
+		this.base = draft.base;
 		this.#retry = null;
 		this.#report();
+	}
+	/** The text is based on this version now. The next backup says so. */
+	rebased(version: number) {
+		this.basis = version;
+		this.#report();
+	}
+	/** The draft was saved as this version, here or on another device of the member. */
+	saved(version: number) {
+		if (this.basis === this.base) this.basis = version;
+		this.base = version;
+	}
+	/**
+	 * Goes back to what the page knew when it wrote this copy. Without a draft, a copy of 0.21.0
+	 * doesn't say its version, and the server refuses 0.
+	 */
+	restore(copy: Omit<RecoveryCopy, "post" | "tab" | "at">, base: number) {
+		this.revision = copy.revision;
+		this.acked = copy.acked;
+		this.base = copy.drafted ?? (copy.revision && base);
+		this.basis = copy.base ?? this.base;
+		this.#retry = copy.unsent ?? null;
 	}
 	/**
 	 * Send pending edits now. Resolves once the server acknowledged the edits
@@ -303,14 +347,15 @@ export class Autosave {
 			this.#report();
 			return true;
 		}
-		const base = this.rebase ?? (this.id && !this.revision ? this.base : null);
+		// The first write to a post names the version, too.
+		const named = this.basis !== this.base || (this.id && !this.revision);
 		const order = this.#retry ? 0 : ++this.#started;
 		const op: SyncOp = this.#retry ?? {
 			id: this.id,
 			revision: this.revision,
 			fields,
 			key: this.host.key(),
-			...(base === null ? {} : { base }),
+			...(named ? { base: this.basis } : {}),
 		};
 		this.#retry = op;
 		let retry = false;
@@ -325,10 +370,7 @@ export class Autosave {
 				this.revision = result.revision;
 				this.acked = op.fields;
 				if (order) this.#acked = order;
-				if (op.base !== undefined) {
-					this.base = op.base;
-					if (this.rebase === op.base) this.rebase = null;
-				}
+				if (op.base !== undefined) this.base = op.base;
 				retry = this.pending;
 				this.#firstChange = retry ? this.now() : 0;
 				return;
@@ -348,7 +390,15 @@ export class Autosave {
 				this.#halted = "rejected";
 				this.#why = result.why ?? "";
 			} else if (++this.#stale > 3) this.#halted = "stale";
-			else retry = await this.host.stale().catch(() => false);
+			else
+				try {
+					retry = await this.host.stale();
+					this.#failures = 0;
+				} catch {
+					// The newer text didn't come, so this is no better than a lost answer.
+					this.#failures++;
+					this.#stale = 0;
+				}
 		})();
 		this.#report();
 		try {
@@ -377,7 +427,8 @@ export class Autosave {
 	 */
 	async capture(): Promise<{ revision: number; fields: Fields } | null> {
 		const before = this.#started;
-		if (!(await this.flush()) && (this.#acked <= before || this.rebase !== null)) return null;
+		if (!(await this.flush()) && (this.#acked <= before || this.basis !== this.base))
+			return null;
 		// The revision went with the post.
 		if (this.#halted === "denied") return null;
 		return { revision: this.revision, fields: this.acked };

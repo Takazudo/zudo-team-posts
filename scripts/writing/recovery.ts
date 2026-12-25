@@ -5,7 +5,10 @@ export interface RecoveryCopy {
 	tab: string;
 	post: string;
 	revision: number;
+	/** The version of the text. Up to 0.21.0 null stood for the one of the draft. */
 	base: number | null;
+	/** The version of the draft on the server. Up to 0.21.0 there was none. */
+	drafted?: number;
 	acked: Fields;
 	current: Fields;
 	unsent?: SyncOp | null;

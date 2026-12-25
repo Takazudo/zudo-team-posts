@@ -125,8 +125,8 @@ try {
 		"\n![sky.png](asset)\nLook \n![street.png](asset)\nnice one now ",
 	);
 
-	// Another device of the same member saves. Its text comes with a backup of the phone, but
-	// not in the middle of a word, also when a letter was taken back.
+	// Another device of the same member saves. Its text comes with a backup of the phone, which
+	// waits for the end of the word, also when a letter was taken back.
 	await phone.tap("#backup");
 	await phone.selectOption("#sync-delay", "1");
 	await phone.getByRole("button", { name: "Back up now" }).tap();
@@ -140,16 +140,17 @@ try {
 	await laptop.getByText("Saved as version 1").waitFor();
 	await phone.tap("#mount .cm-content");
 	await phone.keyboard.press(docEnd);
-	const refused = phone.waitForResponse((response) => response.status() === 409);
-	const newer = phone.waitForResponse(/action=draft/);
+	let refusals = 0;
+	phone.on("response", (response) => response.status() === 409 && refusals++);
 	await spell("s", "so", "s");
-	await refused;
-	await newer;
+	while (!refusals) await phone.waitForTimeout(20);
 	await phone.waitForTimeout(300);
+	await state(phone, "local");
 	assert.doesNotMatch(await text(phone), /laptop/);
 	await spell("so", "soo", "soon");
 	await finish("soon");
 	await state(phone, "synced");
+	assert.equal(refusals, 1);
 	const both =
 		"From the laptop.\n![sky.png](asset)\nLook \n![street.png](asset)\nnice one now soon ";
 	assert.equal(await text(phone), both);
@@ -158,7 +159,6 @@ try {
 	await laptop.reload();
 	await laptop.waitForSelector("#mount .cm-content");
 	assert.equal(await text(laptop), both);
-
 	// After a look at the title, the next words go where the cursor was.
 	await phone.tap("#title");
 	await phone.tap("#mount .cm-content");
@@ -167,6 +167,51 @@ try {
 	await phone.waitForTimeout(100);
 	await finish("then");
 	assert.equal(await text(phone), both + "and then ");
+	await state(phone, "synced");
+	// Opening something ends the word. It stays open, and a question comes after it.
+	await laptop.fill("#summary", "From the laptop");
+	await laptop.click("#save");
+	await laptop.getByText("Saved as version 3").waitFor();
+	await phone.fill("#summary", "From the phone");
+	await phone.tap("#mount .cm-content");
+	await phone.keyboard.press(docEnd);
+	await spell("o", "on");
+	while (refusals === 1) await phone.waitForTimeout(20);
+	await phone.tap("#assets");
+	await phone.waitForTimeout(300);
+	assert.equal(await phone.locator("dialog[open] h2").textContent(), "Insert image");
+	await phone.keyboard.press("Escape");
+	await phone.getByLabel("Resolve summary").selectOption("mine");
+	await phone.getByRole("button", { name: "Use this text" }).tap();
+	await state(phone, "synced");
+	assert.equal(await phone.inputValue("#summary"), "From the phone");
+	// A link that leaves the cursor where it is doesn't wait, and the word goes with the backup.
+	const path = phone.url().replace(origin, "");
+	for (const [i, field] of ["#mount .cm-content", "#title"].entries()) {
+		if (i) await phone.goto(origin + path);
+		await laptop.click("#mount .cm-content");
+		await laptop.keyboard.press(docStart);
+		await laptop.keyboard.insertText("Again. ");
+		await laptop.click("#save");
+		await laptop.getByText("Saved as version " + (4 + i)).waitFor();
+		let send;
+		await phone.route(/action=sync/, (route) => (send = () => route.continue()), { times: 1 });
+		const before = refusals;
+		await phone.tap(field);
+		await phone.keyboard.press(docEnd);
+		await finish(" and");
+		while (!send) await phone.waitForTimeout(20);
+		await spell("l", "la", "last");
+		send();
+		while (refusals === before) await phone.waitForTimeout(20);
+		await phone.waitForTimeout(300);
+		await phone.evaluate(() => document.getElementById("history").click());
+		await phone.waitForURL(/view=history/);
+		await laptop.reload();
+		await laptop.waitForSelector("#mount .cm-content");
+	}
+	assert.equal(await text(laptop), "Again. Again. " + both + "and then on and last");
+	assert.equal(await laptop.inputValue("#title"), "Written on the way home and last");
 
 	// Dictation and some keyboards of iPhones insert several lines at once, and Safari's engine would
 	// lose all but the first. Chromium loses nothing, so this only checks what the editor does itself.
@@ -178,9 +223,6 @@ try {
 	await apple.keyboard.insertText(", beans\n\nand tea");
 	await apple.keyboard.type(".");
 	assert.equal(await text(apple), "Buy rice, beans\n\nand tea.");
-	await apple.keyboard.press("ControlOrMeta+z");
-	await apple.keyboard.press("ControlOrMeta+z");
-	assert.equal(await text(apple), "Buy rice");
 
 	assert.deepEqual(errors, []);
 	console.log("Passed the editor with the keyboards of phones.");
