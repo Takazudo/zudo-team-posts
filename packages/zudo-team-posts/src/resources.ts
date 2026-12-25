@@ -12,7 +12,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 	});
 	(() => {
 		const feed = document.querySelector("[data-reader] .posts");
-		if (!feed) return;
+		if (!feed) return refocus();
 		const more = document.querySelector("[data-more]");
 		const status = document.querySelector("[data-progress]");
 		const automatic = document.querySelector("[data-auto]");
@@ -166,9 +166,74 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				while (pages < saved.pages && (await append())) {}
 				if (!signal.aborted) scrollTo(0, saved.y);
 			} else watch();
+			if (!signal.aborted) refocus();
 		}
 		resume();
 	})();
+
+	// Small changes keep the place in a long list. A star changes where it is. The others
+	// change more than their own line, so the page loads again and returns to its place.
+	function staying() {
+		return Array.from(document.querySelectorAll("form[data-stay] button"));
+	}
+	function refocus() {
+		const pressed = history.state?.pressed;
+		if (pressed === undefined) return;
+		history.replaceState({ ...history.state, pressed: undefined }, "");
+		staying()[pressed]?.focus({ preventScroll: true });
+	}
+	document.addEventListener(
+		"submit",
+		async (event) => {
+			const form = event.target;
+			if (!form.matches("[data-stay]")) return;
+			event.preventDefault();
+			if (form.hasAttribute("aria-busy")) return;
+			form.setAttribute("aria-busy", "true");
+			const button = form.querySelector("button");
+			const body = new URLSearchParams(new FormData(form));
+			body.set(button.name, button.value);
+			const saved = await fetch(location.href, {
+				method: "POST",
+				headers: { Accept: "application/json" },
+				body,
+				keepalive: true,
+			}).then(
+				(response) => response.status === 204,
+				() => false,
+			);
+			if (signal.aborted) return;
+			form.removeAttribute("aria-busy");
+			if (!saved) {
+				// Sent the normal way, the answer says what is wrong.
+				form.removeAttribute("data-stay");
+				form.requestSubmit(button);
+				return;
+			}
+			if (
+				!button.matches(".reaction") ||
+				form.closest('[data-outlet="starred"]')
+			) {
+				if (button.matches(":focus-visible"))
+					history.replaceState(
+						{ ...history.state, pressed: staying().indexOf(button) },
+						"",
+					);
+				location.reload();
+				return;
+			}
+			const starred = button.value === "star";
+			const count = Number(button.textContent) + (starred ? 1 : -1);
+			button.value = starred ? "unstar" : "star";
+			button.setAttribute("aria-pressed", String(starred));
+			button.setAttribute(
+				"aria-label",
+				(starred ? "Unstar" : "Star") + " · " + count,
+			);
+			button.lastChild.data = " " + count;
+		},
+		{ signal },
+	);
 
 	for (const form of document.querySelectorAll("form[data-upload]")) {
 		const field = form.querySelector("input[type=file]");

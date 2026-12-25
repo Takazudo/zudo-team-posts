@@ -9,6 +9,7 @@ import { worker, migrate, seed, post } from "../scripts/local.mjs";
 import {
 	agentArticles,
 	memberArticles,
+	memberLifecycle,
 	memberMedia,
 	parseArticle,
 } from "../packages/zudo-team-posts/dist/server.js";
@@ -554,6 +555,19 @@ test("assets count referencing posts; hidden and missing views share one not-fou
 	assert.equal(await uses(), 2);
 	assert.match(await assets(), /Work<\/bdi> · Used in 2 posts/);
 	assert.doesNotMatch(await assets(), /\d+ references/);
+	// A draft without a version uses its images too. Only an unused image can be deleted.
+	const removal = /value="delete"/;
+	assert.doesNotMatch(await assets(), removal);
+	const sketch = await media.upload(png, "Sketch", "Loose");
+	assert.match(await assets(), /Loose<\/bdi> · Not used/);
+	assert.match(await assets(), removal);
+	await memberLifecycle(env, request).sync("", {
+		revision: 0,
+		key: crypto.randomUUID(),
+		fields: { title: "Draft", summary: "", topic: "", body: `![Sketch](asset:${sketch})` },
+	});
+	assert.match(await assets(), /Loose<\/bdi> · Used in 1 post\b/);
+	assert.doesNotMatch(await assets(), removal);
 
 	// A private collection and an unknown id render the same not-found page.
 	const hidden = await api.organize({

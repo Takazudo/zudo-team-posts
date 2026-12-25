@@ -5616,6 +5616,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 	top: 12px;
 	right: 12px;
 	z-index: 2;
+	display: grid;
+	place-content: center;
 	width: 36px;
 	height: 36px;
 	padding: 0;

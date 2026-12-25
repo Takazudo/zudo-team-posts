@@ -277,7 +277,7 @@ function InboxPanel({
 }
 
 const json = (value: unknown, status = 200) => Response.json(value, { status });
-const wantsJson = (request: Request) =>
+export const wantsJson = (request: Request) =>
 	request.headers.get("accept")?.includes("application/json") ?? false;
 
 /**

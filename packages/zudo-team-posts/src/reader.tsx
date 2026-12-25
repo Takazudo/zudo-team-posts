@@ -33,7 +33,7 @@ import {
 } from "./shell.js";
 import { DeletePost, deletePost, orphaned, takeOver } from "./leaving.js";
 import { signInSettings } from "./signinsettings.js";
-import { commentRequest, inboxRequest } from "./inbox.js";
+import { commentRequest, inboxRequest, wantsJson } from "./inbox.js";
 import { CommentSection, commentCounts } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
 import { readerTimes } from "./time.js";
@@ -89,7 +89,7 @@ function credit(p: Omit<Article, "body">, profile = "query") {
 }
 function visibility(id: string, shared: number) {
 	return (
-		<form method="post">
+		<form method="post" data-stay="">
 			<input type="hidden" name="id" value={id} />
 			<input
 				type="hidden"
@@ -104,7 +104,7 @@ function visibility(id: string, shared: number) {
 }
 function star(p: Omit<Article, "body">) {
 	return (
-		<form method="post">
+		<form method="post" data-stay="">
 			<input type="hidden" name="id" value={p.id} />
 			<button
 				type="submit"
@@ -361,10 +361,12 @@ export async function articlePage(
 							rejected.problem,
 							toFeed,
 						)
-					: new Response(null, {
-							status: 303,
-							headers: { Location: location },
-						});
+					: wantsJson(request)
+						? new Response(null, { status: 204 })
+						: new Response(null, {
+								status: 303,
+								headers: { Location: location },
+							});
 		}
 		if (view === "typography" || view === "font") return typeAsset(request, view);
 		if (view === "media") return await media.get(id);
@@ -607,7 +609,7 @@ export async function articlePage(
 									</code>
 								</div>
 								{!a.uses && (
-									<form method="post">
+									<form method="post" data-stay="">
 										<input type="hidden" name="id" value={a.id} />
 										<button type="submit" name="action" value="delete">
 											Delete
@@ -638,7 +640,7 @@ export async function articlePage(
 									<bdi>{c.name}</bdi>
 								</strong>
 								{c.image && (
-									<form method="post">
+									<form method="post" data-stay="">
 										<input type="hidden" name="id" value={c.id} />
 										<button type="submit" name="action" value="clear">
 											Remove image

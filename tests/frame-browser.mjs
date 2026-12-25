@@ -32,6 +32,28 @@ async function open(who, path, options = {}) {
 const footer = (page) => page.getByRole("contentinfo");
 const heading = (page) => page.getByRole("heading", { level: 1 }).innerText();
 const rows = (page) => page.locator(".posts > article").count();
+/** Waits until a scroll has ended and is remembered with the page. */
+const settled = (page) =>
+	page.waitForFunction(() => history.state?.y === scrollY);
+/** Publishes short posts, so that a list is longer than one page. */
+async function publish(who, topic, count) {
+	const api = memberArticles(
+		await mf.getBindings(),
+		new Request(origin, {
+			method: "POST",
+			headers: { origin, cookie: fixture.cookies[who] },
+		}),
+	);
+	const ids = [];
+	for (let i = 0; i < count; i++) {
+		const { id } = await api.save(
+			{ title: topic + " " + i, summary: "Synthetic", body: "Text", topic },
+			{ expected: 0, key: crypto.randomUUID(), publish: true },
+		);
+		ids.push(id);
+	}
+	return { api, ids };
+}
 
 /** Focuses each control of a menu and lists the outlines its scroller cuts off. */
 const outlines = (page, menu) =>
@@ -394,21 +416,56 @@ const tests = {
 		await page.locator(".posts > article").waitFor();
 	},
 
-	async "the count covers more than one page and follows the stars"() {
-		const api = memberArticles(
-			await mf.getBindings(),
-			new Request(origin, {
-				method: "POST",
-				headers: { origin, cookie: fixture.cookies.admin },
-			}),
-		);
-		for (let i = 0; i < 12; i++) {
-			const { id } = await api.save(
-				{ title: "Kept " + i, summary: "Synthetic", body: "Text", topic: "Kept" },
-				{ expected: 0, key: crypto.randomUUID(), publish: true },
-			);
-			await api.organize({ action: "star", post: id, add: true });
+	async "a star keeps the place in a long feed"() {
+		const { ids } = await publish("editor", "Far down", 12);
+		const page = await open("member", paths.feed);
+		await page.locator("[data-more]").scrollIntoViewIfNeeded();
+		const button = page
+			.locator("article", { has: page.locator(`a[href*="${ids[0]}"]`) })
+			.locator(".reaction[type=submit]");
+		await button.scrollIntoViewIfNeeded();
+		await settled(page);
+		const place = () =>
+			page.evaluate(() => [
+				scrollY,
+				document.querySelectorAll(".posts > article").length,
+				history.length,
+				performance.timeOrigin,
+			]);
+		const before = await place();
+		assert.ok(before[0] > 1000 && before[1] > 10, "far down");
+		const look = () =>
+			button.evaluate((node) => [
+				node.ariaLabel,
+				node.ariaPressed,
+				node.textContent.trim(),
+			]);
+		const none = ["Star · 0", "false", "0"];
+		const mine = ["Unstar · 1", "true", "1"];
+		assert.deepEqual(await look(), none);
+		for (const [act, label, expected] of [
+			[() => button.click(), "Unstar · 1", mine],
+			[() => page.keyboard.press("Enter"), "Star · 0", none],
+			[() => page.keyboard.press("Space"), "Unstar · 1", mine],
+		]) {
+			await act();
+			await page.locator(`:focus[aria-label="${label}"]`).waitFor();
+			assert.deepEqual(await look(), expected);
+			assert.deepEqual(await place(), before);
 		}
+		await page.goto(origin + paths.starred);
+		await page.locator(`article a[href*="${ids[0]}"]`).first().waitFor();
+
+		// Whatever goes wrong, the answer to the form says it.
+		await page.context().clearCookies();
+		await page.getByRole("button", { name: "Unstar · 1" }).first().click();
+		await page.getByRole("heading", { name: "Sign in first" }).waitFor();
+	},
+
+	async "the count covers more than one page and follows the stars"() {
+		const { api, ids } = await publish("admin", "Kept", 12);
+		for (const post of ids)
+			await api.organize({ action: "star", post, add: true });
 		const page = await open("admin", paths.starred, {
 			viewport: { width: 1280, height: 500 },
 		});
@@ -417,8 +474,21 @@ const tests = {
 		await page.waitForFunction(
 			() => document.querySelectorAll(".posts > article").length === 12,
 		);
-		await page.getByRole("button", { name: "Unstar · 1" }).first().click();
+		// The post leaves the list. The place in it stays, for the keyboard too.
+		const stars = page.getByRole("button", { name: "Unstar · 1" });
+		await stars.nth(10).scrollIntoViewIfNeeded();
+		await settled(page);
+		const y = await page.evaluate(() => scrollY);
+		await stars.nth(9).focus();
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Shift+Tab");
+		await page.keyboard.press("Enter");
 		await page.getByRole("heading", { name: /^Starred\s+11$/ }).waitFor();
+		await page.waitForFunction(
+			() => document.querySelectorAll(".posts > article").length === 11,
+		);
+		await stars.nth(9).and(page.locator(":focus")).waitFor();
+		assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 200);
 		// A withdrawn post leaves the list, so it is not counted either.
 		await (await mf.getD1Database("DB"))
 			.prepare("UPDATE tp_posts SET published=NULL WHERE id=(SELECT post FROM tp_stars WHERE member=? LIMIT 1)")

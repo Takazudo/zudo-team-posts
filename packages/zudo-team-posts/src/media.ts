@@ -31,9 +31,10 @@ export function memberMedia(
 		const member = await owner();
 		const assets = (
 			await db
-				.prepare(`SELECT a.id,a.label,a.folder,a.bytes,
- (SELECT count(DISTINCT v.post) FROM tp_references r JOIN tp_versions v ON v.seq=r.revision WHERE r.asset=a.id) uses
- FROM tp_assets a WHERE owner=? AND purpose='article' ORDER BY folder,label`)
+				.prepare(`WITH mine AS (SELECT id,label,folder,bytes FROM tp_assets WHERE owner=? AND purpose='article'),
+ used AS (SELECT r.asset,v.post FROM mine JOIN tp_references r ON r.asset=mine.id JOIN tp_versions v ON v.seq=r.revision
+ UNION SELECT a.value,d.post FROM tp_drafts d,json_each(d.assets) a)
+ SELECT *,(SELECT count(*) FROM used WHERE asset=mine.id) uses FROM mine ORDER BY folder,label`)
 				.bind(member)
 				.all<{
 					id: string;
