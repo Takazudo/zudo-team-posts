@@ -1,4 +1,5 @@
 import { currentStyleLink, styleLink } from "./assets.js";
+import { clickCode } from "./clicks.js";
 import type { SiteGateBindings } from "./gate.js";
 import { Icon } from "./icons.js";
 import { themes } from "./themelist.js";
@@ -27,6 +28,7 @@ function parse(value: string | null) {
 // Fixed text: the response policy is derived from exactly these UTF-8 bytes.
 export const headScript: string = String.raw`(() => {
 	${zoneCode}
+	${clickCode}
 	// Safari before 26.2, Firefox before 144 and Chrome before 135 don't know commandfor.
 	if (!("commandForElement" in HTMLButtonElement.prototype))
 		document.addEventListener("click", (event) => {
