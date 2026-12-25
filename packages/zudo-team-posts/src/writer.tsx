@@ -201,7 +201,7 @@ export async function writingRequest(
 						? 404
 						: error.code === "invalid"
 							? 400
-							: ["setup", "unsaved", "checking"].includes(error.code)
+							: ["setup", "unsaved", "checking", "unread"].includes(error.code)
 								? 503
 								: 409,
 			},

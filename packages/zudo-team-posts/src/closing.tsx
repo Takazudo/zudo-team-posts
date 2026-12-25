@@ -139,7 +139,7 @@ export const erasedTables = [
 	"tp_sharing",
 	"tp_editor_changes",
 	"tp_git_tokens",
-	"tp_git_intents",
+	"tp_text_return",
 	"tp_git_repos",
 	"tp_commits",
 	"tp_repositories",

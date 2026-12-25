@@ -1,6 +1,7 @@
 import type { Bindings } from "./auth.js";
 import { startAgain } from "./githistory.js";
 import { recoverVersions } from "./saving.js";
+import { bringTextsBack } from "./texts.js";
 import { report } from "./report.js";
 
 /** How many versions are in Git. */
@@ -35,11 +36,18 @@ export async function copyAgain(env: Bindings) {
 	const broken = `SELECT post FROM tp_repositories WHERE coalesce(leased,0)<=?1 AND (problem='mismatch'
  OR (problem IS NOT NULL AND attempts>=3 AND (target IS NOT NULL OR checked<copied)))`;
 	const now = Date.now();
+	// A new repository is made from the texts in the database, so all of them have to be there first.
+	const { results } = await db
+		.prepare(`SELECT DISTINCT post FROM tp_versions WHERE in_git=1 AND post IN (${broken}) LIMIT 5`)
+		.bind(now)
+		.all<{ post: string }>();
+	for (const { post } of results) await bringTextsBack(env, post);
+	const ready = `${broken} AND post NOT IN (SELECT post FROM tp_versions WHERE in_git=1)`;
 	await db.batch([
-		db.prepare(`DELETE FROM tp_commits WHERE post IN (${broken})`).bind(now),
+		db.prepare(`DELETE FROM tp_commits WHERE post IN (${ready})`).bind(now),
 		db
 			.prepare(
-				`UPDATE tp_repositories SET ${startAgain},lease=NULL,leased=NULL WHERE post IN (${broken})`,
+				`UPDATE tp_repositories SET ${startAgain},lease=NULL,leased=NULL WHERE post IN (${ready})`,
 			)
 			.bind(now),
 		db.prepare("UPDATE tp_repositories SET retry=NULL WHERE retry IS NOT NULL"),
@@ -55,6 +63,7 @@ async function bringBack(env: Bindings) {
 	for (const { post } of results)
 		try {
 			if ((await recoverVersions(env, post)) !== null) continue;
+			if (!(await bringTextsBack(env, post))) continue;
 			await db.batch([
 				db.prepare("DELETE FROM tp_commits WHERE post=?").bind(post),
 				db

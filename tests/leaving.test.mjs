@@ -47,7 +47,6 @@ const tables = {
 	tp_editor_changes: "id",
 	tp_editors: "gone",
 	tp_erasing: "none",
-	tp_git_intents: "none",
 	tp_git_repos: "id",
 	tp_git_settings: "none",
 	tp_git_tokens: "gone",
@@ -71,6 +70,7 @@ const tables = {
 	tp_sign_in: "none",
 	tp_sign_in_attempts: "none",
 	tp_stars: "gone",
+	tp_text_return: "none",
 	tp_trash: "none",
 	tp_versions: "id",
 	user: "id",
@@ -222,13 +222,6 @@ async function setup(t) {
 		await run(
 			`INSERT INTO tp_commits VALUES(?,1,'${"a".repeat(40)}','${"0".repeat(64)}','Add','[]',1)`,
 			id,
-		);
-		await run(
-			`INSERT INTO tp_git_intents(operation_id,post,version,repository_key,generation,sequence,ownership_scope,aggregate_id,
- source_revision,snapshot_ref,snapshot_digest,manifest,author,committer,message,trailers) VALUES(?1,?1,1,?2,1,1,'','','','',?3,'','','','','')`,
-			id,
-			repository,
-			"0".repeat(64),
 		);
 		await run("INSERT INTO tp_git_tokens VALUES(?,?,1)", me, repository);
 	}
@@ -533,7 +526,6 @@ test("an account is only deleted by its owner, on purpose", async (t) => {
 	await refused(foreign, 403);
 	// Versions stay as immutable as before.
 	await assert.rejects(s.run("DELETE FROM tp_versions"), /immutable/);
-	await assert.rejects(s.run("DELETE FROM tp_git_intents"), /immutable/);
 	for (const taken of [
 		"former MEMBER",
 		"Former\u00a0 mem\u200bber",

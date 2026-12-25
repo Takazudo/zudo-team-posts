@@ -535,7 +535,7 @@ test("migration 0017 on a site with optional copies, and back", async (t) => {
 	await complete(s, "never");
 	assert.equal(await repositoryPresence(s.env.ARTIFACTS, copied), "absent");
 
-	for (const step of ["0018", "0017"]) {
+	for (const step of ["0019", "0018", "0017"]) {
 		const down = readFileSync(`packages/zudo-team-posts/migrations/${step}.down.sql`, "utf8");
 		await s.db.batch([
 			...down.split("\n-- next\n").map((sql) => s.db.prepare(sql)),

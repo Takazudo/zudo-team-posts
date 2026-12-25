@@ -132,6 +132,8 @@ export const errors = {
 		"The team was not deleted. Type the name of this site exactly as shown in Team settings.",
 	leaveAdmin:
 		"Your account was not deleted, because you are the only administrator. Hand the team to someone else first.",
+	leaveTexts:
+		"Your account was not deleted, because older versions of your posts can’t be read from Git right now. Try again in a few minutes.",
 	language: "Choose English or Japanese for the email.",
 	invite: "Enter a valid email address of up to 254 characters.",
 	suppressed:

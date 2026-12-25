@@ -81,7 +81,9 @@ export class ArticleError extends Error {
 			/** Nobody knows yet whether the Save happened. The same request finds out. */
 			| "checking"
 			/** Git holds versions that the database doesn't know. */
-			| "stopped",
+			| "stopped"
+			/** The text of an old version is in Git only, and Git didn't answer. */
+			| "unread",
 		message: string = code,
 	) {
 		super(message);

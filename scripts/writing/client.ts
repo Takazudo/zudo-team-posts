@@ -389,7 +389,7 @@ function writer(root: HTMLElement, viewer: string) {
 			if (error.code === "stale" && error.message === "stale")
 				return "Somebody else changed this post meanwhile. Check it and try again.";
 			if (
-				["invalid", "stale", "setup", "unsaved", "checking", "stopped"].includes(error.code) &&
+				["invalid", "stale", "setup", "unsaved", "checking", "stopped", "unread"].includes(error.code) &&
 				error.message !== "Request failed"
 			)
 				return sentence(error.message.replace(/^Not saved\. /, ""));

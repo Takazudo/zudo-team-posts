@@ -494,10 +494,14 @@ test("migration 0018 gives a shared draft to its last editor, and back", async (
 	assert.deepEqual(await s.all(drafts), expected);
 	await migrate(s.db);
 	assert.deepEqual(await s.all(drafts), expected, "a second run changes nothing");
-	const down = readFileSync("packages/zudo-team-posts/migrations/0018.down.sql", "utf8");
+	const steps = (step) =>
+		readFileSync(`packages/zudo-team-posts/migrations/${step}.down.sql`, "utf8")
+			.split("\n-- next\n")
+			.map((sql) => s.db.prepare(sql));
+	const down = () => [...steps("0019"), ...steps("0018")];
 	await s.db.batch([
-		...down.split("\n-- next\n").map((sql) => s.db.prepare(sql)),
-		s.db.prepare("DELETE FROM tp_migrations WHERE id='0018'"),
+		...down(),
+		s.db.prepare("DELETE FROM tp_migrations WHERE id>='0018'"),
 	]);
 	assert.deepEqual(
 		await s.all(drafts.replace("member", "actor member")),
@@ -511,7 +515,7 @@ test("migration 0018 gives a shared draft to its last editor, and back", async (
 		s.owner,
 	);
 	await s.run("DELETE FROM tp_editors WHERE post='shared' AND member=?", s.coeditor);
-	await s.db.batch(down.split("\n-- next\n").map((sql) => s.db.prepare(sql)));
+	await s.db.batch(down());
 	assert.deepEqual(await s.all("SELECT actor,body FROM tp_drafts WHERE post='shared'"), [
 		{ actor: s.owner, body: "Kit too" },
 	]);
