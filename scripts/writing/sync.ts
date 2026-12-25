@@ -56,6 +56,8 @@ export class Autosave {
 	revision: number;
 	acked: Fields;
 	rebase: number | null = null;
+	/** The post was deleted, so nothing of it is sent or kept any more. */
+	ended = false;
 	/** The version that the text is based on. The first write to a post names it. */
 	base: number;
 	#started = 0;
@@ -115,9 +117,10 @@ export class Autosave {
 	/** True while edits exist that the server has not acknowledged. */
 	get pending() {
 		return (
-			!!this.#retry ||
-			this.rebase !== null ||
-			!same(this.host.read(), this.acked)
+			!this.ended &&
+			(!!this.#retry ||
+				this.rebase !== null ||
+				!same(this.host.read(), this.acked))
 		);
 	}
 	#emit(state: SyncState, detail = "") {
@@ -395,5 +398,11 @@ export class Autosave {
 	dispose() {
 		clearTimeout(this.#localTimer);
 		clearTimeout(this.#serverTimer);
+	}
+	/** Call after the post was deleted. */
+	end() {
+		this.ended = true;
+		this.dispose();
+		this.host.clear();
 	}
 }

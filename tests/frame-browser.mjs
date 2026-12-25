@@ -742,6 +742,51 @@ const tests = {
 		assert.match(await heading(page), /^Starred\s+10$/);
 		assert.equal(await rows(page), 10);
 	},
+
+	async "deleting a post asks first and keeps the place in My posts"() {
+		await publish("editor", "Old note", 7);
+		const page = await open("editor", "/?view=drafts", {
+			viewport: { width: 1280, height: 500 },
+		});
+		const titles = () => page.locator(".managed-title h2").allInnerTexts();
+		const before = await titles();
+		assert.deepEqual(before.slice(0, 3), ["Old note 6", "Old note 5", "Old note 4"]);
+		const remove = (title) => page.getByRole("button", { name: "Delete " + title });
+		// Somebody else's post, which this member may edit, has no such button.
+		assert.equal(await remove("A fold through the harbour").count(), 0);
+		await remove("Old note 2").scrollIntoViewIfNeeded();
+		const y = await page.evaluate(() => scrollY);
+		assert.ok(y > 100);
+		const dialog = page.getByRole("dialog", { name: "Delete this post?" });
+		const keep = page.getByRole("button", { name: "Keep the post" });
+		const focused = (button) => button.and(page.locator(":focus")).waitFor();
+		await remove("Old note 2").focus();
+		await page.keyboard.press("Enter");
+		await dialog.getByText("Old note 2").waitFor();
+		await focused(keep);
+		await page.keyboard.press("Enter");
+		await dialog.waitFor({ state: "hidden" });
+		await focused(remove("Old note 2"));
+
+		await page.keyboard.press("Enter");
+		await focused(keep);
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Enter");
+		await remove("Old note 2").waitFor({ state: "detached" });
+		await focused(remove("Old note 1"));
+		// The page may fill up with the next older post.
+		assert.deepEqual(
+			(await titles()).slice(0, before.length - 1),
+			before.filter((title) => title !== "Old note 2"),
+		);
+		assert.ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 5);
+
+		const plain = await open("editor", "/?view=drafts", { javaScriptEnabled: false });
+		await plain.getByRole("button", { name: "Delete Old note 4" }).click();
+		await plain.getByRole("button", { name: "Delete the post" }).click();
+		await plain.getByRole("button", { name: "Delete Old note 4" }).waitFor({ state: "detached" });
+		assert.equal(new URL(plain.url()).search, "?view=drafts");
+	},
 };
 
 try {
