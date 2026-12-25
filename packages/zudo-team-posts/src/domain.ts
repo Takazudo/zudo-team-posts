@@ -86,10 +86,12 @@ export interface Article {
 type Principal = {
 	member: string;
 	client: string;
+	/** What an app may do. */
+	scopes?: Grant["scopes"];
 	/** The same request already checked the membership. */
 	verified?: boolean;
 };
-type Permission = "read" | "draft" | "publish" | "personal";
+type Permission = "read" | "draft" | "publish" | "latest" | "personal";
 function deny(): never {
 	throw new ArticleError("unavailable");
 }
@@ -107,6 +109,15 @@ const editor =
 const readable =
 	"EXISTS(SELECT 1 FROM tp_posts WHERE id=? AND published IS NOT NULL)";
 const newId = () => crypto.randomUUID();
+/** Lists of drafts start with the newest version, and a page ends at its number. */
+function draftCursor(cursor: string) {
+	check(
+		!cursor ||
+			(/^[1-9]\d*$/.test(cursor) && Number.isSafeInteger(Number(cursor))),
+		"Invalid cursor",
+	);
+	return cursor ? Number(cursor) : Number.MAX_SAFE_INTEGER;
+}
 function nameOf(value: unknown) {
 	check(
 		typeof value === "string" &&
@@ -189,19 +200,21 @@ export function agentArticles(env: Bindings, resolve: ResolveGrant, saving?: Sav
 		env,
 		async (permission) => {
 			const grant = await resolve();
-			if (
-				!grant?.client ||
-				!(grant.expiresAt > Date.now()) ||
-				permission === "personal" ||
-				!grant.scopes.includes(permission)
-			)
-				deny();
+			if (!grant?.client || !(grant.expiresAt > Date.now())) deny();
+			// `latest` looks at the permission for each article itself.
+			const any = permission === "latest" ? ["read", "draft"] : [permission];
+			if (!grant.scopes.some((scope) => any.includes(scope))) deny();
 			return grant;
 		},
 		deny,
 		saving,
 	);
-	return { feed: api.feed, read: api.read, save: api.save };
+	return {
+		feed: api.feed,
+		read: api.latest,
+		ownDrafts: api.ownDrafts,
+		save: api.save,
+	};
 }
 function service(
 	env: Bindings,
@@ -249,13 +262,24 @@ function service(
 		const { member, client } = principal;
 		const value = validate(change, !!client && !id);
 		const { title, summary, topic, body, agent, assets } = value;
-		if (client && assets !== "[]")
-			throw new ArticleError(
-				"unavailable",
-				"AI clients cannot attach images or files. Remove the asset: links, or link to an https:// page",
-			);
 		const fingerprint = await digest([id ?? null, expected, publish, value]);
 		if (id) await editable(id, principal);
+		if (client && assets !== "[]") {
+			const base =
+				id &&
+				(await sql(
+					"SELECT assets FROM tp_versions WHERE post=? AND version=?",
+					id,
+					expected,
+				).first<{ assets: string }>());
+			if (id && !base) throw new ArticleError("stale");
+			const there: string[] = base ? JSON.parse(base.assets) : [];
+			if (!(JSON.parse(assets) as string[]).every((a) => there.includes(a)))
+				throw new ArticleError(
+					"unavailable",
+					"AI clients cannot attach images or files. Keep only the asset: links that the article already has, or link to an https:// page",
+				);
+		}
 		async function replay() {
 			const row = await sql(
 				"SELECT post,version,digest FROM tp_requests WHERE owner=? AND client=? AND request_key=?",
@@ -327,34 +351,81 @@ function service(
 			if (client) deny();
 			await editable(id, principal);
 		}
+		return revision === undefined
+			? article(id, principal, "p.published")
+			: article(id, principal, "? AND " + editor, revision, member, member);
+	}
+	/** For apps: an article that they created as it was last saved, any other as published. */
+	async function latest(id: string) {
+		const principal = await actor("latest");
+		const { member, client, scopes = [] } = principal;
+		return article(
+			id,
+			principal,
+			"CASE WHEN ? AND p.owner=? AND p.client=? THEN p.head WHEN ? THEN p.published END",
+			Number(scopes.includes("draft")),
+			member,
+			client,
+			Number(scopes.includes("read")),
+		);
+	}
+	async function article(
+		id: string,
+		{ member, client }: Principal,
+		version: string,
+		...params: unknown[]
+	) {
+		const viewer = client ? "" : member;
 		const row = await sql(
 			projection +
-				",v.body,v.in_git" +
+				",p.published,v.body,v.in_git" +
 				tables +
 				"WHERE p.id=? AND v.version=" +
-				(revision === undefined ? "p.published" : "? AND " + editor) +
+				version +
 				" AND EXISTS(" +
 				active +
 				")",
-			client ? "" : member,
-			client ? "" : member,
+			viewer,
+			viewer,
 			id,
-			...(revision === undefined ? [] : [revision, member, member]),
+			...params,
 			member,
-		).first<Article & { in_git: number }>();
+		).first<Article & { published: number | null; in_git: number }>();
 		if (!row) deny();
 		await fillTexts(env, id, [row]);
-		const { in_git: _, ...article } = row;
-		return article;
+		const { in_git: _, ...found } = row;
+		return found;
+	}
+	/** The articles that this app created and that have saved text nobody published yet. */
+	async function ownDrafts(cursor = "") {
+		const { member, client } = await actor("draft");
+		const before = draftCursor(cursor);
+		const rows = (
+			await sql(
+				projection +
+					",p.published,v.seq" +
+					tables +
+					`WHERE v.version=p.head AND p.head IS NOT p.published AND p.owner=? AND p.client=?
+ AND EXISTS(${active}) AND v.seq<? ORDER BY v.seq DESC LIMIT 11`,
+				"",
+				"",
+				member,
+				client,
+				member,
+				before,
+			).all<
+				Omit<Article, "body"> & { published: number | null; seq: number }
+			>()
+		).results;
+		return {
+			items: rows.slice(0, 10),
+			next: rows.length > 10 ? String(rows[9].seq) : null,
+		};
 	}
 	// Member-only discovery. Apply both the document ACL and account check in the read.
 	async function drafts(cursor = "") {
 		const { member } = await actor("personal");
-		check(
-			!cursor ||
-				(/^[1-9]\d*$/.test(cursor) && Number.isSafeInteger(Number(cursor))),
-			"Invalid cursor",
-		);
+		const before = draftCursor(cursor);
 		const rows = (
 			await sql(
 				`SELECT p.id,p.owner,p.head version,p.published,v.title,v.recorded,v.seq
@@ -363,7 +434,7 @@ function service(
 				member,
 				member,
 				member,
-				cursor ? Number(cursor) : Number.MAX_SAFE_INTEGER,
+				before,
 			).all<{
 				id: string;
 				owner: string;
@@ -728,7 +799,9 @@ function service(
 	return {
 		save,
 		read,
+		latest,
 		drafts,
+		ownDrafts,
 		editors,
 		history,
 		share,

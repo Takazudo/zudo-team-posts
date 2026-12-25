@@ -3,7 +3,7 @@ export type Client = { id: string; redirect: string; scopes: Grant["scopes"] };
 export const permissions = ["read", "draft", "publish"] as const;
 export const descriptions = {
 	read: "Read published team articles",
-	draft: "Create and edit drafts for this app",
+	draft: "Create drafts, and read and edit the ones it created",
 	publish:
 		"Publish articles to the team, including first-publication notifications",
 };
