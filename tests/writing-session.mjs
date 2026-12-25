@@ -252,6 +252,9 @@ try {
 	await mina.page.click("#backup");
 
 	// Access that was taken away stays lost, however often the page asks.
+	const own = await open(f.cookies.coeditor, editor);
+	await own.page.fill("#title", "Mina’s own draft");
+	await state(own.page, "synced");
 	await mina.page.fill("#summary", "Mina’s words");
 	await post(f.mf, { action: "revoked", id: f.ids.coeditor }, await signIn("admin@example.test"));
 	await lost.waitFor();
@@ -273,6 +276,13 @@ try {
 	assert.equal(await mina.page.inputValue("#summary"), "Mina’s words");
 	assert.equal(await mina.page.getByRole("link", { name: "Sign in" }).count(), 0);
 	await mina.context.close();
+	// No draft can be deleted either, and the page doesn't act as if it were gone.
+	await own.page.click("#more");
+	await own.page.click('[data-command="discard"]');
+	await own.page.getByRole("button", { name: "Delete draft" }).click();
+	await notice(own.page).filter({ hasText: "Access lost." }).waitFor();
+	assert.equal(await own.page.inputValue("#title"), "Mina’s own draft");
+	await own.context.close();
 
 	// A refusal about a person or an image says so, and nothing of the text is at risk.
 	const lone = await open(await signIn("admin@example.test"), editor);

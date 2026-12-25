@@ -979,7 +979,7 @@ function writer(root: HTMLElement, viewer: string) {
 			if (state.id) await request(action, {});
 		} catch (error) {
 			// Only its owner can open a draft that was never saved, so it is gone already.
-			if (action === "delete" || !lost(error)) {
+			if (action === "delete" || !(error instanceof Failure) || error.code !== "unavailable") {
 				autosave.changed();
 				if (error instanceof Failure && error.code === "stale") await refresh(true).catch(() => {});
 				throw error;
