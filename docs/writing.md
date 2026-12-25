@@ -63,8 +63,9 @@ Overlapping edits open a dialog, and Save goes on after "Use this text". A revok
 member keeps their edits in the editor and on the device; backing up stops with
 Access lost.
 
-A session lasts eight hours. When it ends while somebody writes, the editor says
-so, keeps the edits on the device and links to the sign-in page in a new tab.
+A session ends 30 days after the last visit, or when somebody signs out. When it
+ends while they write, the editor says so, keeps the edits on the device and
+links to the sign-in page in a new tab.
 Once the same member has signed in, coming back to the editor, typing or
 "Back up now" goes on without a reload. If somebody else has signed in, the
 editor sends nothing, so that a text is never saved under another member's name.

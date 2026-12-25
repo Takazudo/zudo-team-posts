@@ -2,6 +2,8 @@ import { codeLife, lifetime } from "./mail.js";
 import type { SignInMethods } from "./signin.js";
 
 export const passwordLimits = { min: 12, max: 128 };
+/** How long somebody stays signed in after their last visit. */
+export const sessionDays = 30;
 
 function GoogleMark() {
 	return (
@@ -313,14 +315,17 @@ export function ResetPassword({
 export function SignInRows({
 	google,
 	password,
+	sessions = 1,
 	setup,
 }: {
 	google?: "available" | "connected";
 	/** Whether the member has one; undefined while passwords are off. */
 	password?: boolean;
+	/** In how many browsers the member is signed in, this one included. */
+	sessions?: number;
 	setup: boolean;
 }) {
-	if (!google && password === undefined) return null;
+	const others = sessions - 1;
 	return (
 		<section class="box" id="sign-in" tabindex={-1} aria-label="Sign-in">
 			{setup && (
@@ -371,6 +376,26 @@ export function SignInRows({
 					</button>
 				</form>
 			)}
+			<form class="setting-row" method="post" action="/account">
+				<div>
+					<strong>Devices</strong>
+					<em>
+						{others > 0
+							? `You are signed in here and in ${others} other ${others === 1 ? "browser" : "browsers"}. Each stays signed in until ${sessionDays} days after its last visit.`
+							: `You are signed in only here, until ${sessionDays} days after your last visit.`}
+					</em>
+				</div>
+				{others > 0 && (
+					<button
+						type="submit"
+						class="outlined"
+						name="action"
+						value="logout-elsewhere"
+					>
+						Sign out everywhere else
+					</button>
+				)}
+			</form>
 		</section>
 	);
 }

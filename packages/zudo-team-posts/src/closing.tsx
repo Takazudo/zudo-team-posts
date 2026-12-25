@@ -5,7 +5,13 @@ import {
 	opener,
 } from "./administration.js";
 import { typographyLink } from "./assets.js";
-import { type Bindings, type Identity, identity, sameOrigin } from "./auth.js";
+import {
+	type Bindings,
+	type Identity,
+	identity,
+	sameOrigin,
+	withRenewal,
+} from "./auth.js";
 import { formFields } from "./body.js";
 import { readable } from "./failure.js";
 import { type SiteGateBindings, siteGate } from "./gate.js";
@@ -353,7 +359,7 @@ export function enter(
 	return siteGate(
 		request,
 		env,
-		() => whileOpen(request, env, next),
+		async () => withRenewal(request, await whileOpen(request, env, next)),
 		mcp && (() => whileOpen(request, env, mcp)),
 	);
 }
@@ -362,7 +368,11 @@ export const enterHosted: typeof siteGate = (request, env, next, mcp) =>
 	siteGate(
 		request,
 		env,
-		() => whileOpen(request, env as Bindings, next, true),
+		async () =>
+			withRenewal(
+				request,
+				await whileOpen(request, env as Bindings, next, true),
+			),
 		mcp && (() => whileOpen(request, env as Bindings, mcp, true)),
 	);
 

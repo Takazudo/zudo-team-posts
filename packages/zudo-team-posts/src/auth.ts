@@ -14,8 +14,9 @@ import {
 } from "./mail.js";
 import { migrations } from "./migrations.js";
 import { report } from "./report.js";
+import { sessionDays } from "./signinview.js";
 import { betterAuth } from "better-auth";
-import { createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 
 export interface Statement {
@@ -129,8 +130,9 @@ export function authOptions(env: Bindings) {
 		telemetry: { enabled: false },
 		logger: { disabled: true },
 		session: {
-			expiresIn: 28800,
-			disableSessionRefresh: true,
+			expiresIn: sessionDays * 86400,
+			// At most once a day, a visit starts the 30 days anew.
+			updateAge: 86400,
 			cookieCache: { enabled: false },
 		},
 		databaseHooks: {
@@ -181,15 +183,45 @@ export function auth(env: Bindings, verifiedEmail?: string) {
 		],
 	});
 }
+const renewals = new WeakMap<Request, string[]>();
 export async function identity(request: Request, env: Bindings) {
 	if (!request.headers.has("cookie")) return null;
-	const result = await auth(env).api.getSession({ headers: request.headers });
-	if (!result?.user.emailVerified) return null;
+	const found = await auth(env)
+		.api.getSession({ headers: request.headers, returnHeaders: true })
+		.catch((error) => {
+			// Somebody signed out elsewhere while the session was being renewed.
+			if (error instanceof APIError && error.statusCode === 401) return null;
+			throw error;
+		});
+	if (!found?.response?.user.emailVerified) return null;
+	const cookies = found.headers.getSetCookie();
+	if (cookies.length) renewals.set(request, cookies);
 	return env.DB.prepare(`SELECT m.id,m.role,u.name,m.introduction,m.avatar,m.theme
  FROM tp_members m JOIN user u ON u.id=m.id
  WHERE m.id=? AND m.role IN ('admin','member')`)
-		.bind(result.user.id)
+		.bind(found.response.user.id)
 		.first<Identity>();
+}
+/** Tells the browser about a session that `identity` renewed for this request. */
+export function withRenewal(request: Request, response: Response) {
+	const name = (cookie: string) => cookie.split("=")[0];
+	// Signing in or out sets the same cookie, and that one counts.
+	const set = response.headers.getSetCookie().map(name);
+	const cookies = (renewals.get(request) ?? []).filter(
+		(cookie) => !set.includes(name(cookie)),
+	);
+	if (!cookies.length) return response;
+	const result = new Response(response.body, response);
+	for (const cookie of cookies) result.headers.append("Set-Cookie", cookie);
+	return result;
+}
+/** Ends all sessions of the signed-in person except the one of this request. */
+export async function signOutElsewhere(request: Request, env: Bindings) {
+	const found = await auth(env).api.getSession({ headers: request.headers });
+	if (found)
+		await env.DB.prepare("DELETE FROM session WHERE userId=? AND id!=?")
+			.bind(found.user.id, found.session.id)
+			.run();
 }
 /**
  * The member behind a page that already asked who is signed in. Only a GET may
