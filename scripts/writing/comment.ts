@@ -76,7 +76,12 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		return { text: "" };
 	}
 	const recovery = read();
-	let pending = recovery.pending;
+	/** The comment arrived, but its page was closed before the answer. */
+	const arrived =
+		!!recovery.pending &&
+		!!thread.querySelector(`[data-key="${CSS.escape(recovery.pending.key)}"]`);
+	if (arrived && recovery.text === recovery.pending?.body) recovery.text = "";
+	let pending = arrived ? undefined : recovery.pending;
 	let sending = false,
 		composing = false,
 		previewing = false,
@@ -105,9 +110,9 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		}
 		// Storage may be full or disabled. The text is only here, so leaving asks first.
 		const kept = storing || !text;
-		const safe = kept && !sending;
-		form.toggleAttribute("data-unsynced", !safe);
-		if (safe) removeEventListener("beforeunload", ask);
+		form.toggleAttribute("data-unsynced", !kept);
+		// Another page of the team opens in this one, and the comment is sent meanwhile.
+		if (kept && !sending) removeEventListener("beforeunload", ask);
 		else addEventListener("beforeunload", ask);
 	}
 	function schedule() {
@@ -363,6 +368,11 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			}
 			const acknowledged = pending.body;
 			pending = undefined;
+			if (!form.isConnected) {
+				// Another page opened in this one. Only the stored text is left to clear.
+				if (read().text === acknowledged) localStorage.removeItem(slot);
+				return;
+			}
 			if (!document.getElementById("comment-" + result.id)) {
 				const holder = document.createElement("div");
 				holder.innerHTML = result.html;
@@ -389,10 +399,11 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			);
 		} finally {
 			sending = false;
-			store();
+			if (form.isConnected) store();
 			root.removeAttribute("aria-busy");
 			refresh();
 		}
 	}
 	refresh();
+	if (arrived) store();
 }

@@ -83,7 +83,12 @@ export function CommentItem({
 }) {
 	const own = c.author === me.id;
 	return (
-		<div class="message" id={"comment-" + c.id} tabindex={-1}>
+		<div
+			class="message"
+			id={"comment-" + c.id}
+			data-key={c.key ?? undefined}
+			tabindex={-1}
+		>
 			<Portrait
 				fallback="user-round"
 				person={{

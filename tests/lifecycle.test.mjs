@@ -428,6 +428,9 @@ test("comments and notifications stay member-only", async (t) => {
 	const thread = await mina.comments(id);
 	assert.equal(thread.length, 1);
 	assert.equal(thread[0].isOwner, 0);
+	// Only the author gets the key back.
+	assert.equal(thread[0].key, null);
+	assert.equal((await ren.comments(id))[0].key, retry);
 	// One notification for the owner, none for the commenter.
 	assert.equal((await kit.notices()).unread, 1);
 	assert.equal((await ren.notices()).unread, 0);

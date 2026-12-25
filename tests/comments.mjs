@@ -608,8 +608,10 @@ try {
 	await unkept.keyboard.press("Escape");
 	await asks(unkept.locator(".article-tools").getByRole("link", { name: "Back" }));
 
-	// So does one that is posting a comment. A page that is closed anyway doesn't stop it.
+	// So does one that is posting a comment. Another post opens in the same page meanwhile.
 	const posting = await (await context(ren)).newPage();
+	const empty = (page) =>
+		page.waitForFunction(() => !Object.keys(localStorage).some((k) => k.includes(":comment:")));
 	await posting.goto(article);
 	let release;
 	const held = new Promise((resolve) => (release = resolve));
@@ -620,11 +622,20 @@ try {
 	await editor(posting).click();
 	await posting.keyboard.insertText("Held");
 	await posting.getByRole("button", { name: "Post comment" }).click();
-	await asks(posting.locator(".article-tools").getByRole("link", { name: "Back" }), "Held");
+	await asks(posting.getByRole("banner").getByRole("link", { name: "New post" }), "Held");
+	await posting.locator(".article-tools").getByRole("link", { name: "Back" }).click();
+	await posting.getByRole("main").getByRole("link", { name: "Deleting comments" }).first().click();
+	await posting.waitForURL(talkUrl);
+	const total = await posting.locator("[data-comment-count]").allInnerTexts();
 	release();
-	await posting.locator("[data-comment-status]", { hasText: "Comment posted." }).waitFor();
-	await posting.locator("form[data-unsynced]").waitFor({ state: "detached" });
+	await empty(posting);
+	assert.deepEqual(await posting.locator("[data-comment-count]").allInnerTexts(), total);
+	assert.ok((await comments()).includes("Held"));
+
+	// A page that is closed doesn't stop it either, and the text isn't offered again.
 	await posting.unroute(posts);
+	await posting.goto(article);
+	assert.equal(await text(posting), "");
 	posting.on("request", (r) => r.method() === "POST" && posting.close());
 	await editor(posting).click();
 	await posting.keyboard.insertText("Closed");
@@ -632,6 +643,11 @@ try {
 	for (let i = 0; i < 50 && !(await comments()).includes("Closed"); i++)
 		await deleting.waitForTimeout(100);
 	assert.ok((await comments()).includes("Closed"));
+	const opened = await posting.context().newPage();
+	await opened.goto(article);
+	await editor(opened).waitFor();
+	assert.equal(await text(opened), "");
+	await empty(opened);
 
 	// An administrator without JavaScript.
 	const bare = await open(await context(kit, { javaScriptEnabled: false }), talkUrl);
