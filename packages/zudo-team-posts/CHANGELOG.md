@@ -14,14 +14,22 @@
 
 - Administrators can take care of posts that a deleted account left behind. Such a post, once published, has "Edit" and "Delete" for them. "Edit" makes the administrator a co-editor, who can also move the post to draft.
 - When your session ends while you write, the editor keeps the text and goes on after you sign in again. The preview no longer slows typing down.
-- Times are shown in your own time zone. History says who can read each version.
+- Times are shown in your own time zone. Pages keep it in a new cookie, `tp-zone`, which holds nothing else. Mention it if your site lists its cookies.
+- History says who can read each version. Every page has its own title, and links to posts that anyone can read show a preview.
 - The feed names the chosen topic. "Save to collection" shows where a post already is, and a collection made inside a post holds that post.
 - Every place has one name: "Your account", "Connected apps", "Images and AI companions" and "Search posts". Signing in leads back to the page you were reading.
 - Asking for a sign-in code takes about two seconds for every address, and an address gets at most three unused codes in an hour.
 
 Migration 0018 is required. Apply it, then deploy the app right away: the earlier app can't back up typing after it. A draft that several people shared goes to the member who edited it last. Versions that aren't copied to Git yet don't stop the upgrade.
 
-REST and MCP writes can answer 503 `checking` (send the same request again) or `unsaved`, and 409 `stopped`. Co-editors are notified about versions with a comment. In `/server`, `checkpoint()` of `memberLifecycle` needs no name, `publish()` takes `{ head, key }` and needs a saved version, `restore()` is gone, and `annotate()` and `discard()` are new.
+REST and MCP writes can answer 503 `checking` (send the same request again), `unsaved` or `setup` (the Artifacts bindings are missing), and 409 `stopped`. Co-editors are notified about versions with a comment.
+
+In `/server`:
+
+- `checkpoint()` of `memberLifecycle` needs no name, and `publish()` takes `{ head, key }` and needs a saved version. `annotate()` and `discard()` are new.
+- `restore()` is gone from `memberLifecycle` and `memberArticles`.
+- A `TimelineEntry` has the kind `version` instead of `checkpoint` and `save`, `comment` instead of `label`, and the new `edits`. `save` and `published` are gone, and `compare` no longer takes `{ save }`.
+- A custom `account` view gets `times`, which writes times in the reader's zone.
 
 # 0.18.0
 
