@@ -559,7 +559,7 @@ export function accountSettings(
 						<strong>Vim mode</strong>
 						<em id="vim-status">
 							On this device, use i to insert, Esc for normal mode and :w to
-							save a checkpoint. More options are under Editor.
+							save. More options are under Editor.
 						</em>
 					</span>
 					<input

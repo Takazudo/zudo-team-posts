@@ -427,9 +427,25 @@ try {
 		true,
 		"in-place navigation",
 	);
+	const focused = () => inbox.evaluate(() => document.activeElement.id);
 	await inbox.locator("#bell").click();
 	await menu.locator(".inbox").waitFor();
+	// New content keeps the focus inside, so Escape still closes the menu.
+	await menu.getByRole("button", { name: "Mark all as read" }).press("Enter");
+	await menu.getByRole("link", { name: "Unread 0" }).waitFor();
 	await inbox.keyboard.press("Escape");
+	assert.equal(await menu.isVisible(), false);
+	assert.equal(await focused(), "bell");
+	await owner.clearCookies();
+	await inbox.locator("#bell").click();
+	await menu.getByText("Your session has ended.").waitFor();
+	assert.equal(
+		await menu.getByRole("link", { name: "Sign in" }).getAttribute("href"),
+		"/account?back=" + encodeURIComponent("/?view=post&id=" + second),
+	);
+	await inbox.keyboard.press("Escape");
+	assert.equal(await menu.isVisible(), false);
+	assert.equal(await focused(), "bell");
 
 	// Without JavaScript the thread, form and notifications still work.
 	const plain = await context(ren, { javaScriptEnabled: false });

@@ -133,7 +133,7 @@ try {
 		await mina.locator("main h1").first().innerText(),
 		"夜の校正 proofs",
 	);
-	assert.match(await text(mina), /No posts found\./);
+	assert.match(await text(mina), /No posts yet\./);
 	assert.ok(
 		await mina.getByRole("button", { name: "Share with team" }).isVisible(),
 	);
@@ -251,7 +251,7 @@ try {
 	);
 	await told("Removed from “夜の校正 proofs”.");
 	await mina.goto(`${origin}/?view=collection&id=${privateId}`);
-	assert.match(await text(mina), /No posts found\./);
+	assert.match(await text(mina), /No posts yet\./);
 
 	// A collection made inside a post holds it, and the post stays open.
 	await mina.setViewportSize({ width: 390, height: 800 });
@@ -374,8 +374,8 @@ try {
 			.locator("article", { hasText: "海と川を刷り分ける" })
 			.locator("button.reaction"),
 	);
+	await sora.locator("main").getByText("No starred posts yet").waitFor();
 	assert.match(sora.url(), /view=starred/);
-	assert.match(await text(sora), /No starred posts yet/);
 	// Denied: starring an unpublished draft.
 	const draftStar = await sora.request.post(`${origin}/?view=feed`, {
 		headers: { origin },
@@ -432,10 +432,7 @@ try {
 	);
 	await fresh.locator("img").evaluate((img) => img.decode());
 	await submit(kit, fresh.getByRole("button", { name: "Delete" }));
-	assert.equal(
-		await kit.locator("main article", { hasText: "港の校正 second" }).count(),
-		0,
-	);
+	await fresh.waitFor({ state: "detached" });
 	// Error: a file that is not really a JPEG fails local conversion, in place.
 	const bad = kit.locator("main form[data-upload]").first();
 	await bad.getByLabel("Image label").fill("not a jpeg");
@@ -486,13 +483,9 @@ try {
 			.locator("main article", { hasText: "Pico" })
 			.getByRole("button", { name: "Remove image" }),
 	);
-	assert.equal(
-		await mina
-			.locator("main article", { hasText: "Pico" })
-			.getByRole("button", { name: "Remove image" })
-			.count(),
-		0,
-	);
+	await pico
+		.getByRole("button", { name: "Remove image" })
+		.waitFor({ state: "detached" });
 	// Empty: Sora has no images and no companions.
 	await sora.goto(origin + "/?view=assets");
 	assert.equal(await sora.locator("main article").count(), 0);
