@@ -615,6 +615,29 @@ const tests = {
 		}
 	},
 
+	async "the number on the bell leaves the next icon free"() {
+		for (const width of [1280, 768, 390, 320]) {
+			const page = await open("member", paths.account, { viewport: { width, height: 800 } });
+			const covered = await page.evaluate(() => {
+				const bell = document.querySelector("#notificationsBell");
+				const mark = document.createElement("span");
+				mark.className = "badge";
+				bell.querySelector(".badge")?.remove();
+				bell.append(mark);
+				const edge = Number.parseFloat(getComputedStyle(mark).borderRightWidth);
+				const next = bell.nextElementSibling;
+				const icon = (next.matches("script") ? next.nextElementSibling : next).querySelector("svg");
+				return ["8", "34", "99+"].map((text) => {
+					mark.textContent = text;
+					const over = mark.getBoundingClientRect().right - edge - icon.getBoundingClientRect().left;
+					return Math.max(0, Math.round(over));
+				});
+			});
+			assert.deepEqual(covered, [0, 0, 0], String(width));
+			await page.context().close();
+		}
+	},
+
 	async "Starred keeps its controls when a filter hides everything"() {
 		// Mina's only star is on an article that a person wrote.
 		const page = await open("member", paths.starred);

@@ -5386,6 +5386,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 	position: absolute;
 	left: 19px;
 	top: 0;
+	/* A longer number grows over the bell, not over the next icon. */
+	translate: min(0px, 25px - 100%);
 	min-width: 20px;
 	height: 20px;
 	padding: 0 4px;
