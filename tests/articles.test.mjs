@@ -564,19 +564,40 @@ test("assets count referencing posts; hidden and missing views share one not-fou
 	assert.equal(await uses(), 2);
 	assert.match(await assets(), /Work<\/bdi> · Used in 2 posts/);
 	assert.doesNotMatch(await assets(), /\d+ references/);
-	// A draft without a version uses its images too. Only an unused image can be deleted.
+	// A draft without a version uses its images too, also while its Markdown is unfinished.
+	// Only an unused image can be deleted.
 	const removal = /value="delete"/;
 	assert.doesNotMatch(await assets(), removal);
 	const sketch = await media.upload(png, "Sketch", "Loose");
 	assert.match(await assets(), /Loose<\/bdi> · Not used/);
 	assert.match(await assets(), removal);
-	await memberLifecycle(env, request).sync("", {
-		revision: 0,
-		key: crypto.randomUUID(),
-		fields: { title: "Draft", summary: "", topic: "", body: `![Sketch](asset:${sketch})` },
-	});
+	const lifecycle = memberLifecycle(env, request);
+	const fields = { title: "Draft", summary: "", topic: "", body: `:::note\n![Sketch](asset:${sketch})` };
+	const draft = await lifecycle.sync("", { revision: 0, key: crypto.randomUUID(), fields });
 	assert.match(await assets(), /Loose<\/bdi> · Used in 1 post\b/);
 	assert.doesNotMatch(await assets(), removal);
+
+	// A list from before says "Not used", and a second click finds the image gone.
+	const remove = async () => {
+		const answer = await fetch(new URL("/?view=assets", url), {
+			method: "POST",
+			redirect: "manual",
+			headers: { cookie: admin, origin: url.origin },
+			body: new URLSearchParams({ action: "delete", id: sketch }),
+		});
+		return { status: answer.status, body: await answer.text() };
+	};
+	const refused = await remove();
+	assert.equal(refused.status, 409);
+	assert.match(refused.body, /This image is used in a post or draft, so it can’t be deleted/);
+	await lifecycle.sync(draft.id, {
+		revision: draft.revision,
+		key: crypto.randomUUID(),
+		fields: { ...fields, body: "" },
+	});
+	assert.equal((await remove()).status, 303);
+	assert.equal((await remove()).status, 303);
+	assert.doesNotMatch(await assets(), /Loose/);
 
 	// A private collection and an unknown id render the same not-found page.
 	const hidden = await api.organize({
