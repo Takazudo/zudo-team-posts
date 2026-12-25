@@ -11,9 +11,9 @@ that could be read and shows the error above it. The toolbar inserts headings, b
 lists, code blocks and images, and links to the public
 [notation page](https://zudo-team-posts.zudolab.dev/notation.html).
 
-Images can be pasted, dropped or chosen with Insert image. PNG, JPEG and WebP
-up to 30 MiB work, and the browser shrinks an image over two megapixels before
-the upload. The notice shows the new size.
+Images can be pasted, dropped or chosen with Insert image, one at a time. PNG,
+JPEG and WebP up to 30 MiB work, and the browser shrinks an image over two
+megapixels before the upload. The notice shows the new size.
 
 ## Typing, Save and Publish
 

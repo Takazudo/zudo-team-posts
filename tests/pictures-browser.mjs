@@ -135,18 +135,24 @@ try {
 		await page.click("#assets");
 		await page.getByLabel("Upload image").setInputFiles(file);
 	};
-	const transfer = (file, on = page) =>
+	const transfer = (list, on = page) =>
 		on.evaluateHandle(
-			({ name, mimeType, data }) => {
+			(list) => {
 				const value = new DataTransfer();
-				const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-				value.items.add(new File([bytes], name, { type: mimeType }));
+				for (const { name, mimeType, data } of list) {
+					const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+					value.items.add(new File([bytes], name, { type: mimeType }));
+				}
 				return value;
 			},
-			{ ...file, buffer: undefined, data: file.buffer.toString("base64") },
+			list.map(({ name, mimeType, buffer }) => ({
+				name,
+				mimeType,
+				data: buffer.toString("base64"),
+			})),
 		);
 	const paste = async (file, on = page) => {
-		const data = await transfer(file, on);
+		const data = await transfer([file].flat(), on);
 		await on.locator("#mount .cm-content").evaluate(
 			(node, clipboardData) =>
 				node.dispatchEvent(
@@ -271,7 +277,7 @@ try {
 	const box = await target.boundingBox();
 	const dropped = await stored("photo.jpg", async () => {
 		await target.dispatchEvent("drop", {
-			dataTransfer: await transfer(as("photo.jpg", photo)),
+			dataTransfer: await transfer([as("photo.jpg", photo)]),
 			clientX: box.x + box.width - 5,
 			clientY: box.y + box.height / 2,
 		});
@@ -354,6 +360,21 @@ try {
 		(await source(steps)).map((line) => line.replace(/\(asset:.+\)/, "")),
 		["Step one", "![one.png]", "Step two", "![two.png]", "The end"],
 	);
+
+	// Of several files at once, the first picture is taken, and the notice says so.
+	const several = [
+		as("notes.pdf", Buffer.from("%PDF"), "application/pdf"),
+		as("three.png", png()),
+		as("four.png", png()),
+	];
+	await paste(several, steps);
+	await steps.getByRole("img", { name: "three.png" }).waitFor();
+	await steps
+		.locator("#notice", {
+			hasText: /^Only the first image was added\. Add the others one by one\.$/,
+		})
+		.waitFor();
+	assert.doesNotMatch((await source(steps)).join("\n"), /four\.png/);
 
 	// A picture that arrives while the title is written leaves the cursor there,
 	// and a Save that was asked for meanwhile contains it.

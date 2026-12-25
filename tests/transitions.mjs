@@ -649,6 +649,11 @@ async function views(role) {
 		await visit(paths.history);
 		const timeline = page.locator("#timeline");
 		assert.equal(await parts(timeline.locator(".chosen .add-comment")), "timeline");
+		assert.equal(
+			await page.evaluate(() => document.activeElement.getAttribute("name")),
+			"name",
+			"The cursor is in the comment",
+		);
 		assert.equal(await parts(link("Cancel", timeline)), "timeline");
 		const point = timeline.locator("a.point:not([aria-current])").last();
 		const list = timeline.locator(".rail-scroll");

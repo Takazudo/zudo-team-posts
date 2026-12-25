@@ -162,9 +162,9 @@ function writer(root: HTMLElement, viewer: string) {
 			changed();
 		},
 		onSelection: () => queueMicrotask(status),
-		onPaste: (event) => acceptImage(event.clipboardData?.files[0]),
+		onPaste: (event) => acceptImages(event.clipboardData?.files),
 		onDrop: (event, offset) =>
-			acceptImage(event.dataTransfer?.files[0], offset),
+			acceptImages(event.dataTransfer?.files, offset),
 	});
 	function configure() {
 		applyPreferences(editor, desk, preferences, "article", {
@@ -1407,7 +1407,7 @@ function writer(root: HTMLElement, viewer: string) {
 		if (!document.activeElement?.matches("input, textarea")) editor.focus();
 		return true;
 	}
-	async function upload(file: File, range: Anchor) {
+	async function upload(file: File, range: Anchor, more = false) {
 		const signal = editor.signal;
 		uploading++;
 		render();
@@ -1428,15 +1428,14 @@ function writer(root: HTMLElement, viewer: string) {
 				notify("");
 				const inserted = insertImage(asset, range);
 				if (!inserted) afterUpload = null;
-				// Inserting clears the notice, so the new size is shown afterwards.
-				if (inserted && picture.resized)
-					notify(
-						"Image resized to " +
-							picture.resized.width +
-							" × " +
-							picture.resized.height +
-							".",
-					);
+				const { resized } = picture;
+				const notes = [
+					resized &&
+						"Image resized to " + resized.width + " × " + resized.height + ".",
+					more && "Only the first image was added. Add the others one by one.",
+				].filter(Boolean);
+				// Inserting clears the notice, so this one is shown afterwards.
+				if (inserted && notes.length) notify(notes.join(" "));
 			}
 		} catch (error) {
 			afterUpload = null;
@@ -1457,9 +1456,10 @@ function writer(root: HTMLElement, viewer: string) {
 			}
 		}
 	}
-	function acceptImage(file?: File, offset?: number | null) {
-		if (!file || !pictured(file)) return false;
-		void upload(file, anchor(offset));
+	function acceptImages(files?: FileList, offset?: number | null) {
+		const [first, ...others] = Array.from(files ?? []).filter(pictured);
+		if (!first) return false;
+		void upload(first, anchor(offset), others.length > 0);
 		return true;
 	}
 	byId("assets").onclick = async () => {

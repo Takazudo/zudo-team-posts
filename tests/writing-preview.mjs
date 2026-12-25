@@ -118,6 +118,18 @@ try {
 		);
 	}
 
+	// Whoever scrolls away from the cursor and types goes on writing there.
+	await page.keyboard.press(docStart);
+	await page
+		.locator("#mount .cm-scroller")
+		.evaluate((node) => node.scrollTo(0, node.scrollHeight));
+	await page.waitForTimeout(200);
+	await page.keyboard.type("Scrolled away. ");
+	await paper
+		.getByText("Scrolled away. Written at the start")
+		.waitFor({ state: "attached" });
+	assert.deepEqual(errors, []);
+
 	// Pictures are not loaded again, and a chosen tab stays while its text changes.
 	await page.click("#assets");
 	await page.locator("#answers input").setInputFiles({
