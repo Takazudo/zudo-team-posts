@@ -145,14 +145,35 @@ if (bellOf()) {
 		event.stopPropagation();
 		void load(new URL(link.href));
 	});
-	menu.addEventListener("submit", async (event) => {
+	/** The line keeps its place. A new list would lead back to its top, and the next press to another post. */
+	const markRead = (mark: HTMLButtonElement, unread: number) => {
+		mark.type = "button";
+		mark.setAttribute("aria-disabled", "true");
+		mark.setAttribute("aria-label", mark.getAttribute("aria-label")?.replace("Mark as read", "Read") ?? "Read");
+		mark.title = "Read";
+		mark.closest(".noti")?.classList.remove("unread");
+		const panel = mark.closest(".inbox");
+		const filter = panel?.querySelector('.switch [href$="unread"]');
+		if (filter) filter.textContent = "Unread " + unread;
+		const all = panel?.querySelector<HTMLButtonElement>("[value=read-all]");
+		if (all) all.disabled = !unread;
+	};
+	// Several can be under way at once. Each answer says how many are left, so the lowest one is right.
+	let underWay = 0;
+	let left = Infinity;
+	const change = async (event: SubmitEvent) => {
 		const form = event.target as HTMLFormElement;
+		const button = event.submitter as HTMLButtonElement | null;
 		event.preventDefault();
 		event.stopPropagation();
+		if (form.hasAttribute("aria-busy")) return;
+		form.setAttribute("aria-busy", "true");
+		const inMenu = menu.contains(form);
 		const body = new URLSearchParams(
-			new FormData(form, event.submitter) as unknown as Record<string, string>,
+			new FormData(form, button) as unknown as Record<string, string>,
 		);
 		let status: number | undefined;
+		underWay++;
 		try {
 			const response = await fetch(
 				// form.action would name the submit button called "action".
@@ -165,15 +186,30 @@ if (bellOf()) {
 						"Content-Type": "application/x-www-form-urlencoded",
 					},
 					body,
+					keepalive: true,
 				},
 			);
 			status = response.status;
 			if (!response.ok) throw Error(String(status));
-			badge(((await response.json()) as { unread: number }).unread);
+			left = Math.min(left, ((await response.json()) as { unread: number }).unread);
+			badge(left);
+			// Another list that was asked for meanwhile may not know it yet.
+			const outdated = inMenu && (!menu.contains(form) || menu.hasAttribute("aria-busy"));
+			if (button?.value === "read" && !outdated) return markRead(button, left);
 		} catch {
-			return failed("Couldn’t update notifications.", status);
+			if (inMenu) return failed("Couldn’t update notifications.", status);
+			// Sent the normal way, the answer says what is wrong.
+			form.dataset.plain = "";
+			return form.requestSubmit(button);
+		} finally {
+			form.removeAttribute("aria-busy");
+			if (!--underWay) left = Infinity;
 		}
 		await load(current);
+	};
+	menu.addEventListener("submit", change);
+	document.addEventListener("submit", (event) => {
+		if ((event.target as Element).matches(".inbox-page .noti form:not([data-plain])")) void change(event);
 	});
 	menu.addEventListener("keydown", (event) => {
 		if (event.key === "Escape") {
