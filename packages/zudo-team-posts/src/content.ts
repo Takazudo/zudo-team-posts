@@ -581,13 +581,20 @@ export function closings(lines: string[]) {
 	const follow = (mark: string, from: number, to: number) => {
 		const indent = columnOf(mark.replace(/\S/g, " ") + ".");
 		if (indent > 40) return;
-		let least = indent;
-		for (let i = from + 1; i < to; i++)
-			if (lines[i].trim()) least = Math.min(least, columnOf(lines[i]));
-		for (let i = from + 1; i < to && least < indent; i++)
-			if (lines[i].trim())
-				lines[i] = " ".repeat(columnOf(lines[i]) + indent - least) + lines[i].trimStart();
-		lines[to] = " ".repeat(indent) + lines[to].trim();
+		const pad = " ".repeat(indent);
+		const code = lines.slice(from + 1, to).filter((line) => line.trim());
+		if (code.some((line) => columnOf(line) < indent)) {
+			// Only what all lines begin with goes away, so the code keeps its own spaces and tabs.
+			let shared = indentOf(code[0]);
+			for (const line of code) {
+				let same = 0;
+				while (same < shared && line[same] === code[0][same]) same++;
+				shared = same;
+			}
+			for (let i = from + 1; i < to; i++)
+				if (lines[i].trim()) lines[i] = pad + lines[i].slice(shared);
+		}
+		lines[to] = pad + lines[to].trim();
 	};
 	const ends = new Map<string, number[]>();
 	let aligned = -1;
