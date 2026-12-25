@@ -143,7 +143,7 @@ try {
 	await spell("s", "so", "s");
 	while (!refusals) await phone.waitForTimeout(20);
 	await phone.waitForTimeout(300);
-	await state(phone, "syncing");
+	await state(phone, "local");
 	assert.doesNotMatch(await text(phone), /laptop/);
 	await spell("so", "soo", "soon");
 	await finish("soon");

@@ -73,6 +73,7 @@ export class Autosave {
 	#serverTimer: ReturnType<typeof setTimeout> | undefined;
 	#firstChange = 0;
 	#inflight: Promise<void> | null = null;
+	#waiting = false;
 	#again = false;
 	#composing = false;
 	#stored = true;
@@ -172,7 +173,7 @@ export class Autosave {
 				"error",
 				"This text keeps changing in another tab. Back up now to try again.",
 			);
-		if (this.#inflight) return this.#emit("syncing");
+		if (this.#inflight && !this.#waiting) return this.#emit("syncing");
 		if (!this.pending) return this.#emit("synced");
 		if (!this.#stored)
 			return this.#emit(
@@ -184,6 +185,14 @@ export class Autosave {
 		if (this.#failures)
 			return this.#emit("error", "Backing up failed. Trying again soon.");
 		this.#emit(this.#localTimer ? "saving" : "local");
+	}
+	/** For `stale`, when something has to end first. That can take long, and nothing is sent meanwhile. */
+	async after(end: Promise<void>) {
+		this.#waiting = true;
+		this.#report();
+		await end;
+		this.#waiting = false;
+		this.#report();
 	}
 	setComposing(on: boolean) {
 		this.#composing = on;

@@ -334,9 +334,7 @@ function writer(root: HTMLElement, viewer: string) {
 			clear: () => store.remove(post),
 			stale: async () => {
 				for (;;) {
-					// A word can't be changed while it is typed, and a question would replace a dialog.
-					// A Save doesn't wait: who looks at it doesn't type on, and the word stays open.
-					while ((wordOpen() || dialog.open) && !busy) await pause(50);
+					if (occupied()) await autosave.after(quiet());
 					if (await refresh(true)) return true;
 					if (autosave.halted || busy || !wordOpen()) return false;
 				}
@@ -505,11 +503,20 @@ function writer(root: HTMLElement, viewer: string) {
 	 */
 	const wordOpen = () =>
 		composing ||
-		editor.applyExternalChanges({
-			signal: editor.signal,
-			base: editor.getText(),
-			changes: [],
-		}) === "composing";
+		(byId("mount").contains(document.activeElement) &&
+			editor.applyExternalChanges({
+				signal: editor.signal,
+				base: editor.getText(),
+				changes: [],
+			}) === "composing");
+	/**
+	 * A backup merges between two words, and its question doesn't replace another dialog. A Save
+	 * doesn't wait for a word: who looks at it doesn't type on, so the word would stay open.
+	 */
+	const occupied = () => dialog.open || (wordOpen() && !busy);
+	async function quiet() {
+		while (occupied()) await pause(50);
+	}
 
 	/**
 	 * Load the server draft and fold it into the editor. Non-overlapping edits merge;

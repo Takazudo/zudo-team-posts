@@ -196,6 +196,25 @@ test("a newer version stays in the text when a draft comes that lacks it", () =>
 	assert.equal(h.autosave.basis, 7, "an older text was put back");
 });
 
+test("a backup that waits for a moment to merge doesn't say that it is on its way", async () => {
+	let end;
+	const h = harness({
+		stale: async (autosave) => {
+			await autosave.after(new Promise((resolve) => (end = resolve)));
+			return true;
+		},
+	});
+	h.responses.push({ ok: false, reason: "stale" });
+	h.edit("an open word");
+	const sent = h.autosave.flush();
+	assert.equal(h.autosave.status, "syncing");
+	while (!end) await settle();
+	assert.equal(h.autosave.status, "saving");
+	end();
+	assert.equal(await sent, true);
+	assert.equal(h.autosave.status, "synced");
+});
+
 test("a backup is tried again when the newer text couldn't be fetched", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	const h = harness({
