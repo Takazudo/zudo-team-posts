@@ -98,6 +98,16 @@ export function highlight(code: string, language: string): Token[] | null {
 	// Several grammars take quadratic time on one very long word.
 	if (code.split("\n").some((line) => line.length > limits.highlightLine))
 		return null;
+	// In a script or style without an end, the html grammar starts over at each further one.
+	if (
+		name === "xml" &&
+		["script", "style"].some((tag) =>
+			code
+				.split(new RegExp("</" + tag, "i"))
+				.some((part) => part.split(new RegExp("<" + tag, "i")).length > 20),
+		)
+	)
+		return null;
 	const out: Token[] = [];
 	type Node = ReturnType<typeof lowlight.highlight>["children"][number];
 	const walk = (nodes: Node[], role: string, depth: number): boolean => {

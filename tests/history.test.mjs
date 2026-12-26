@@ -83,6 +83,18 @@ test("a version without a comment names the parts that it changed", () => {
 		said(article("## Setup\n\nOne\n\n## Use\n\nTwo"), article("## Setup\n\nEins\n\n## Use\n\nZwei")),
 		"Edited “Setup” and 1 more section",
 	);
+	// A section with a new heading is still one section.
+	const parts = (...names) => names.map((name) => `## ${name}\n\nAbout ${name.at(-1)}`).join("\n\n");
+	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "New B", "C"))), "Edited “New B”");
+	assert.equal(
+		said(article(parts("A", "B", "C")), article(parts("New A", "B", "C").replace("About B", "On B"))),
+		"Edited “New A” and 1 more section",
+	);
+	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "C"))), "Edited “B”");
+	assert.equal(
+		said(article("## A\n\nOne\n\nTwo\n\nThree"), article("## A\n\nTwo\n\n## B\n\nThree")),
+		"Edited “A” and 1 more section",
+	);
 	// Code can start on the line of a list mark, and a "~~~" without an end is only a decoration.
 	for (const start of ["- ```sh\n  ls\n  ```", "1. ```sh\n   ls\n   ```\n2. ```sh\n   cd\n   ```", "~~~"])
 		assert.equal(

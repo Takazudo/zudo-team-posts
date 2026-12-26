@@ -76,6 +76,13 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["An open block\n```\n<Tab> *", "An open block <Tab> *"],
 		["A line\n~~~\nand **bold**", "A line and bold"],
 		['<Details title="Settings > Privacy">\nText\n</Details>', "Text"],
+		["[Fold](https://example.test/Fold_(a)_b), [a [b]](https://example.test \"(c)\") x", "Fold, a [b] x"],
+		["[![A boat](asset:b1)](https://example.test/(c)) left", "A boat left"],
+		["2 ** 3 ** 4, **2 * 3** and *2 * 3*", "2 ** 3 ** 4, 2 * 3 and 2 * 3"],
+		["2**8 is **big**, 3*4 not\n\n- 2**8\n- 2**8\n- [x] **over\ntwo lines**", "2**8 is big, 3*4 not 2**8 2**8 over two lines"],
+		["> ```sh\n> ls *.ts *.js\n> ```\n> - one\n>> ## Two\n\n1) three\n- - four", "ls *.ts *.js one Two three four"],
+		['\\"R&amp;D&#8221; &lt;3&nbsp;&#42;x&#42;, \\&lt; and `&lt;`', '"R&D” <3 *x*, &lt; and &lt;'],
+		["One\n***\nTwo\n* * *\nThree\n___", "One Two Three"],
 	])
 		assert.equal(plainText(text), words);
 	// A long block of code around the match, whose start is far away.

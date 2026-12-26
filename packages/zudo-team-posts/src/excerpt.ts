@@ -1,6 +1,16 @@
+import { entity } from "./content.js";
 import { componentNames, tagRest } from "./notation.js";
 
-const tags = new RegExp(`</?(?:${componentNames.join("|")})${tagRest}>`, "g");
+/** Code, an escaped sign, a sign's name, or a tag. In a tag a backslash escapes nothing. */
+const literal = new RegExp(
+	"(`+)(.+?)\\1|\\\\([!-/:-@[-`{-~]|$)|&#?\\w{1,32};|" +
+		`</?(?:${componentNames.join("|")})${tagRest}>`,
+	"gm",
+);
+// The words can hold brackets, and an address parentheses, as in "https://example.com/Fold_(paper)".
+const link = String.raw`\[((?:[^[\]]|\[[^[\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)`;
+const images = new RegExp("!" + link, "g"),
+	links = new RegExp(link, "g");
 /** The first line of a block of code. It can begin with a list mark. */
 const opening = /^[ \t]*(?:(?:(?:[-*+]|\d+[.)])[ \t]+)+(?=`))?(```+|~~~+(?!~))[^`\n]*\n/gm;
 /** Finds the blocks of code in a text. The last one can end with the text. */
@@ -37,21 +47,28 @@ export function plainText(text: string, whole = text) {
 	const sources = new Set(
 		Array.from(whole.matchAll(source), ([, name = ""]) => sourceName(name)),
 	);
-	let rest = "",
-		at = 0;
-	for (const block of codeBlocks(text)) {
-		rest += text.slice(at, block.from) + keep(block.code);
-		at = block.to;
-	}
-	return (rest + text.slice(at))
-		.replace(/(`+)(.+?)\1|\\([!#-/:-@[-`{-~]|$)/gm, (_all, _marks, code, mark) =>
-			keep(code ?? mark),
+	const withoutCode = (part: string) => {
+		let rest = "",
+			at = 0;
+		for (const block of codeBlocks(part)) {
+			rest += part.slice(at, block.from) + keep(block.code);
+			at = block.to;
+		}
+		return rest + part.slice(at);
+	};
+	return withoutCode(text)
+		.replace(/^(?:[ \t]*>.*\n?)+/gm, (quote) =>
+			withoutCode(quote.replace(/^(?:[ \t]*>)+[ \t]?/gm, "")),
 		)
-		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|-]+)$/gm, "")
-		.replace(tags, " ")
+		.replace(literal, (all, _marks, code, sign) =>
+			all.startsWith("<") ? " " : keep(code ?? sign ?? entity(all)),
+		)
+		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|*_-]+)$/gm, "")
 		.replace(/<(https:\/\/[^\s<>]+)>/gi, "$1")
-		.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
-		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		// The empty line keeps the marks of one item apart from those of the next.
+		.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)+/gm, "\n")
+		.replace(images, "$1")
+		.replace(links, "$1")
 		.replace(/!?\[([^[\]]*)\](?:\[([^[\]]*)\]|(?!:))/g, (all, words, name) =>
 			sources.has(sourceName(name || words)) ? words : all,
 		)
@@ -60,10 +77,13 @@ export function plainText(text: string, whole = text) {
 			/(?<![\p{L}\p{N}_/.=&?#%+:~-])(_{1,3})([^\s_|](?:[^_|\n]*[^\s_|])?)\1(?![\p{L}\p{N}_/])/gu,
 			"$2",
 		)
+		.replace(/(\*\*|~~)(?=\S)((?:(?!\1)[^\n|]|\n(?!\s*\n))+?)(?<=\S)\1/g, "$2")
+		.replace(
+			/(?<!\*)\*(?=[^\s*])((?:[^\n|*]|\*{2,}(?!\*)|(?<=\s)\*(?=\s)|\n(?!\s*\n))+?)(?<=[^\s*])\*(?!\*)/g,
+			"$1",
+		)
 		.replace(/`+/g, "")
 		.replace(/[\s|]+/g, " ")
-		.replace(/(\*\*|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-		.replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
 		.replace(/\ue000(\d+)\ue000/g, (_all, index) => kept[index] ?? "")
 		.replace(/\s+/g, " ")
 		.trim();
