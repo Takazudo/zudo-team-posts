@@ -772,7 +772,8 @@ export function memberLifecycle(
 		const member = await me(true);
 		const requestKey = key(input.key);
 		check(typeof input.body === "string", "Write a comment");
-		const body = input.body.replace(/\r\n?/g, "\n");
+		// The database counts only up to a zero character.
+		const body = input.body.replace(/\r\n?/g, "\n").replaceAll("\0", "");
 		check(
 			body.trim().length > 0 && [...body].length <= 3000,
 			"Write a comment (3,000 characters maximum)",

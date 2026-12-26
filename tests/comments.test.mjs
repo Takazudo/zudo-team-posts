@@ -253,10 +253,10 @@ test("comment posting is member-only, idempotent and validated on the server", a
 	assert.match(keptPage, new RegExp(`name="as" value="${ids.ren}"`));
 	assert.equal(await count("SELECT count(*) n FROM tp_comments"), total);
 
-	// Plain-textarea CRLF line breaks count once against the limit.
+	// Plain-textarea CRLF line breaks count once against the limit. The database counts only up to a zero character.
 	const crlf = Array.from({ length: 1000 }, () => "ab").join("\r\n");
 	assert.equal(crlf.length, 3998);
-	const accepted = await comment(crlf, key());
+	const accepted = await comment("\0" + crlf, key());
 	assert.equal(accepted.status, 200);
 	assert.equal((await accepted.json()).count, 3);
 
