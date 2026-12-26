@@ -86,6 +86,12 @@ try {
 		height: 1800,
 		type: "image/png",
 	});
+	const striped = await encoded(maker, {
+		width: 4032,
+		height: 3024,
+		type: "image/png",
+		lines: true,
+	});
 	const grain = { width: 1400, height: 1000, type: "image/png", noise: 28 };
 	const grainy = await encoded(maker, grain);
 	const sticker = await encoded(maker, { ...grain, clear: 0.01 });
@@ -140,9 +146,11 @@ try {
 					is = drawn(img);
 				const at = (x, y) =>
 					Array.from(context.getImageData(width * x, height * y, 1, 1).data);
+				const reds = is.filter((_, i) => i % 4 === 0).sort();
 				return {
 					width,
 					height,
+					contrast: reds.at(-1) - reds[0],
 					same: is.every((value, i) => value === was[i]),
 					left: at(0.1, 0.5),
 					right: at(0.9, 0.5),
@@ -394,6 +402,10 @@ try {
 		await notice("Image resized to 1788 × 1118.");
 	});
 	assert.deepEqual([wide.width, wide.height], [1788, 1118]);
+	// Fine lines become an even gray, because no pixel of a much larger picture is skipped.
+	const lined = await stored("lines.png", () => pick(as("lines.png", striped)));
+	assert.deepEqual([lined.width, lined.height], [1632, 1224]);
+	assert.ok(lined.contrast < 50, "Contrast " + lined.contrast);
 	const detailed = await stored("cutout.webp", () =>
 		pick(as("cutout.webp", cutout)),
 	);
@@ -432,6 +444,16 @@ try {
 		const { sent } = await stored(name, () => pick(as(name, bytes)));
 		assert.ok(sent.bytes.equals(bytes), name);
 	}
+	// Also a photo, when the browser is short of memory for its canvas.
+	await page.evaluate(() => {
+		const { toBlob } = HTMLCanvasElement.prototype;
+		HTMLCanvasElement.prototype.toBlob = (done) => {
+			HTMLCanvasElement.prototype.toBlob = toBlob;
+			done(null);
+		};
+	});
+	const whole = await stored("whole.png", () => pick(as("whole.png", grainy)));
+	assert.ok(whole.sent.bytes.equals(grainy));
 
 	// Refusals say what to do, send nothing and leave the text alone.
 	const count = uploads.length;
