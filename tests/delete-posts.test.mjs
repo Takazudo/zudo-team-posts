@@ -8,6 +8,7 @@ import {
 	memberLifecycle,
 	memberMedia,
 } from "../packages/zudo-team-posts/dist/server.js";
+import { confirmFixtureSave } from "../scripts/fixtures/confirm-save.mjs";
 import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { worker } from "../scripts/local.mjs";
 
@@ -210,11 +211,15 @@ test("deleting the only post of an older page shows the newest ones", async () =
 
 test("visitors read on after the last post on their page was deleted", async () => {
 	const saved = [];
+	const articles = s.articles("member");
 	for (let i = 0; i < 12; i++)
 		saved.push(
-			await s.articles("member").save(
-				{ title: "Harvest " + i, summary: "", topic: "", body: "Text" },
+			await confirmFixtureSave(
 				{ expected: 0, publish: true, key: key() },
+				(request) => articles.save(
+					{ title: "Harvest " + i, summary: "", topic: "", body: "Text" },
+					request,
+				),
 			),
 		);
 	const { text } = await s.page("/public?q=Harvest");
