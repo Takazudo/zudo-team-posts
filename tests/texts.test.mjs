@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { splitExport } from "../ops/split-export.mjs";
 import { copyAgain } from "../packages/zudo-team-posts/dist/copies.js";
-import { deliverGitHistory } from "../packages/zudo-team-posts/dist/delivery.js";
+import {
+	afterGitWrites,
+	deliverGitHistory,
+} from "../packages/zudo-team-posts/dist/delivery.js";
 import { leave } from "../packages/zudo-team-posts/dist/leaving.js";
 import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
 import { migrate, post, worker } from "../scripts/local.mjs";
@@ -178,8 +181,7 @@ test("an operator can have all texts back, even with interruptions", async (t) =
 	const other = await five(s);
 	const before = await s.all("SELECT * FROM tp_versions ORDER BY seq");
 	await s.run(clear);
-	const run = () => deliverGitHistory(s.env, { fetch: s.git });
-	await run();
+	await s.copy();
 	assert.equal((await kept(s, id))[0], null, "not without being asked");
 	const down = readFileSync(
 		"packages/zudo-team-posts/migrations/0019.down.sql",
@@ -198,18 +200,18 @@ test("an operator can have all texts back, even with interruptions", async (t) =
 
 	await s.run(back);
 	const plug = unplug(s);
-	await run();
+	await s.copy();
 	assert.equal((await kept(s, other))[0], null);
-	plug();
-	await run();
-	assert.deepEqual(
-		await s.all("SELECT * FROM tp_versions ORDER BY seq"),
-		before,
-	);
 	assert.deepEqual(
 		await s.all(count),
 		[{ versions: 0, bytes: 0 }],
 		"nothing may go meanwhile",
+	);
+	plug();
+	await s.copy(15 * 60_000);
+	assert.deepEqual(
+		await s.all("SELECT * FROM tp_versions ORDER BY seq"),
+		before,
 	);
 	await reverse();
 	await migrate(s.db);
@@ -218,6 +220,52 @@ test("an operator can have all texts back, even with interruptions", async (t) =
 		await s.all("SELECT * FROM tp_versions ORDER BY seq"),
 		before,
 	);
+});
+
+test("after a write, texts are only looked for while there is something to bring back", async (t) => {
+	const s = await setup(t);
+	const id = await five(s);
+	await s.run(clear);
+	await s.run(back);
+	const asked = { database: 0, git: 0 };
+	const { DB: db } = s.env;
+	s.env.DB = {
+		prepare(sql) {
+			asked.database++;
+			return db.prepare(sql);
+		},
+		batch: (steps) => db.batch(steps),
+	};
+	/** What the run after a write asks. */
+	const write = async (later = 0) => {
+		s.wait(later);
+		Object.assign(asked, { database: 0, git: 0 });
+		const waits = [];
+		const { get } = s.env.ARTIFACTS;
+		s.env.ARTIFACTS.get = (...input) => {
+			asked.git++;
+			return get(...input);
+		};
+		afterGitWrites(
+			new Request(s.url, { method: "POST" }),
+			new Response(null),
+			s.env,
+			{ waitUntil: (work) => waits.push(work) },
+			{ fetch: s.git, now: s.now },
+		);
+		await Promise.all(waits);
+		s.env.ARTIFACTS.get = get;
+		return { ...asked };
+	};
+	const plug = unplug(s);
+	assert.ok((await write()).git > 0);
+	assert.deepEqual(await write(), { database: 1, git: 0 }, "they wait after a run without a result");
+	assert.ok((await write(15 * 60_000)).git > 0);
+	plug();
+	await write(15 * 60_000);
+	assert.equal((await kept(s, id)).includes(null), false);
+	assert.deepEqual(await s.all("SELECT * FROM tp_text_return"), []);
+	assert.deepEqual(await write(), { database: 1, git: 0 });
 });
 
 test("a post gets a new repository only with all of its texts", async (t) => {
@@ -235,6 +283,27 @@ test("a post gets a new repository only with all of its texts", async (t) => {
 	assert.equal((await kept(s, id)).includes(null), false);
 	assert.deepEqual(await s.copy(), { posts: 1, problems: 0 });
 	assert.equal(s.commits(await s.repository(id)).length, 5);
+});
+
+test("posts whose texts can't be read don't keep the others from starting again", async (t) => {
+	const s = await setup(t);
+	const ids = [];
+	for (let i = 0; i < 6; i++) {
+		ids.push(await s.commit(undefined, "One"));
+		await s.commit(ids[i], "Two");
+	}
+	ids.sort();
+	const good = ids.at(-1);
+	await s.run(clear);
+	await s.run("UPDATE tp_commits SET digest=? WHERE version=1 AND post!=?", "0".repeat(64), good);
+	for (const problem of ["mismatch", "diverged"]) {
+		await s.copy();
+		await s.run("UPDATE tp_repositories SET head=?,problem=?", "0".repeat(40), problem);
+		const { generation } = await s.state(good);
+		for (let i = 0; i < 12 && (await s.state(good)).generation === generation; i++)
+			await copyAgain(s.env);
+		assert.equal((await s.state(good)).generation, generation + 1, problem);
+	}
 });
 
 test("autosaves from before stay only as long as somebody could still need them", async (t) => {

@@ -26,6 +26,8 @@ export async function copies({ DB: db }: Bindings): Promise<Copies> {
 		problems: problems.results as unknown as Copies["problems"],
 	};
 }
+/** A few posts at a time. Other ones each time, so that those that can't be read don't keep the rest waiting. */
+const some = "ORDER BY random() LIMIT 5";
 /**
  * Tries posts with a problem again now. A post gets a new repository when its copies aren't what was
  * saved, or when several tries in a row could not finish. The old repository stays as it is.
@@ -38,7 +40,9 @@ export async function copyAgain(env: Bindings) {
 	const now = Date.now();
 	// A new repository is made from the texts in the database, so all of them have to be there first.
 	const { results } = await db
-		.prepare(`SELECT DISTINCT post FROM tp_versions WHERE in_git=1 AND post IN (${broken}) LIMIT 5`)
+		.prepare(
+			`SELECT post FROM tp_versions WHERE in_git=1 AND post IN (${broken}) GROUP BY post ${some}`,
+		)
 		.bind(now)
 		.all<{ post: string }>();
 	for (const { post } of results) await bringTextsBack(env, post);
@@ -58,14 +62,19 @@ export async function copyAgain(env: Bindings) {
 async function bringBack(env: Bindings) {
 	const { DB: db } = env;
 	const { results } = await db
-		.prepare("SELECT post FROM tp_repositories WHERE problem='diverged' ORDER BY post LIMIT 5")
+		.prepare(`SELECT post FROM tp_repositories WHERE problem='diverged' ${some}`)
 		.all<{ post: string }>();
 	for (const { post } of results)
 		try {
 			if ((await recoverVersions(env, post)) !== null) continue;
 			if (!(await bringTextsBack(env, post))) continue;
 			await db.batch([
-				db.prepare("DELETE FROM tp_commits WHERE post=?").bind(post),
+				// Another "Try again" may have started the copies again meanwhile.
+				db
+					.prepare(
+						"DELETE FROM tp_commits WHERE post=?1 AND EXISTS(SELECT 1 FROM tp_repositories WHERE post=?1 AND problem='diverged')",
+					)
+					.bind(post),
 				db
 					.prepare(
 						`UPDATE tp_repositories SET ${startAgain},lease=NULL,leased=NULL WHERE post=? AND problem='diverged'`,

@@ -48,6 +48,8 @@
 - A comment on a version that starts with an invisible zero character no longer keeps the post from being saved.
 - On a slow connection, the editor keeps to the pause between two backups while you type. It sent one after the other, and "Save" waited until you stopped for a moment.
 - "Save" no longer says "Couldn't save" when an input method already has the next word open. It saves after that word.
+- After an operator had brought the texts of old versions back from Git, every backup while typing still read all versions in the database, until somebody removed the wish by hand. On Cloudflare's free plan that can use up the daily limit, and then the site doesn't work until midnight UTC. The wish now ends by itself. When Git gives nothing back, the next try is after 15 minutes instead of after every backup.
+- **Try again** in Team settings reaches every post with a problem. It always took the same five, so posts that can't be read kept the others waiting. Two administrators who press it at the same moment no longer undo each other's work, and a post whose Git repository was deleted by hand can be saved again.
 
 # 0.21.0
 

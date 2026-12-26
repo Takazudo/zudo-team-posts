@@ -93,16 +93,14 @@ export async function fillTexts(env: Bindings, post: string, rows: readonly Stor
 	}
 }
 const BATCH = 20;
-/**
- * Copies texts from Git back into the database: those of one post, or a part of all
- * of them while an operator asks for it (tp_text_return). Returns whether none is left.
- */
-export async function bringTextsBack(env: Bindings, post?: string): Promise<boolean> {
+/** Copies texts from Git back into the database: those of one post, or a part of all of them. */
+async function bring(env: Bindings, post?: string) {
 	const { DB: db } = env;
 	const where = post
 		? "v.in_git=1 AND v.post=?1"
 		: "v.in_git=1 AND ?1 IS NULL AND EXISTS(SELECT 1 FROM tp_text_return)";
 	let after = 0;
+	let found = 0;
 	let complete = true;
 	const until = Date.now() + 10_000;
 	for (;;) {
@@ -113,10 +111,10 @@ export async function bringTextsBack(env: Bindings, post?: string): Promise<bool
 			)
 			.bind(post ?? null, after)
 			.all<StoredText & { seq: number; post: string }>();
-		if (!results.length) return complete;
-		if (Date.now() > until) return false;
+		if (!results.length) return { found, complete };
+		if (Date.now() > until) return { found, complete: false };
 		after = results[results.length - 1].seq;
-		const found = await Promise.all(
+		const steps = await Promise.all(
 			results.map(async (row) => {
 				try {
 					const [body] = await readTexts(env, row.post, [row]);
@@ -129,8 +127,31 @@ export async function bringTextsBack(env: Bindings, post?: string): Promise<bool
 				}
 			}),
 		);
-		const updates = found.filter((step) => step !== null);
+		const updates = steps.filter((step) => step !== null);
 		if (updates.length < results.length) complete = false;
 		if (updates.length) await db.batch(updates);
+		found += updates.length;
 	}
+}
+/** Brings all texts of a post back. Returns whether none is left in Git only. */
+export const bringTextsBack = async (env: Bindings, post: string) =>
+	(await bring(env, post)).complete;
+
+/** How long texts that Git doesn't give back wait for the next try. */
+const PAUSE_MS = 15 * 60_000;
+const paused = new WeakMap<object, number>();
+export const textsPaused = ({ DB: db }: Bindings, now: number) => now < (paused.get(db) ?? 0);
+/** Goes on with all texts while an operator asks for them (tp_text_return). */
+export async function bringAllBack(env: Bindings, now: number) {
+	const { DB: db } = env;
+	if (textsPaused(env, now)) return;
+	const asked = await db.prepare("SELECT 1 FROM tp_text_return").first();
+	if (!asked) return;
+	const { found, complete } = await bring(env);
+	// The wish ends with the last text, because looking for one reads all versions.
+	if (complete)
+		await db
+			.prepare("DELETE FROM tp_text_return WHERE NOT EXISTS(SELECT 1 FROM tp_versions WHERE in_git=1)")
+			.run();
+	else if (!found) paused.set(db, now + PAUSE_MS);
 }
