@@ -89,7 +89,8 @@ export class Autosave {
 	 * signed-out/other: cleared once the member of this page is signed in again.
 	 */
 	#halted: "" | "denied" | "conflict" | "rejected" | "stale" | Away = "";
-	#why = "";
+	/** The text that the server didn't accept, and why. */
+	#refused: { fields: Fields; why: string } | null = null;
 	#failures = 0;
 	#stale = 0;
 	#current: SyncState = "synced";
@@ -120,7 +121,15 @@ export class Autosave {
 	}
 	/** Why the server doesn't accept the text, if it said so. */
 	get why() {
-		return this.#halted === "rejected" ? this.#why : "";
+		return (this.#halted === "rejected" && this.#refused?.why) || "";
+	}
+	/** The text changed while its refusal was on the way, so that says nothing about it now. */
+	get #corrected() {
+		return (
+			this.#halted === "rejected" &&
+			!!this.#refused &&
+			!same(this.host.read(), this.#refused.fields)
+		);
 	}
 	/** True while the member of this page is not signed in. */
 	get away() {
@@ -165,8 +174,8 @@ export class Autosave {
 		if (this.#halted === "rejected")
 			return this.#emit(
 				"error",
-				this.#why
-					? this.#why + " " + kept
+				this.why
+					? this.why + " " + kept
 					: "The server refused this change. " + kept + " Back up now to try again.",
 			);
 		if (this.#halted === "stale")
@@ -336,6 +345,7 @@ export class Autosave {
 		this.#cancel();
 		if (this.#barred)
 			return (await this.#returned()) ? this.flush(before) : !this.pending;
+		if (this.#corrected) this.#halted = "";
 		if (this.#halted || this.#composing) {
 			this.#report();
 			return !this.pending;
@@ -396,7 +406,9 @@ export class Autosave {
 			if (result.reason === "denied") this.#halted = "denied";
 			else if (result.reason === "invalid") {
 				this.#halted = "rejected";
-				this.#why = result.why ?? "";
+				this.#refused = { fields: op.fields, why: result.why ?? "" };
+				// The next text gets a whole pause, also when somebody has been typing for long.
+				this.#firstChange = 0;
 			} else if (++this.#stale > 3) this.#halted = "stale";
 			else
 				try {
@@ -423,7 +435,7 @@ export class Autosave {
 			return false;
 		}
 		if (retry && !this.#holds(before)) return this.flush(before);
-		if (this.pending && !this.#halted && !this.#serverTimer)
+		if (this.pending && (!this.#halted || this.#corrected) && !this.#serverTimer)
 			this.#schedule(this.host.delay() * 1000, !waits);
 		if (!this.pending) this.host.clear();
 		else this.persist();

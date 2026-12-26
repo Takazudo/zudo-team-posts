@@ -584,13 +584,13 @@ try {
 		window.setTimeout = (run, wait) => setTimeout(run, wait / 100);
 	});
 	const unheard = async (route) => {
-		await route.fetch();
+		if (route.request().url().includes("action=publish")) await route.fetch();
 		await route.fulfill({ status: 500 });
 	};
-	await page.route("**/?view=write&action=publish**", unheard);
+	await page.route("**/?view=write&action=**", unheard);
 	await page.click("#publish");
 	await message(page, "Not confirmed yet");
-	await page.unroute("**/?view=write&action=publish**", unheard);
+	await page.unroute("**/?view=write&action=**", unheard);
 	await page.evaluate(() => patience());
 	await page.click("#share");
 	await page.locator("dialog[open] h2", { hasText: "Co-editors" }).waitFor();

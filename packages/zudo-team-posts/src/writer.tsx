@@ -90,6 +90,10 @@ export async function writingRequest(
 			}
 		}
 		const size = Number(request.headers.get("content-length"));
+		const json = request.headers.get("content-type") === "application/json";
+		// No text of 100,000 characters takes that many bytes.
+		if (json && size > 750000)
+			throw new ArticleError("invalid", "Body must be at most 100000 characters");
 		if (!size || size > 5300000) return new Response(null, { status: 413 });
 		if (
 			request.headers.get("content-type")?.startsWith("multipart/form-data;")
@@ -109,11 +113,7 @@ export async function writingRequest(
 			);
 			return Response.json({ id, label });
 		}
-		if (
-			request.headers.get("content-type") !== "application/json" ||
-			size > 750000
-		)
-			return new Response(null, { status: 400 });
+		if (!json) return new Response(null, { status: 400 });
 		const payload = await request.json();
 		if (!payload || typeof payload !== "object")
 			throw new ArticleError("invalid");
