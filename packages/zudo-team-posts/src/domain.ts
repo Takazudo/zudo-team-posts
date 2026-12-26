@@ -121,16 +121,10 @@ function draftCursor(cursor: string) {
 	return cursor ? Number(cursor) : Number.MAX_SAFE_INTEGER;
 }
 function nameOf(value: unknown) {
-	check(
-		typeof value === "string" &&
-			!/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value.replaceAll("\u200d", "")),
-		"agentName must be plain text",
-	);
+	check(typeof value === "string", "agentName must be plain text");
 	const name = value.trim().normalize("NFC");
-	check(
-		name.replaceAll("\u200d", "") && [...name].length <= 48,
-		"agentName must contain 1–48 characters",
-	);
+	check([...name].length <= 48, "agentName must contain 1–48 characters");
+	check(readableName(name), "agentName must be plain text that shows something");
 	return name;
 }
 function validate(change: Change, canName: boolean) {

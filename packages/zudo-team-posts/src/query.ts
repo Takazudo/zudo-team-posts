@@ -8,12 +8,16 @@ export const fold = (text: string) =>
 
 /**
  * The words of a query. Spaces of any width separate them; ten count. Each word
- * comes with its usual form, if a Japanese keyboard typed "ｆｏｌｄ" or "ﾎﾟｽﾄ".
+ * comes with its usual form, if a Japanese keyboard typed "ｆｏｌｄ" or "ﾎﾟｽﾄ", and
+ * with its marks apart, as in names of files on a Mac and in texts from PDF files.
  */
 export const searchWords = (query: string) =>
 	[...new Set(fold(query).split(/\s+/).filter(Boolean))]
 		.slice(0, mostWords)
-		.map((word) => [...new Set([word, fold(word.normalize("NFKC"))])]);
+		.map((word) => {
+			const usual = fold(word.normalize("NFKC"));
+			return [...new Set([word, usual, usual.normalize("NFD")])];
+		});
 
 /** One condition for each word, bound to its forms. */
 export const searchTerm = (forms: string[]) =>

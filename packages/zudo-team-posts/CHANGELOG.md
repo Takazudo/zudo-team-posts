@@ -73,6 +73,13 @@
 - When a picture can't be uploaded and "Save" was waiting for it, the editor says that it couldn't save, and offers to save without the picture. It stopped without a word, and the comment of that Save was lost.
 - "Publish" after "Move to draft" always publishes. It could say "Post published" for a post that stayed a draft, when the connection was bad before.
 - A picture whose file name has a backtick is shown when code follows it.
+- The editor no longer asks "Both texts changed the same part" about your own Save. That could happen when a backup was on its way while the Save ended.
+- Search finds words also in texts from PDF files and in file names from a Mac, where the marks of letters such as ガ or é are stored apart.
+- When Git stops answering while lost versions come back, Team settings keeps saying that versions are missing. It said that all of them were there after the first one.
+- Team settings no longer keeps saying "Cloudflare Artifacts didn’t answer" about a post whose versions are all in Git.
+- The ZIP file of a version says so when an image was already lost before the first copy to Git.
+- The notes of a version can use all 1,200 characters when you edit them in History. Each line break counted twice.
+- An AI app can have a Persian name with invisible joiners. A name that shows nothing is refused.
 
 # 0.21.0
 
