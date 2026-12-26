@@ -364,7 +364,8 @@ export class Autosave {
 			...(named ? { base: this.basis } : {}),
 		};
 		this.#retry = op;
-		let retry = false;
+		let retry = false,
+			waits = false;
 		this.#inflight = (async () => {
 			await null;
 			const result = await this.host.send(op);
@@ -375,7 +376,7 @@ export class Autosave {
 				this.id = result.id;
 				if (order) this.#acked = order;
 				// The text may have taken a newer draft while this answer was on its way.
-				if (result.revision > this.revision) {
+				if (result.revision >= this.revision) {
 					this.revision = result.revision;
 					this.acked = op.fields;
 					if (op.base !== undefined) this.base = op.base;
@@ -403,6 +404,9 @@ export class Autosave {
 				try {
 					retry = await this.host.stale();
 					this.#failures = 0;
+					// It can't be merged now. That is no sign of a busy tab, and needs a whole pause.
+					waits = !retry;
+					if (waits) this.#stale = 0;
 				} catch {
 					// The newer text didn't come, so this is no better than a lost answer.
 					this.#failures++;
@@ -422,7 +426,7 @@ export class Autosave {
 		}
 		if (retry && !this.#holds(before)) return this.flush(before);
 		if (this.pending && !this.#halted && !this.#serverTimer)
-			this.#schedule(this.host.delay() * 1000, true);
+			this.#schedule(this.host.delay() * 1000, !waits);
 		this.#again = false;
 		if (!this.pending) this.host.clear();
 		else this.persist();

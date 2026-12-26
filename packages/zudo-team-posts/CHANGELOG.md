@@ -62,7 +62,7 @@
 - A text that you deleted no longer comes back when an answer from the server was late and another device had changed the post meanwhile. On Android phones, backups go on by themselves after such a change.
 - "Back" from the editor settings leads to your text also after you loaded the settings again. Only the address changed.
 - "Restore" in History waits for the end of the word that you are typing on an Android phone. It did nothing then.
-- When a picture can't be uploaded and "Save" was waiting for it, the message says that your post isn't saved yet.
+- When a picture can't be uploaded and "Save" was waiting for it, the editor says that it couldn't save, and offers to save without the picture. It stopped without a word, and the comment of that Save was lost.
 - "Publish" after "Move to draft" always publishes. It could say "Post published" for a post that stayed a draft, when the connection was bad before.
 - A picture stays behind the words that you had typed when you added it, also when another device replaced most of the text meanwhile. A picture whose file name has a backtick is shown when code follows it.
 

@@ -386,11 +386,18 @@ test("a late answer doesn't put the text back to an older draft", async () => {
 	h.edit("a");
 	await h.autosave.flush();
 	assert.deepEqual(h.sends().at(-1), ["send", "k1", 5, "a", undefined]);
+	// The server had this text on that version already, so the revision is the same.
+	const same = harness({ base: 4 });
+	same.autosave.rebased(5);
+	same.responses.push({ ok: true, id: "post", revision: 3 });
+	assert.equal(await same.autosave.flush(), true);
+	assert.equal(same.sends().length, 1);
+	assert.deepEqual([same.autosave.base, same.autosave.pending], [5, false]);
 });
 
-test("a backup that couldn't be merged now is tried again", async (t) => {
-	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-	const tries = [false, true];
+test("a backup that couldn't be merged now is tried again after each pause", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1 });
+	const tries = [...Array(8).fill(false), true];
 	const h = harness({
 		stale: (autosave) => {
 			const merged = tries.shift();
@@ -398,14 +405,21 @@ test("a backup that couldn't be merged now is tried again", async (t) => {
 			return merged;
 		},
 	});
-	const refused = { ok: false, reason: "stale" };
-	h.responses.push(refused, refused);
+	h.responses.push(...tries.map(() => ({ ok: false, reason: "stale" })));
 	h.edit("a");
-	assert.equal(await h.autosave.flush(), false);
-	assert.equal(h.sends().length, 1);
 	t.mock.timers.tick(10000);
 	await settle();
-	assert.equal(h.sends().length, 3);
+	// Also when the text has waited for more than a minute by then.
+	for (let n = 1; n <= 8; n++) {
+		assert.equal(h.sends().length, n);
+		assert.equal(h.autosave.halted, "");
+		t.mock.timers.tick(9999);
+		await settle();
+		assert.equal(h.sends().length, n);
+		t.mock.timers.tick(1);
+		await settle();
+	}
+	assert.equal(h.sends().length, 10);
 	assert.equal(h.autosave.status, "synced");
 });
 

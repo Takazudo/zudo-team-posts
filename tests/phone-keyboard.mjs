@@ -221,7 +221,9 @@ try {
 	await spell("b", "ba");
 	while (!come) await phone.waitForTimeout(20);
 	come();
-	await phone.waitForTimeout(500);
+	await phone.keyboard.press("Control+s");
+	await phone.getByText("Saved as version 6").waitFor();
+	await phone.waitForTimeout(200);
 	await spell("bac", "back");
 	await finish("back");
 	await phone.getByText("Version 1 is in the editor").waitFor();

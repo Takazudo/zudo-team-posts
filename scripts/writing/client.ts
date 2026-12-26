@@ -800,11 +800,19 @@ function writer(root: HTMLElement, viewer: string) {
 		later = { name: later?.name || name, note: note + (later?.note ?? ""), image: false };
 		if (first) void saveLater();
 	}
-	/** A Save that was asked for with an image is dropped with it. The message of the image says so. */
+	/** A Save that was asked for with an image ends with it. */
 	function withoutImage() {
-		if (!later?.image) return "";
+		if (!later?.image) return;
+		const { name, note } = later;
 		later = null;
-		return unsaved() ? " Your post isn’t saved yet." : "";
+		if (autosave.away) askToSignIn("Couldn’t save");
+		else if (unsaved())
+			toast.show("Couldn’t save", {
+				tone: "danger",
+				stay: 0,
+				text: "It waited for an image that wasn’t added.",
+				actions: [{ label: "Save without it", run: () => void save(name, note) }],
+			});
 	}
 	/** After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost. */
 	function finished(comment = "") {
@@ -1791,11 +1799,10 @@ function writer(root: HTMLElement, viewer: string) {
 			if (!signal.aborted) {
 				mention();
 				const added = insertImage(asset, place);
+				if (!added) withoutImage();
 				const { resized } = picture;
 				const notes = [
-					!added &&
-						"The text was replaced meanwhile, so the image wasn’t added. Choose it with Insert image." +
-							withoutImage(),
+					!added && "The text was replaced meanwhile, so the image wasn’t added. Choose it with Insert image.",
 					resized &&
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
@@ -1807,15 +1814,14 @@ function writer(root: HTMLElement, viewer: string) {
 					notify(notes.join(" "), !added || more || late > 0);
 			}
 		} catch (error) {
+			withoutImage();
 			const damaged = error instanceof Failure && error.code === "invalid";
-			const reason =
-				error instanceof PictureError
-					? error.message
-					: damaged
-						? unreadable
-						: "The image wasn’t added. " + explain(error);
-			const missing = new PictureError(reason + withoutImage());
-			if (!signal.aborted) report(autosave.away ? error : missing);
+			if (!signal.aborted)
+				report(
+					error instanceof PictureError || autosave.away
+						? error
+						: new PictureError(damaged ? unreadable : "The image wasn’t added. " + explain(error)),
+				);
 		} finally {
 			places.drop(place);
 			uploading--;
@@ -2029,12 +2035,11 @@ function writer(root: HTMLElement, viewer: string) {
 	async function bring(version: number) {
 		const text = await request<Fields>("version", undefined, "&version=" + version);
 		const come = async () => {
-			while (occupied()) {
-				// "Recover draft" can ask once more after its dialog closed.
+			while (busy || dialog.open || wordOpen()) {
 				if (dialog.open)
 					await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
-				await pause(0);
-				await quiet();
+				// "Recover draft" can ask once more.
+				await pause(50);
 			}
 			if (autosave.halted !== "conflict")
 				return replace(text, "Version " + version + " is in the editor", "Save to keep it.");
