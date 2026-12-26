@@ -776,6 +776,8 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			return true;
 		};
 		if (!restore()) go();
+		keep();
+		// The first page has no entry to keep them in before its load.
 		document.addEventListener("zfb:page-load", keep, { once: true, signal });
 		addEventListener(
 			"hashchange",

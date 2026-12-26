@@ -455,8 +455,16 @@ async function exerciseOpenTabs(page, articles, url) {
 	const y = (await place()) + 300;
 	await page.evaluate((y) => scrollTo(0, y), y);
 	await returned(y);
-	// Within the page, Back closes the tab that a link opened further up.
-	await page.goto(url.href + "?view=post&id=" + id);
+	// Within the page, Back closes the tab that a link opened further up,
+	// also if the link was there before the page was complete.
+	await page.goto(url.href + "?view=feed");
+	await page.evaluate(() =>
+		addEventListener("zfb:page-load", (event) => event.stopPropagation(), {
+			capture: true,
+			once: true,
+		}),
+	);
+	await page.locator("main").getByRole("link", { name: "Open tabs", exact: true }).first().click();
 	const link = page.getByRole("link", { name: "Further up" });
 	await link.evaluate((a) => a.scrollIntoView({ block: "center" }));
 	const left = await place();
@@ -471,6 +479,8 @@ async function exerciseOpenTabs(page, articles, url) {
 		assert.equal(await long.getAttribute("aria-selected"), "false", "press " + press);
 	}
 	// A link that opens elsewhere changes nothing here.
+	await link.click();
+	await page.getByRole("tab", { name: "Short" }).click();
 	const [other] = await Promise.all([
 		page.context().waitForEvent("page"),
 		link.click({ modifiers: ["ControlOrMeta"] }),
@@ -478,6 +488,7 @@ async function exerciseOpenTabs(page, articles, url) {
 	await other.close();
 	assert.equal(await long.getAttribute("aria-selected"), "false");
 	// A link to the post itself begins at its top again.
+	await page.goto(url.href + "?view=post&id=" + id);
 	await long.click();
 	await link.evaluate((a) => {
 		a.href = location.href;
