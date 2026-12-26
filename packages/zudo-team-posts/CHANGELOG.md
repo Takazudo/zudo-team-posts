@@ -19,6 +19,10 @@
 - A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
 - A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
 - Search results and notifications quote words such as `List<String>` as they are. They left out the part in angle brackets.
+- A click into the search field while the notifications are open leaves the field ready for typing. Only the first letter arrived there.
+- After "Back" to an earlier search, the search field says what that page searched for. It kept the later words.
+- In the search panel, "Show more" no longer mixes two orders when you have just chosen another one, and the heading fits the results when you go back to the words before. If you had to sign in first, "Back" repeats the search instead of showing an empty page.
+- A comment that was refused because somebody else is signed in now isn't posted under that person's name when you press "Post comment" again. That could happen when it was sent before the page had loaded completely.
 
 # 0.21.0
 

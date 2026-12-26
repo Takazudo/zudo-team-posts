@@ -217,7 +217,11 @@ if (bellOf()) {
 			menu.close();
 		}
 	});
-	menu.addEventListener("close", () => bellOf()?.focus());
+	menu.addEventListener("close", () => {
+		const active = document.activeElement;
+		// A click outside can have moved the focus already, for example into the search field.
+		if (!active || active === document.body || menu.contains(active)) bellOf()?.focus();
+	});
 	document.addEventListener("pointerdown", (event) => {
 		const node = event.target as Node;
 		if (menu.open && !menu.contains(node) && !bellOf()?.contains(node))

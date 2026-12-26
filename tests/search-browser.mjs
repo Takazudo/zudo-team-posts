@@ -255,6 +255,28 @@ const tests = {
 			.getByRole("heading", { name: "Results for “paging 5”" })
 			.waitFor();
 		await total(page, "15 posts");
+		// Back to the words on screen while others load.
+		await field(page).fill("harbour");
+		await panel(page)
+			.getByRole("heading", { name: "Results for “harbour”" })
+			.waitFor();
+		await field(page).fill("paging 5");
+		await panel(page)
+			.getByRole("heading", { name: "Results for “paging 5”" })
+			.waitFor();
+		await calm(page);
+		await total(page, "15 posts");
+		assert.equal(await page.evaluate(() => history.state.search.q), "paging 5");
+		// The next part of a list doesn't follow the start of another one.
+		await field(page).fill("paging");
+		await total(page, "60 posts");
+		await page.locator("[data-order-hits]").selectOption("oldest");
+		await busy.waitFor();
+		await panel(page).getByRole("button", { name: "Show more" }).click();
+		await calm(page);
+		const oldest = await titles(page);
+		assert.equal(oldest.length, 24);
+		assert.equal(oldest[0], "Paging 0");
 	},
 
 	async "leaving while results load"() {
@@ -370,6 +392,26 @@ const tests = {
 		await page.getByRole("link", { name: "Clear search" }).click();
 		await page.getByRole("heading", { level: 2, name: "Team feed" }).waitFor();
 		assert.equal(await field(page).inputValue(), "");
+		// On the way back the field says what the page searched for.
+		const results = (q) =>
+			page.getByRole("heading", { level: 1, name: `Results for “${q}”` });
+		for (const q of ["harbour", "fold"]) {
+			await field(page).fill(q);
+			await page.keyboard.press("Enter");
+			await results(q).waitFor();
+		}
+		await page.goBack();
+		await results("harbour").waitFor();
+		assert.equal(await field(page).inputValue(), "harbour");
+		// What is typed while a page loads stays.
+		await page.route(/q=fold$/, async (route) => {
+			await new Promise((done) => setTimeout(done, 600));
+			await route.continue().catch(() => {});
+		});
+		await page.goForward();
+		await page.keyboard.type(" map");
+		await results("fold").waitFor();
+		assert.equal(await field(page).inputValue(), "harbour map");
 	},
 
 	async "the tools never cover the result that has the focus"() {
@@ -558,6 +600,17 @@ const tests = {
 		await again.waitFor();
 		assert.equal(await again.getAttribute("href"), "/account?back=%2Faccount");
 		assert.equal((await titles(page)).length, 0);
+		// After signing in, Back repeats the search, also if it was the page's first.
+		const late = await open("member", "/?view=feed");
+		const cookies = await late.context().cookies();
+		await late.context().clearCookies();
+		await field(late).fill("fold");
+		await panel(late).getByRole("link", { name: "Sign in" }).click();
+		await late.waitForURL(/account/);
+		await late.context().addCookies(cookies);
+		await late.goBack();
+		await total(late, "post");
+		assert.ok((await titles(late)).length);
 	},
 
 	async "unsaved writing survives opening a result"() {
