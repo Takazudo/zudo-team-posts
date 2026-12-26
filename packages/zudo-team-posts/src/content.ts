@@ -339,7 +339,8 @@ function element(
 			: /^<(?:!--|![A-Z]|\?)/.test(text)
 				? "HTML comments and declarations"
 				: "";
-	if (!html && !/^[A-Z]/.test(name)) return false;
+	// A phone begins `<https://…>` with a capital letter.
+	if (!html && (!/^[A-Z]/.test(name) || /^https?:$/i.test(name))) return false;
 	if (silent) return true;
 	if (html)
 		reject(
@@ -833,11 +834,12 @@ function convert(tokens: Token[], env: Env) {
 					let href = String(token.attrGet("href") ?? "");
 					const auto = token.info === "auto";
 					// Japanese goes on right after an address, as in "https://example.com/aを見る".
+					// After a slash it can belong to the path, but no word begins with を.
 					const address = source?.[index + 1];
 					const tail =
 						token.markup === "linkify" &&
 						address?.content.match(
-							/^[\x21-\x7e]*[\w-](?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/u,
+							/^https:\/\/[\x21-\x7e]*(?:[\w)-](?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])|[\x21-\x7e](?=を))/iu,
 						);
 					if (address && tail) {
 						trailing = address.content.slice(tail[0].length);

@@ -150,6 +150,11 @@ export const errors = {
 export type AccountError = keyof typeof errors;
 export const connectionCodeError =
 	"That code is invalid or expired. Request a new sign-in code.";
+/** For a site where members don't sign in with codes. */
+export const invitationCodeError =
+	"That code is invalid or expired. Ask your administrator to resend the invitation.";
+export const passwordCodeError =
+	"That code is invalid or expired. Go back and ask for a new one.";
 export type AccountSubmission =
 	| { action: "google" | "connect-google"; back?: string }
 	| { action: "request"; email: string; back?: string }

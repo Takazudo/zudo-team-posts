@@ -378,15 +378,20 @@ export async function inboxRequest(
 	});
 }
 
+export interface RefusedComment {
+	draft: string;
+	author?: string;
+	requestKey?: string;
+	problem: string;
+	status: number;
+}
 /** Handles the comment form: JSON for the composer, a redirect without JavaScript. */
 export async function commentRequest(
 	request: Request,
 	env: Bindings,
 	me: Identity,
 	form: FormData,
-): Promise<
-	Response | { draft: string; author?: string; problem: string; status: number }
-> {
+): Promise<Response | RefusedComment> {
 	const post = String(form.get("id") ?? ""),
 		body = String(form.get("body") ?? ""),
 		key = String(form.get("key") ?? "");
@@ -422,6 +427,11 @@ export async function commentRequest(
 		const failure = commentFailure(error);
 		if (asJson) return json(failure, failure.status);
 		if (failure.status === 404) throw new ArticleError("unavailable");
-		return { draft: body, problem: failure.message, status: failure.status };
+		return {
+			draft: body,
+			requestKey: failure.status === 503 ? key : undefined,
+			problem: failure.message,
+			status: failure.status,
+		};
 	}
 }

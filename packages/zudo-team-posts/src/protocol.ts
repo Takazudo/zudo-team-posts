@@ -141,7 +141,7 @@ const tools = [
 		["read"],
 		{
 			q: text(
-				"Words to find. An article matches when every word is in its title, summary, topic, author names or body, in any order.",
+				"Words to find, up to 10 words and 200 characters. An article matches when every word is in its title, summary, topic, author names or body, in any order.",
 			),
 			cursor: text(
 				"The next value of the previous page, with the same q and topic.",
@@ -589,7 +589,11 @@ async function answer(
 			return await guest(request, env);
 		// The catch-all route reaches here for paths no zudo-team-posts route claims.
 		if (!protocolRoute.test(path)) return await staticAsset(request, env);
-		const registry = registeredClients(clients ?? env.AGENT_CLIENTS);
+		// Members can revoke access also while the list has a mistake.
+		const registry =
+			path === "/connections"
+				? []
+				: registeredClients(clients ?? env.AGENT_CLIENTS);
 		return await route(request, env, registry, access);
 	} catch (e) {
 		return failed(request, e, error(503, "unavailable"));

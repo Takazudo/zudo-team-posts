@@ -34,7 +34,12 @@ import {
 } from "./shell.js";
 import { DeletePost, deletePost, orphaned, takeOver } from "./leaving.js";
 import { signInSettings } from "./signinsettings.js";
-import { commentRequest, inboxRequest, wantsJson } from "./inbox.js";
+import {
+	commentRequest,
+	inboxRequest,
+	type RefusedComment,
+	wantsJson,
+} from "./inbox.js";
 import { CollectionTools } from "./collections.js";
 import { commentNoun } from "./commentmarkup.js";
 import { commentCounts, CommentSection, commentsPlace } from "./comments.js";
@@ -240,9 +245,7 @@ export async function articlePage(
 			return await inboxRequest(request, env, me, () => {
 				throw new ArticleError("unavailable");
 			});
-		let rejected:
-			| { draft: string; author?: string; problem: string; status: number }
-			| undefined;
+		let rejected: RefusedComment | undefined;
 		if (request.method === "POST" && !settings) {
 			const size = request.headers.get("content-length");
 			if (!size || Number(size) > 5300000)
@@ -824,6 +827,7 @@ export async function articlePage(
 								times={times}
 								draft={rejected?.draft}
 								author={rejected?.author}
+								requestKey={rejected?.requestKey}
 								problem={rejected?.problem}
 							/>
 						</div>
