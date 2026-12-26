@@ -587,7 +587,7 @@ try {
 	assert.match((await query("Old ferry")).body, /No posts found\./);
 	const long = await query("x".repeat(201));
 	assert.equal(long.status, 400);
-	assert.match(long.body, /Shorten search/);
+	assert.match(long.body, /Shorten the search to 200 characters/);
 	// Header search by keyboard from any view.
 	await sora.goto(origin + "/?view=starred");
 	await field.fill("harbour");

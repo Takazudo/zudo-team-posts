@@ -18,6 +18,7 @@
 - When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
 - A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
 - A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
+- In a list of numbered sources, one with an address that isn't allowed, such as `[1]: http://…`, no longer breaks the links of all sources below it. Only the one line stays plain text.
 - When lines of a notice or component in a list start too far left, as after pasting them there, the message names the first of them and says how far to indent. It only said that the block is "not closed". A code block without an end inside a notice is reported at its own line.
 - A line of `~~~` as a decoration also works inside a notice or a component. The article was refused there.
 - Long code without colors, such as a log, no longer takes the colors from the code blocks below it.
@@ -108,6 +109,16 @@
 - History marks the published version, and shows what your unsaved text changes, also when adding a co-editor made the last version, as before 0.18.
 - After a comment or a Save in the wide list of History, the list stays. And "Checking whether this was saved" goes away when you load the page again after the check.
 - A comment on a post can begin with an invisible zero character, as after pasting it. It ended on an error page.
+- A web address with Japanese right behind it also ends in the right place after "/" and ")", as in "https://example.com/を見る". The link took the words in and led nowhere. After "/", that works for "を", because other words can be part of the address.
+- An address in angle brackets can begin with a capital letter, as phones write it: `<Https://example.com>`. At the start of a line, the text was refused with "Unknown component".
+- When you connect an AI app to a site with a site password, and your session ends while you choose the permissions, the page asks you to sign in again. It led to the site password. After too many attempts, the field for your code stays, and a sign-in form that another tab still shows leads to the permissions.
+- **Connected apps** opens, and members can revoke access there, also while the list of AI apps in the settings of the site has a mistake.
+- The permission to publish says that an AI app's articles also reach visitors when the team is public.
+- The writing guide for AI apps no longer lists `:::code-group` among the blocks with a title, which was refused. And the search tool says how many words and characters it takes.
+- Visitors of a public team can read on when the last post on their page has been deleted meanwhile. The feed said that it ends there.
+- Without JavaScript, a comment that you send again after an error is posted once. It could appear twice.
+- After a mistyped code, the page names a way that exists: to ask for a new code for your password, or for a new invitation when members don't sign in with codes.
+- When you delete your account and keep a shared draft for the team, the last page no longer speaks of published posts.
 - Enter in the search field takes the author, the topic and the order that you chose along to the page of results. It showed all posts again.
 - What you type into the search field while a page is still loading is searched. Nothing happened until the next key.
 - After "Back" to a list of search results, the keyboard stays on the result that you had opened, also when you load the page again.

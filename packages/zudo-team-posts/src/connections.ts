@@ -256,15 +256,18 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 			},
 		);
 	if (request.method === "GET") return view();
+	const fields = await form(request);
+	const action = fields?.get("action");
+	const email = fields?.get("email")?.trim() ?? "";
 	if (!(await mcpSignInAllowed(request, env))) {
-		const limited = view(429, gateMessages.limited);
+		const limited = view(429, gateMessages.limited, {
+			entering: action === "verify",
+			email,
+		});
 		limited.headers.set("Retry-After", "60");
 		return limited;
 	}
-	const fields = await form(request);
-	const action = fields?.get("action");
 	if (action === "password" && methods.password) {
-		const email = fields?.get("email")?.trim() ?? "";
 		const result = await passwordSignIn(
 			request,
 			env,
@@ -278,13 +281,16 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	if (action === "request" && methods.code) {
 		await guestCode(
 			env,
-			fields?.get("email")?.trim().toLowerCase() ?? "",
+			email.toLowerCase(),
 			requestLanguage(request),
 			{ waiting: true },
 		);
 		return redirect(back + "&sent=1");
 	}
-	if (action !== "verify" || !methods.code) return error(401, "unauthorized");
+	// The session can end while the permissions are open, and an administrator
+	// can turn a method off while this page is.
+	if (action !== "verify" || !methods.code)
+		return view(401, "Sign in again to continue.", { entering: false });
 	const session = await redeem(
 		request,
 		env,
@@ -516,6 +522,8 @@ export async function authorization(
 	if (get) return consent();
 	const choice = await form(request),
 		target = new URL(client.redirect);
+	// The sign-in form of this page was still open in another tab.
+	if (choice?.has("action")) return redirect(path + url.search);
 	target.searchParams.set("state", state);
 	target.searchParams.set("iss", issuer);
 	const denied = choice?.get("decision") === "deny";

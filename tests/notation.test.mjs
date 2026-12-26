@@ -349,6 +349,18 @@ test("stored lists, boxes, sources, tables and anchors keep working", () => {
 	has("- a\n  <Note>\nhi\n  </Note>\n- b", "<p>hi</p></div></li><li>");
 	has("[1]: https://example.com/a", '<p>[1]: <a href="https://example.com/a"');
 	assert.doesNotMatch(html("[1]\n\n[1]: https://example.com/a"), /\[1\]/);
+	// One with an address that isn't allowed stays text. Those below it still count.
+	assert.equal(
+		html(
+			"[A][1] and [B][2]\n\n[1]: http://example.com/a\n[2]: https://example.com/b 'B'\n[3]: LICENSE",
+		),
+		'<p>[A][1] and <a href="https://example.com/b" rel="noreferrer">B</a></p><p>[1]: http://example.com/a</p><p>[3]: LICENSE</p>',
+	);
+	has(
+		"[Mina]: はい\n[Sora]: https://example.com/a\n\n[Sora] and [Mina]",
+		'<p>[Mina]: はい<br>[Sora]: <a href="https://example.com/a"',
+		"<p>[Sora] and [Mina]</p>",
+	);
 	has("| a | b |\n| --- | --- | --- |\n| 1 | 2 |", "<td>1</td><td>2</td>");
 	has("~~~ x ~~~\n  ## H", "<p>~~~ x ~~~</p>", ">H</h2>");
 	const ids = (body) => parseArticle(body).outline.map((h) => h.id);
@@ -361,6 +373,16 @@ test("stored lists, boxes, sources, tables and anchors keep working", () => {
 		'href="https://example.com/JR%E6%9D%B1.html"',
 		">https://example.com/JR東.html</a>を見る",
 	);
+	for (const address of [
+		"https://example.com/",
+		"https://example.com/wiki/Fold_(paper)",
+		"Https://example.com/docs/?q=a=",
+	])
+		has(address + "を見る", `href="${address}"`, `>${address}</a>を見る`);
+	has("https://example.com/wiki/Fold_(paper)の例", "(paper)</a>の例");
+	// After a slash other words can belong to the address.
+	has("https://example.com/のりもの", ">https://example.com/のりもの</a>");
+	has("<Https://example.com/a>", '<a href="Https://example.com/a"');
 });
 
 test("the guide, the tool text and the parser agree", () => {
@@ -387,6 +409,9 @@ test("the guide, the tool text and the parser agree", () => {
 		problem(rejected.at(-1).source),
 		/CodeGroup cannot be placed inside Tabs/,
 	);
+	const names = / The names are ([^.]+)\./.exec(authoringGuide)[1].split(", ");
+	assert.equal(names.length, 7);
+	for (const name of names) parseArticle(`:::${name}[Title]\nx\n:::`);
 	assert.equal(
 		parseArticle("## Setup\n### Install steps").outline[1].id,
 		"setup-install-steps",

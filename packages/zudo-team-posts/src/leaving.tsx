@@ -527,7 +527,7 @@ export function AccountDeleted({
 				<p>
 					You are signed out.
 					{posts === "keep" &&
-						` Your published posts stay with the team and show “${formerMember}” as the author.`}
+						` The posts you kept for the team show “${formerMember}” as the author.`}
 					{posts === "delete" && " Your posts are deleted too."}
 				</p>
 				<p>To come back, you need a new invitation.</p>

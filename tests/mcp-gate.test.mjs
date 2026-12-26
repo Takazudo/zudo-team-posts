@@ -218,10 +218,12 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 	});
 	assert.equal(wrong.status, 400);
 	assert.match(await wrong.text(), /role="alert"[^>]*>That code is invalid/);
-	// Consent cannot be posted before sign-in.
-	assert.equal(
-		(await f.form(flow.path, { decision: "allow", read: "yes" })).status,
-		401,
+	// Consent cannot be posted before sign-in, nor after the session ended.
+	const late = await f.form(flow.path, { decision: "allow", read: "yes" });
+	assert.equal(late.status, 401);
+	assert.match(
+		await late.text(),
+		/>Sign in again to continue\.<[\s\S]*name="action" value="request"/,
 	);
 	const mail = f.mf.messages.at(-1);
 	const { code } = mail;
@@ -244,6 +246,11 @@ test("a gated site connects an MCP client through OAuth without the site passwor
 		400,
 		"a code works once",
 	);
+
+	// A sign-in form that another tab still shows.
+	const second = await f.form(flow.path, { action: "verify", code }, member);
+	assert.equal(second.status, 303);
+	assert.equal(second.headers.get("location"), flow.path);
 
 	const consent = await f.request(flow.path, { cookie: member, headers: html });
 	assert.equal(consent.status, 200);
@@ -754,7 +761,11 @@ if (!generated) {
 		const limited = await attempt();
 		assert.equal(limited.status, 429);
 		assert.equal(limited.headers.get("retry-after"), "60");
-		assert.match(await limited.text(), /Too many attempts/);
+		assert.match(
+			await limited.text(),
+			/Too many attempts[\s\S]*name="code"[\s\S]*Back to sign-in/,
+			"the code still works after the minute",
+		);
 
 		const mf = await worker(false, undefined, clients, undefined, {
 			password: "short",

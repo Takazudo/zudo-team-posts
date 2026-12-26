@@ -125,6 +125,8 @@ type Env = {
 	unclosed?: { from: number; to: number; indent: number; length: number };
 	/** By nesting level: before line `to`, no "~~~" of this length or more has an end. */
 	lone: Map<number, { to: number; length: number }>;
+	/** The line after one or more definitions whose addresses aren't allowed. */
+	refused?: number;
 };
 const envOf = (state: StateBlock) => state.env as unknown as Env;
 
@@ -339,7 +341,8 @@ function element(
 			: /^<(?:!--|![A-Z]|\?)/.test(text)
 				? "HTML comments and declarations"
 				: "";
-	if (!html && !/^[A-Z]/.test(name)) return false;
+	// A phone begins `<https://…>` with a capital letter.
+	if (!html && (!/^[A-Z]/.test(name) || /^https?:$/i.test(name))) return false;
 	if (silent) return true;
 	if (html)
 		reject(
@@ -515,15 +518,33 @@ function original(name: string) {
 }
 const fence = original("fence");
 const reference = original("reference");
+/** Also with an address that isn't allowed. "[Mina]: yes" is part of a conversation. */
+const defines = (line: string) => {
+	const [, label, address] =
+		/^\[((?:\\.|[^[\]\\])+)\]:\s*(\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?$/.exec(
+			line,
+		) ?? [];
+	return !!address && (/^\d+$/.test(label ?? "") || /[:/]|\.\w/.test(address));
+};
 // A definition that nothing uses was a visible line in stored articles.
-md.block.ruler.at("reference", (state, start, end, silent) => {
-	if (!reference(state, start, end, silent)) return false;
-	if (silent) return true;
-	const token = state.push("definition", "", 0);
-	token.map = [start, state.line];
-	token.content = state.getLines(start, state.line, state.blkIndent, false);
-	return true;
-});
+md.block.ruler.at(
+	"reference",
+	(state, start, end, silent) => {
+		const env = envOf(state);
+		// Only one whose address isn't allowed begins a paragraph. The next ones still count.
+		if (silent && env.refused !== start) return false;
+		if (!reference(state, start, end, silent)) {
+			if (defines(lineOf(state, start))) env.refused = start + 1;
+			return false;
+		}
+		if (silent) return true;
+		const token = state.push("definition", "", 0);
+		token.map = [start, state.line];
+		token.content = state.getLines(start, state.line, state.blkIndent, false);
+		return true;
+	},
+	{ alt: ["paragraph"] },
+);
 md.block.ruler.at(
 	"fence",
 	(state, start, end, silent) => {
@@ -833,11 +854,12 @@ function convert(tokens: Token[], env: Env) {
 					let href = String(token.attrGet("href") ?? "");
 					const auto = token.info === "auto";
 					// Japanese goes on right after an address, as in "https://example.com/aを見る".
+					// After a slash it can belong to the path, but no word begins with を.
 					const address = source?.[index + 1];
 					const tail =
 						token.markup === "linkify" &&
 						address?.content.match(
-							/^[\x21-\x7e]*[\w-](?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])/u,
+							/^https:\/\/[\x21-\x7e]*(?:[\w)-](?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])|[\x21-\x7e](?=を))/iu,
 						);
 					if (address && tail) {
 						trailing = address.content.slice(tail[0].length);
