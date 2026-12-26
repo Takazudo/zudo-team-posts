@@ -266,7 +266,7 @@ Saving takes about half a second longer than the database alone. Versions from b
 
 The repository of a deleted post is deleted too, the next time copying runs. When a member deletes their account, that also happens to the repositories of kept posts without a co-editor. Copies that people downloaded or cloned stay with them.
 
-**After restoring the database to an earlier point**, Git has versions that the database lost. Saving stops for those posts, and Team settings lists them. **Try again** brings the versions back from Git. Unsaved text, comments and publication are only as new as the restored database.
+**After restoring the database to an earlier point**, Git has versions that the database lost. The app doesn't notice it by itself: Team settings lists a post only once somebody tried to save it, and saving stops for that post. The last step [below](#backups) brings the versions of all posts back. Unsaved text, comments, publication and the list of images are only as new as the restored database, so an image that was uploaded later has to be uploaded again.
 
 ### Backups
 
@@ -284,9 +284,9 @@ To restore, stop writing first and try it on separate resources. Then:
 2. Put back missing images.
 3. Put back missing repositories. For each, create it under its old name with `cf artifacts namespaces repos create <namespace> --name <name>`, create a token as above but with `--scope write`, and push the clone with `git -c http.extraHeader="Authorization: Bearer <token>" push --mirror <remote>`.
 4. Deploy the app version that fits the migrations in that database.
-5. Open **Team settings → Saved versions** and choose **Try again**: versions that are only in Git come back.
+5. Bring back the versions that are only in Git, before people write again. Open **Team settings → Saved versions**, and choose **Copy now** until every version in the database is in Git. Then have every post compared with Git: run `UPDATE tp_repositories SET problem='diverged' WHERE problem IS NULL` with `cf d1 query <database-id> --sql "…"`, and choose **Try again** until no post is listed.
 
-An export writes line breaks as `\n`. A text that contains these two characters itself, such as a code sample, can come back with a line break there. The exact text is in Git. A post that was created after the backup isn't in the database, so its repository stays without a post.
+An export writes line breaks as `\n`. A text that contains these two characters itself, such as a code sample, can come back with a line break there. The exact text is in Git. A post that was created after the backup isn't in the database, so its repository stays without a post. One that was never saved until then is listed once somebody tries to save it.
 
 ### Make the database smaller
 

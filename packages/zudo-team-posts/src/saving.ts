@@ -383,14 +383,17 @@ class Saver {
 				`INSERT INTO tp_publications(post,actor,action,version) SELECT n.post,n.member,'publish',n.version ${pending} AND n.live=1`,
 				`INSERT INTO tp_commits(post,version,commit_oid,digest,message,trailers,verified)
  SELECT n.post,n.version,n.commit_oid,n.file_digest,n.message,n.trailers,1 ${pending} AND n.commit_oid IS NOT NULL`,
-				// The first of several versions that come back from Git doesn't end the problem.
+				// A push that Git accepted ends every problem. The first of several versions that come back
+				// from there doesn't, and neither does a version for which nothing had to be sent.
 				`UPDATE tp_repositories SET copied=n.version,checked=n.version,head=n.commit_oid,
- problem=CASE n.kind WHEN 'import' THEN problem END
+ problem=CASE WHEN n.kind='import' OR n.sent IS NULL THEN problem END
  FROM tp_pending n WHERE n.operation=?1 AND n.commit_oid IS NOT NULL AND tp_repositories.post=n.post`,
 				`INSERT INTO tp_checkpoints(revision,name,notes,kind) SELECT v.seq,n.name,n.notes,'named'
  FROM tp_pending n JOIN tp_versions v ON v.post=n.post AND v.version=n.version WHERE n.operation=?1 AND n.name!=''`,
+				// An app may have sent the same key for two posts at once. This version is in Git by now, so it stays.
 				`INSERT INTO tp_requests(owner,client,request_key,digest,post,version)
- SELECT n.member,n.client,n.request_key,n.digest,n.post,n.version ${pending} AND n.kind!='import'`,
+ SELECT n.member,n.client,n.request_key,n.digest,n.post,n.version ${pending} AND n.kind!='import'
+ ON CONFLICT DO NOTHING`,
 				`DELETE FROM tp_saves WHERE post=(SELECT n.post ${pending}) AND actor=(SELECT n.member ${pending})
  AND revision<=(SELECT n.revision ${pending})`,
 				"DELETE FROM tp_pending WHERE operation=?1",
@@ -426,6 +429,7 @@ class Saver {
 			repository,
 			from: head,
 			until: row.base,
+			limit: Number.POSITIVE_INFINITY,
 		});
 		if (!complete) return null;
 		const members = await this.members(post);
@@ -434,14 +438,17 @@ class Saver {
 			const tree = await remote.readTree(repository, commit.tree);
 			const entry = tree?.find(({ name }) => name === ARTICLE_PATH);
 			const bytes = entry && (await remote.readBlob(repository, entry.id));
+			// The commit is there, so what it holds is too. Without it nothing is given up.
+			if (!tree || (entry && (!bytes || gitBlobId(bytes) !== entry.id)))
+				throw new ArtifactsStoreError("transient", "remote-read-failed");
 			const fields =
-				bytes && gitBlobId(bytes) === entry.id
-					? parseArticleFile(
-							new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes),
-							commit.trailers,
-						)
-					: null;
-			if (!fields || !bytes) return null;
+				bytes &&
+				parseArticleFile(
+					new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes),
+					commit.trailers,
+				);
+			// Somebody else’s commit.
+			if (!fields) return null;
 			const own = commit.trailers.filter(({ key }) => !key.startsWith("Zas-"));
 			const of = (key: string) => own.find((item) => item.key === key)?.value;
 			const [subject = "", ...rest] = commit.message.split("\n");

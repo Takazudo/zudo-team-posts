@@ -80,7 +80,7 @@ The same people can download any copied version as a ZIP with its images. The ar
 
 **When a push gets no answer.** The database notes the commit before it is sent, and the same Save always gives the same commit. The app looks for it, or sends it again, before it does anything else with the post. A commit that did arrive is found and not added twice. This also finishes a Save that was cut off, the next time somebody opens or saves the post.
 
-**When Git has versions that the database doesn't**, for example after the database was restored to an earlier point, nothing is overwritten and saving stops for that post. **Team settings → Saved versions → Try again** adds the missing versions from Git. If the two have no version in common, the post gets a new repository with the versions of the database, and the old one stays as it is.
+**When Git has versions that the database doesn't**, for example after the database was [restored to an earlier point](setup.md#backups), nothing is overwritten, and the next Save of that post is refused. **Team settings → Saved versions** then lists it, and **Try again** adds the missing versions from Git. If the two have no version in common, the post gets a new repository with the versions of the database, and the old one stays as it is.
 
 **What is kept.** Moving a post to draft or revoking a member deletes no repository. Deleting a post deletes its repository. When a member deletes their account, the repositories of posts that go and of posts nobody else edits are deleted with it.
 

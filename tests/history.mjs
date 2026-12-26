@@ -94,6 +94,11 @@ try {
 		);
 		await page.click(".event:has(.live) .point");
 		await page.click(".switch >> text=Changes");
+		assert.match(
+			await page.locator(".legend").textContent(),
+			/Test the second proof.*Edited the title or summary/,
+			"a version is compared with the one before it",
+		);
 		await page.selectOption("#historyCompare", "draft");
 		await page.click(".comparehead button");
 		const legend = await page.locator(".legend").textContent();
@@ -106,13 +111,13 @@ try {
 		);
 		// Choose another comparison target without JavaScript.
 		const target = await page
-			.locator("#historyCompare option", { hasText: "Test the second proof" })
+			.locator("#historyCompare option", { hasText: "Add the first map proof" })
 			.getAttribute("value");
 		await page.selectOption("#historyCompare", target);
 		await page.click(".comparehead button");
 		assert.match(
 			await page.locator(".legend").textContent(),
-			/Test the second proof.*Edited the title or summary/,
+			/Add the first map proof.*Edited the title or summary/,
 		);
 		assert.match(page.url(), /mode=changes/);
 		await context.close();

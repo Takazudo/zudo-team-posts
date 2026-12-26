@@ -101,6 +101,13 @@
 - When your account can't be deleted because no administrator who stays could sign in again, the page still has "Delete account" and leads to it.
 - When a display name is refused, the form keeps it, and also the introduction typed beside it.
 - A version that was never published says "Draft" on its page. It said "Published" when readers saw another version of the post.
+- When an AI app changes two posts at the same moment and calls both changes the same, both can still be saved. The second post could never be saved again, by nobody. Such a post now gets its version by itself.
+- The guide says how to bring back all versions that only Git has after the database was restored to an earlier point. Its last step named a button that wasn't there, because the app only notices missing versions when somebody saves the post. **Try again** in Team settings now goes through up to 100 posts at once.
+- **Try again** no longer gives such versions up when Git doesn't find one of them for a moment, or when there are more than 1,000. It also no longer starts new Git repositories when the Cloudflare account has no room left.
+- In History, "Changes" of a version shows what that version changed also while you have unsaved text. It compared every version with your unsaved text, and called that the previous or the published version.
+- History marks the published version, and shows what your unsaved text changes, also when adding a co-editor made the last version, as before 0.18.
+- After a comment or a Save in the wide list of History, the list stays. And "Checking whether this was saved" goes away when you load the page again after the check.
+- A comment on a post can begin with an invisible zero character, as after pasting it. It ended on an error page.
 - A web address with Japanese right behind it also ends in the right place after "/" and ")", as in "https://example.com/を見る". The link took the words in and led nowhere. After "/", that works for "を", because other words can be part of the address.
 - An address in angle brackets can begin with a capital letter, as phones write it: `<Https://example.com>`. At the start of a line, the text was refused with "Unknown component".
 - When you connect an AI app to a site with a site password, and your session ends while you choose the permissions, the page asks you to sign in again. It led to the site password. After too many attempts, the field for your code stays, and a sign-in form that another tab still shows leads to the permissions.
