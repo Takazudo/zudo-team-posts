@@ -66,7 +66,8 @@ export function layout(
 			node = node.parentElement
 		) {
 			for (const sibling of node.parentElement.children)
-				if (sibling !== node && sibling instanceof HTMLElement) {
+				// The bar of the maximized editor opens the autosave panel, too.
+				if (sibling !== node && sibling.id !== "sync-panel" && sibling instanceof HTMLElement) {
 					if (on && !sibling.inert) {
 						sibling.inert = true;
 						sibling.dataset.writerInert = "";
@@ -112,9 +113,6 @@ export function layout(
 			e.preventDefault();
 			maximize(false);
 		}
-	});
-	window.addEventListener("pagehide", () => {
-		if (desk.classList.contains("maximized")) maximize(false);
 	});
 	return {
 		sync,

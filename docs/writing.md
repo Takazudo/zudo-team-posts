@@ -30,7 +30,7 @@ The writer keeps three operations apart.
 | Action | What happens |
 | --- | --- |
 | Typing | A copy on the device after about 500 ms, then a backup on the server after the chosen pause (1, 3, 10 or 30 seconds, default 10) and at least once a minute while typing. Unchanged text is never sent. |
-| Save, Ctrl/Cmd+S or Vim `:w` | Saves a new version at once, without a dialog. The message offers to add a comment. "Save with a comment…" in the "…" menu asks first. |
+| Save, Ctrl/Cmd+S or Vim `:w` | Saves a new version at once, without a dialog. The message offers to add a comment. "Save with a comment…" in the "…" menu asks first. While a comment for an earlier version is open, adds it, too. |
 | Publish or Update | Shows the newest version to readers at once. It is off while anything is unsaved. |
 
 The filled button is the next step. A button that is working shows it inside
@@ -71,8 +71,8 @@ A Save first backs up the text, then asks for the version. If the answer is late
 the same request is sent up to three more times. After that the message says that
 it isn't clear whether it was saved, and "Check again" finds out.
 
-While a Save, Publish, Update or comment is on its way, the browser asks before
-the page closes. What was already sent is finished even then.
+While a Save, Publish or Update is on its way, the browser asks before the page
+closes. What was already sent, also a comment, is finished even then.
 
 When somebody else saved a newer version, Save combines both texts and goes on.
 Overlapping edits open a dialog, and Save goes on after "Use this text". Two
