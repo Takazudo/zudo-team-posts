@@ -357,8 +357,9 @@ test("stored lists, boxes, sources, tables and anchors keep working", () => {
 		'<p>[A][1] and <a href="https://example.com/b" rel="noreferrer">B</a></p><p>[1]: http://example.com/a</p><p>[3]: LICENSE</p>',
 	);
 	has(
-		"[Mina]: はい\n[Sora]: いいえ\nThen\n[1]: https://example.com/a",
-		"<p>[Mina]: はい<br>[Sora]: いいえ<br>Then<br>[1]: <a",
+		"[Mina]: はい\n[Sora]: https://example.com/a\n\n[Sora] and [Mina]",
+		'<p>[Mina]: はい<br>[Sora]: <a href="https://example.com/a"',
+		"<p>[Sora] and [Mina]</p>",
 	);
 	has("| a | b |\n| --- | --- | --- |\n| 1 | 2 |", "<td>1</td><td>2</td>");
 	has("~~~ x ~~~\n  ## H", "<p>~~~ x ~~~</p>", ">H</h2>");

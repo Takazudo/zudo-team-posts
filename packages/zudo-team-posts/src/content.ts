@@ -517,9 +517,14 @@ function original(name: string) {
 }
 const fence = original("fence");
 const reference = original("reference");
-/** A definition with any address, also one that isn't allowed. */
-const definition =
-	/^\[(?:\\.|[^[\]\\])+\]:\s*\S+(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?$/;
+/** Also with an address that isn't allowed. "[Mina]: yes" is part of a conversation. */
+const defines = (line: string) => {
+	const [, label, address] =
+		/^\[((?:\\.|[^[\]\\])+)\]:\s*(\S+)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?$/.exec(
+			line,
+		) ?? [];
+	return !!address && (/^\d+$/.test(label ?? "") || /[:/]|\.\w/.test(address));
+};
 // A definition that nothing uses was a visible line in stored articles.
 md.block.ruler.at(
 	"reference",
@@ -528,7 +533,7 @@ md.block.ruler.at(
 		// Only one whose address isn't allowed begins a paragraph. The next ones still count.
 		if (silent && env.refused !== start) return false;
 		if (!reference(state, start, end, silent)) {
-			if (definition.test(lineOf(state, start))) env.refused = start + 1;
+			if (defines(lineOf(state, start))) env.refused = start + 1;
 			return false;
 		}
 		if (silent) return true;
