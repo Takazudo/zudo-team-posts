@@ -58,6 +58,7 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["- _foo is internal\n- bar_ is reserved", "_foo is internal bar_ is reserved"],
 		["2 \\* 3 \\* 4, \\_x\\_ and `a\\*b`\\\nnext", "2 * 3 * 4, _x_ and a\\*b next"],
 		["``*a* `b` c``, ```*d*``` and `e``", "*a* `b` c, *d* and e"],
+		["`a``*b*` and c", "a``*b* and c"],
 		["<https://example.test/_a_/b?_c_=_d_> \\<_e_>", "https://example.test/_a_/b?_c_=_d_ <e>"],
 		["**See https://example.test/x**, then https://example.test/aを見て、**重要**です", "See https://example.test/x, then https://example.test/aを見て、重要です"],
 		[
@@ -98,6 +99,8 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["One\n***\nTwo\n* * *\nThree\n___", "One Two Three"],
 	])
 		assert.equal(plainText(text), words);
+	const piece = "> ```\n> one *two*\n> three\n> ```\n**four**";
+	assert.equal(plainText(piece, piece.indexOf("*two"), piece.indexOf("ee")), "*two* thr");
 	// A long block of code around the match, whose start is far away.
 	const body = "```tsx\n" + "<Row>\n".repeat(300) + "<Tab name={needle} />\n```\n## Then **bold**";
 	const [, shown] = excerpt({ title: "", summary: "", body }, ["needle"]).split("<Row> <Tab");
