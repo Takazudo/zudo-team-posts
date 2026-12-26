@@ -114,16 +114,18 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	};
 	/** The last text could be stored. False until one was. */
 	let storing = false;
+	/** The post is open in another tab too, whose comment is stored in the same place now. */
+	let taken = false;
 	function store() {
 		clearTimeout(timer);
 		timer = 0;
 		const text = editor.getText();
 		try {
-			if (!text && !pending) localStorage.removeItem(slot);
-			else {
+			if (text || pending) {
 				localStorage.setItem(slot, JSON.stringify({ text, pending }));
 				storing = true;
-			}
+				taken = false;
+			} else if (!taken) localStorage.removeItem(slot);
 		} catch {
 			storing = false;
 		}
@@ -137,17 +139,16 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		if (kept && !sending) removeEventListener("beforeunload", ask);
 		else addEventListener("beforeunload", ask);
 	}
-	/** The post is open in another tab too, and both tabs keep their comment in the same place. */
 	const elsewhere = ({ key, oldValue, newValue }: StorageEvent) => {
+		if (key !== slot) return;
 		const text = editor.getText();
-		if (key !== slot || !text) return;
-		if (newValue === null) {
-			// The place is free again. Only a comment that was just posted there has no need of it.
-			if (parse(oldValue).pending?.body !== text) store();
-		} else if (parse(newValue).text !== text) {
+		taken = newValue !== null && parse(newValue).text !== text;
+		if (taken) {
 			storing = false;
 			guard();
 		}
+		// The place is free again. Only a comment that was just posted there has no need of it.
+		else if (text && newValue === null && parse(oldValue).pending?.body !== text) store();
 	};
 	addEventListener("storage", elsewhere);
 	function schedule() {

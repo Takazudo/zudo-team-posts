@@ -747,6 +747,19 @@ try {
 	await two.keyboard.press("Control+Enter");
 	await two.locator("[data-comment-status]", { hasText: "Comment posted." }).waitFor();
 	await unsynced(first).waitFor({ state: "detached" });
+	// One tab gives its comment up while the other one couldn't post.
+	await editor(two).click();
+	await two.keyboard.insertText("Never mind");
+	await unsynced(first).waitFor({ state: "attached" });
+	await first.context().setOffline(true);
+	await editor(first).click();
+	await first.keyboard.press("Control+Enter");
+	await first.locator("[data-comment-status]", { hasText: "Your comment is kept." }).waitFor();
+	await unsynced(two).waitFor({ state: "attached" });
+	await two.keyboard.press("Control+A");
+	await two.keyboard.press("Delete");
+	await unsynced(two).waitFor({ state: "detached" });
+	await first.context().setOffline(false);
 	await first.reload();
 	await editor(first).waitFor();
 	assert.equal(await text(first), "Still thinking about this one");
