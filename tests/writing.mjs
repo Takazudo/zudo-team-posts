@@ -259,7 +259,8 @@ try {
 			// With Alt the browser goes back or forward.
 			await divider.press("Alt+ArrowRight");
 			assert.equal(await divider.getAttribute("aria-valuenow"), "50");
-			await divider.dblclick();
+			// The text beside it doesn't get selected.
+			await divider.dblclick({ position: { x: 5, y: 60 } });
 			assert.equal(await page.evaluate(() => getSelection().toString()), "");
 		}
 	}
