@@ -319,19 +319,25 @@ export class Autosave {
 		this.basis = copy.base ?? this.base;
 		this.#retry = copy.unsent ?? null;
 	}
+	/** Whether the server has everything up to a flush that began after `before` others. */
+	#holds(before: number) {
+		return !this.pending || (this.#acked > before && this.basis === this.base);
+	}
 	/**
 	 * Send pending edits now. Resolves once the server acknowledged the edits
 	 * current at the time of the call, or when that is impossible right now.
+	 * What is typed meanwhile waits for its own pause: on a slow line, one backup
+	 * would follow the other as long as somebody types.
 	 */
-	async flush(): Promise<boolean> {
-		this.#cancel();
+	async flush(before = this.#started): Promise<boolean> {
 		if (this.#inflight) {
 			this.#again = true;
 			await this.#inflight;
-			return this.flush();
+			return this.#holds(before) || this.flush(before);
 		}
+		this.#cancel();
 		if (this.#barred)
-			return (await this.#returned()) ? this.flush() : !this.pending;
+			return (await this.#returned()) ? this.flush(before) : !this.pending;
 		if (this.#halted || this.#composing) {
 			this.#report();
 			return !this.pending;
@@ -411,24 +417,21 @@ export class Autosave {
 			this.persist();
 			return false;
 		}
-		if (this.#again || retry) {
-			this.#again = false;
-			if (retry && this.pending) return this.flush();
-			if (this.pending) this.#schedule(this.host.delay() * 1000, true);
-		}
+		if (retry && !this.#holds(before)) return this.flush(before);
+		if (this.pending && (this.#again || retry) && !this.#serverTimer)
+			this.#schedule(this.host.delay() * 1000, true);
+		this.#again = false;
 		if (!this.pending) this.host.clear();
 		else this.persist();
 		this.#report();
-		return !this.pending;
+		return this.#holds(before);
 	}
 	/**
 	 * Backs up what is typed now, and returns the revision that holds it, or null
 	 * when that is impossible. What is typed meanwhile doesn't have to be in it.
 	 */
 	async capture(): Promise<{ revision: number; fields: Fields } | null> {
-		const before = this.#started;
-		if (!(await this.flush()) && (this.#acked <= before || this.basis !== this.base))
-			return null;
+		if (!(await this.flush())) return null;
 		// The revision went with the post.
 		if (this.#halted === "denied") return null;
 		return { revision: this.revision, fields: this.acked };

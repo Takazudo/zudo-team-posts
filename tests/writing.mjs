@@ -1495,6 +1495,35 @@ try {
 		assert.equal(await rest.first(), null);
 	}
 
+	// The next word can be open already when the backup before a Save ends, or when a newer version
+	// has to be combined first. The Save goes on after it.
+	const word = (event) =>
+		slow.locator("#mount .cm-content").dispatchEvent("composition" + event);
+	const savedAfterWord = async (action, words, version) => {
+		const request = await held(action);
+		await typed(words[0]);
+		if (action === "sync") await request.asked;
+		await typed(words[1]);
+		await slow.click("#save");
+		await request.asked;
+		await word("start");
+		request.release();
+		await slow.waitForTimeout(500);
+		assert.equal(await slow.locator("#messages .toast", { hasText: "Couldn’t" }).count(), 0);
+		await word("end");
+		await message(slow, "Saved as version " + version);
+	};
+	await slow.goto(endpoint);
+	await slow.fill("#title", "Open word");
+	await savedAfterWord("sync", ["One", " two"], 1);
+	await api.save(
+		{ title: "Open word", body: "New\n\nOne two" },
+		{ id: idOf(slow), key: "open-word", expected: 1, publish: false },
+	);
+	await savedAfterWord("draft", [" three", " four"], 3);
+	await message(slow, "Combined with version 2.");
+	await reads("New\n\nOne two three four");
+
 	// What another tab left on this device is added to what this tab left there.
 	const tabs = slow.context();
 	const nothing = (route) => route.abort();

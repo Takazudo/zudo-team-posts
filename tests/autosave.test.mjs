@@ -109,6 +109,57 @@ test("continuous typing syncs at least every 60 seconds and unchanged text never
 	assert.equal(h.sends().length, after, "no write for unchanged text");
 });
 
+test("on a slow line, no backup follows the other as long as somebody types", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({ delay: 10 });
+	const slow = (op) =>
+		new Promise((resolve) =>
+			setTimeout(() => resolve({ ok: true, id: op.id, revision: op.revision + 1 }), 400),
+		);
+	h.responses.push(...Array(400).fill(slow));
+	for (let key = 0; key < 650; key++) {
+		h.edit("key " + key);
+		t.mock.timers.tick(200);
+		await settle();
+	}
+	assert.equal(h.sends().length, 2, "one a minute in 130 seconds");
+	t.mock.timers.tick(10_000);
+	await settle();
+	t.mock.timers.tick(400);
+	await settle();
+	assert.equal(h.sends().length, 3, "and one after the pause");
+	assert.equal(h.autosave.pending, false);
+});
+
+test("what is typed after a Save doesn't hold it up", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const h = harness({ delay: 3 });
+	const answers = [];
+	const held = (op) =>
+		new Promise((resolve) => {
+			answers.push(() => resolve({ ok: true, id: op.id, revision: op.revision + 1 }));
+		});
+	h.responses.push(held, held, held);
+	h.edit("one");
+	void h.autosave.flush();
+	await settle();
+	h.edit("one two");
+	let kept;
+	void h.autosave.capture().then((text) => {
+		kept = text;
+	});
+	answers[0]();
+	await settle();
+	h.edit("one two three");
+	answers[1]();
+	await settle();
+	assert.deepEqual(kept, { revision: 5, fields: { ...blank, title: "Start", body: "one two" } });
+	assert.equal(h.sends().length, 2);
+	t.mock.timers.tick(3000);
+	await settle();
+	assert.equal(h.sends()[2][3], "one two three", "it has its own pause");
+});
+
 test("IME composition defers the server write until composition ends", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	const h = harness({ delay: 1 });
@@ -227,6 +278,7 @@ test("a text that was put back while a backup is on its way keeps its version", 
 	assert.equal(h.autosave.basis, 8, "the draft came before the answer");
 	answer();
 	assert.equal(await sent, true);
+	assert.equal(await h.autosave.flush(), true);
 	assert.deepEqual(
 		h.sends().map(([, , , body, base]) => [body, base]),
 		[["replaced", 10], ["put back", 8], ["put back", undefined]],

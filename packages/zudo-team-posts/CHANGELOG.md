@@ -27,6 +27,8 @@
 - "Restore" in History works when your device also has text from another tab. The editor asks about that text first, and then the version comes. It didn't come at all.
 - "Save" and Ctrl+S also save your text while you comment on an earlier version. They only added the comment.
 - When you open the editor settings in a new post, "Back to editor" leads to the address of the post, which you can send to a co-editor. It led to one that only your browser understood.
+- On a slow connection, the editor keeps to the pause between two backups while you type. It sent one after the other, and "Save" waited until you stopped for a moment.
+- "Save" no longer says "Couldn't save" when an input method already has the next word open. It saves after that word.
 
 # 0.21.0
 
