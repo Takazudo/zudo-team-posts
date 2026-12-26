@@ -1,5 +1,7 @@
 # Unreleased
 
+- Pressing Back twice in quick succession on a slow connection leads to the right page. The address changed, but the page in between stayed on the screen.
+- When you scroll while Back is still loading a page and then go somewhere else, that page opens where you left it the next time.
 - "Back" to an article opens the tab that was open, and leads to the same line in it. The first tab was open again. After a link to a heading in a tab, "Back" led to the heading.
 - A link with the whole address of a heading in a closed tab opens that tab when it is on the same page. Nothing happened.
 - When "Back" brings the search results back, you can scroll and press "Show more" at once. You were moved to the old place when the list was complete.
@@ -7,6 +9,8 @@
 - When you opened two posts quickly on a slow connection, a comment that was kept from before could be posted twice. That no longer happens.
 - A comment that arrives while you have already opened its post again appears there, and leaves the form. The form kept saying "Restored your unsent comment".
 - After a restart of the browser, a kept comment no longer has an earlier text of itself at the end.
+
+The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 
 # 0.21.1
 
