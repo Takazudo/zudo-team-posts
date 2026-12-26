@@ -82,6 +82,7 @@ export function excerpt(post: Found, words: string[]) {
 			)?.mark ?? "";
 		const text = plainText(
 			`${cut(begin)}\n${post.body.slice(begin, from)}\n${cut(from)}`,
+			post.body,
 		);
 		const first = matches(text, words)[0];
 		if (!first) continue;
