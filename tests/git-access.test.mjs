@@ -96,6 +96,11 @@ test("an export has the article and its images, and says which are missing", asy
 	const id = await s.save(undefined, `![First](asset:${first})`, "First image");
 	await s.save(id, `![Second](asset:${second})`, "Image replaced");
 	await s.save(id, "Text only now.", "No image");
+	// As if it was uploaded before checksums were stored, and lost before the first copy.
+	const third = await upload(s.env, s.request(s.admin));
+	await s.save(id, `![Third](asset:${third})`, "Lost image");
+	await s.run("DELETE FROM tp_asset_hashes WHERE asset=?", third);
+	await s.env.MEDIA.delete("articles/" + third);
 	await s.copy();
 	await s.env.MEDIA.delete("articles/" + second);
 	const dir = mkdtempSync(join(tmpdir(), "tp-export-"));
@@ -123,6 +128,7 @@ test("an export has the article and its images, and says which are missing", asy
 		[[[`assets/${first}.jpg`, "image/jpeg"]], true, []],
 		[[[`assets/${second}.png`, "image/png"]], false, ["asset-missing"]],
 		[[], true, []],
+		[[[`assets/${third}.png`, "image/png"]], false, ["asset-missing"]],
 	]);
 });
 

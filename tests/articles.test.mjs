@@ -218,6 +218,7 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 		{},
 		["Moya"],
 		"a\u202e",
+		"\u3164",
 	])
 		await assert.rejects(a.save({ ...article, agentName: bad }, fresh()), {
 			code: "invalid",
@@ -323,7 +324,7 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 		.run();
 	const events = await count("tp_outbox");
 	const later = await a.save(
-		{ title: "Later", body: "New", agentName: "Future" },
+		{ title: "Later", body: "New", agentName: "کتاب\u200cها" },
 		fresh(false),
 	);
 	assert.equal(await count("tp_companions"), 3);

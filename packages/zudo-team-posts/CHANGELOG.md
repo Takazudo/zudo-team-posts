@@ -79,6 +79,13 @@
 - Co-editors see the image of an AI companion also while the post is a draft.
 - PNG files with a damaged extra part, such as a comment, can be added. A phone that is short of memory still sends a PNG file that fits as it is.
 - An upload that fails halfway leaves no files in the storage. When the small copy of an image couldn't be made once, lists try it again instead of keeping the large file.
+- The editor no longer asks "Both texts changed the same part" about your own Save. That could happen when a backup was on its way while the Save ended.
+- Search finds words also in texts from PDF files and in file names from a Mac, where the marks of letters such as ガ or é are stored apart.
+- When Git stops answering while lost versions come back, Team settings keeps saying that versions are missing. It said that all of them were there after the first one.
+- Team settings no longer keeps saying "Cloudflare Artifacts didn’t answer" about a post whose versions are all in Git.
+- The ZIP file of a version says so when an image was already lost before the first copy to Git.
+- The notes of a version can use all 1,200 characters when you edit them in History. Each line break counted twice.
+- An AI app can have a Persian name with invisible joiners. A name that shows nothing is refused.
 
 # 0.21.0
 

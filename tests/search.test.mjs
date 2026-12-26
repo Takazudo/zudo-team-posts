@@ -14,11 +14,14 @@ test("queries split into words on any white space", () => {
 		["harbour"],
 		["fold"],
 	]);
-	assert.deepEqual(searchWords("ＦＯＬＤ ﾎﾟｽﾄ 印刷"), [
+	assert.deepEqual(searchWords("ＦＯＬＤ ﾎﾟｽﾄ 印刷 Café"), [
 		["ＦＯＬＤ", "fold"],
-		["ﾎﾟｽﾄ", "ポスト"],
+		// The last ones have the mark as a character of its own.
+		["ﾎﾟｽﾄ", "\u30dd\u30b9\u30c8", "\u30db\u309a\u30b9\u30c8"],
 		["印刷"],
+		["caf\u00e9", "cafe\u0301"],
 	]);
+	assert.deepEqual(searchWords("cafe\u0301"), [["cafe\u0301", "caf\u00e9"]]);
 	assert.deepEqual(searchWords("\u3000 "), []);
 	assert.equal(searchWords("a b c d e f g h i j k l").length, 10);
 });

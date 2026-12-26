@@ -13,6 +13,28 @@ const MINUTE = 60_000;
 const isPush = (input, init) =>
 	init?.method === "POST" && String(input).endsWith("/git-receive-pack");
 const code = (code) => ({ code });
+/** The database `db`, in which `work` comes right before the first write after `reached`. */
+const interrupted = (db, work, reached = "") => {
+	let near = !reached;
+	return new Proxy(db, {
+		get(_, name) {
+			if (name === "prepare")
+				return (query) => {
+					near ||= query.includes(reached);
+					return db.prepare(query);
+				};
+			if (name === "batch")
+				return async (steps) => {
+					const first = near && work;
+					if (first) work = null;
+					await first?.();
+					return db.batch(steps);
+				};
+			const value = db[name];
+			return typeof value === "function" ? value.bind(db) : value;
+		},
+	});
+};
 /** Fails unless Git and the database hold the same versions, and nothing is under way. */
 async function same(s, id, subjects) {
 	const versions = await s.all("SELECT * FROM tp_versions WHERE post=? ORDER BY version", id);
@@ -304,20 +326,7 @@ test("a first autosave never lands on a version that its text doesn't know", asy
 	const id = await s.commit(undefined, "One");
 	await s.share(id, s.coeditor, true, 0);
 	const mina = s.as(s.mina);
-	let between = () => s.commit(id, "Kit wrote this");
-	const DB = new Proxy(s.env.DB, {
-		get(db, name) {
-			if (name === "batch")
-				return async (steps) => {
-					const work = between;
-					between = null;
-					await work?.();
-					return db.batch(steps);
-				};
-			const value = db[name];
-			return typeof value === "function" ? value.bind(db) : value;
-		},
-	});
+	const DB = interrupted(s.env.DB, () => s.commit(id, "Kit wrote this"));
 	const slow = s.as(s.mina, {}, { ...s.env, DB });
 	await assert.rejects(s.type(id, "One, and Mina", slow), code("stale"));
 	assert.equal((await mina.draft(id)).revision, 0);
@@ -385,6 +394,13 @@ test("what is typed during a Save stays unsaved", async (t) => {
 		["Two and more", "Two", 2, 2],
 	);
 	await s.commit(id, "Two and more");
+	// A backup that began before the end of the Save, and arrives after it.
+	await s.type(id, "Three");
+	const save = await s.press(id);
+	const DB = interrupted(s.env.DB, () => save.send(), "UPDATE tp_drafts SET revision");
+	await s.type(id, "Three and more", s.as(s.admin, {}, { ...s.env, DB }));
+	const late = await s.kit.draft(id);
+	assert.deepEqual([late.fields.body, late.base, late.head], ["Three and more", 4, 4]);
 	await same(s, id);
 });
 
@@ -501,8 +517,16 @@ test("a database that went back in time gets its versions from Git", async (t) =
 	const texts = ["One", "Two\n", "三\nno line break", "Four"];
 	const id = await s.commit(undefined, texts[0], "One");
 	const early = await s.state(id);
-	for (const [i, body] of texts.slice(1).entries()) await s.commit(id, body, i ? "" : "Two");
-	const before = await s.all("SELECT version,title,summary,topic,body,recorded,actor FROM tp_versions ORDER BY version");
+	await s.type(id, texts[1]);
+	const { head, revision } = await s.kit.draft(id);
+	const notes = "From the pier\n" + "🐚".repeat(700);
+	await s.as().checkpoint(id, { head, revision, name: "Two", notes, key: key() });
+	for (const body of texts.slice(2)) await s.commit(id, body);
+	const saved = () =>
+		s.all(`SELECT version,title,summary,topic,body,recorded,actor,name,notes
+ FROM tp_versions v LEFT JOIN tp_checkpoints c ON c.revision=v.seq ORDER BY version`);
+	const before = await saved();
+	assert.equal(before[1].notes, notes);
 	const oids = (await s.stored(id)).map((c) => c.commit_oid);
 	// As after restoring the database to a point after the first Save.
 	const guard = (await s.all("SELECT sql FROM sqlite_schema WHERE type='trigger' AND tbl_name='tp_versions' AND sql LIKE '%BEFORE DELETE%'"))[0]?.sql;
@@ -524,12 +548,30 @@ test("a database that went back in time gets its versions from Git", async (t) =
 	await s.type(id, "A different second version");
 	await assert.rejects(async () => (await s.press(id)).send(), code("stopped"));
 	assert.equal((await s.state(id)).problem, "diverged");
+	// Git stops answering after the first of them. The others are still missing.
+	const { ARTIFACTS } = s.env;
+	let texted = 0;
+	await copyAgain({
+		...s.env,
+		ARTIFACTS: {
+			...ARTIFACTS,
+			async get(name) {
+				const { readBlob, ...repository } = await ARTIFACTS.get(name);
+				return {
+					...repository,
+					async readBlob(hash) {
+						if (texted++) throw Error("Git is away");
+						return readBlob(hash);
+					},
+				};
+			},
+		},
+	});
+	assert.equal((await s.kit.draft(id)).head, 2);
+	assert.equal((await s.state(id)).problem, "diverged");
 	await copyAgain(s.env);
 	assert.equal((await s.state(id)).problem, null);
-	assert.deepEqual(
-		await s.all("SELECT version,title,summary,topic,body,recorded,actor FROM tp_versions ORDER BY version"),
-		before,
-	);
+	assert.deepEqual(await saved(), before);
 	assert.deepEqual((await s.stored(id)).map((c) => c.commit_oid), oids);
 	await same(s, id);
 	const state = await s.kit.draft(id);

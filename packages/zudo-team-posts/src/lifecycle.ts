@@ -121,15 +121,15 @@ async function digest(value: unknown) {
 	).join("");
 }
 function commentText(name: unknown, notes: unknown) {
+	check(typeof name === "string" && typeof notes === "string", "Invalid comment");
+	// Forms send two characters for a line break. The database counts only up to a zero character.
+	const [title, more] = [name, notes].map((text) =>
+		text.replace(/\r\n?/g, "\n").replaceAll("\0", "").trim(),
+	);
 	check(
-		typeof name === "string" &&
-			typeof notes === "string" &&
-			[...name.trim()].length <= 100 &&
-			[...notes].length <= 1200,
+		[...title].length <= 100 && [...more].length <= 1200,
 		"Keep the comment under 100 characters and the notes under 1,200",
 	);
-	// The database counts the characters only up to a zero character.
-	const [title, more] = [name, notes].map((text) => text.replaceAll("\0", "").trim());
 	return { name: title, notes: title && more };
 }
 function key(value: unknown) {
@@ -311,9 +311,10 @@ export function memberLifecycle(
 							nextBase,
 						)
 					: sql(
+							// A Save that ended meanwhile has moved the base, so only a new one is written.
 							`UPDATE tp_drafts SET revision=revision+1,last_key=?3,title=?4,summary=?5,topic=?6,body=?7,assets=?8,
- base=?10,updated=unixepoch()
- WHERE post=?2 AND member=?1 AND revision=?9 AND ?10<=(SELECT head FROM tp_posts WHERE id=?2)`,
+ base=coalesce(?10,base),updated=unixepoch()
+ WHERE post=?2 AND member=?1 AND revision=?9 AND coalesce(?10,base)<=(SELECT head FROM tp_posts WHERE id=?2)`,
 							member,
 							post,
 							requestKey,
@@ -323,7 +324,7 @@ export function memberLifecycle(
 							fields.body,
 							assets,
 							expected,
-							nextBase,
+							base,
 						),
 			);
 		}
