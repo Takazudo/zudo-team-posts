@@ -129,6 +129,7 @@
 - A large PNG file can be added when the browser has too little memory to open it. It was refused with "This image cannot be read". Spaces around the name of an image folder no longer make a second folder.
 - When the connection breaks while you publish or update, the editor says that the outcome isn't clear, and "Check again" finds out. It said that your readers still see the old version, which could be wrong.
 - "Go back to the published version" asks you to save only when there is something to save. On the line between editor and preview, Alt with an arrow key goes back and forward in the browser, and a double click no longer selects a word.
+- When you leave the editor by a link right after typing, "My posts" shows the post as you left it. An older post could have its title from before there, and a new one was missing. The link waits for the last backup, for two seconds at most. On iPhones and iPads, every link of the editor now asks before you leave a Save or a picture behind that is still on its way.
 
 # 0.21.0
 

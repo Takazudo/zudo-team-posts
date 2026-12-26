@@ -360,7 +360,7 @@ try {
 		kinds.push(dialog.type());
 		return kinds.length === 1 ? dialog.dismiss() : dialog.accept();
 	});
-	await lone.page.click("#fresh");
+	await Promise.all([lone.page.waitForEvent("dialog"), lone.page.click("#fresh")]);
 	assert.deepEqual(kinds, ["confirm"]);
 	await Promise.all([lone.page.waitForEvent("load"), lone.page.click("#fresh")]);
 	assert.deepEqual(kinds, ["confirm", "confirm"]);
@@ -600,9 +600,69 @@ try {
 		assert.ok(low.y >= 0 && low.y + low.height <= 200, JSON.stringify(low));
 		await phone.context.close();
 	}
+
+	// The page that comes next can list the text, so links wait for the last backup.
+	{
+		const { page: left, context: leaving } = await open(await signIn("admin@example.test"), editor);
+		await left.evaluate(() => {
+			const { reader } = document.querySelector("[data-reader]").dataset;
+			localStorage.setItem("team-posts:" + reader + ":editor", JSON.stringify({ delay: 30 }));
+		});
+		const pages = [];
+		left.on("request", (request) => {
+			if (request.isNavigationRequest()) pages.push(new URL(request.url()).search);
+		});
+		const listed = (name) => left.getByRole("main").getByRole("link", { name, exact: true }).first();
+		const rail = (name) => left.locator(".rail").getByRole("link", { name, exact: true }).first();
+		const back = left.getByRole("link", { name: "Back to my posts" });
+		const type = async (name) => {
+			await left.waitForSelector(".cm-content");
+			await left.fill("#title", name);
+		};
+		/** Holds the next backup while `run` does something. */
+		const beforeBackup = async (run) => {
+			const held = Promise.withResolvers();
+			await left.route(
+				/action=sync/,
+				async (route) => {
+					await held.promise;
+					await route.continue();
+				},
+				{ times: 1 },
+			);
+			pages.length = 0;
+			await Promise.all([left.waitForRequest(/action=sync/), run()]);
+			await left.waitForTimeout(300);
+			assert.deepEqual(pages, []);
+			held.resolve();
+		};
+		await left.goto(editor);
+		await type("Left at once");
+		await beforeBackup(() => back.click());
+		await listed("Left at once").click();
+		await type("Left again");
+		// Whoever taps twice goes where the second tap leads.
+		await beforeBackup(async () => {
+			await rail("Starred").click();
+			await rail("My posts").click();
+		});
+		await listed("Left again").waitFor();
+		assert.deepEqual(pages, ["?view=drafts"]);
+		// A line without an answer holds nobody up for long, and the text stays on the device.
+		await listed("Left again").click();
+		await type("Never arrived");
+		await left.route(/action=sync/, () => {});
+		await back.click();
+		await listed("Left again").waitFor();
+		await left.unrouteAll({ behavior: "ignoreErrors" });
+		await listed("Left again").click();
+		await left.waitForFunction(() => document.querySelector("#title").value === "Never arrived");
+		await leaving.close();
+	}
+
 	assert.deepEqual(errors, []);
 	console.log(
-		"Passed a session that ends while writing, another member, revoked access, refused and repeated saves and the autosave panel on phones.",
+		"Passed a session that ends while writing, another member, revoked access, refused and repeated saves, the autosave panel on phones and links that wait for the last backup.",
 	);
 } finally {
 	await browser.close();
