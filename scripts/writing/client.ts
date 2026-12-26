@@ -110,6 +110,8 @@ function writer(root: HTMLElement, viewer: string) {
 		vimOn: boolean | undefined;
 	/** The text of a Save that is on its way. */
 	let saving: Fields | null = null;
+	/** An Update got no answer, and the post hasn't been looked at since. So who sees what isn't known. */
+	let unheard = false;
 	const inputs = { title, summary, topic };
 	const names = ["title", "summary", "topic"] as const;
 	/**
@@ -462,6 +464,7 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	const sentence = (text: string) => text + (/[.!?]$/.test(text) ? "" : ".");
 	const lost = (error: unknown) => error instanceof Failure && error.lost;
+	const interrupted = "Connection interrupted. Retry when ready.";
 	function explain(error: unknown) {
 		if (lost(error)) return lostAccess;
 		if (error instanceof Failure) {
@@ -484,7 +487,7 @@ function writer(root: HTMLElement, viewer: string) {
 			)
 				return sentence(error.message.replace(/^Not saved\. /, ""));
 		}
-		return "Connection interrupted. Retry when ready.";
+		return interrupted;
 	}
 	function apply(next: Fields) {
 		if (composing) return false;
@@ -536,6 +539,9 @@ function writer(root: HTMLElement, viewer: string) {
 		if (autosave.revision !== revision) return refresh(reconcileEdits);
 		const known = arrived(autosave.unsent, remote) ? remote.fields : autosave.acked;
 		state = { ...remote };
+		// This tells how an Update without an answer went. The next one is a new request.
+		if (unheard) last.sent = "";
+		unheard = false;
 		render();
 		if (!reconcileEdits && autosave.knows(remote)) {
 			autosave.saved(remote.base);
@@ -582,6 +588,8 @@ function writer(root: HTMLElement, viewer: string) {
 		changed();
 		return true;
 	}
+	/** Whether the open dialog asks which text to keep. */
+	const reviewing = () => dialog.open && autosave.halted === "conflict";
 	/** The Save to go on with once the member has combined the two texts. */
 	let afterReview: { name: string; note: string } | null = null;
 	dialog.addEventListener("close", () => {
@@ -810,8 +818,8 @@ function writer(root: HTMLElement, viewer: string) {
 			await pause(200);
 		if (later) void save();
 	}
-	/** The next word is open already. The Save goes on after it, as if it was pressed now. */
-	function afterWord(name: string, note: string) {
+	/** The next word or a dialog is open already. The Save goes on after it, as if it was pressed now. */
+	function postpone(name: string, note: string) {
 		const first = !later;
 		// It goes on without the image that a second press of Save waits for.
 		later = { name: later?.name || name, note: note + (later?.note ?? ""), image: false };
@@ -866,6 +874,8 @@ function writer(root: HTMLElement, viewer: string) {
 		// What was said while it waited or a moment ago stays, for example that an image is missing.
 		if (!waited && Date.now() - late > 10_000) notify("");
 		render();
+		const earlier = note;
+		const combined = (what = "version " + state.head) => earlier + "Combined with " + what + ". ";
 		let unanswered = false;
 		try {
 			for (let tries = 0; ; tries++) {
@@ -873,7 +883,7 @@ function writer(root: HTMLElement, viewer: string) {
 				const { head } = state;
 				const kept = await autosave.capture();
 				if (kept) saving = kept.fields;
-				if (state.head !== head) note = "Combined with version " + state.head + ". ";
+				if (state.head !== head) note = combined();
 				if (kept && state.base === state.head) {
 					try {
 						unanswered = true;
@@ -894,7 +904,7 @@ function writer(root: HTMLElement, viewer: string) {
 					askToSignIn("Couldn’t save");
 					return;
 				} else if (!kept && composing && autosave.status !== "error") {
-					return afterWord(name, note);
+					return postpone(name, note);
 				} else if (!kept && autosave.halted !== "conflict") {
 					toast.show("Couldn’t save", {
 						tone: "danger",
@@ -908,14 +918,15 @@ function writer(root: HTMLElement, viewer: string) {
 					return;
 				}
 				// Somebody saved a newer version. Both texts are combined, and then it goes on.
+				if (dialog.open && !reviewing()) return postpone(name, note);
 				const ready = dialog.open || (await refresh(true));
-				if (dialog.open) {
+				if (reviewing()) {
 					name ||= afterReview?.name ?? "";
-					afterReview = { name, note: "Combined with a newer version. " };
+					afterReview = { name, note: combined("a newer version") };
 					return;
 				}
-				if (state.head !== head) note = "Combined with version " + state.head + ". ";
-				if (!ready && composing) return afterWord(name, note);
+				if (state.head !== head) note = combined();
+				if (!ready && composing) return postpone(name, note);
 				if (!ready) throw new Failure("stale", "The text changed meanwhile. Save again.");
 				if (!unsaved()) {
 					toast.show("Now on version " + state.head, { tone: "info", text: "It has all of your text." });
@@ -950,9 +961,11 @@ function writer(root: HTMLElement, viewer: string) {
 		toast.show("Saved as version " + version, {
 			text:
 				note +
-				(state.published === null
-					? "Only you and your co-editors can see it."
-					: audience("still") + " version " + state.published + " until you update."),
+				(unheard
+					? ""
+					: state.published === null
+						? "Only you and your co-editors can see it."
+						: audience("still") + " version " + state.published + " until you update."),
 			actions: name ? [] : [{ label: "Add comment", run: () => openComment(version) }],
 		});
 	}
@@ -1143,19 +1156,26 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 
 	// Publication.
-	/** What the button said counts, also for "Try again": an update never publishes for the first time. */
-	async function publish(live = state.published !== null) {
-		if (publishButton.getAttribute("aria-disabled") === "true" || busy || dialog.open) return;
-		const { head, published } = state;
+	/**
+	 * What the button said counts, also for "Try again" and "Check again": an update never publishes
+	 * for the first time, and `version` is the one that the message was about. Nobody here has looked
+	 * at one that came since.
+	 */
+	async function publish(live = state.published !== null, version = 0, checks = false) {
+		if (busy || dialog.open) return;
+		if (!version && publishButton.getAttribute("aria-disabled") === "true") return;
+		const head = version || state.head;
 		busy = updating = true;
 		notify("");
 		render();
-		const heading = live ? "Couldn’t update" : "Couldn’t publish";
-		const failed = (text: string, again = true, open = false) => {
-			const headline = open ? "Not confirmed yet" : heading;
+		const heading = () =>
+			unheard ? "Not confirmed yet" : live ? "Couldn’t update" : "Couldn’t publish";
+		/** `again` is the version that the button of the message is about. Without one, there is none. */
+		const failed = (text: string, again = head) => {
+			const open = unheard;
 			// The message of a Save that waits replaces this one, so it says the same.
-			if (later) later.note += headline + ". " + text + " ";
-			toast.show(headline, {
+			if (later) later.note += heading() + ". " + text + " ";
+			toast.show(heading(), {
 				tone: open ? "info" : "danger",
 				stay: 0,
 				text:
@@ -1169,20 +1189,17 @@ function writer(root: HTMLElement, viewer: string) {
 								label: open ? "Check again" : "Try again",
 								// After more typing the button is off, and its title says what comes first.
 								run: () =>
-									publishButton.getAttribute("aria-disabled") === "true"
+									!open && publishButton.getAttribute("aria-disabled") === "true"
 										? notify(publishButton.title + ".")
-										: void publish(live),
+										: void publish(live, again, open),
 							},
 						]
 					: [],
 			});
 		};
-		// Whoever moved it to draft had a reason, so only a new press of the button undoes that.
-		const withdrawn = () => live && state.published === null;
-		const draft = "This post was moved to draft meanwhile. Publish it if your readers should see it again.";
 		const done = () =>
 			toast.show(live ? "Post updated" : "Post published", {
-				text: audience("now") + " version " + head + ".",
+				text: audience("now") + " version " + state.published + ".",
 				actions: [
 					{
 						label: "View post",
@@ -1190,29 +1207,52 @@ function writer(root: HTMLElement, viewer: string) {
 					},
 				],
 			});
+		/** Whether the post as it is now is the answer. The question which text to keep comes first. */
+		const decided = () => {
+			// Somebody else, another tab or a try without an answer was faster.
+			if ((state.published ?? 0) >= head) done();
+			else if (reviewing()) return true;
+			// Whoever moved it to draft had a reason, so only a new press of the button undoes that.
+			else if (live && state.published === null)
+				failed("This post was moved to draft meanwhile. Publish it if your readers should see it again.", 0);
+			else if (state.head !== head) failed("There is a newer version. Look at it first.", state.head);
+			else return false;
+			return true;
+		};
 		try {
+			// Something else can have looked at the post since, but not for this question.
+			unheard ||= checks;
+			if (unheard) {
+				await refresh(true);
+				if (decided()) return;
+				// Somebody can have moved it to draft again after a first publication that arrived.
+				if (checks && !live) return failed(interrupted);
+			}
 			if (!(await autosave.capture())) {
-				if (autosave.away) askToSignIn(heading);
+				if (autosave.away) askToSignIn(heading());
 				else failed(autosave.halted === "denied" ? lostAccess : "Your text couldn’t be backed up.");
 				return;
 			}
-			if (withdrawn()) return failed(draft, false);
+			if (decided()) return;
+			const { headFields, published } = state;
 			await confirmed("publish", { head, key: keyFor("publish", head), published });
 			last.sent = "";
-			state = { ...state, published: head, publishedFields: state.headFields };
+			state = { ...state, published: head, publishedFields: headFields };
 			done();
 		} catch (error) {
-			if (autosave.away) askToSignIn(heading);
-			else if (error instanceof Failure && ["stale", "unsaved"].includes(error.code)) {
-				await refresh(true).catch(() => {});
-				// Somebody else, or another tab, was faster.
-				if (state.published === head) done();
-				else if (dialog.open) return;
-				else if (withdrawn()) failed(draft, false);
-				else failed("There is a newer version. Look at it first.");
-			} else if (unclear(error))
-				failed(`It isn’t clear whether this was ${live ? "updated" : "published"}.`, true, true);
-			else failed(explain(error));
+			// An earlier try without an answer can have arrived, whatever the last one was told.
+			unheard ||= last.unclear;
+			const moved = error instanceof Failure && ["stale", "unsaved"].includes(error.code);
+			const looks = unheard || moved;
+			if (looks) await refresh(true).catch(() => {});
+			if (autosave.away) askToSignIn(heading());
+			else if (unheard)
+				failed(
+					autosave.halted === "denied"
+						? lostAccess
+						: `It isn’t clear whether this was ${live ? "updated" : "published"}.`,
+				);
+			else if (!looks || !decided()) failed(explain(error));
 		} finally {
 			finished();
 		}
@@ -1252,8 +1292,6 @@ function writer(root: HTMLElement, viewer: string) {
 						// Somebody else, or a try whose answer got lost, did it already.
 						if (state.published !== null) throw failure;
 					});
-					// A Publish that got no answer isn't repeated, because the next one is a new request.
-					last.sent = "";
 					dialog.close();
 					await refresh(false);
 					notify("Moved to draft. The post is no longer in the team feed.");

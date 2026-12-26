@@ -20,6 +20,14 @@
 - A sign-in with Google may take ten minutes. After five it failed, although Google had let you in.
 - When an app wants to use the REST API of a site with a site password, its page asks for that password first. The browser showed only `{"error":"site_password_required"}`.
 - When the first administrator starts on the sign-in page of an AI app, the mail leads to the site, where the code works. It said to enter the code on the page that refuses it.
+- When the connection breaks while you publish or update, the editor looks at the post and says whether it arrived. After a Save in that moment, it no longer says that your readers still see the older version when they have the new one.
+- "Try again" and "Check again" after an Update never show your team a version that a co-editor saved meanwhile. The editor says first that there is a newer version to look at.
+- When somebody moved a post to draft just after you published it, "Check again" says so, and "Publish" publishes it. The editor could say "Post published" for a post that stayed a draft.
+- "Save" goes on after you close "Insert image" when a co-editor has saved a newer version meanwhile. It ended without a word, and nothing was saved. It also still says what happened before, for example that an Update failed or an image is missing.
+- "Update" stays there for a newer version of a co-editor that comes at the same moment. The button said that your team already sees it.
+- When you wrote more on another device, "Update" says to save your changes first. It spoke of a newer version.
+- The editor says that a text is too long also when it has more than about 250,000 characters. It only said that the server refused it. When you shorten a text before that answer comes, the backups go on by themselves.
+- A text that the server refuses is sent again after each pause of the backups. After a minute of typing, the editor sent all of it with every key.
 
 The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 
