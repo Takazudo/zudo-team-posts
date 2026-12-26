@@ -28,6 +28,16 @@ async function open(who, path, options = {}) {
 	const context = who
 		? await signedIn(browser, fixture.url, fixture.cookies[who], settings)
 		: await browser.newContext(settings);
+	// What "Back" on Android closes. Here it can only be asked for by hand.
+	await context.addInitScript(() => {
+		window.watchers = [];
+		window.CloseWatcher = class extends CloseWatcher {
+			constructor() {
+				super();
+				window.watchers.push(this);
+			}
+		};
+	});
 	const page = await context.newPage();
 	page.setDefaultTimeout(5000);
 	page.on("pageerror", (error) => problems.push(error.message));
@@ -735,10 +745,33 @@ const tests = {
 			assert.equal(await page.locator("input[name=q]").count(), 1);
 			await field(page).fill("");
 			await panel(page).getByText("Type to search").waitFor();
+			// Many keyboards of phones compose each word until the next space.
+			const keyboard = await page.context().newCDPSession(page);
+			const compose = (text) =>
+				keyboard.send("Input.imeSetComposition", {
+					text,
+					selectionStart: text.length,
+					selectionEnd: text.length,
+				});
+			await compose("harb");
+			await total(page, "posts");
+			await compose("");
+			await compose("かわ");
+			await page.waitForTimeout(350);
+			assert.equal(await panel(page).locator("[data-heading]").innerText(), "Search posts");
+			await compose("");
 			await panel(page).getByRole("button", { name: "Close search" }).tap();
 			assert.equal(await panel(page).isVisible(), false);
 			assert.equal(await field(page).isVisible(), false);
 			assert.equal(await focused(page), "Search posts");
+			// "Back" on Android.
+			await page.locator("[data-search-open]").tap();
+			await panel(page).waitFor();
+			const address = page.url();
+			await page.evaluate(() => window.watchers.at(-1).requestClose());
+			assert.equal(await panel(page).isVisible(), false);
+			assert.equal(await focused(page), "Search posts");
+			assert.equal(page.url(), address);
 			if (!who)
 				assert.equal(
 					await page.locator("[data-order-hits] option").count(),

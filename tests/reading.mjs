@@ -285,6 +285,34 @@ async function exerciseEnhancements(context, articles, url) {
 		await page.goBack();
 		await end.waitFor();
 		await page.waitForFunction((y) => Math.abs(scrollY - y) < 5, y);
+		// Safari before 26.2 doesn't say when a scroll ends.
+		await page.addInitScript(() => {
+			delete window.onscrollend;
+			addEventListener("scrollend", (event) => event.stopImmediatePropagation(), true);
+		});
+		const starred = page.locator("main").getByRole("heading", { level: 1, name: "Starred" });
+		await page.goto(url.href + "?view=starred");
+		await starred.waitFor();
+		await page.goto(path);
+		await more.scrollIntoViewIfNeeded();
+		await end.waitFor();
+		await page.getByRole("button", { name: "Open navigation" }).click();
+		await page
+			.locator("[data-drawer]")
+			.getByRole("link", { name: "Starred", exact: true })
+			.click();
+		await starred.waitFor();
+		await page.goBack();
+		await end.waitFor();
+		await page.waitForTimeout(150);
+		await page.evaluate(() => scrollTo(0, 700));
+		await page.waitForTimeout(300);
+		await page.goForward();
+		await starred.waitFor();
+		await page.waitForTimeout(100);
+		await page.goBack();
+		await end.waitFor();
+		await page.waitForFunction(() => Math.abs(scrollY - 700) < 5);
 		const oldest = url.href + "?view=feed&topic=Paging&sort=oldest";
 		await page.goto(oldest);
 		await auto.uncheck();

@@ -28,6 +28,11 @@
 - When you wrote more on another device, "Update" says to save your changes first. It spoke of a newer version.
 - The editor says that a text is too long also when it has more than about 250,000 characters. It only said that the server refused it. When you shorten a text before that answer comes, the backups go on by themselves.
 - A text that the server refuses is sent again after each pause of the backups. After a minute of typing, the editor sent all of it with every key.
+- "Back" to a post with pictures leads to the line that you were reading, also after a longer visit somewhere else. The browser had forgotten the pictures by then, and you arrived much further down.
+- The "Back" link of a post returns to your notifications when you came from there. After you saved a post to a collection, it returns to the list that you opened the post from. Both led to the team feed.
+- On Android, the search finds posts while you type with any keyboard. With some, such as Samsung's, it waited for a space after each word.
+- The Back button of Android closes the search. It left the page under it.
+- In Safari before 26.2, going back and forward through a feed that you made longer leads to the place where you last were.
 
 The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 

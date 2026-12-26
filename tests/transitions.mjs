@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
+import {
+	memberArticles,
+	memberLifecycle,
+	memberMedia,
+} from "../packages/zudo-team-posts/dist/server.js";
 import { signedIn, visualFixture } from "./visual/fixture.mjs";
 
 // Page transitions of the reader, for members and guests: what stays, what
@@ -301,6 +305,24 @@ async function returning(role) {
 	await back.click();
 	await returned(y, "after a jump and a reload");
 
+	// A form loads the post again, and more than once.
+	if (role === "member") {
+		y = await place();
+		await post.click();
+		await page.locator('.article-tools a[href$="#save"]').click();
+		const keeper = page.locator("form.keeper button").first();
+		for (const now of ["Remove", "Save"]) {
+			await page.evaluate(() => {
+				window.before = true;
+			});
+			await keeper.click();
+			await page.waitForFunction(() => !window.before && document.readyState === "complete");
+			assert.equal(await keeper.innerText(), now);
+		}
+		await back.click();
+		await returned(y, "after saving to a collection");
+	}
+
 	// A post that was opened directly leads to the team feed, also after its search
 	// panel was open and after its own search result was chosen.
 	const direct = await context.newPage();
@@ -333,6 +355,78 @@ async function returning(role) {
 		history.replaceState({ ...history.state, steps: history.length }, ""),
 	);
 	await home();
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** Notifications load a post normally, and "Back" returns to them too. */
+async function notified() {
+	const { context, page, errors } = await open("admin", "/?view=notifications");
+	const back = page.locator(".article-tools").getByRole("link", { name: "Back" });
+	const notice = page.locator('.noti-link[href*="open="]').first();
+	for (let i = 0; i < 2; i++) {
+		await notice.click();
+		await page.waitForURL(/view=post/);
+		await back.click();
+		await page.waitForURL(origin + "/?view=notifications");
+	}
+	// The editor knows nothing of the page before it.
+	await page.getByRole("banner").getByRole("link", { name: "New post" }).click();
+	await page.waitForURL(/view=write/);
+	await page.evaluate((path) => {
+		location.href = path;
+	}, paths.article);
+	await back.click();
+	await page.waitForURL(origin + "/?view=feed");
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
+/** Browsers soon forget the pictures of a page that was left. */
+async function forgotten() {
+	const env = await fixture.mf.getBindings();
+	const request = new Request(url, {
+		method: "POST",
+		headers: { cookie: cookies.member, origin },
+	});
+	const image = await memberMedia(env, request).upload(
+		new File([readFileSync("scripts/studio/zudo-team-posts-slack.png")], "logo.png", {
+			type: "image/png",
+		}),
+		"Logo",
+	);
+	const { id } = await memberArticles(env, request).save(
+		{
+			title: "Below a picture",
+			summary: "",
+			topic: "",
+			body: `![Logo](asset:${image})\n\n` + "A line.\n\n".repeat(60),
+		},
+		{ expected: 0, key: crypto.randomUUID(), publish: true },
+	);
+	const { context, page, errors } = await open("member", "/?view=post&id=" + id, {
+		reducedMotion: "reduce",
+	});
+	const top = () =>
+		page
+			.locator(".article-body p", { hasText: "A line." })
+			.nth(20)
+			.evaluate((line) => Math.round(line.getBoundingClientRect().top));
+	await page.evaluate(() => scrollTo(0, 1500));
+	await page.waitForTimeout(150);
+	const before = await top();
+	await page.locator('.rail a[href="/?view=starred"]').click();
+	await page.locator(".article-body").waitFor({ state: "detached" });
+	const devtools = await context.newCDPSession(page);
+	await devtools.send("HeapProfiler.collectGarbage");
+	const picture = await hold(page, (address) => address.search.includes("view=media"));
+	await page.goBack();
+	await picture.started;
+	await page.locator(".article-body").waitFor();
+	assert.equal(await top(), before);
+	picture.release();
+	await page.waitForFunction(() => document.querySelector(".article-body img").naturalWidth);
+	assert.equal(await top(), before);
 	assert.deepEqual(errors, []);
 	await context.close();
 }
@@ -1144,7 +1238,7 @@ async function access() {
 
 try {
 	await Promise.all([inPlace("member"), inPlace("guest")]);
-	await Promise.all([returning("member"), returning("guest")]);
+	await Promise.all([returning("member"), returning("guest"), notified(), forgotten()]);
 	await Promise.all([plainAddress("member"), plainAddress("guest")]);
 	for (const role of ["member", "guest"])
 		await Promise.all(

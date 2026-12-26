@@ -87,7 +87,16 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			},
 			{ signal },
 		);
-		addEventListener("scrollend", remember, { signal });
+		if ("onscrollend" in window) addEventListener("scrollend", remember, { signal });
+		else {
+			// Safari before 26.2.
+			let rest;
+			const later = () => {
+				clearTimeout(rest);
+				rest = setTimeout(() => signal.aborted || remember(), 100);
+			};
+			addEventListener("scroll", later, { signal, passive: true });
+		}
 		signal.addEventListener("abort", () => observer?.disconnect());
 		function watch() {
 			observer?.disconnect();
