@@ -1,4 +1,4 @@
-# Unreleased
+# 0.21.2
 
 - Pressing Back twice in quick succession on a slow connection leads to the right page. The address changed, but the page in between stayed on the screen.
 - When you scroll while Back is still loading a page and then go somewhere else, that page opens where you left it the next time.
