@@ -426,13 +426,13 @@ try {
 			)
 				cut.push(box.id || box.className || box.tagName);
 		return {
-			text: paper.innerText.replace(/\s+/g, " "),
 			tall: paper.offsetHeight > 3000,
 			source: document.querySelector("#source").checkVisibility(),
 			cut,
 		};
 	});
-	assert.match(printed.text, /^A draft on paper Part 1 .* The last line\.$/);
+	const words = (await narrow.locator("#paper").innerText()).replace(/\s+/g, " ");
+	assert.match(words, /^A draft on paper Part 1 .* The last line\.$/);
 	assert.deepEqual([printed.tall, printed.source, printed.cut], [true, false, []]);
 	await narrow.context().close();
 
