@@ -46,13 +46,9 @@ function codeBlocks(text: string) {
 }
 /** A table: its header, the line below it, and the rows until an empty line, also in a quotation. */
 const table =
-	/^(?=.*\|)(.*\n)([ \t>]*(?=[|:]|-\S)(?=[ \t|:]*-)[ \t|:-]+)$((?:\n(?=[ \t>]*[^\s>]).*)*)/gm;
+	/^(?=.*\|)(.*\n)([ \t>]*(?=[|:]|-\S)[ \t|:-]+)$((?:\n(?=[ \t>]*[^\s>]).*)*)/gm;
 const columns = (row: string) =>
-	row
-		.replace(/^[ \t>]+/, "")
-		.trim()
-		.replace(/^\||(?<!\\)\|$/g, "")
-		.split(/(?<!\\)\|/).length;
+	row.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).length;
 /** The address of links such as "[words][name]". */
 const source =
 	/^ {0,3}\[([^[\]]+)\]:[ \t]*<?https:\/\/\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$/gim;

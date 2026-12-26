@@ -98,10 +98,10 @@ test("a version without a comment names the parts that it changed", () => {
 		"Edited “New A” and 1 more section",
 	);
 	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "C"))), "Edited “B”");
-	assert.equal(
-		said(article("## Setup\n\nOne sentence.\n\n## Use"), article("## Install\n\nOne sentence now.\n\n## Usage")),
-		"Edited “Install” and 1 more section",
-	);
+	const short = (first, second) => article(`## ${first}\n\n${parts("A")}\n\n## ${second}`);
+	assert.equal(said(short("Setup\n\nOne line.", "Use"), short("Install\n\nA line.", "Use")), "Edited “Install”");
+	assert.equal(said(short("Setup", "Use"), short("Install", "Usage")), "Edited “Install” and 1 more section");
+	assert.equal(said(article(parts("A", "B")), article(parts("B", "D"))), "Edited “A” and 1 more section");
 	assert.equal(said(article(parts("A", "B")), article(parts("A", "B").replace("## B\n\n", ""))), "Edited “B”");
 	// A deleted section next to one with a new heading, and one that joined the section above.
 	assert.equal(

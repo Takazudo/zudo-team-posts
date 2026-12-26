@@ -91,6 +91,7 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["> a | b\n> -- | --\n> 1 | `2`\n>\n> 3 | 4", "a b 1 2 3 | 4"],
 		["| a | b |\n\nc | d\n---\ne\n\nf | g\n|-|", "| a | b | c | d e f | g |-|"],
 		["| a | b |\n|-|\n| 1 | 2 |", "a b 1 2"],
+		["a \\| b | c\n-- | --\n1 | 2", "a | b c 1 2"],
 		[":::note\n| a | b |\n:::\n\nYes | No\n- | -", "| a | b | Yes | No | -"],
 		["| Name | Side |\n|-|-|\n| `align` | `left \\| right` \\| none", "Name Side align left | right | none"],
 		["[[Build](https://example.test/a)](https://example.test/b)", "[Build](https://example.test/b)"],
