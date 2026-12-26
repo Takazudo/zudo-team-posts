@@ -286,7 +286,7 @@ To restore, stop writing first and try it on separate resources. Then:
 4. Deploy the app version that fits the migrations in that database.
 5. Bring back the versions that are only in Git, before people write again. Open **Team settings → Saved versions**, and choose **Copy now** until every version in the database is in Git. Then have every post compared with Git: run `UPDATE tp_repositories SET problem='diverged' WHERE problem IS NULL` with `cf d1 query <database-id> --sql "…"`, and choose **Try again** until no post is listed.
 
-An export writes line breaks as `\n`. A text that contains these two characters itself, such as a code sample, can come back with a line break there. The exact text is in Git. A post that was created after the backup isn't in the database, so its repository stays without a post.
+An export writes line breaks as `\n`. A text that contains these two characters itself, such as a code sample, can come back with a line break there. The exact text is in Git. A post that was created after the backup isn't in the database, so its repository stays without a post. One that was never saved until then is listed once somebody tries to save it.
 
 ### Make the database smaller
 

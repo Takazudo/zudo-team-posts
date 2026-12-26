@@ -39,24 +39,26 @@ const interrupted = (db, work, reached = "") => {
 		},
 	});
 };
-/** Restores what the database knew about a post when it had its first version. `early` is its row in tp_repositories then. */
-async function restore(s, id, early) {
+/** Restores what the database knew when a post had `head` versions. `early` is its row in tp_repositories then, if it had one. */
+async function restore(s, id, head, early) {
 	const guards = await s.all(
 		"SELECT name,sql FROM sqlite_schema WHERE type='trigger' AND tbl_name IN ('tp_versions','tp_checkpoints','tp_references','tp_commits') AND sql LIKE '%DELETE ON%'",
 	);
 	for (const { name } of guards) await s.run("DROP TRIGGER " + name);
-	const later = "(SELECT seq FROM tp_versions WHERE post=?1 AND version>1)";
+	const later = "(SELECT seq FROM tp_versions WHERE post=?1 AND version>?2)";
 	for (const sql of [
 		`DELETE FROM tp_checkpoints WHERE revision IN ${later}`,
 		`DELETE FROM tp_references WHERE revision IN ${later}`,
-		"DELETE FROM tp_requests WHERE post=?1 AND version>1",
-		"DELETE FROM tp_commits WHERE post=?1 AND version>1",
-		"DELETE FROM tp_drafts WHERE post=?1",
-		"UPDATE tp_posts SET head=1 WHERE id=?1",
-		"DELETE FROM tp_versions WHERE post=?1 AND version>1",
+		"DELETE FROM tp_requests WHERE post=?1 AND version>?2",
+		"UPDATE tp_posts SET head=?2 WHERE id=?1",
+		"DELETE FROM tp_versions WHERE post=?1 AND version>?2",
 	])
-		await s.run(sql, id);
-	await s.run("UPDATE tp_repositories SET copied=1,checked=1,head=? WHERE post=?", early.head, id);
+		await s.run(sql, id, head);
+	await s.run("DELETE FROM tp_drafts WHERE post=?", id);
+	await s.run("DELETE FROM tp_commits WHERE post=? AND version>?", id, early?.copied ?? 0);
+	if (early)
+		await s.run("UPDATE tp_repositories SET copied=?2,checked=?2,head=?3 WHERE post=?1", id, early.copied, early.head);
+	else await s.run("DELETE FROM tp_repositories WHERE post=?", id);
 	for (const { sql } of guards) await s.run(sql);
 }
 /** Fails unless Git and the database hold the same versions, and nothing is under way. */
@@ -651,16 +653,26 @@ test("the guide's step after a restore finds the posts that lack versions", asyn
 	const texts = async (id) =>
 		(await s.all("SELECT body FROM tp_versions WHERE post=? ORDER BY version", id)).map((v) => v.body);
 	const ids = [];
-	for (let i = 0; i < 8; i++) ids.push(await s.commit(undefined, "One"));
+	for (let i = 0; i < 6; i++) ids.push(await s.commit(undefined, "One"));
 	const [ahead, repeated] = ids;
 	for (const id of [ahead, repeated]) {
 		const early = await s.state(id);
 		await s.commit(id, "Two");
-		await restore(s, id, early);
+		await restore(s, id, 1, early);
 	}
+	// Not copied yet when the backup was made, and not saved yet.
+	const older = await s.save(await s.save(undefined, "One"), "Two");
+	await s.copy();
+	await s.commit(older, "Three");
+	await restore(s, older, 2);
+	const { id: unsaved } = await s.type(undefined, "One");
+	await s.commit(unsaved, "One");
+	await s.commit(unsaved, "Two");
+	await restore(s, unsaved, 0);
+	await s.copy();
 	assert.deepEqual((await copies(s.env)).problems, [], "nothing shows it");
 	await s.run(mark);
-	assert.equal((await copies(s.env)).problems.length, 8);
+	assert.equal((await copies(s.env)).problems.length, 7);
 
 	// A Save without a new text sends nothing, so it says nothing about Git.
 	await memberArticles(s.env, s.request(s.admin), undefined, { fetch: s.git }).save(fields("One"), {
@@ -681,14 +693,21 @@ test("the guide's step after a restore finds the posts that lack versions", asyn
 		});
 	assert.deepEqual(
 		(await copies(s.env)).problems.map(({ post }) => post),
-		[ahead, repeated].sort(),
+		[ahead, repeated, older].sort(),
 		"the others are done",
 	);
 	await copyAgain(s.env);
 	assert.deepEqual((await copies(s.env)).problems, []);
 	assert.deepEqual(await texts(ahead), ["One", "Two"]);
 	assert.deepEqual(await texts(repeated), ["One", "One", "Two"]);
-	for (const id of ids) {
+	assert.deepEqual(await texts(older), ["One", "Two", "Three"]);
+
+	await s.type(unsaved, "Typed after the restore");
+	await assert.rejects(async () => (await s.press(unsaved)).send(), code("stopped"));
+	assert.deepEqual((await copies(s.env)).problems, [{ post: unsaved, problem: "diverged" }]);
+	await copyAgain(s.env);
+	assert.deepEqual(await texts(unsaved), ["One", "Two"]);
+	for (const id of [...ids, older, unsaved]) {
 		await same(s, id);
 		assert.equal((await s.state(id)).generation, 1);
 	}
