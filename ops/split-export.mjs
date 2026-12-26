@@ -142,13 +142,14 @@ function savedTexts(db, mirrors, zero) {
 			"--no-patch",
 			"--no-notes",
 			"--no-show-signature",
-			`--format=format:%(trailers:key=${finalNewline},valueonly)`,
+			`--format=format:%H%n%(trailers:key=${finalNewline},valueonly)`,
 			row.commit_oid + "^{commit}",
 		]);
 		if (commit.error || commit.status !== 0)
 			fail("cannot read the commit from the local mirror");
-		if (commit.stdout.toString("utf8") !== (added.length ? "added\n" : ""))
-			fail("final newline marker differs from Git");
+		const marker = added.length ? "added\n" : "";
+		if (commit.stdout.toString("utf8") !== `${row.commit_oid}\n${marker}`)
+			fail("commit or final newline marker differs from Git");
 		const body = article.slice(header.length, added.length ? -1 : undefined);
 		if (added.length && body.endsWith("\n"))
 			fail("inconsistent final newline marker");
