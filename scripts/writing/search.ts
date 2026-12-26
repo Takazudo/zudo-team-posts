@@ -326,7 +326,8 @@ function follow(field: HTMLInputElement) {
 		remember();
 		return;
 	}
-	if (isOpen() && same === answered) {
+	// The list on screen already answers it, unless another search has begun since.
+	if (isOpen() && same === answered && q === query.q) {
 		panelOf()?.removeAttribute("aria-busy");
 		return;
 	}
@@ -372,7 +373,8 @@ async function restore() {
 	open();
 	// Loading writes the entry too; what it held is applied at the end.
 	const mine = ++turn;
-	for (let page = 0; page < saved.pages; page++)
+	// A search that failed has no pages yet.
+	for (let page = 0; page < Math.max(1, saved.pages); page++)
 		if (
 			!(await load(page > 0)) ||
 			turn !== mine ||
@@ -513,7 +515,9 @@ document.addEventListener(
 		if (!button) return;
 		if (button.closest("[data-close]")) return close(true);
 		if (button.closest("[data-more-hits]")) {
-			if (text() !== query.q) return void refine({});
+			// The next part belongs to the list on screen, not to a search that is under way.
+			if (text() !== query.q || JSON.stringify(query) !== answered)
+				return void refine({});
 			const count = hits().length;
 			void load(true).then((done) => {
 				// The button may be gone, and the new results start here.
