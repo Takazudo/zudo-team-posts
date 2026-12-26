@@ -64,11 +64,11 @@ function pad(marked, { exact = false } = {}) {
 			[done, undone] = [undone, done];
 			return this;
 		},
-		/** An edit from another device. */
-		remote(start, end, insert) {
+		/** An edit from another device. Among very many changes nobody knows the single ones. */
+		remote(start, end, insert, { known = true } = {}) {
 			text = text.slice(0, start) + insert + text.slice(end);
 			from = to = text.length;
-			places.follow([{ from: start, to: end, insert }]);
+			places.follow(known ? [{ from: start, to: end, insert }] : null);
 			return this;
 		},
 		/** A command that changes any part of the text, and keeps a selection or the cursor. */
@@ -261,7 +261,8 @@ test("edits from another device keep the place between them", () => {
 	]);
 	assert.deepEqual(places.take(place, "[a]"), { from: 6, to: 6 });
 	// The person here didn't correct that word, and writes on after the picture.
-	assert.equal(landed("one two|", (e) => e.remote(4, 7, "2").type("Next")), "one 2[a]Next");
+	for (const known of [true, false])
+		assert.equal(landed("one two|", (e) => e.remote(4, 7, "2", { known }).type("Next")), "one 2[a]Next");
 	// Without its text a picture has no place.
 	const gone = places.add(2);
 	places.clear();

@@ -181,6 +181,45 @@ test("a block ends at its own last line", () => {
 	]);
 });
 
+test("a notice or component in a list keeps text that begins further left", () => {
+	const item = (body) => parseArticle(body).blocks[0].items[0].children;
+	const shape = (blocks) =>
+		blocks.map(({ kind, text, items, children }) =>
+			text ?? [kind, ...(items ? items.map((i) => shape(i.children)) : shape(children))],
+		);
+	for (const [first, last, kind = "admonition"] of [
+		[":::note", ":::"],
+		["::::tip[Hint]", "::::"],
+		["<Note>", "</Note>"],
+		['<Details title="Settings > Privacy">', "</Details>", "details"],
+	]) {
+		const box = [kind, "One", "Two"];
+		for (const [body, ...wanted] of [
+			[`- a\n\n  ${first}\nOne\n\nTwo\n  ${last}\n\n  b\n- c`, "a", box, "b"],
+			[`10. a\n    ${first}\nOne\n\n  Two\n${last}\n11. c`, "a", box],
+			[`- a\n  ${first}\n  One\n\n  Two\n  ${last}`, "a", box],
+			[`- a\n  ${first}\n${first}\nOne\n\nTwo\n${last}\nb\n  ${last}`, "a", [kind, box, "b"]],
+			[`- a\n  ${first}\n\`\`\`md\n${last}\n\`\`\`\nOne\n  ${last}`, "a", [kind, last, "One"]],
+			[`- a\n  - b\n    ${first}\nOne\n\nTwo\n    ${last}`, "a", ["list", ["b", box]]],
+		])
+			assert.deepEqual(shape(item(body)), wanted, body);
+	}
+	has("<Tabs>\n<TabItem label=\"A\">\n- a\n  <Note>\nhi\n  </Note>\n</TabItem>\n</Tabs>", "<p>hi</p></div></li></ul>");
+	// Outside a list nothing moves, however far the first line is.
+	assert.deepEqual(
+		parseArticle("- a\n\nText\n\n      :::note\n- One\n- Two\n:::").blocks.at(-1).children[0].items.length,
+		2,
+	);
+});
+
+test("a lone ~~~ in a notice or component is a line of text", () => {
+	for (const [first, last] of [[":::note", ":::"], ["<Note>", "</Note>"]]) {
+		has(`${first}\n~~~\nHello\n${last}\n\nEnd`, "<p>~~~<br>Hello</p></div><p>End</p>");
+		has(`${first}\n~~~ x ~~~\nHello\n${last}`, "<p>~~~ x ~~~<br>Hello</p>");
+		has(`${first}\n~~~\n${last}\n~~~\nHello\n${last}`, "</code></pre></figure><p>Hello</p></div>");
+	}
+});
+
 test("rejections name the line and the fix", () => {
 	for (const [body, ...parts] of [
 		["ok\n\n<Foo>\nx\n</Foo>", /^Line 3\b/, /Foo/, /Note/],
@@ -194,6 +233,10 @@ test("rejections name the line and the fix", () => {
 		["[x](javascript:alert(1))", /^Line 1\b/, /https/],
 		["![x](https://a.example/b.png)", /^Line 1\b/, /asset/],
 		["```js\nx", /^Line 1\b/, /```/],
+		["<Note>\nok\n```js\nx\n</Note>", /^Line 3\b/, /code block is not closed/],
+		[":::note\n~~~\nx", /^Line 1\b/, /:::note is not closed/],
+		["- a\n  <Note>\n  x\n\nb", /^Line 2\b/, /inside the list/, /<\/Note>/],
+		["- :::note\nx\n:::", /^Line 1\b/, /inside the list/, /indent/],
 		["<Tabs>\nx\n</Tabs>", /^Line/, /TabItem/],
 		["<Tabs>\n<TabItem>\nx\n</TabItem>\n</Tabs>", /^Line 2\b/, /label/],
 		['<TabItem label="x">\nx\n</TabItem>', /^Line 1\b/, /Tabs/],
@@ -434,6 +477,9 @@ test("code keeps its text, and highlighting only adds roles", () => {
 	);
 	const long = "const a = 1;\n".repeat(limits.highlight / 10);
 	assert.doesNotMatch(html("```js\n" + long + "```"), /syntax-/);
+	// Code that stays plain takes no colors from the blocks below it.
+	const logs = ("```log\n" + "12:00 ok\n".repeat(2222) + "```\n\n").repeat(3);
+	has(logs + "```js\nconst a = 1;\n```", '<span class="syntax-keyword">const</span>');
 });
 
 test("comments share the notation without anchors, images or endorsed links", () => {

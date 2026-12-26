@@ -2,7 +2,7 @@
 // server-rendered results it loads.
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { Icon } from "./icons.js";
-import { fences, plainText } from "./excerpt.js";
+import { codeBlocks, plainText } from "./excerpt.js";
 import { fold, searchWords, type Topics } from "./query.js";
 import type { Times } from "./time.js";
 import { paths, searchHash } from "./writerbundle.js";
@@ -75,8 +75,9 @@ export function excerpt(post: Found, words: string[]) {
 		const begin = Math.max(0, at - around);
 		from = at + around;
 		// The piece may begin inside a block of code.
-		const before = post.body.slice(0, begin).match(fences) ?? [];
-		const open = before.length % 2 ? before.at(-1) + "\n" : "";
+		let open = "";
+		for (const { 0: code, 1: mark, index } of post.body.matchAll(codeBlocks))
+			if (index < begin && begin < index + code.length) open = mark + "\n";
 		const text = plainText(open + post.body.slice(begin, from));
 		const first = matches(text, words)[0];
 		if (!first) continue;

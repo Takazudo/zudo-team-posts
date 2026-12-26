@@ -171,5 +171,7 @@ export const notation: Notation[] = [
 	},
 ];
 
+/** What a tag can hold after its name, for a regular expression. A title can hold a ">". */
+export const tagRest = `(?:\\s(?:[^>"'\\n]|"[^"\\n]*"|'[^'\\n]*')*)?`;
 export const componentNames = notation.map((n) => n.name);
 export const directiveNames = notation.flatMap((n) => n.directive ?? []);

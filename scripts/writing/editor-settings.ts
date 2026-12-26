@@ -111,7 +111,13 @@ export function editorSettings(
 		sampleVim = preferences.vim;
 		bar();
 	};
+	/** "Undo" is for the reset alone, so the next change takes it away. */
+	const offerUndo = (before: EditorPreferences | null) => {
+		previous = before;
+		if (undo) undo.hidden = !before;
+	};
 	const commit = (next: EditorPreferences, message?: string) => {
+		offerUndo(null);
 		preferences = validate(next);
 		const stored = save(member, preferences);
 		const status = saved?.querySelector("span");
@@ -132,7 +138,6 @@ export function editorSettings(
 					: ["size", "height", "delay"].includes(key)
 						? Number(control.value)
 						: control.value;
-			if (undo) undo.hidden = true;
 			commit({ ...preferences, [key]: value });
 		});
 	root.addEventListener("click", (event) => {
@@ -150,17 +155,14 @@ export function editorSettings(
 				)
 			)
 				return;
-			previous = preferences;
+			const before = preferences;
 			commit({ ...defaults }, "Defaults restored on this device");
-			if (undo) undo.hidden = false;
+			offerUndo(before);
 			undo?.querySelector("button")?.focus();
-		} else if (action === "undo" && previous) {
-			commit(previous);
-			previous = null;
-			if (undo) undo.hidden = true;
-		}
+		} else if (action === "undo" && previous) commit(previous);
 	});
 	const stop = watch(member, (next) => {
+		offerUndo(null);
 		preferences = next;
 		fill();
 		refresh();

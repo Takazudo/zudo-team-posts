@@ -128,9 +128,11 @@ export function view(
 		}
 	};
 	const code = (b: Code) => {
-		const fits = b.language && b.text.length <= budget;
-		if (fits) budget -= b.text.length;
-		const tokens = fits ? highlight(b.text, b.language) : null;
+		const tokens =
+			b.language && b.text.length <= budget
+				? highlight(b.text, b.language)
+				: null;
+		if (tokens) budget -= b.text.length;
 		const caption = b.title || b.language;
 		return el(
 			"figure",

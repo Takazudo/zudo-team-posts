@@ -211,7 +211,77 @@ try {
 		["Article tabs 1", "Article tabs 2", "Article tabs 3"],
 	);
 	assert.ok(await picture.evaluate((node) => node.isConnected));
+
+	// A block that is open stays open while its text changes.
+	await write(page, 'Before\n\n<Details title="More">\nFirst\n</Details>');
+	const more = paper.locator("details");
+	await more.locator("summary").click();
+	await page.locator("#mount .cm-line", { hasText: "First" }).click();
+	await page.keyboard.press("End");
+	await page.keyboard.type(" and second");
+	await paper.getByText("First and second").waitFor();
+	assert.ok(await more.evaluate((box) => box.open));
+
+	// A link to a heading scrolls there, and the address stays that of the editor.
+	const filler = "\n\nWords".repeat(40) + "\n\n";
+	await write(
+		page,
+		`[To the plan](#plan), [inside](#inside), [in a tab](#日程) and [nowhere](#nowhere)${filler}<Details title="More">\n## Inside\n</Details>${filler}<Tabs>\n<TabItem label="One">1</TabItem>\n<TabItem label="Two">${filler}### 日程\n</TabItem>\n</Tabs>${filler}## Plan${filler}`,
+	);
+	const address = page.url();
+	/** How far the last heading of this name is from the upper edge. */
+	const below = (name) =>
+		paper
+			.getByRole("heading", { name })
+			.last()
+			.evaluate((node) =>
+				Math.round(
+					node.getBoundingClientRect().top -
+						document.querySelector("#paper").getBoundingClientRect().top,
+				),
+			);
+	for (const [link, name] of [
+		["To the plan", "Plan"],
+		["inside", "Inside"],
+		["in a tab", "日程"],
+	]) {
+		await paper.getByRole("link", { name: link }).click();
+		const far = await below(name);
+		assert.ok(far >= 0 && far < 20, `${name} is ${far} pixels away`);
+	}
+	await paper.getByRole("link", { name: "nowhere" }).click();
+	// A new heading of the same name further up takes the name, and the old one gets a number.
+	await page.keyboard.press(docStart);
+	await source(page).click();
+	await page.keyboard.press(docStart);
+	await page.keyboard.insertText("## Plan\n\n[Second plan](#plan-1)\n\n");
+	await paper.getByRole("link", { name: "Second plan" }).click();
+	assert.ok((await below("Plan")) < 20);
+	assert.equal(page.url(), address);
 	await page.context().close();
+
+	// A message stays for as long as the pointer or the keyboard is on it.
+	const quick = await open({}, () => {
+		const { setTimeout: start } = window;
+		window.setTimeout = (run, wait, ...rest) => start(run, wait === 6000 ? 500 : wait, ...rest);
+	});
+	await quick.fill("#title", "Messages");
+	await write(quick, "Text");
+	await quick.click("#save");
+	const message = quick.locator("#messages .toast", { hasText: "Saved as version 1" });
+	const button = message.locator("[data-close]");
+	await message.hover();
+	await button.focus();
+	await quick.mouse.move(5, 5);
+	await quick.waitForTimeout(900);
+	assert.ok(await message.isVisible(), "the keyboard is still on it");
+	await message.hover();
+	await button.blur();
+	await quick.waitForTimeout(900);
+	assert.ok(await message.isVisible(), "the pointer is still on it");
+	await quick.mouse.move(5, 5);
+	await message.waitFor({ state: "detached" });
+	await quick.context().close();
 
 	// On a phone nothing is drawn while the text is in front, and the preview is
 	// up to date as soon as it is opened.
