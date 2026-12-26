@@ -16,7 +16,14 @@ import {
 	studioPals,
 } from "../scripts/fixtures/studio-pals.mjs";
 import { quickSignIn } from "../scripts/fixtures/quick-signin.mjs";
-import { encoded, palette, png, rotated, watchUploads } from "./pictures.mjs";
+import {
+	encoded,
+	macColors,
+	palette,
+	png,
+	rotated,
+	watchUploads,
+} from "./pictures.mjs";
 
 const mf = await worker(false, undefined, agentClients);
 const browser = await chromium.launch({
@@ -232,11 +239,18 @@ try {
 	assert.ok(red(dialogWebp.left));
 	assert.equal(dialogWebp.right[3], 0);
 
-	// Invisible characters in a file name, as in joined emoji, are left out.
-	const named = await stored("👨👩.jpg", () =>
-		pick(as("👨\u200d👩.jpg", jpeg)),
+	// A file name keeps joined emoji and leaves out what turns the text around.
+	const named = await stored("👨\u200d👩.jpg", () =>
+		pick(as("👨\u200d👩\u202e.jpg", jpeg)),
 	);
 	assert.equal(named.width, 300);
+
+	// The server stores values without their profile, so these become the usual ones.
+	const button = await stored("mac.png", () =>
+		pick(as("mac.png", png({ extra: [macColors], pixel: () => [50, 120, 247, 255] }))),
+	);
+	for (const [i, value] of [0, 122, 255].entries())
+		assert.ok(Math.abs(button.left[i] - value) < 3, String(button.left));
 
 	// PNGs the server refuses are converted: here one with a palette.
 	const indexed = await stored("palette.png", () =>
