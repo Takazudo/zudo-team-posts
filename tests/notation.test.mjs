@@ -181,37 +181,6 @@ test("a block ends at its own last line", () => {
 	]);
 });
 
-test("a notice or component in a list keeps text that begins further left", () => {
-	const item = (body) => parseArticle(body).blocks[0].items[0].children;
-	const shape = (blocks) =>
-		blocks.map(({ kind, text, items, children }) =>
-			text ?? [kind, ...(items ? items.map((i) => shape(i.children)) : shape(children))],
-		);
-	for (const [first, last, kind = "admonition"] of [
-		[":::note", ":::"],
-		["::::tip[Hint]", "::::"],
-		["<Note>", "</Note>"],
-		['<Details title="Settings > Privacy">', "</Details>", "details"],
-	]) {
-		const box = [kind, "One", "Two"];
-		for (const [body, ...wanted] of [
-			[`- a\n\n  ${first}\nOne\n\nTwo\n  ${last}\n\n  b\n- c`, "a", box, "b"],
-			[`10. a\n    ${first}\nOne\n\n  Two\n${last}\n11. c`, "a", box],
-			[`- a\n  ${first}\n  One\n\n  Two\n  ${last}`, "a", box],
-			[`- a\n  ${first}\n${first}\nOne\n\nTwo\n${last}\nb\n  ${last}`, "a", [kind, box, "b"]],
-			[`- a\n  ${first}\n\`\`\`md\n${last}\n\`\`\`\nOne\n  ${last}`, "a", [kind, last, "One"]],
-			[`- a\n  - b\n    ${first}\nOne\n\nTwo\n    ${last}`, "a", ["list", ["b", box]]],
-		])
-			assert.deepEqual(shape(item(body)), wanted, body);
-	}
-	has("<Tabs>\n<TabItem label=\"A\">\n- a\n  <Note>\nhi\n  </Note>\n</TabItem>\n</Tabs>", "<p>hi</p></div></li></ul>");
-	// Outside a list nothing moves, however far the first line is.
-	assert.deepEqual(
-		parseArticle("- a\n\nText\n\n      :::note\n- One\n- Two\n:::").blocks.at(-1).children[0].items.length,
-		2,
-	);
-});
-
 test("a lone ~~~ in a notice or component is a line of text", () => {
 	for (const [first, last] of [[":::note", ":::"], ["<Note>", "</Note>"]]) {
 		has(`${first}\n~~~\nHello\n${last}\n\nEnd`, "<p>~~~<br>Hello</p></div><p>End</p>");
@@ -235,8 +204,10 @@ test("rejections name the line and the fix", () => {
 		["```js\nx", /^Line 1\b/, /```/],
 		["<Note>\nok\n```js\nx\n</Note>", /^Line 3\b/, /code block is not closed/],
 		[":::note\n~~~\nx", /^Line 1\b/, /:::note is not closed/],
-		["- a\n  <Note>\n  x\n\nb", /^Line 2\b/, /inside the list/, /<\/Note>/],
-		["- :::note\nx\n:::", /^Line 1\b/, /inside the list/, /indent/],
+		["::::tip\nx\n:::", /^Line 1\b/, /::::tip is not closed. Add :::: on/],
+		["- a\n  <Note>\n  x\n\nb", /^Line 2\b/, /list item, which ends at line 5/, /<\/Note> before/],
+		["- a\n\n  :::note\n  x\n\ny\n  :::", /^Line 3\b/, /ends at line 6/, /Indent/],
+		["- <Note>\n  ```\n  x\n\n  </Note>\n- b", /^Line 2\b/, /code block is not closed/],
 		["<Tabs>\nx\n</Tabs>", /^Line/, /TabItem/],
 		["<Tabs>\n<TabItem>\nx\n</TabItem>\n</Tabs>", /^Line 2\b/, /label/],
 		['<TabItem label="x">\nx\n</TabItem>', /^Line 1\b/, /Tabs/],

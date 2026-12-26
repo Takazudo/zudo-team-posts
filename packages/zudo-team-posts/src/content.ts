@@ -241,15 +241,11 @@ function closing(
 	step: (text: string) => boolean,
 ) {
 	const env = envOf(state);
-	let lone = Infinity;
-	for (let line = start + 1; line < end; line++) {
-		if (state.isEmpty(line)) continue;
-		if (state.sCount[line] < state.blkIndent)
-			reject(
-				env,
-				start,
-				`${opening} is not closed inside the list. End it with ${last}, and indent every line down to there as far as ${opening}`,
-			);
+	const outside = (line: number) =>
+		!state.isEmpty(line) && state.sCount[line] < state.blkIndent;
+	let line = start + 1,
+		lone = Infinity;
+	for (; line < end && !outside(line); line++) {
 		const text = lineOf(state, line);
 		const fence = text.match(fenceStart);
 		const mark = fence?.[1] ?? fence?.[2] ?? "";
@@ -258,16 +254,20 @@ function closing(
 			continue;
 		}
 		let to = line + 1;
-		while (to < end && !endsFence(lineOf(state, to), mark)) to++;
-		if (to < end) line = to;
+		while (to < end && !outside(to) && !endsFence(lineOf(state, to), mark))
+			to++;
+		if (to < end && !outside(to)) line = to;
 		else if (mark[0] === "`") openCode(env, line, mark);
 		// A "~~~" without an end is a line of text.
 		else lone = mark.length;
 	}
+	const next = `line ${(env.origin[line] ?? line) + 1}`;
 	return reject(
 		env,
 		start,
-		`${opening} is not closed. Add ${last} on its own line after the content`,
+		line < end && state.blkIndent
+			? `${opening} is not closed inside the list item, which ends at ${next}. Indent every line down to ${last} as far as ${opening}, or add ${last} before ${next}`
+			: `${opening} is not closed. Add ${last} on its own line after the content`,
 	);
 }
 
@@ -416,11 +416,6 @@ function element(
 	return true;
 }
 
-const colonLine = /^(:{3,})\s*([A-Za-z])?/;
-/** The first or the last line of a component. */
-const boxTag = new RegExp(
-	`^(?:<(${componentNames.join("|")})${tagRest}>|</(${componentNames.join("|")})\\s*>)$`,
-);
 /** `:::name[Title]` … `:::` */
 function directive(
 	state: StateBlock,
@@ -433,7 +428,7 @@ function directive(
 	if (!opening) return false;
 	if (silent) return true;
 	const env = envOf(state);
-	const [, , name, rest] = opening;
+	const [, colons, name, rest] = opening;
 	const component = directives.get(name.toLowerCase());
 	if (!component)
 		reject(
@@ -462,14 +457,14 @@ function directive(
 			start,
 			`${component.name} cannot be placed inside Tabs or CodeGroup. Use Details or headings there`,
 		);
-	const open = [opening[1].length];
-	const close = closing(state, start, end, [`:::${name}`, ":::"], (line) => {
-		const colons = line.match(colonLine);
-		if (!colons) return false;
-		if (colons[2]) open.push(colons[1].length);
+	const open = [colons.length];
+	const close = closing(state, start, end, [colons + name, colons], (line) => {
+		const mark = line.match(/^(:{3,})\s*([A-Za-z])?/);
+		if (!mark) return false;
+		if (mark[2]) open.push(mark[1].length);
 		else if (
 			!line.replaceAll(":", "") &&
-			colons[1].length >= open[open.length - 1]
+			mark[1].length >= open[open.length - 1]
 		)
 			open.pop();
 		return !open.length;
@@ -563,54 +558,10 @@ md.block.ruler.at(
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
 /** The same in columns. A tab reaches to the next multiple of four. */
-function columnOf(line: string, at = 0) {
+function columnOf(line: string) {
+	let at = 0;
 	for (const space of line.slice(0, indentOf(line))) at += space === "\t" ? 4 - (at % 4) : 1;
 	return at;
-}
-
-const listMarks = /^\s*(?:(?:[-*+]|\d{1,9}[.)])(?:\s+|$))+/;
-
-/** Finds the end of each fence, and of each component and notice by the rules of closing(). */
-function pairs(lines: string[]) {
-	const fences = new Map<number, number>();
-	const boxes = new Map<number, number>();
-	const missing = { "`": Infinity, "~": Infinity };
-	const tags = new Map<string, number[]>();
-	const notices: [line: number, colons: number][] = [];
-	for (let i = 0; i < lines.length; i++) {
-		const text = lines[i].trim();
-		const open = text.match(fenceStart);
-		if (open) {
-			const mark = open[1] ?? open[2];
-			const char = mark[0] as "`" | "~";
-			if (mark.length >= missing[char]) continue;
-			let end = i + 1;
-			while (end < lines.length && !endsFence(lines[end].trim(), mark)) end++;
-			if (end === lines.length) {
-				missing[char] = mark.length;
-				continue;
-			}
-			fences.set(i, end);
-			i = end;
-			continue;
-		}
-		const [, opening, closed] = text.match(boxTag) ?? [];
-		const colons = text.match(colonLine);
-		let start: number | undefined;
-		if (opening) {
-			if (!tags.has(opening)) tags.set(opening, []);
-			tags.get(opening)?.push(i);
-		} else if (closed) start = tags.get(closed)?.pop();
-		else if (colons?.[2]) notices.push([i, colons[1].length]);
-		else if (
-			colons &&
-			!text.replaceAll(":", "") &&
-			colons[1].length >= (notices.at(-1)?.[1] ?? Infinity)
-		)
-			start = notices.pop()?.[0];
-		if (start !== undefined) boxes.set(start, i);
-	}
-	return { fences, boxes };
 }
 
 /**
@@ -618,24 +569,23 @@ function pairs(lines: string[]) {
  * left than their first line, which Markdown would end early inside a list.
  */
 export function closings(lines: string[]) {
-	const { fences, boxes } = pairs(lines);
-	const align = (
-		from: number,
-		to: number,
-		outside: (line: string) => boolean,
-	) => {
+	const close = new Map<number, number>();
+	const missing = { "`": Infinity, "~": Infinity };
+	const align = (from: number, to: number) => {
 		const indent = indentOf(lines[from]);
 		// Padding multiplies the text, so only plausible list indents are moved.
 		if (!indent || indent > 40) return;
-		if (!lines.slice(from + 1, to + 1).some((l) => l.trim() && outside(l)))
-			return;
+		let least = indent;
+		for (let i = from + 1; i <= to && least >= indent; i++)
+			if (lines[i].trim()) least = Math.min(least, indentOf(lines[i]));
+		if (least >= indent) return;
 		const pad = lines[from].slice(0, indent);
 		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
 		lines[to] = pad + lines[to].trim();
 	};
 	/** Moves code that starts after a list mark into the column after that mark. */
 	const follow = (mark: string, from: number, to: number) => {
-		const indent = columnOf(mark.replace(/\S/g, " "));
+		const indent = columnOf(mark.replace(/\S/g, " ") + ".");
 		if (indent > 40) return;
 		const pad = " ".repeat(indent);
 		const code = lines.slice(from + 1, to).filter((line) => line.trim());
@@ -652,56 +602,42 @@ export function closings(lines: string[]) {
 		}
 		lines[to] = pad + lines[to].trim();
 	};
-	/** Where the text of each open list item begins. */
-	const items: number[] = [];
-	let outermost = -1;
-	/** The lines of nested blocks aren't read again for the same item. */
-	let checked = { to: -1, item: 0 };
+	const ends = new Map<string, number[]>();
+	let aligned = -1;
+	for (const [i, line] of lines.entries()) {
+		const name = line.match(/^\s*<\/([A-Z][A-Za-z]*)>\s*$/)?.[1];
+		if (!name) continue;
+		if (!ends.has(name)) ends.set(name, []);
+		ends.get(name)?.push(i);
+	}
 	for (let i = 0; i < lines.length; i++) {
-		if (!lines[i].trim()) continue;
-		const indent = indentOf(lines[i]);
-		const column = columnOf(lines[i]);
-		const marks = lines[i].trimEnd().match(listMarks)?.[0] ?? "";
-		// Other text that is a little further left can still belong to the item.
-		if (
-			marks ||
-			!column ||
-			!lines[i - 1]?.trim() ||
-			/^\s*(?:[<>#]|:::)/.test(lines[i])
-		)
-			while (items.length && items[items.length - 1] > column) items.pop();
-		const item = items.at(-1) ?? 0;
-		// Four columns further right, a line can't begin a list or a notice.
-		const near = column < item + 4;
-		let at = column;
-		for (const [, mark, gap] of near ? marks.matchAll(/(\S+)(\s*)/g) : []) {
-			at += mark.length;
-			const text = columnOf(gap, at);
-			items.push(gap && text <= at + 4 ? text : at + 1);
-			at = text;
-		}
-		const fence = fences.get(i);
-		if (fence) {
-			if (marks) follow(marks, i, fence);
-			else align(i, fence, (line) => indentOf(line) < indent);
-			i = fence;
+		const text = lines[i].trim();
+		const open = text.match(fenceStart);
+		if (open) {
+			const mark = open[1] ?? open[2];
+			const char = mark[0] as "`" | "~";
+			if (mark.length >= missing[char]) continue;
+			let end = i + 1;
+			while (end < lines.length && !endsFence(lines[end].trim(), mark)) end++;
+			if (end === lines.length) {
+				missing[char] = mark.length;
+				continue;
+			}
+			const listed = lines[i].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)+/);
+			if (listed) follow(listed[0], i, end);
+			else align(i, end);
+			close.set(i, end);
+			i = end;
 			continue;
 		}
-		const end = boxes.get(i);
+		const name = text.match(/^<([A-Z][A-Za-z]*)(?:\s[^>]*)?>$/)?.[1];
+		if (!name || !components.has(name) || i <= aligned) continue;
+		const end = ends.get(name)?.find((line) => line > i);
 		if (!end) continue;
-		// Stored articles have components that moved although no list ended early.
-		const moves = /^\s*<[^>]*>\s*$/.test(lines[i]) && i > outermost;
-		if (moves) outermost = end;
-		else if (i < checked.to && item <= checked.item) continue;
-		align(
-			i,
-			end,
-			(line) =>
-				(near && columnOf(line) < item) || (moves && indentOf(line) < indent),
-		);
-		checked = { to: end, item };
+		align(i, end);
+		aligned = end;
 	}
-	return fences;
+	return close;
 }
 
 /**

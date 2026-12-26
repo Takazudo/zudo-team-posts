@@ -63,6 +63,7 @@ export function excerpt(post: Found, words: string[]) {
 	)
 		return "";
 	const body = fold(post.body);
+	const blocks = codeBlocks(post.body);
 	let from = 0;
 	// A match may lie in notation that is dropped, such as a link's address.
 	// Only a piece around each is cleaned: a body can have 100,000 characters.
@@ -74,11 +75,14 @@ export function excerpt(post: Found, words: string[]) {
 		const at = Math.min(...found);
 		const begin = Math.max(0, at - around);
 		from = at + around;
-		// The piece may begin inside a block of code.
-		let open = "";
-		for (const { 0: code, 1: mark, index } of post.body.matchAll(codeBlocks))
-			if (index < begin && begin < index + code.length) open = mark + "\n";
-		const text = plainText(open + post.body.slice(begin, from));
+		// The piece may begin or end inside a block of code.
+		const cut = (at: number) =>
+			blocks.find(
+				({ from, to, mark }) => from < at && at <= to - mark.length,
+			)?.mark ?? "";
+		const text = plainText(
+			`${cut(begin)}\n${post.body.slice(begin, from)}\n${cut(from)}`,
+		);
 		const first = matches(text, words)[0];
 		if (!first) continue;
 		const start = Math.max(0, first[0] - 50);

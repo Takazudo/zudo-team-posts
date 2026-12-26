@@ -18,10 +18,10 @@
 - When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
 - A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
 - A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
-- In a list, the text in a notice such as `:::note` can start further left than the notice, as after pasting it there. The article was refused with "not closed". The same goes for a block inside another one of its kind, and for one with a ">" in its title. If the end is really missing, the message says how far the lines have to be indented.
+- When lines of a notice or component in a list start too far left, as after pasting them there, the message names the first of them and says how far to indent. It only said that the block is "not closed". A code block without an end inside a notice is reported at its own line.
 - A line of `~~~` as a decoration also works inside a notice or a component. The article was refused there.
 - Long code without colors, such as a log, no longer takes the colors from the code blocks below it.
-- The words around a match in the search results are shown without Markdown marks also when a code block further up has a line of `~~~` or other code in it.
+- The words around a match in the search results are shown without Markdown marks also below a decorative line of `~~~`, and below a code block that shows other code blocks.
 - In the preview of the editor, a link to a heading leads there, and a "Details" block that you opened stays open while you change its text.
 - A message in the corner stays for as long as the pointer or the keyboard is on it. It closed as soon as one of the two went away, in the middle of reading or right before you pressed its button.
 - "Undo" after "Reset editor settings" goes away when you change a setting in the editor or in another tab. It took that change back too.
