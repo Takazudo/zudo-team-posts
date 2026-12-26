@@ -37,6 +37,11 @@
 - A comment on a version that starts with an invisible zero character no longer keeps the post from being saved.
 - On a slow connection, the editor keeps to the pause between two backups while you type. It sent one after the other, and "Save" waited until you stopped for a moment.
 - "Save" no longer says "Couldn't save" when an input method already has the next word open. It saves after that word.
+- With Google as the only way to sign in, an administrator who had never connected Google could take the role from the last one who had. Once their own session ended, nobody could manage the team any more. The role now stays until another administrator has connected Google.
+- The right password no longer counts as a try, so a large office behind one address can sign in together. A new password also ends the wait after too many tries.
+- The site password counts tries in the same way as the sign-in with a password. Its page keeps long addresses, and somebody who comes back from Google after the site password ran out is asked for it and then signed in. They saw an error text before.
+- When Google sign-in fails for a technical reason, the log says so.
+- A link to a heading in a tab that isn't selected opens that tab. It did nothing before. Alt or Command with an arrow key goes back and forward in the browser also while a tab has the focus.
 
 # 0.21.0
 

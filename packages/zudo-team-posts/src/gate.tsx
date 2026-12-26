@@ -1,6 +1,7 @@
 import { isKept } from "./assets.js";
 import { formFields } from "./body.js";
 import { page } from "./account.js";
+import { clientOf } from "./signin.js";
 import { StudioMark } from "./studio.js";
 
 export type SiteGateType = "off" | "password";
@@ -220,7 +221,8 @@ function form(
 function browser(request: Request, path: string) {
 	return (
 		(request.method === "GET" || request.method === "HEAD") &&
-		!path.startsWith("/api/") &&
+		// Google sends people back to an address of the API.
+		(!path.startsWith("/api/") || path === "/api/auth/callback/google") &&
 		!path.startsWith("/oauth/") &&
 		!path.startsWith("/.well-known/") &&
 		(request.headers.get("Accept") ?? "").includes("text/html")
@@ -236,7 +238,7 @@ async function login(request: Request, env: SiteGateBindings, url: URL) {
 		"application/x-www-form-urlencoded"
 	)
 		return bare(415);
-	const fields = await formFields(request, 4096);
+	const fields = await formFields(request, 16384);
 	if (!fields) return bare(413);
 	const back = safeReturn(fields.get("back") ?? "/");
 	const problem = siteGateProblem(env);
@@ -244,10 +246,9 @@ async function login(request: Request, env: SiteGateBindings, url: URL) {
 		console.error("Site gate closed: " + problem);
 		return form(request, back, 503, "unavailable");
 	}
-	const client = request.headers.get("CF-Connecting-IP") ?? "unknown";
 	const { success } = await (
 		env.SITE_GATE_LIMIT as NonNullable<SiteGateBindings["SITE_GATE_LIMIT"]>
-	).limit({ key: "site-gate:" + client });
+	).limit({ key: "site-gate:" + clientOf(request) });
 	if (!success)
 		return form(request, back, 429, "limited", { "Retry-After": "60" });
 	const password = fields.get("password") ?? "";
@@ -302,10 +303,12 @@ export async function mcpSignInAllowed(
 	request: Request,
 	env: SiteGateBindings,
 ) {
-	const client = request.headers.get("CF-Connecting-IP") ?? "unknown";
 	return (
-		(await env.SITE_GATE_LIMIT?.limit({ key: "mcp-sign-in:" + client }))
-			?.success === true
+		(
+			await env.SITE_GATE_LIMIT?.limit({
+				key: "mcp-sign-in:" + clientOf(request),
+			})
+		)?.success === true
 	);
 }
 /**

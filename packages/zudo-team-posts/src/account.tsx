@@ -124,7 +124,7 @@ export const errors = {
 		"Membership has changed. Review the current list before trying again.",
 	heir: "They could not sign in again as the only administrator. Ask them to connect Google on their account page first.",
 	heirs:
-		"Nothing changed, because no other administrator could sign in again. Ask one of them to connect Google on their account page first.",
+		"Nothing changed, because no administrator who stays could sign in again. One of them has to connect Google on their account page first.",
 	profile:
 		"Enter a display name of 1–80 characters and an introduction of up to 400 characters. Choose a listed image.",
 	name: "Choose another display name. It needs a visible character and can’t contain control characters or change the reading direction. “Former member” is reserved.",

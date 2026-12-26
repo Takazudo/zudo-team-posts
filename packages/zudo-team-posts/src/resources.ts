@@ -667,8 +667,10 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			section.setAttribute("aria-labelledby", button.id);
 			section.tabIndex = 0;
 			list.append(button);
-			button.addEventListener("click", () => select(i, true));
+			button.addEventListener("click", () => move(i));
 			button.addEventListener("keydown", (event) => {
+				// The browser goes back and forward with some of them.
+				if (event.altKey || event.ctrlKey || event.metaKey) return;
 				const dest = {
 					ArrowRight: (i + 1) % sections.length,
 					ArrowLeft: (i + sections.length - 1) % sections.length,
@@ -677,36 +679,65 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				}[event.key];
 				if (typeof dest !== "number") return;
 				event.preventDefault();
-				select(dest, true);
+				move(dest);
 			});
 			return button;
 		});
-		function select(index, focus) {
+		function select(index) {
 			buttons.forEach((button, i) => {
 				button.setAttribute("aria-selected", String(i === index));
 				button.tabIndex = i === index ? 0 : -1;
 				sections[i].hidden = i !== index;
 			});
-			if (focus) {
-				buttons[index].focus();
-				if (group)
-					for (const other of tabSets) {
-						if (group !== other.group || sections === other.sections) continue;
-						const peer = other.sections.findIndex(
-							(s) => s.dataset.key === sections[index].dataset.key,
-						);
-						if (peer >= 0) other.select(peer, false);
-					}
-			}
+		}
+		function choose(index) {
+			select(index);
+			if (group)
+				for (const other of tabSets) {
+					if (group !== other.group || sections === other.sections) continue;
+					const peer = other.sections.findIndex(
+						(s) => s.dataset.key === sections[index].dataset.key,
+					);
+					if (peer >= 0) other.select(peer);
+				}
+		}
+		function move(index) {
+			choose(index);
+			buttons[index].focus();
 		}
 		select(
 			Math.max(
 				0,
 				sections.findIndex((s) => s.dataset.selected === "true"),
 			),
-			false,
 		);
-		tabSets.push({ group, sections, select });
+		tabSets.push({ group, sections, select, choose });
+	}
+	if (tabSets.length) {
+		/** The browser can't go to a place in a tab that isn't selected. Returns that place. */
+		const reveal = (hash) => {
+			let place = null;
+			try {
+				place = document.getElementById(decodeURIComponent(hash.slice(1)));
+			} catch {}
+			for (const { sections, choose } of tabSets) {
+				const index = sections.findIndex((s) => s.hidden && s.contains(place));
+				if (index < 0) continue;
+				choose(index);
+				return place;
+			}
+		};
+		const go = () => reveal(location.hash)?.scrollIntoView();
+		go();
+		addEventListener("hashchange", go, { signal });
+		app.addEventListener(
+			"click",
+			(event) => {
+				const link = event.target.closest("a[href^='#']");
+				if (link) reveal(link.hash);
+			},
+			{ signal },
+		);
 	}
 	const copied = document.createElement("output");
 	copied.className = "copy-status";

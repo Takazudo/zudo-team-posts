@@ -108,8 +108,8 @@ The invite and resend dialogs show the email before it is sent, and each invitat
 An administrator opens **Team settings → Sign-in** and turns Google, passwords and email codes on or off for the whole site. The sign-in page offers only what is on. New and upgraded installations start with Google (once it has credentials) and email codes on, and passwords off. Nobody is signed out by a change.
 
 - Keep the email-code service whatever you choose. The first administrator, invitations and new passwords always need it.
-- **Passwords** have 12 to 128 characters. Members set or change their own with a code from their email, on the sign-in page or under Your account. That signs them out everywhere else. Nobody else can see or set a password. After 10 wrong tries from one network, that network waits 15 minutes for that account.
-- At least one method that works stays on, and an administrator can choose Google alone only after connecting their own account. If Google is the only method and its credentials are removed, email codes work again until they are back.
+- **Passwords** have 12 to 128 characters. Members set or change their own with a code from their email, on the sign-in page or under Your account. That signs them out everywhere else, but connected apps stay until the member ends them under **Connected apps**. Nobody else can see or set a password. After 10 wrong tries from one network, that network waits 15 minutes for that account, or until the member sets a new password there.
+- At least one method that works stays on, and an administrator can choose Google alone only after connecting their own account. Nobody can take the role from the only administrator who could sign in again. If Google is the only method and its credentials are removed, email codes work again until they are back.
 - With email codes off, someone who accepts an invitation lands on Your account to connect Google or set a password.
 - Members stay signed in until 30 days after their last visit. Under **Your account → Devices** they can sign out everywhere else, for example after losing a phone. Revoking somebody's access signs them out everywhere at once.
 

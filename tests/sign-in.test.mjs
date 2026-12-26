@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { googleSimulation } from "../scripts/fixtures/google.mjs";
+import { googleCallback } from "../packages/zudo-team-posts/dist/google.js";
 import { clientNetwork } from "../packages/zudo-team-posts/dist/signin.js";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
 
@@ -240,8 +241,27 @@ test("guessing stops after ten tries from one place, for that address only", asy
 		.prepare("SELECT DISTINCT key FROM tp_sign_in_attempts")
 		.all();
 	assert.ok(results.every(({ key }) => /^[a-f0-9]{64}$/.test(key)));
+	// A new password works at once.
+	assert.equal((await s.setPassword(mina, secret + " 2")).status, 303);
+	assert.equal((await attempt(mina, secret + " 2")).status, 303);
+	const [{ key: here, n }] = (
+		await s.db
+			.prepare("SELECT key,count(*) n FROM tp_sign_in_attempts GROUP BY key ORDER BY n DESC")
+			.all()
+	).results;
+	assert.equal(n, 12, "wrong passwords from here still count for everybody here");
+	await s.db
+		.prepare(
+			`INSERT INTO tp_sign_in_attempts SELECT ?,unixepoch() FROM json_each('[${Array(37).fill(0)}]')`,
+		)
+		.bind(here)
+		.run();
+	for (let i = 0; i < 3; i++)
+		assert.equal((await attempt(mina, secret + " 2")).status, 303, "right ones don't");
+	assert.equal((await attempt("somebody@example.test", "wrong")).status, 401);
+	assert.equal((await attempt(mina, secret + " 2")).status, 429);
 	await s.db.prepare("UPDATE tp_sign_in_attempts SET tried=tried-900").run();
-	assert.equal((await attempt(mina, secret)).status, 303);
+	assert.equal((await attempt(mina, secret + " 2")).status, 303);
 });
 
 test("addresses of one IPv6 network count as one client", () => {
@@ -336,6 +356,35 @@ test("Google signs a member in without connecting first when it vouches for the 
 	assert.doesNotMatch(await s.page("/account"), /Sign in with Google/);
 	assert.equal((await s.send("google")).status, 404);
 	assert.equal((await fetch(pending.location)).status, 404);
+});
+
+test("the log names a sign-in that failed because of Google, not one with a wrong account", async (t) => {
+	const google = googleSimulation();
+	const s = await site(t, google);
+	const env = await s.mf.getBindings();
+	const lines = [];
+	t.mock.method(console, "error", (line) => lines.push(line));
+	let keys = 500;
+	const { fetch } = globalThis;
+	t.mock.method(globalThis, "fetch", async (...input) => {
+		const request = new Request(...input);
+		if (request.url.startsWith(s.origin)) return fetch(request);
+		return request.url.endsWith("/certs") && keys !== 200
+			? new Response(null, { status: keys })
+			: google.fetch(request);
+	});
+	const visit = async (who) => {
+		const { location, cookies } = await google.consent(s.mf, who);
+		const headers = { cookie: cookies.map((c) => c.split(";")[0]).join("; ") };
+		const answer = await googleCallback(new Request(location, { headers }), env);
+		assert.equal(answer.headers.get("location"), "/account?google=failed&back=%2F");
+	};
+	await visit("admin");
+	assert.equal(lines.length, 1);
+	assert.match(lines[0], /The identity token of Google could not be verified/);
+	keys = 200;
+	await visit("member");
+	assert.equal(lines.length, 1);
 });
 
 test("a sign-in page that stayed open knows when another tab has signed in", async (t) => {
