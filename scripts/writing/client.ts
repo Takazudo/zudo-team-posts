@@ -785,21 +785,21 @@ function writer(root: HTMLElement, viewer: string) {
 		});
 	}
 	const compare = () =>
-		void leaveFor("/?view=history&mode=changes&id=" + encodeURIComponent(state.id), true);
-	let exits = 0;
-	/**
-	 * Goes there after the last backup, because the next page may show this text.
-	 * Only a page that is about the text itself waits for as long as that takes.
-	 */
-	async function leaveFor(href: string, about = false) {
+		void leaveFor("/?view=history&mode=changes&id=" + encodeURIComponent(state.id), 10_000);
+	let exits = 0,
+		since = 0;
+	/** Goes there after the last backup, because the next page may show this text. */
+	async function leaveFor(href: string, patience = 2000) {
 		const exit = ++exits;
+		since ||= Date.now();
 		// A tap can leave the cursor in the text, where a word that is still open would hold up the backup.
 		if (wordOpen()) (document.activeElement as HTMLElement).blur();
-		const backup = autosave.capture();
-		if (!about) await Promise.race([backup, pause(2000)]);
+		await Promise.race([autosave.capture(), pause(since + patience - Date.now())]);
+		// The last tap says where to, but it doesn't make the wait longer.
+		if (exit !== exits) return;
+		since = 0;
 		// Whoever is asked which text to keep answers first.
-		if (about || dialog.open) await backup;
-		if (exit === exits) go(href);
+		if (!dialog.open) go(href);
 	}
 
 	/** A Save that waits, for the one before it, an image on its way or a word of an input method. */
@@ -1655,7 +1655,8 @@ function writer(root: HTMLElement, viewer: string) {
 		// Skips to a place on this page.
 		if (link.hash && link.pathname + link.search === location.pathname + location.search) return;
 		event.preventDefault();
-		void leaveFor(link.href, ["pending-edits", "history"].includes(link.id));
+		// These two pages are about the text itself.
+		void leaveFor(link.href, ["pending-edits", "history"].includes(link.id) ? 10_000 : undefined);
 	});
 	document.addEventListener(
 		"keydown",

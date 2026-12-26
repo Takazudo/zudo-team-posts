@@ -648,14 +648,26 @@ try {
 		});
 		await listed("Left again").waitFor();
 		assert.deepEqual(pages, ["?view=drafts"]);
-		// A line without an answer holds nobody up for long, and the text stays on the device.
+		// Whoever is asked which text to keep answers first.
 		await listed("Left again").click();
+		await left.waitForSelector(".cm-content");
+		await f.db.prepare("UPDATE tp_drafts SET title='Elsewhere',revision=revision+1 WHERE title='Left again'").run();
+		await type("Here");
+		pages.length = 0;
+		await back.click();
+		await left.getByLabel("Resolve title").selectOption("mine");
+		await left.waitForTimeout(300);
+		assert.deepEqual(pages, []);
+		await left.getByRole("button", { name: "Use this text" }).click();
+		await back.click();
+		// A line without an answer holds nobody up for long, however often they tap, and the text stays on the device.
+		await listed("Here").click();
 		await type("Never arrived");
 		await left.route(/action=sync/, () => {});
-		await back.click();
-		await listed("Left again").waitFor();
+		await back.evaluate((link) => setInterval(() => link.click(), 500));
+		await listed("Here").waitFor();
 		await left.unrouteAll({ behavior: "ignoreErrors" });
-		await listed("Left again").click();
+		await listed("Here").click();
 		await left.waitForFunction(() => document.querySelector("#title").value === "Never arrived");
 		await leaving.close();
 	}
