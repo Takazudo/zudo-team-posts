@@ -146,6 +146,11 @@ test("a name shows something and leaves the text around it alone", async (t) => 
 		assert.equal((await collect(name)).status, 400, what);
 	}
 	assert.equal(await stored(), "Mina Sato");
+	// What was typed beside a refused name stays in the form.
+	assert.match(
+		await (await rename("Former member", "Draws <maps>")).text(),
+		/name="name"[^>]*value="Former member"[\s\S]*maxlength="400">Draws &lt;maps&gt;<\/textarea>/,
+	);
 	for (const [name, letter] of [
 		["\u0639\u0644\u06cc\u200c\u0631\u0636\u0627", "\u0639"],
 		["\u0915\u094d\u200d\u0937", "\u0915"],

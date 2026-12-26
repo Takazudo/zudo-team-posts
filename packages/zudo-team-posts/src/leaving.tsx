@@ -335,13 +335,14 @@ export function DeletePost({
 		</div>
 	);
 }
-/** Whether this member deleted the account within the last minute, as a second click finds. */
-export async function justLeft(env: Bindings, member: string) {
-	return !!(await env.DB.prepare(
-		"SELECT 1 FROM tp_members WHERE id=? AND deleted>unixepoch()-60",
+/** For a second click: an account that was deleted within the last minute, and whether posts of it stay. */
+export function justLeft(env: Bindings, member: string) {
+	return env.DB.prepare(
+		`SELECT EXISTS(SELECT 1 FROM tp_posts WHERE owner=?1) posts
+ FROM tp_members WHERE id=?1 AND deleted>unixepoch()-60`,
 	)
 		.bind(member)
-		.first());
+		.first<{ posts: number }>();
 }
 
 const dialog = "leave-dialog";

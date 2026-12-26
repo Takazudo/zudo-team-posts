@@ -286,6 +286,7 @@ async function signIn(request: Request, env: Bindings, client: Client) {
 	}
 	if (action !== "verify" || !methods.code) return error(401, "unauthorized");
 	const session = await redeem(
+		request,
 		env,
 		fields?.get("code")?.trim() ?? "",
 		"member",

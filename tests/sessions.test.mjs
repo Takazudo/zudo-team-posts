@@ -16,20 +16,21 @@ async function site(t) {
 	const kit = await seed(mf, "Kit Vale");
 	const get = (path, cookie) =>
 		fetch(origin + path, { headers: { cookie }, redirect: "manual" });
-	const enter = async (send) => {
+	const enter = async (send, cookie) => {
 		// Codes for one address are a minute apart; age the ones already sent.
 		await db.prepare("UPDATE tp_codes SET expires=expires-61").run();
 		await send();
 		const { code } = mf.messages.at(-1);
-		return cookieOf(await post(mf, { action: "verify", code }));
+		return cookieOf(await post(mf, { action: "verify", code }, cookie));
 	};
 	return {
 		mf,
 		db,
 		kit,
 		get,
-		/** One more session, as in another browser. */
-		signIn: (email) => enter(() => post(mf, { action: "request", email })),
+		/** One more session, as in another browser, or with `cookie` in the same one. */
+		signIn: (email, cookie) =>
+			enter(() => post(mf, { action: "request", email }), cookie),
 		join: (email) => enter(() => post(mf, { action: "invite", email }, kit)),
 		signedIn: async (cookie) => (await get("/", cookie)).status === 200,
 		endIn: (seconds) =>
@@ -134,6 +135,18 @@ test("signing out is not undone by a renewal", async (t) => {
 	const answer = await s.get("/", again);
 	assert.equal(answer.status, 401);
 	assert.deepEqual(answer.headers.getSetCookie(), []);
+});
+
+test("signing in again in the same browser leaves no other session behind", async (t) => {
+	const s = await site(t);
+	const phone = await s.signIn("admin@example.test");
+	const here = await s.signIn("admin@example.test", s.kit);
+	assert.equal(await s.signedIn(s.kit), false);
+	assert.equal(await s.signedIn(phone), true);
+	assert.match(
+		await (await s.get("/account", here)).text(),
+		/You are signed in here and in 1 other browser\./,
+	);
 });
 
 test("a member signs out everywhere else", async (t) => {

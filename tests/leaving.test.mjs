@@ -572,12 +572,17 @@ test("a second click and an interrupted deletion both end well", async (t) => {
 	await s.read("/account", "editor");
 	assert.deepEqual(await s.stored(), [s.image, s.pictures.lent].sort());
 
-	const again = await s.goodbye({ posts: "delete" });
-	assert.equal(again.status, 303);
-	const cookie = again.headers
-		.getSetCookie()
-		.find((value) => value.startsWith("tp-left="))
-		.split(";")[0];
+	const again = async (posts) => {
+		const answer = await s.goodbye({ posts });
+		assert.equal(answer.status, 303);
+		return answer.headers
+			.getSetCookie()
+			.find((value) => value.startsWith("tp-left="))
+			.split(";")[0];
+	};
+	// The form says "keep" also for somebody without posts.
+	assert.equal(await again("keep"), "tp-left=none");
+	const cookie = await again("delete");
 	const page = async () => {
 		const response = await fetch(new URL("/account", s.url), { headers: { cookie } });
 		return response.text();

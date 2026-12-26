@@ -134,6 +134,8 @@ export const errors = {
 		"The team was not deleted. Type the name of this site exactly as shown in Team settings.",
 	leaveAdmin:
 		"Your account was not deleted, because you are the only administrator. Hand the team to someone else first.",
+	leaveHeirs:
+		"Your account was not deleted, because no administrator who stays could sign in again. One of them has to connect Google on their account page first.",
 	leaveTexts:
 		"Your account was not deleted, because older versions of your posts can’t be read from Git right now. Try again in a few minutes.",
 	language: "Choose English or Japanese for the email.",
@@ -223,6 +225,8 @@ export interface AccountProps {
 export interface OwnAccountProps extends AccountProps {
 	/** Somebody tried to sign in, although this browser was signed in. */
 	already?: boolean;
+	/** The profile as typed, when it was refused. */
+	profile?: Pick<Identity, "name" | "introduction" | "avatar">;
 }
 export interface TeamViews {
 	home(props: {
@@ -525,6 +529,7 @@ export function accountSettings(
 		feedback,
 		back,
 		already,
+		profile,
 	}: OwnAccountProps,
 	me: Identity,
 ) {
@@ -583,7 +588,7 @@ export function accountSettings(
 						{me.introduction || "Add a short introduction for your team."}
 					</em>
 				</div>
-				{editor("profile", me)}
+				{editor("profile", { ...me, ...profile })}
 			</section>
 			<SignInRows
 				google={google}
