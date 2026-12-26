@@ -549,6 +549,12 @@ try {
 		await phone.page.click("#backup");
 		const box = await phone.page.locator("#sync-panel").boundingBox();
 		assert.ok(box.x >= 8 && box.x + box.width <= width - 8, width + ": " + JSON.stringify(box));
+		// In a very low window it scrolls, so that the button at its end can be reached.
+		await phone.page.keyboard.press("Escape");
+		await phone.page.setViewportSize({ width, height: 200 });
+		await phone.page.locator("#backup").press("Enter");
+		const low = await phone.page.locator("#sync-panel").boundingBox();
+		assert.ok(low.y >= 0 && low.y + low.height <= 200, JSON.stringify(low));
 		await phone.context.close();
 	}
 	assert.deepEqual(errors, []);

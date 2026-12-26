@@ -308,6 +308,15 @@ const tests = {
 			),
 			0,
 		);
+		// Nor are the last columns of a wide table cut off.
+		assert.deepEqual(
+			await page
+				.locator(".table-scroll")
+				.evaluateAll((boxes) => [
+					...new Set(boxes.map((box) => getComputedStyle(box).overflowX)),
+				]),
+			["visible"],
+		);
 	},
 
 	async "a switch shows whether it is on in high contrast themes"() {
@@ -324,6 +333,25 @@ const tests = {
 					getComputedStyle(input, "::before").backgroundColor,
 				]);
 			assert.deepEqual(colors, ["rgb(0, 0, 0)", "rgb(255, 255, 255)"], path);
+		}
+	},
+
+	async "the editor's fields show the focus in high contrast themes"() {
+		const page = await open("member", paths.editorNew, { forcedColors: "active" });
+		for (const name of ["#title", "#summary", ".cm-content"]) {
+			await page.locator(name).focus();
+			// CodeMirror marks its focus a moment later.
+			await page.waitForFunction((selector) => {
+				const field = document.activeElement;
+				const { outlineStyle, outlineColor } = getComputedStyle(
+					field.closest(".cm-editor") ?? field,
+				);
+				return (
+					field.matches(selector) &&
+					outlineStyle === "solid" &&
+					outlineColor !== "rgba(0, 0, 0, 0)"
+				);
+			}, name);
 		}
 	},
 

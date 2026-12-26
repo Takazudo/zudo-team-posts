@@ -86,6 +86,12 @@
 - The ZIP file of a version says so when an image was already lost before the first copy to Git.
 - The notes of a version can use all 1,200 characters when you edit them in History. Each line break counted twice.
 - An AI app can have a Persian name with invisible joiners. A name that shows nothing is refused.
+- The button "Create" of a new collection keeps its word when you point at it. The word took the color of the button and disappeared.
+- When you start a search, the icons in the header stay in their place. They jumped up to 23 pixels to the side.
+- In History, a comparison of long texts scrolls in its own area. The whole page could be scrolled away below it. Line numbers from 1000 on stay on one line.
+- In History, the pencil of a version no longer covers the end of a long name, or the arrow of the wide list.
+- On paper, a table that scrolls on the screen shows its other columns too, as far as they fit on the sheet. A draft from the editor and a version or comparison from History are printed completely, not only the part on the screen.
+- In a very low window, the small panels of the editor can be scrolled. In high contrast themes, the fields of the editor show which one is active.
 - A form that you send after the site password ran out shows the password page, which says that nothing was saved. It showed a line of code.
 - The sign-in page no longer says that a code is on its way when codes by email are turned off.
 - The first sign-in with a password after a quiet time takes about half as long.

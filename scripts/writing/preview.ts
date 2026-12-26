@@ -28,7 +28,7 @@ const names = (parts: Child[]): unknown[] =>
 			? []
 			: [...("id" in part.attributes ? [part.attributes.id] : []), ...names(part.children)],
 	);
-/** Draws the article into `paper` while it can be seen. */
+/** Draws the article into `paper` while it can be seen, or to print it. */
 export function articlePreview(paper: HTMLElement) {
 	const body = element("div");
 	body.className = "article-body";
@@ -197,10 +197,10 @@ export function articlePreview(paper: HTMLElement) {
 			if (bottom > edge) return { block, top };
 		}
 	}
-	function draw() {
+	function draw(printing = false) {
 		clearTimeout(timer);
 		timer = undefined;
-		if (!wanted || !paper.offsetWidth) return;
+		if (!wanted || !(printing || paper.offsetWidth)) return;
 		const fields = wanted;
 		wanted = undefined;
 		const place = reading();
@@ -217,7 +217,8 @@ export function articlePreview(paper: HTMLElement) {
 			paper.scrollTop += place.block.getBoundingClientRect().top - place.top;
 	}
 	// What changed while the preview was hidden is drawn when it appears.
-	new ResizeObserver(draw).observe(paper, { box: "border-box" });
+	new ResizeObserver(() => draw()).observe(paper, { box: "border-box" });
+	addEventListener("beforeprint", () => draw(true));
 	let started = false;
 	return (fields: Fields) => {
 		wanted = fields;
