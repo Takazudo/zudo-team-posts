@@ -1516,13 +1516,26 @@ try {
 	await slow.goto(endpoint);
 	await slow.fill("#title", "Open word");
 	await savedAfterWord("sync", ["One", " two"], 1);
-	await api.save(
-		{ title: "Open word", body: "New\n\nOne two" },
-		{ id: idOf(slow), key: "open-word", expected: 1, publish: false },
-	);
-	await savedAfterWord("draft", [" three", " four"], 3);
-	await message(slow, "Combined with version 2.");
-	await reads("New\n\nOne two three four");
+	// A draft without changes of its own has the newer version at once, so its next backup is refused.
+	// Otherwise the Save is.
+	let own = "One two";
+	for (const [version, change] of [
+		[2, ""],
+		[4, " and"],
+	]) {
+		if (change) {
+			await typed(change);
+			await synced(slow);
+		}
+		await api.save(
+			{ title: "Open word", body: "New " + version + "\n\n" + own },
+			{ id: idOf(slow), key: "open-word-" + version, expected: version - 1, publish: false },
+		);
+		await savedAfterWord("draft", ["", " on"], version + 1);
+		await message(slow, "Combined with version " + version + ".");
+		own += change + " on";
+		await reads("New " + version + "\n\n" + own);
+	}
 
 	// What another tab left on this device is added to what this tab left there.
 	const tabs = slow.context();
