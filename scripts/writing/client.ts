@@ -1168,14 +1168,14 @@ function writer(root: HTMLElement, viewer: string) {
 		busy = updating = true;
 		notify("");
 		render();
-		const heading = live ? "Couldn’t update" : "Couldn’t publish";
+		const heading = () =>
+			unheard ? "Not confirmed yet" : live ? "Couldn’t update" : "Couldn’t publish";
 		/** `again` is the version that the button of the message is about. Without one, there is none. */
 		const failed = (text: string, again = head) => {
 			const open = unheard;
-			const headline = open ? "Not confirmed yet" : heading;
 			// The message of a Save that waits replaces this one, so it says the same.
-			if (later) later.note += headline + ". " + text + " ";
-			toast.show(headline, {
+			if (later) later.note += heading() + ". " + text + " ";
+			toast.show(heading(), {
 				tone: open ? "info" : "danger",
 				stay: 0,
 				text:
@@ -1220,14 +1220,16 @@ function writer(root: HTMLElement, viewer: string) {
 			return true;
 		};
 		try {
-			if (unheard || checks) {
+			// Something else can have looked at the post since, but not for this question.
+			unheard ||= checks;
+			if (unheard) {
 				await refresh(true);
 				if (decided()) return;
 				// Somebody can have moved it to draft again after a first publication that arrived.
 				if (checks && !live) return failed(interrupted);
 			}
 			if (!(await autosave.capture())) {
-				if (autosave.away) askToSignIn(heading);
+				if (autosave.away) askToSignIn(heading());
 				else failed(autosave.halted === "denied" ? lostAccess : "Your text couldn’t be backed up.");
 				return;
 			}
@@ -1238,11 +1240,12 @@ function writer(root: HTMLElement, viewer: string) {
 			state = { ...state, published: head, publishedFields: headFields };
 			done();
 		} catch (error) {
-			unheard ||= unclear(error);
+			// An earlier try without an answer can have arrived, whatever the last one was told.
+			unheard ||= last.unclear;
 			const moved = error instanceof Failure && ["stale", "unsaved"].includes(error.code);
 			const looks = unheard || moved;
 			if (looks) await refresh(true).catch(() => {});
-			if (autosave.away) askToSignIn(heading);
+			if (autosave.away) askToSignIn(heading());
 			else if (unheard)
 				failed(
 					autosave.halted === "denied"

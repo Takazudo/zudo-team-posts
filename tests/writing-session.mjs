@@ -656,6 +656,12 @@ try {
 	await page.click("#share");
 	await page.getByRole("button", { name: "Remove Ren Ito" }).click();
 	await notice(page).filter({ hasText: "Editors updated." }).waitFor();
+	const busyLine = (route) => route.fulfill({ status: 429 });
+	await page.route("**/?view=write&action=draft**", busyLine, { times: 2 });
+	const twice = page.waitForResponse((r) => r.status() === 429);
+	await check.click();
+	await twice;
+	await check.waitFor();
 	await check.click();
 	await told("Couldn’t publish", "Connection interrupted.");
 	assert.equal((await now()).published, null);
@@ -768,20 +774,41 @@ try {
 	await saved(26);
 	await page.keyboard.press("Escape");
 
+	// A second try that is refused says nothing about the first one, which arrived.
+	for (const [i, answer] of [{ status: 429 }, { status: 400, json: { code: "invalid" } }].entries()) {
+		let tries = 0;
+		const first = (route) => (tries++ ? route.fulfill(answer) : unheard(route));
+		await page.route(publication, first, { times: 2 });
+		await update();
+		await told("Post updated", "now sees version " + (earlier + 26 + i));
+		await add(" Nineteen.");
+		await saveKey();
+		await saved(27 + i);
+	}
+	// The same goes for a session that ends in between.
+	const ended = (route) =>
+		route.request().url().includes("publish") ? unheard(route) : route.fulfill({ status: 401 });
+	await page.route(everything, ended);
+	await update();
+	await told("Not confirmed yet", "You’re signed out.");
+	await page.unroute(everything, ended);
+	await page.evaluate(() => dispatchEvent(new Event("focus")));
+	await state(page, "synced");
+	await update();
+	await told("Post updated", "now sees version " + (earlier + 28));
+
 	// The way back to the published version names "Save" only when there is something to save.
 	const goBack = async () => {
 		await page.click("#more");
 		await page.click("#more-menu [data-command=live]");
 		return message.filter({ hasText: "the published one" }).locator("p").textContent();
 	};
-	await update();
-	await told("Post updated");
 	await add(" More.");
 	assert.equal(await goBack(), "Nothing changes for your team.");
 	assert.equal(await saveButton.getAttribute("aria-disabled"), "true");
 	await add(" More.");
 	await saveKey();
-	await saved(27);
+	await saved(29);
 	assert.equal(await goBack(), "Nothing changes for your team. Save to keep it.");
 	assert.equal(await saveButton.getAttribute("aria-disabled"), "false");
 	await context.close();
