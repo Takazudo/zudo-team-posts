@@ -145,6 +145,8 @@ try {
 		() => document.documentElement.dataset.themePack === "washi",
 	);
 	assert.equal(await paper(other), washi.light);
+	// The page stays there, for the next try.
+	await other.waitForSelector("#theme:focus");
 
 	// The editor follows the picked mode, not only the system's.
 	await other.goto(origin + "/?view=write");

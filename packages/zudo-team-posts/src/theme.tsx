@@ -232,7 +232,7 @@ export function ThemeSettings({ value }: { value: string | null }) {
 	return (
 		<section class="box" id="theme" tabindex={-1} aria-labelledby="theme-title">
 			<h2 id="theme-title">Theme</h2>
-			<form class="fields" method="post" action="/account">
+			<form class="fields" method="post" action="/account#theme">
 				<label>
 					Colors
 					<select name="theme">
