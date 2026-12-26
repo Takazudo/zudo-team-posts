@@ -1,8 +1,8 @@
-import { diffLines, diffWordsWithSpace } from "diff";
+import { diffWordsWithSpace } from "diff";
 import { Elements } from "./blocks.js";
 import type { Bindings, Identity } from "./auth.js";
 import { ArticleError } from "./content.js";
-import { describeEdits, type Edits, editsText } from "./edits.js";
+import { changedLines, describeEdits, type Edits, editsText } from "./edits.js";
 import { articleLines } from "./fields.js";
 import { Icon } from "./icons.js";
 import {
@@ -96,11 +96,7 @@ const brief = (text: string, size: number) =>
 export function compareFields(older: Fields, newer: Fields) {
 	const before = articleLines(older),
 		after = articleLines(newer);
-	const exact = diffLines(before, after, { maxEditLength: 750 });
-	const parts = exact ?? [
-		{ removed: true, added: false, value: before, count: 0 },
-		{ added: true, removed: false, value: after, count: 0 },
-	];
+	const { parts, exact } = changedLines(before, after);
 	// Limited by work, not by time: on Cloudflare the clock stands still while a page is computed.
 	let work = exact ? 5_000_000 : 0;
 	const compareWords = (line: string, twin?: string) => {

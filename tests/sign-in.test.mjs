@@ -216,6 +216,9 @@ test("signed in, the code for a password goes only to the member's own address",
 	const page = await s.page("/account?step=reset&sent=1", member);
 	assert.match(page, /We sent a code to your team email address/);
 	assert.match(page, /autocomplete="new-password"/);
+	const mistyped = await s.send("reset", { code: "0".repeat(32), password: secret }, member);
+	assert.equal(mistyped.status, 400);
+	assert.match(await mistyped.text(), /Back to your account/);
 });
 
 test("guessing stops after ten tries from one place, for that address only", async (t) => {

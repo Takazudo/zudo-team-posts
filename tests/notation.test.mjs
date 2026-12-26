@@ -132,6 +132,54 @@ test("components take Markdown children, any attribute order and nesting", () =>
 	);
 });
 
+test("code can start on the line of a list mark", () => {
+	const kinds = (body) => parseArticle(body).blocks.map(({ kind }) => kind);
+	const steps = "1. ```sh\n   ls\n   ```\n2. ```sh\n   cd ..\n   ```\n";
+	assert.deepEqual(kinds(steps + "\n## After\n\n```js\nx\n```\n\nEnd"), [
+		"list",
+		"heading",
+		"code",
+		"paragraph",
+	]);
+	const [list] = parseArticle(steps).blocks;
+	assert.deepEqual(
+		list.items.map(({ children }) => children.map(({ kind, text }) => [kind, text])),
+		[[["code", "ls"]], [["code", "cd .."]]],
+	);
+	assert.deepEqual(kinds("- - ```\n    ls\n    ```\n\n| a |\n| --- |\n| b |\nEnd"), ["list", "table", "paragraph"]);
+	assert.deepEqual(kinds("- ~~~gone~~~ one\n- two\n\nText\n\n~~~\nx\n~~~"), ["list", "paragraph", "code"]);
+	// The same when the lines below start further left, as after pasting it there.
+	assert.deepEqual(parseArticle(steps.replace(/^ +/gm, "")).blocks, [list]);
+	const code = (body) => parseArticle(body).blocks[0].items[0].children[0].text;
+	assert.equal(code("10. ```\n   if x:\n     go()\n   ```"), "if x:\n  go()");
+	assert.equal(code("1. ```\n   if x:\n\n     go()\n```"), "if x:\n\n  go()");
+	assert.equal(code("-\t```\n\tif x:\n\t\tgo()\n\t```"), "if x:\n\tgo()");
+	assert.equal(code("1. ```\nall:\n\techo\n```"), "all:\n\techo");
+	assert.equal(code("10. ```\n  all:\n  \techo\n\tls\n```"), "  all:\n  \techo\n\tls");
+	for (const box of [[":::note", ":::"], ['<Details title="Steps">', "</Details>"]]) {
+		const [first, ...others] = parseArticle(`${box[0]}\n${steps}${box[1]}\n\nEnd`).blocks;
+		assert.deepEqual(
+			[first.children.map(({ kind }) => kind), others.map(({ kind }) => kind)],
+			[["list"], ["paragraph"]],
+		);
+	}
+});
+
+test("a block ends at its own last line", () => {
+	const names = (body) =>
+		parseArticle(body).blocks.map(({ kind, children }) => [kind, children?.[0].kind]);
+	assert.deepEqual(
+		names('<Details title="Menu">\n<Details title="Settings > Privacy">\nOne\n</Details>\n</Details>\n\nEnd'),
+		[["details", "details"], ["paragraph", "text"]],
+	);
+	// A "~~~" that doesn't begin a line is a decoration, also when code follows further down.
+	assert.deepEqual(names(":::note\n- ~~~\n:::\n\nEnd\n\n~~~\nx\n~~~"), [
+		["admonition", "list"],
+		["paragraph", "text"],
+		["code", undefined],
+	]);
+});
+
 test("rejections name the line and the fix", () => {
 	for (const [body, ...parts] of [
 		["ok\n\n<Foo>\nx\n</Foo>", /^Line 3\b/, /Foo/, /Note/],
