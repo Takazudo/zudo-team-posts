@@ -49,6 +49,15 @@ test("generation changes only once and cancellation cannot enroll or revive on r
 	assert.ok((await get()).includes(email));
 	assert.ok(!(await get("")).includes(email));
 	assert.ok(!(await get(undefined, "&status=expired")).includes(email));
+	// The time without its seconds is one at which "Resend" is really there.
+	await sql("UPDATE tp_invitations SET issued=unixepoch()+90").run();
+	const { issued } = await latest();
+	const [, named] = (await get()).match(
+		/Can resend at <time[^>]* datetime="([^"]+)"/i,
+	);
+	const from = Date.parse(named) / 1000 - issued;
+	assert.ok(from >= 60 && from < 120 && named.endsWith(":00.000Z"), named);
+	await sql("UPDATE tp_invitations SET issued=unixepoch()").run();
 	assert.equal((await send("resend", { id })).status, 409);
 	await sql("UPDATE tp_invitations SET issued=issued-61").run();
 	const attempts = await Promise.all([

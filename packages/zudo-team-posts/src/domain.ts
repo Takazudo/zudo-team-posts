@@ -70,6 +70,8 @@ export interface Article {
 	name: string;
 	agent: string | null;
 	avatar: string | null;
+	/** The author's access was revoked, so there is no profile to link to. */
+	revoked: number;
 	image: string | null;
 	isAgent: number;
 	title: string;
@@ -97,7 +99,7 @@ function deny(): never {
 }
 const active =
 	"SELECT 1 FROM tp_members WHERE id=? AND role IN ('member','admin')";
-const projection = `SELECT p.id,p.owner,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,p.agent,c.image,p.client!='' isAgent,
+const projection = `SELECT p.id,p.owner,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,m.role='revoked' revoked,p.agent,c.image,p.client!='' isAgent,
 v.title,v.summary,v.topic,v.version,v.recorded,p.first_seq,
 (SELECT count(*) FROM tp_stars WHERE post=p.id) stars,
 EXISTS(SELECT 1 FROM tp_stars WHERE post=p.id AND member=?) starred,

@@ -1,4 +1,5 @@
 import type { Editor } from "@takazudo/zudo-editor";
+import { imageNotation } from "../../packages/zudo-team-posts/src/fields.js";
 import { createEditor } from "./editor.js";
 import { byId, layout } from "./layout.js";
 import { articlePreview, element } from "./preview.js";
@@ -1711,8 +1712,7 @@ function writer(root: HTMLElement, viewer: string) {
 		return places.add(offset ?? Math.min(anchor, head), offset ?? Math.max(anchor, head));
 	}
 	function insertImage(asset: Asset, place: Place) {
-		const label = asset.label.replace(/[\[\]<>{}]/g, "").trim() || "Image";
-		const text = "\n![" + label + "](asset:" + asset.id + ")\n";
+		const text = "\n" + imageNotation(asset.label, asset.id) + "\n";
 		const { anchor, head } = editor.getSelection();
 		const at = places.take(place, text);
 		if (!at) return false;

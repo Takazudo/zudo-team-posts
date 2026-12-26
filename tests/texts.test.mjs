@@ -354,6 +354,7 @@ test("an account deletion keeps the texts of the posts that stay", async (t) => 
 	await s.commit(id, "Four", "", mina);
 	await s.commit(id, "Five", "", mina);
 	const go = () => leave(s.env, s.coeditor, "mina@example.test", "keep");
+	await five(s);
 	await s.run(clear);
 	assert.deepEqual(await kept(s, id), [null, null, "Three", null, "Five"]);
 	const old = await s.repository(id);
@@ -371,6 +372,16 @@ test("an account deletion keeps the texts of the posts that stay", async (t) => 
 	const page = await refused.text();
 	assert.match(page, /href="#delete-account"/);
 	assert.match(page, /id="delete-account"/);
+	assert.match(page, /id="leave-dialog"/);
+	const only = await post(
+		s.mf,
+		{ action: "leave", id: s.owner, email: "admin@example.test", posts: "keep" },
+		s.admin,
+	);
+	assert.equal(only.status, 503);
+	const advice = await only.text();
+	assert.match(advice, /You are the only administrator\. Hand the team to someone else first/);
+	assert.doesNotMatch(advice, /id="leave-dialog"/);
 	plug();
 	// Without the step before it, the database itself refuses.
 	await assert.rejects(

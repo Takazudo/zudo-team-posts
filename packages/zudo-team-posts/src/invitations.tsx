@@ -243,7 +243,11 @@ export function InvitationList({
 								</p>
 								<p>{handoff(row)}</p>
 								{!!row.retry && row.status !== "accepted" && (
-									<p>Can resend at {times.sent(row.issued + 60)}</p>
+									<p>
+										{/* Times have no seconds, so this names the first full minute. */}
+										Can resend at{" "}
+										{times.sent(Math.ceil(row.issued / 60 + 1) * 60)}
+									</p>
 								)}
 							</div>
 							<div class="inv-state">
