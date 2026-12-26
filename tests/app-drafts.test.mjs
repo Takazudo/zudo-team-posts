@@ -77,6 +77,17 @@ test("blanks around the topic of an app don’t make another topic", async (t) =
 	assert.deepEqual(found.items.map((x) => x.id), [id]);
 });
 
+test("a file from Windows or an old Mac gets the line breaks of the editor", async (t) => {
+	const { kit, app } = await team(t);
+	const notes = app(kit);
+	const { id } = await notes.save(
+		{ ...text("One\r\n\r\nTwo\rThree\n"), summary: "In\r\nshort" },
+		first(),
+	);
+	const { summary, body } = await notes.read(id);
+	assert.deepEqual([summary, body], ["In\nshort", "One\n\nTwo\nThree\n"]);
+});
+
 test("an app reads what it created itself, as it was last saved", async (t) => {
 	const { kit, mina, app } = await team(t);
 	const notes = app(kit);
