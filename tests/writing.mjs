@@ -1526,6 +1526,76 @@ try {
 		assert.equal(await rest.first(), null);
 	}
 
+	// The next word can be open already when the backup before a Save ends, or when a newer version
+	// has to be combined first. The Save goes on after it.
+	const word = (event) =>
+		slow.locator("#mount .cm-content").dispatchEvent("composition" + event);
+	const savedAfterWord = async (action, words, version) => {
+		const request = await held(action);
+		await typed(words[0]);
+		if (action === "sync") await request.asked;
+		await typed(words[1]);
+		await slow.click("#save");
+		await request.asked;
+		await word("start");
+		request.release();
+		await slow.waitForTimeout(500);
+		assert.equal(await slow.locator("#messages .toast", { hasText: "Couldn’t" }).count(), 0);
+		await word("end");
+		await message(slow, "Saved as version " + version);
+	};
+	await slow.goto(endpoint);
+	await slow.fill("#title", "Open word");
+	await savedAfterWord("sync", ["One", " two"], 1);
+	// A draft without changes of its own has the newer version at once, so its next backup is refused.
+	// Otherwise the Save is.
+	let own = "One two";
+	for (const [version, change] of [
+		[2, ""],
+		[4, " and"],
+	]) {
+		if (change) {
+			await typed(change);
+			await synced(slow);
+		}
+		await api.save(
+			{ title: "Open word", body: "New " + version + "\n\n" + own },
+			{ id: idOf(slow), key: "open-word-" + version, expected: version - 1, publish: false },
+		);
+		await savedAfterWord("draft", ["", " on"], version + 1);
+		await message(slow, "Combined with version " + version + ".");
+		own += change + " on";
+		await reads("New " + version + "\n\n" + own);
+	}
+	// It doesn't wait for an image that was added after it was pressed, and isn't dropped with it.
+	const pressed = await held("sync");
+	await typed(" then");
+	await pressed.asked;
+	await typed(" more");
+	await slow.click("#save");
+	let lose;
+	const noAnswer = new Promise((resolve) => (lose = resolve));
+	await slow.route(
+		"**/?view=write&action=upload**",
+		async (route) => {
+			await noAnswer;
+			await route.abort();
+		},
+		{ times: 1 },
+	);
+	await slow.click("#assets");
+	await slow
+		.locator("#answers input")
+		.setInputFiles("scripts/studio/zudo-team-posts-slack.png");
+	await slow.keyboard.press("Control+s");
+	await word("start");
+	pressed.release();
+	await slow.waitForTimeout(500);
+	await word("end");
+	lose();
+	await message(slow, "Saved as version 6");
+	await synced(slow);
+
 	// What another tab left on this device is added to what this tab left there.
 	const tabs = slow.context();
 	const nothing = (route) => route.abort();

@@ -35,6 +35,8 @@
 - When an AI app repeats its request for a new article at the wrong moment, only one article comes of it. A second, unfinished one could stay behind.
 - Texts that an AI app sends with the line breaks of Windows no longer show up as changed in every line, in the editor ("Your unsaved changes are back") and in History.
 - A comment on a version that starts with an invisible zero character no longer keeps the post from being saved.
+- On a slow connection, the editor keeps to the pause between two backups while you type. It sent one after the other, and "Save" waited until you stopped for a moment.
+- "Save" no longer says "Couldn't save" when an input method already has the next word open. It saves after that word.
 
 # 0.21.0
 

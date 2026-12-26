@@ -787,6 +787,13 @@ function writer(root: HTMLElement, viewer: string) {
 			await pause(200);
 		if (later) void save();
 	}
+	/** The next word is open already. The Save goes on after it, as if it was pressed now. */
+	function afterWord(name: string, note: string) {
+		const first = !later;
+		// It goes on without the image that a second press of Save waits for.
+		later = { name: later?.name || name, note: note + (later?.note ?? ""), image: false };
+		if (first) void saveLater();
+	}
 	/** A Save that was asked for with an image is dropped with it. */
 	function withoutImage() {
 		if (later?.image) later = null;
@@ -853,6 +860,8 @@ function writer(root: HTMLElement, viewer: string) {
 				} else if (autosave.away) {
 					askToSignIn("Couldn’t save");
 					return;
+				} else if (!kept && composing && autosave.status !== "error") {
+					return afterWord(name, note);
 				} else if (!kept && autosave.halted !== "conflict") {
 					toast.show("Couldn’t save", {
 						tone: "danger",
@@ -866,14 +875,15 @@ function writer(root: HTMLElement, viewer: string) {
 					return;
 				}
 				// Somebody saved a newer version. Both texts are combined, and then it goes on.
-				if (!dialog.open && !(await refresh(true)) && !dialog.open)
-					throw new Failure("stale", "The text changed meanwhile. Save again.");
+				const ready = dialog.open || (await refresh(true));
 				if (dialog.open) {
 					name ||= afterReview?.name ?? "";
 					afterReview = { name, note: "Combined with a newer version. " };
 					return;
 				}
 				if (state.head !== head) note = "Combined with version " + state.head + ". ";
+				if (!ready && composing) return afterWord(name, note);
+				if (!ready) throw new Failure("stale", "The text changed meanwhile. Save again.");
 				if (!unsaved()) {
 					toast.show("Now on version " + state.head, { tone: "info", text: "It has all of your text." });
 					return;
