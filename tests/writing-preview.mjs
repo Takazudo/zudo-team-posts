@@ -263,7 +263,7 @@ try {
 	// A message stays for as long as the pointer or the keyboard is on it.
 	const quick = await open({}, () => {
 		const { setTimeout: start } = window;
-		window.setTimeout = (run, wait, ...rest) => start(run, wait === 6000 ? 500 : wait, ...rest);
+		window.setTimeout = (run, wait, ...rest) => start(run, (wait === 6000 && window.stay) || wait, ...rest);
 	});
 	await quick.fill("#title", "Messages");
 	await write(quick, "Text");
@@ -272,12 +272,13 @@ try {
 	const button = message.locator("[data-close]");
 	await message.hover();
 	await button.focus();
+	await quick.evaluate(() => (window.stay = 300));
 	await quick.mouse.move(5, 5);
-	await quick.waitForTimeout(900);
+	await quick.waitForTimeout(700);
 	assert.ok(await message.isVisible(), "the keyboard is still on it");
 	await message.hover();
 	await button.blur();
-	await quick.waitForTimeout(900);
+	await quick.waitForTimeout(700);
 	assert.ok(await message.isVisible(), "the pointer is still on it");
 	await quick.mouse.move(5, 5);
 	await message.waitFor({ state: "detached" });
