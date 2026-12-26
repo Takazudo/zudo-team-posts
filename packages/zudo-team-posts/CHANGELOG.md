@@ -26,6 +26,11 @@
 - After "Back" to an earlier search, the search field says what that page searched for. It kept the later words.
 - In the search panel, "Show more" no longer mixes two orders when you have just chosen another one, and the heading fits the results when you go back to the words before. If you had to sign in first, "Back" repeats the search instead of showing an empty page.
 - A comment that was refused because somebody else is signed in now isn't posted under that person's name when you press "Post comment" again. That could happen when it was sent before the page had loaded completely.
+- The autosave panel works in the maximized editor. "Back up now" and the pause ignored clicks and keys there.
+- When you reload the page, the maximized editor stays maximized if it has text that isn't backed up yet.
+- "Restore" in History works when your device also has text from another tab. The editor asks about that text first, and then the version comes. It didn't come at all.
+- "Save" and Ctrl+S also save your text while you comment on an earlier version. They only added the comment.
+- When you open the editor settings in a new post, "Back to editor" leads to the address of the post, which you can send to a co-editor. It led to one that only your browser understood.
 - A Save that arrived in Git while its answer got lost is no longer given up when the connection is bad a second time. It was reported as "Not saved", and then saving stopped for that post.
 - When an AI app repeats its request for a new article at the wrong moment, only one article comes of it. A second, unfinished one could stay behind.
 - Texts that an AI app sends with the line breaks of Windows no longer show up as changed in every line, in the editor ("Your unsaved changes are back") and in History.
