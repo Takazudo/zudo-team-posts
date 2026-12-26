@@ -75,7 +75,9 @@ While a Save, Publish, Update or comment is on its way, the browser asks before
 the page closes. What was already sent is finished even then.
 
 When somebody else saved a newer version, Save combines both texts and goes on.
-Overlapping edits open a dialog, and Save goes on after "Use this text".
+Overlapping edits open a dialog, and Save goes on after "Use this text". Two
+changes of one word, number or address always overlap, because parts of both could
+make a new one that nobody wrote.
 
 When a post is deleted or no longer shared, or its writer is revoked, backing up
 stops with Access lost. What they typed stays in the editor, and the browser asks
@@ -93,8 +95,10 @@ editor sends nothing, so that a text is never saved under another member's name.
 Recovery copies live in local storage under
 `team-posts:recovery:<origin>:<member>:<post or new-draft id>:article:<tab>`.
 A copy from the same tab is restored on reload with its selection and expanded
-state. Copies from other tabs are offered with Recover and Discard. A copy is
-removed once the server acknowledged everything it holds.
+state. Copies from other tabs are offered with Recover and Discard. Recover adds
+the copy to the text in the editor and asks when both changed the same part. After
+Cancel it is offered again the next time. A copy is removed once the server
+acknowledged everything it holds.
 
 Leaving the page stores the local copy and, for an existing post, sends the
 pending backup. It arrives even when the page is closed, unless the text has more
