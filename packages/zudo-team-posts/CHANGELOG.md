@@ -7,6 +7,13 @@
 - History counts a section whose heading changed once, and names it by the new heading. It said "and 1 more section", under the old name.
 - In a list, code after "-" and a tab, and a box whose title holds ">", can be written further left than their first line, like the other blocks. The article was refused.
 - Long HTML or JavaScript code with many open `<script>` or `<style>` tags is shown without colors. Each visit of the post kept the server busy for up to 11 seconds.
+- "Back" to an article opens the tab that was open, and leads to the same line in it. The first tab was open again. After a link to a heading in a tab, "Back" led to the heading. Within an article, "Back" after such a link opens the tab from before again.
+- A link with the whole address of a heading in a closed tab opens that tab when it is on the same page. Nothing happened.
+- When "Back" brings the search results back, you can scroll, press "Show more" or go through them with the arrow keys at once. You were moved to the old place when the list was complete.
+- A notification that arrives while a page loads no longer clears what you are typing in the search field.
+- When you opened two posts quickly on a slow connection, a comment that was kept from before could be posted twice. That no longer happens.
+- A comment that arrives while you have already opened its post again appears there, and leaves the form. The form kept saying "Restored your unsent comment".
+- After a restart of the browser, a kept comment no longer has an earlier text of itself at the end.
 
 The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 
