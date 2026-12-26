@@ -133,10 +133,8 @@ export function articlePreview(paper: HTMLElement) {
 		const fresh = document.createDocumentFragment();
 		fresh.append(...nodes(blocks.slice(start, next.length - end)));
 		// The page around the preview has its own ids.
-		for (const node of fresh.querySelectorAll<HTMLElement>("[id]")) {
+		for (const node of fresh.querySelectorAll("[id]"))
 			node.removeAttribute("id");
-			node.dataset.heading = "";
-		}
 		const boxes = fresh.querySelectorAll("details");
 		if (boxes.length === open.length)
 			for (const [index, box] of boxes.entries()) box.open = open[index];
@@ -157,7 +155,7 @@ export function articlePreview(paper: HTMLElement) {
 		if (!link) return;
 		event.preventDefault();
 		const at = headings.indexOf(decodeURIComponent(link.hash.slice(1)));
-		const heading = body.querySelectorAll<HTMLElement>("[data-heading]")[at];
+		const heading = body.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")[at];
 		for (let box = heading?.parentElement; box && box !== body; box = box.parentElement) {
 			if (box instanceof HTMLDetailsElement) box.open = true;
 			if (box.parentElement) choosers.get(box.parentElement)?.(box.dataset.key);
