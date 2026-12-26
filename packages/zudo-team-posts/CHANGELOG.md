@@ -1,4 +1,8 @@
-# Unreleased
+# 0.21.1
+
+**Text is safer on phones, in Safari and on slow connections, and about 130 smaller faults are gone.**
+
+## Writing and saving
 
 - On Android phones, the next word no longer lands at the start of the line when you tap somewhere else, tap back at the end of the text and type at once.
 - On Android phones, a backup waits for the end of the word that you are typing when another device has saved, and then goes on. It stopped with "This text keeps changing in another tab".
@@ -6,131 +10,157 @@
 - When the connection breaks while a newer text comes in, the backup is tried again. It waited until you typed on. And after a lost connection, "Save" no longer says "Couldn't save" the first time when another device has changed the text meanwhile.
 - "Undo" after you restored an older version always keeps what a co-editor has saved meanwhile. The next Save could remove it when the page was reloaded, or a backup was on its way, at that moment.
 - On iPhones and in Safari, several lines that dictation or a keyboard inserts at once all arrive. Everything after the first line was lost when you had just typed something.
-- After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed.
-- A sign-in page that stayed open while you signed in in another tab leads to its page when you load it again. It showed "Your account". Its buttons say who is signed in already, instead of "Google sign-in was not completed" or that the code is invalid.
-- AI apps that follow the sign-in standard strictly can connect. They refused the site's answer, which names the site without announcing it.
-- The number next to a star follows your click when the browser translates the page, for example into Japanese in Chrome. It kept the old number, and the next click counted on from there.
-- The History list on the page of a post says "Published" for each version that readers could see. It said "Draft" when a person had published it.
-- When you comment on a co-editor's version in History, you no longer get a notification about it yourself.
-- Co-editors get a notification when an AI app publishes a new version of a post.
-- History names the right part of a version without a comment. After a large rewrite it said that the title had changed too, and it took a line like `## step` in a code block for a heading.
-- An introduction with line breaks can use all 400 characters. It was refused as too long, and the typed text was lost.
-- When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
+- In the preview of the editor, a link to a heading leads there, and a "Details" block that you opened stays open while you change its text.
+- "Undo" after "Reset editor settings" goes away when you change a setting in the editor or in another tab. It took that change back too.
+- When somebody else replaces most of a text while your image is uploading, what you type next still comes after the image.
+- When you and somebody else change the same word, number or address, the editor asks which one to keep. It could mix both: 100, changed to 105 by one and to 200 by the other, became 205.
+- When you and somebody else change the same amount, such as 3万5千円 or $100, the editor asks which one to keep. It could mix both into an amount that nobody wrote.
+- "Recover draft" adds the text of another tab to the text in the editor, and asks when both changed the same part. It replaced the text that the tab had just recovered itself, and nothing could bring that back.
+- A new draft that you delete while its first backup is on its way is gone. It came back in My posts.
+- The autosave panel works in the maximized editor. "Back up now" and the pause ignored clicks and keys there.
+- When you reload the page, the maximized editor stays maximized if it has text that isn't backed up yet.
+- When you open the editor settings in a new post, "Back to editor" leads to the address of the post, which you can send to a co-editor. It led to one that only your browser understood.
+- "Back" from the editor settings leads to your text also after you loaded the settings again. Only the address changed.
+- On a slow connection, the editor keeps to the pause between two backups while you type. It sent one after the other, and "Save" waited until you stopped for a moment.
+- "Save" no longer says "Couldn't save" when an input method already has the next word open. It saves after that word.
+- A text that you deleted no longer comes back when an answer from the server was late and another device had changed the post meanwhile. On Android phones, backups go on by themselves after such a change.
+- The editor no longer asks "Both texts changed the same part" about your own Save. That could happen when a backup was on its way while the Save ended.
+- A Save that arrived in Git while its answer got lost is no longer given up when the connection is bad a second time. It was reported as "Not saved", and then saving stopped for that post.
+- "Publish" after "Move to draft" always publishes. It could say "Post published" for a post that stayed a draft, when the connection was bad before.
+- When you choose to stay on a page because a text isn't saved yet, the page no longer stays dark in older versions of Safari and Firefox.
+- When the connection breaks while you publish or update, the editor says that the outcome isn't clear, and "Check again" finds out. It said that your readers still see the old version, which could be wrong.
+- "Go back to the published version" asks you to save only when there is something to save. On the line between editor and preview, Alt with an arrow key goes back and forward in the browser, and a double click no longer selects a word.
+- When you leave the editor by a link right after typing, "My posts" shows the post as you left it. An older post could have its title from before there, and a new one was missing. The link waits for the last backup, for two seconds at most. On iPhones and iPads, every link of the editor now asks before you leave a Save or a picture behind that is still on its way.
+- Backups, "Save" and "Update" wait for about a fifth fewer answers of the database, so they are done sooner.
+
+## Notation of articles
+
 - A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
 - A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
 - In a list of numbered sources, one with an address that isn't allowed, such as `[1]: http://…`, no longer breaks the links of all sources below it. Only the one line stays plain text.
 - When lines of a notice or component in a list start too far left, as after pasting them there, the message names the first of them and says how far to indent. It only said that the block is "not closed". A code block without an end inside a notice is reported at its own line.
 - A line of `~~~` as a decoration also works inside a notice or a component. The article was refused there.
 - Long code without colors, such as a log, no longer takes the colors from the code blocks below it.
-- The words around a match in the search results are shown without Markdown marks also below a decorative line of `~~~`, and below a code block that shows other code blocks.
-- Search results and notifications also leave out the marks of `_words_`, `[words][1]`, `<https://…>` and `\*`.
-- In the preview of the editor, a link to a heading leads there, and a "Details" block that you opened stays open while you change its text.
-- A message in the corner stays for as long as the pointer or the keyboard is on it. It closed as soon as one of the two went away, in the middle of reading or right before you pressed its button.
-- "Undo" after "Reset editor settings" goes away when you change a setting in the editor or in another tab. It took that change back too.
-- When somebody else replaces most of a text while your image is uploading, what you type next still comes after the image.
-- Search results and notifications quote words such as `List<String>` as they are. They left out the part in angle brackets.
-- When you and somebody else change the same word, number or address, the editor asks which one to keep. It could mix both: 100, changed to 105 by one and to 200 by the other, became 205.
-- "Recover draft" adds the text of another tab to the text in the editor, and asks when both changed the same part. It replaced the text that the tab had just recovered itself, and nothing could bring that back.
-- A new draft that you delete while its first backup is on its way is gone. It came back in My posts.
-- A click into the search field while the notifications are open leaves the field ready for typing. Only the first letter arrived there.
-- After "Back" to an earlier search, the search field says what that page searched for. It kept the later words.
-- In the search panel, "Show more" no longer mixes two orders when you have just chosen another one, and the heading fits the results when you go back to the words before. If you had to sign in first, "Back" repeats the search instead of showing an empty page.
-- A comment that was refused because somebody else is signed in now isn't posted under that person's name when you press "Post comment" again. That could happen when it was sent before the page had loaded completely.
-- A comment that you haven't sent yet is no longer lost when the same post is open in a second tab and you post another comment there.
-- "Back" returns to the place in a long feed also when the page that you left was still scrolling. The feed came back with its first ten posts.
-- The last theme that you choose in "Appearance" is saved when you leave the page at once. On a slow connection the one before it stayed.
-- When you choose to stay on a page because a text isn't saved yet, the page no longer stays dark in older versions of Safari and Firefox.
+- A web address with Japanese right behind it also ends in the right place after "/" and ")", as in "https://example.com/を見る". The link took the words in and led nowhere. After "/", that works for "を", because other words can be part of the address.
+- An address in angle brackets can begin with a capital letter, as phones write it: `<Https://example.com>`. At the start of a line, the text was refused with "Unknown component".
+
+## Images
+
 - An image whose label has a bracket or a backslash in it, such as "Q3 [draft]", can be copied from Images into a post. Its Markdown was broken.
-- Somebody whose access was revoked has no profile, so the name on their posts no longer leads to "Not available".
-- A notification that a post was moved to draft leads to the post again when it has been published since. It said that the post is a draft.
-- After you deleted the team, the bell in another tab leads to the page that says so. It showed that page in its menu.
-- When the account of an administrator couldn't be deleted because Git didn't answer, "Your account" still shows the members and says whether somebody else has to become an administrator first.
-- The time after "Can resend at" on Invitations is no longer up to a minute too early, and the sign-in of an AI app says what to do when you forgot your password and the site also offers Google.
-- When a comment can't be stored because of a fault, the log of the Worker says why.
-- The autosave panel works in the maximized editor. "Back up now" and the pause ignored clicks and keys there.
-- When you reload the page, the maximized editor stays maximized if it has text that isn't backed up yet.
-- "Restore" in History works when your device also has text from another tab. The editor asks about that text first, and then the version comes. It didn't come at all.
-- "Save" and Ctrl+S also save your text while you comment on an earlier version. They only added the comment.
-- When you open the editor settings in a new post, "Back to editor" leads to the address of the post, which you can send to a co-editor. It led to one that only your browser understood.
-- A Save that arrived in Git while its answer got lost is no longer given up when the connection is bad a second time. It was reported as "Not saved", and then saving stopped for that post.
-- When an AI app repeats its request for a new article at the wrong moment, only one article comes of it. A second, unfinished one could stay behind.
-- Texts that an AI app sends with the line breaks of Windows no longer show up as changed in every line, in the editor ("Your unsaved changes are back") and in History.
-- A comment on a version that starts with an invisible zero character no longer keeps the post from being saved.
-- On a slow connection, the editor keeps to the pause between two backups while you type. It sent one after the other, and "Save" waited until you stopped for a moment.
-- "Save" no longer says "Couldn't save" when an input method already has the next word open. It saves after that word.
-- After an operator had brought the texts of old versions back from Git, every backup while typing still read all versions in the database, until somebody removed the wish by hand. On Cloudflare's free plan that can use up the daily limit, and then the site doesn't work until midnight UTC. The wish now ends by itself. When Git gives nothing back, the next try is after 15 minutes instead of after every backup.
-- **Try again** in Team settings reaches every post with a problem. It always took the same five, so posts that can't be read kept the others waiting. Two administrators who press it at the same moment no longer undo each other's work, and a post whose Git repository was deleted by hand can be saved again.
-- With Google as the only way to sign in, an administrator who had never connected Google could take the role from the last one who had. Once their own session ended, nobody could manage the team any more. The role now stays until another administrator has connected Google.
-- The right password no longer counts as a try, so a large office behind one address can sign in together. A new password also ends the wait after too many tries.
-- The limit on tries of the site password also holds for a whole IPv6 network. The page for it keeps long addresses, and somebody who comes back from Google after the site password ran out is asked for it and then signed in. They saw an error text before.
-- When Google sign-in fails for a technical reason, the log says so.
-- A link to a heading in a tab that isn't selected opens that tab. It did nothing before. Alt or Command with an arrow key goes back and forward in the browser also while a tab has the focus.
-- "On this page" marks the section that you chose also at the end of a post. On a large screen it stayed on an earlier one, because the last sections can't reach the top of the window.
 - Pictures from Macs and design programs keep their colors. A PNG file with a color profile came out duller when it was small enough to be sent as it is.
 - A PNG file with more rows of data than its size says can be added. It was refused with "This image cannot be read", although every other program opens it.
 - Labels and folders of images can have joined emoji, as for a family, and Persian words. They were refused with "Use a short label and folder", and a file name lost the invisible joiner.
-- When you and somebody else change the same amount, such as 3万5千円 or $100, the editor asks which one to keep. It could mix both into an amount that nobody wrote.
-- A text that you deleted no longer comes back when an answer from the server was late and another device had changed the post meanwhile. On Android phones, backups go on by themselves after such a change.
-- "Back" from the editor settings leads to your text also after you loaded the settings again. Only the address changed.
-- "Restore" in History waits for the end of the word that you are typing on an Android phone. It did nothing then.
 - When a picture can't be uploaded and "Save" was waiting for it, the editor says that it couldn't save, and offers to save without the picture. It stopped without a word, and the comment of that Save was lost.
-- "Publish" after "Move to draft" always publishes. It could say "Post published" for a post that stayed a draft, when the connection was bad before.
 - A picture whose file name has a backtick is shown when code follows it.
 - An image can be deleted also when somebody else has it in a draft. It said "This image is used in a post or draft", and nobody could see where.
 - Large photos no longer come out rough when you add them in Firefox. In other browsers they get a little finer too.
 - Co-editors see the image of an AI companion also while the post is a draft.
 - PNG files with a damaged extra part, such as a comment, can be added. A phone that is short of memory still sends a PNG file that fits as it is.
 - An upload that fails halfway leaves no files in the storage. When the small copy of an image couldn't be made once, lists try it again instead of keeping the large file.
-- The editor no longer asks "Both texts changed the same part" about your own Save. That could happen when a backup was on its way while the Save ended.
-- Search finds words also in texts from PDF files and in file names from a Mac, where the marks of letters such as ガ or é are stored apart.
-- When Git stops answering while lost versions come back, Team settings keeps saying that versions are missing. It said that all of them were there after the first one.
-- Team settings no longer keeps saying "Cloudflare Artifacts didn’t answer" about a post whose versions are all in Git.
+- A large PNG file can be added when the browser has too little memory to open it. It was refused with "This image cannot be read". Spaces around the name of an image folder no longer make a second folder.
+
+## History and versions
+
+- The History list on the page of a post says "Published" for each version that readers could see. It said "Draft" when a person had published it.
+- History names the right part of a version without a comment. After a large rewrite it said that the title had changed too, and it took a line like `## step` in a code block for a heading.
+- "Restore" in History works when your device also has text from another tab. The editor asks about that text first, and then the version comes. It didn't come at all.
+- "Restore" in History waits for the end of the word that you are typing on an Android phone. It did nothing then.
+- "Save" and Ctrl+S also save your text while you comment on an earlier version. They only added the comment.
+- A comment on a version that starts with an invisible zero character no longer keeps the post from being saved.
 - The ZIP file of a version says so when an image was already lost before the first copy to Git.
 - The notes of a version can use all 1,200 characters when you edit them in History. Each line break counted twice.
-- An AI app can have a Persian name with invisible joiners. A name that shows nothing is refused.
-- The button "Create" of a new collection keeps its word when you point at it. The word took the color of the button and disappeared.
-- When you start a search, the icons in the header stay in their place. They jumped up to 23 pixels to the side.
 - In History, a comparison of long texts scrolls in its own area. The whole page could be scrolled away below it. Line numbers from 1000 on stay on one line.
 - In History, the pencil of a version no longer covers the end of a long name, or the arrow of the wide list.
-- On paper, a table that scrolls on the screen shows its other columns too, as far as they fit on the sheet. A draft from the editor and a version or comparison from History are printed completely, not only the part on the screen.
-- In a very low window, the small panels of the editor can be scrolled. In high contrast themes, the fields of the editor show which one is active.
-- A form that you send after the site password ran out shows the password page, which says that nothing was saved. It showed a line of code.
-- The sign-in page no longer says that a code is on its way when codes by email are turned off.
-- The first sign-in with a password after a quiet time takes about half as long.
-- When you sign in again in the same browser, "Your account" no longer counts the earlier session as another browser.
-- When the database fails during a sign-in, a sign-out or the way back from Google, the log says why.
-- A second click on "Step down" no longer shows "Not allowed", and one on "Delete account" no longer speaks of published posts that you never had.
-- When your account can't be deleted because no administrator who stays could sign in again, the page still has "Delete account" and leads to it.
-- When a display name is refused, the form keeps it, and also the introduction typed beside it.
 - A version that was never published says "Draft" on its page. It said "Published" when readers saw another version of the post.
-- When an AI app changes two posts at the same moment and calls both changes the same, both can still be saved. The second post could never be saved again, by nobody. Such a post now gets its version by itself.
-- The guide says how to bring back all versions that only Git has after the database was restored to an earlier point. Its last step named a button that wasn't there, because the app only notices missing versions when somebody saves the post. **Try again** in Team settings now goes through up to 100 posts at once.
-- **Try again** no longer gives such versions up when Git doesn't find one of them for a moment, or when there are more than 1,000. It also no longer starts new Git repositories when the Cloudflare account has no room left.
 - In History, "Changes" of a version shows what that version changed also while you have unsaved text. It compared every version with your unsaved text, and called that the previous or the published version.
 - History marks the published version, and shows what your unsaved text changes, also when adding a co-editor made the last version, as before 0.18.
 - After a comment or a Save in the wide list of History, the list stays. And "Checking whether this was saved" goes away when you load the page again after the check.
-- A comment on a post can begin with an invisible zero character, as after pasting it. It ended on an error page.
-- A web address with Japanese right behind it also ends in the right place after "/" and ")", as in "https://example.com/を見る". The link took the words in and led nowhere. After "/", that works for "を", because other words can be part of the address.
-- An address in angle brackets can begin with a capital letter, as phones write it: `<Https://example.com>`. At the start of a line, the text was refused with "Unknown component".
-- When you connect an AI app to a site with a site password, and your session ends while you choose the permissions, the page asks you to sign in again. It led to the site password. After too many attempts, the field for your code stays, and a sign-in form that another tab still shows leads to the permissions.
-- **Connected apps** opens, and members can revoke access there, also while the list of AI apps in the settings of the site has a mistake.
-- The permission to publish says that an AI app's articles also reach visitors when the team is public.
-- The writing guide for AI apps no longer lists `:::code-group` among the blocks with a title, which was refused. And the search tool says how many words and characters it takes.
+
+## Reading and searching
+
+- The number next to a star follows your click when the browser translates the page, for example into Japanese in Chrome. It kept the old number, and the next click counted on from there.
+- The words around a match in the search results are shown without Markdown marks also below a decorative line of `~~~`, and below a code block that shows other code blocks.
+- Search results and notifications also leave out the marks of `_words_`, `[words][1]`, `<https://…>` and `\*`.
+- Search results and notifications quote words such as `List<String>` as they are. They left out the part in angle brackets.
+- A click into the search field while the notifications are open leaves the field ready for typing. Only the first letter arrived there.
+- After "Back" to an earlier search, the search field says what that page searched for. It kept the later words.
+- In the search panel, "Show more" no longer mixes two orders when you have just chosen another one, and the heading fits the results when you go back to the words before. If you had to sign in first, "Back" repeats the search instead of showing an empty page.
+- "Back" returns to the place in a long feed also when the page that you left was still scrolling. The feed came back with its first ten posts.
+- The last theme that you choose in "Appearance" is saved when you leave the page at once. On a slow connection the one before it stayed.
+- Somebody whose access was revoked has no profile, so the name on their posts no longer leads to "Not available".
+- A link to a heading in a tab that isn't selected opens that tab. It did nothing before. Alt or Command with an arrow key goes back and forward in the browser also while a tab has the focus.
+- "On this page" marks the section that you chose also at the end of a post. On a large screen it stayed on an earlier one, because the last sections can't reach the top of the window.
+- Search finds words also in texts from PDF files and in file names from a Mac, where the marks of letters such as ガ or é are stored apart.
+- The button "Create" of a new collection keeps its word when you point at it. The word took the color of the button and disappeared.
+- When you start a search, the icons in the header stay in their place. They jumped up to 23 pixels to the side.
+- On paper, a table that scrolls on the screen shows its other columns too, as far as they fit on the sheet. A draft from the editor and a version or comparison from History are printed completely, not only the part on the screen.
+- In a very low window, the small panels of the editor can be scrolled. In high contrast themes, the fields of the editor show which one is active.
 - Visitors of a public team can read on when the last post on their page has been deleted meanwhile. The feed said that it ends there.
-- Without JavaScript, a comment that you send again after an error is posted once. It could appear twice.
-- After a mistyped code, the page names a way that exists: to ask for a new code for your password, or for a new invitation when members don't sign in with codes.
-- When you delete your account and keep a shared draft for the team, the last page no longer speaks of published posts.
+- A message in the corner stays for as long as the pointer or the keyboard is on it. It closed as soon as one of the two went away, in the middle of reading or right before you pressed its button.
 - Enter in the search field takes the author, the topic and the order that you chose along to the page of results. It showed all posts again.
 - What you type into the search field while a page is still loading is searched. Nothing happened until the next key.
 - After "Back" to a list of search results, the keyboard stays on the result that you had opened, also when you load the page again.
 - When the server can't be reached, a star or "Mark as read" leaves the page as it is and says so. The browser's error page took its place.
-- Ctrl or Command with a click on "Unread" in the notifications menu opens a tab, as for other links. The number on the bell no longer goes up again when an older count arrives late.
+
+## Comments and notifications
+
+- When you comment on a co-editor's version in History, you no longer get a notification about it yourself.
+- Co-editors get a notification when an AI app publishes a new version of a post.
+- A comment that was refused because somebody else is signed in now isn't posted under that person's name when you press "Post comment" again. That could happen when it was sent before the page had loaded completely.
+- A comment that you haven't sent yet is no longer lost when the same post is open in a second tab and you post another comment there.
+- A notification that a post was moved to draft leads to the post again when it has been published since. It said that the post is a draft.
+- A comment on a post can begin with an invisible zero character, as after pasting it. It ended on an error page.
+- Without JavaScript, a comment that you send again after an error is posted once. It could appear twice.
 - A comment that you haven't sent yet is no longer lost when you come back and start to type before the page has loaded completely. The new words come after it, and are kept from then on.
-- A large PNG file can be added when the browser has too little memory to open it. It was refused with "This image cannot be read". Spaces around the name of an image folder no longer make a second folder.
-- When the connection breaks while you publish or update, the editor says that the outcome isn't clear, and "Check again" finds out. It said that your readers still see the old version, which could be wrong.
-- "Go back to the published version" asks you to save only when there is something to save. On the line between editor and preview, Alt with an arrow key goes back and forward in the browser, and a double click no longer selects a word.
-- When you leave the editor by a link right after typing, "My posts" shows the post as you left it. An older post could have its title from before there, and a new one was missing. The link waits for the last backup, for two seconds at most. On iPhones and iPads, every link of the editor now asks before you leave a Save or a picture behind that is still on its way.
-- Backups, "Save" and "Update" wait for about a fifth fewer answers of the database, so they are done sooner.
+- Ctrl or Command with a click on "Unread" in the notifications menu opens a tab, as for other links. The number on the bell no longer goes up again when an older count arrives late.
+
+## Signing in, accounts and the team
+
+- After a cancelled or failed sign-in with Google, the next try still leads to the page that you wanted, for example the one that connects an AI app. It led to the feed.
+- A sign-in page that stayed open while you signed in in another tab leads to its page when you load it again. It showed "Your account". Its buttons say who is signed in already, instead of "Google sign-in was not completed" or that the code is invalid.
+- An introduction with line breaks can use all 400 characters. It was refused as too long, and the typed text was lost.
+- When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
+- After you deleted the team, the bell in another tab leads to the page that says so. It showed that page in its menu.
+- When the account of an administrator couldn't be deleted because Git didn't answer, "Your account" still shows the members and says whether somebody else has to become an administrator first.
+- The time after "Can resend at" on Invitations is no longer up to a minute too early, and the sign-in of an AI app says what to do when you forgot your password and the site also offers Google.
+- With Google as the only way to sign in, an administrator who had never connected Google could take the role from the last one who had. Once their own session ended, nobody could manage the team any more. The role now stays until another administrator has connected Google.
+- The right password no longer counts as a try, so a large office behind one address can sign in together. A new password also ends the wait after too many tries.
+- The limit on tries of the site password also holds for a whole IPv6 network. The page for it keeps long addresses, and somebody who comes back from Google after the site password ran out is asked for it and then signed in. They saw an error text before.
+- A form that you send after the site password ran out shows the password page, which says that nothing was saved. It showed a line of code.
+- The sign-in page no longer says that a code is on its way when codes by email are turned off.
+- The first sign-in with a password after a quiet time takes about half as long.
+- When you sign in again in the same browser, "Your account" no longer counts the earlier session as another browser.
+- A second click on "Step down" no longer shows "Not allowed", and one on "Delete account" no longer speaks of published posts that you never had.
+- When your account can't be deleted because no administrator who stays could sign in again, the page still has "Delete account" and leads to it.
+- When a display name is refused, the form keeps it, and also the introduction typed beside it.
+- After a mistyped code, the page names a way that exists: to ask for a new code for your password, or for a new invitation when members don't sign in with codes.
+- When you delete your account and keep a shared draft for the team, the last page no longer speaks of published posts.
+
+## AI apps
+
+- AI apps that follow the sign-in standard strictly can connect. They refused the site's answer, which names the site without announcing it.
+- When an AI app repeats its request for a new article at the wrong moment, only one article comes of it. A second, unfinished one could stay behind.
+- Texts that an AI app sends with the line breaks of Windows no longer show up as changed in every line, in the editor ("Your unsaved changes are back") and in History.
+- An AI app can have a Persian name with invisible joiners. A name that shows nothing is refused.
+- When an AI app changes two posts at the same moment and calls both changes the same, both can still be saved. The second post could never be saved again, by nobody. Such a post now gets its version by itself.
+- When you connect an AI app to a site with a site password, and your session ends while you choose the permissions, the page asks you to sign in again. It led to the site password. After too many attempts, the field for your code stays, and a sign-in form that another tab still shows leads to the permissions.
+- **Connected apps** opens, and members can revoke access there, also while the list of AI apps in the settings of the site has a mistake.
+- The permission to publish says that an AI app's articles also reach visitors when the team is public.
+- The writing guide for AI apps no longer lists `:::code-group` among the blocks with a title, which was refused. And the search tool says how many words and characters it takes.
+
+## For operators
+
+- When a comment can't be stored because of a fault, the log of the Worker says why.
+- After an operator had brought the texts of old versions back from Git, every backup while typing still read all versions in the database, until somebody removed the wish by hand. On Cloudflare's free plan that can use up the daily limit, and then the site doesn't work until midnight UTC. The wish now ends by itself. When Git gives nothing back, the next try is after 15 minutes instead of after every backup.
+- **Try again** in Team settings reaches every post with a problem. It always took the same five, so posts that can't be read kept the others waiting. Two administrators who press it at the same moment no longer undo each other's work, and a post whose Git repository was deleted by hand can be saved again.
+- **Try again** no longer gives such versions up when Git doesn't find one of them for a moment, or when there are more than 1,000. It also no longer starts new Git repositories when the Cloudflare account has no room left.
+- When Google sign-in fails for a technical reason, the log says so.
+- When Git stops answering while lost versions come back, Team settings keeps saying that versions are missing. It said that all of them were there after the first one.
+- Team settings no longer keeps saying "Cloudflare Artifacts didn’t answer" about a post whose versions are all in Git.
+- When the database fails during a sign-in, a sign-out or the way back from Google, the log says why.
+- The guide says how to bring back all versions that only Git has after the database was restored to an earlier point. Its last step named a button that wasn't there, because the app only notices missing versions when somebody saves the post. **Try again** in Team settings now goes through up to 100 posts at once.
+
+**Upgrade from 0.21.0:** update the runtime and build the app again. There is no migration.
 
 # 0.21.0
 
