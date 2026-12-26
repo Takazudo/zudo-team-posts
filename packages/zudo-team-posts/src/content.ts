@@ -611,12 +611,6 @@ function columnOf(line: string) {
 	for (const space of line.slice(0, indentOf(line))) at += space === "\t" ? 4 - (at % 4) : 1;
 	return at;
 }
-/** The spaces and tabs before a column. A tab that reaches past it stays with the text. */
-function blanksOf(line: string, column: number) {
-	let count = 0;
-	while (/[ \t]/.test(line[count] ?? "") && columnOf(line.slice(0, count + 1) + ".") <= column) count++;
-	return count;
-}
 
 /**
  * Finds the end of each fence and moves blocks whose content is written further
@@ -643,18 +637,19 @@ export function closings(lines: string[]) {
 		const indent = columnOf(mark ? mark.replace(/\S/g, " ") + "." : lines[from]);
 		if (!indent || indent > 40) return;
 		const pad = mark ? " ".repeat(indent) : lines[from].slice(0, indentOf(lines[from]));
-		const code = lines.slice(from + 1, to).filter((line) => line.trim());
-		const moves = code.some((line) => columnOf(line) < indent);
-		// Only what all lines begin with goes away, so the code keeps its own spaces and tabs.
-		let shared = /^[ \t]*/.exec(code[0] ?? "")?.[0].length ?? 0;
-		for (const line of code) {
-			let same = 0;
-			while (same < shared && line[same] === code[0][same]) same++;
-			shared = same;
-		}
+		const written = (line: string) => /[^ \t]/.test(line);
+		const code = lines.slice(from + 1, to).filter(written);
+		const first = code[0] ?? "";
+		// Only what all lines begin with goes away, so they keep their places to each other.
+		let shared = 0;
+		while (
+			/[ \t]/.test(first[shared] ?? "") &&
+			columnOf(first.slice(0, shared + 1)) <= indent &&
+			code.every((line) => line[shared] === first[shared])
+		)
+			shared++;
 		for (let i = from + 1; i < to; i++)
-			if (lines[i].trim())
-				lines[i] = pad + lines[i].slice(moves ? shared : blanksOf(lines[i], indent));
+			if (written(lines[i])) lines[i] = pad + lines[i].slice(shared);
 		// One tab is enough for an end that spaces would put there.
 		const short = (line: string) => columnOf(line) < indent || indentOf(line) < pad.length;
 		if (mark || [...code, lines[to]].some(short)) lines[to] = pad + lines[to].trim();

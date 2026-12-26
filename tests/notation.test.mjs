@@ -210,9 +210,10 @@ test("code loses the indentation of its block and keeps its own", () => {
 		assert.equal(code("    ```", "\tall:", "\t\techo", "    ```"), "all:\n\techo");
 		assert.equal(code("\t```", "    all:", "      echo", "\t```"), "all:\n  echo");
 		assert.equal(code("  ```", "x", "\t```"), "x");
-		// Half a tab is no tab, and make needs one.
-		assert.equal(code("  ```make", "  all:", "\techo", "  ```"), "all:\n\techo");
-		assert.equal(code("  ```", "\u3000x", "  ```"), "\u3000x");
+		// A tab that reaches past the block stays, and lines keep their places to each other.
+		assert.equal(code("  ```", "\tall:", "\t\techo", "  ```"), "\tall:\n\t\techo");
+		assert.equal(code("  ```", "\tx", "    y", "  ```"), "\tx\n    y");
+		assert.equal(code("  ```", "x", "\u3000", "\u3000y", "  ```"), "x\n\u3000\n\u3000y");
 	}
 	const nested = ["- one", "", "    ```js", "    x", "    ```"];
 	assert.equal(inside(["- a", "", "```md", ...nested, "```"].join("\n  ")), nested.join("\n"));
