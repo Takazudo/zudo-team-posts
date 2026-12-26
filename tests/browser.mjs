@@ -248,6 +248,8 @@ try {
 	await signIn.getByLabel("Introduction").fill("Synthetic introduction");
 	await signIn.getByLabel("Profile image").selectOption("pine");
 	await signIn.getByText("Save changes").click();
+	// Chromium repeats the page before this one when the reload comes too early.
+	await signIn.waitForLoadState();
 	await signIn.reload();
 	assert.equal(await signIn.getByLabel("Display name").inputValue(), "読者");
 	assert.equal(
