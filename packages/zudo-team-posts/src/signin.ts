@@ -65,15 +65,15 @@ export async function canReturn(env: Bindings, member: string) {
 }
 
 /**
- * Whether one of the other administrators could sign in again when `me` gives
- * the role up. True when there is no other, which the database refuses itself.
+ * Whether one of the other administrators could sign in again when `member`
+ * stops being one. True when there is no other, which the database refuses itself.
  */
-export async function othersReturn(env: Bindings, me: Identity) {
-	if (me.role !== "admin") return true;
+export async function othersReturn(env: Bindings, member: string) {
 	const { results } = await env.DB.prepare(
-		"SELECT id FROM tp_members WHERE role='admin' AND id!=?",
+		`SELECT id FROM tp_members WHERE role='admin' AND id!=?1
+ AND EXISTS(SELECT 1 FROM tp_members WHERE id=?1 AND role='admin')`,
 	)
-		.bind(me.id)
+		.bind(member)
 		.all<{ id: string }>();
 	if (!results.length) return true;
 	for (const { id } of results) if (await canReturn(env, id)) return true;
@@ -194,16 +194,25 @@ export function clientNetwork(address: string) {
 		.map((group) => group.replace(/^0+(?=.)/, ""))
 		.join(":");
 }
+const clientOf = (request: Request) =>
+	clientNetwork(request.headers.get("CF-Connecting-IP") ?? "unknown");
+/** What an attempt counts for: this account from here, everybody from here, and this account from everywhere. */
+const attemptKeys = (env: Bindings, client: string, email: string) =>
+	Promise.all(
+		[`pair\n${client}\n${email}`, "client\n" + client, "email\n" + email].map(
+			(value) => attemptKey(env, value),
+		),
+	);
 /**
  * Counts an attempt before the password is checked. The limit for one account
  * from everywhere is high, so that a stranger cannot easily lock a member out.
  */
 async function admitAttempt(env: Bindings, client: string, email: string) {
-	const pair = await attemptKey(env, `pair\n${client}\n${email}`);
+	const [pair, place, account] = await attemptKeys(env, client, email);
 	const limits = JSON.stringify([
 		[pair, 10],
-		[await attemptKey(env, "client\n" + client), 50],
-		[await attemptKey(env, "email\n" + email), 100],
+		[place, 50],
+		[account, 100],
 	]);
 	const [, added] = await env.DB.batch([
 		env.DB.prepare(
@@ -216,10 +225,14 @@ async function admitAttempt(env: Bindings, client: string, email: string) {
   (SELECT count(*) FROM tp_sign_in_attempts a WHERE a.key=json_extract(l.value,'$[0]')))`,
 		).bind(limits),
 	]);
+	// A right password counts for nobody. A whole office can have one address.
 	return added?.meta.changes
 		? () =>
-				env.DB.prepare("DELETE FROM tp_sign_in_attempts WHERE key=?")
-					.bind(pair)
+				env.DB.prepare(
+					`DELETE FROM tp_sign_in_attempts WHERE key=?1
+ OR rowid IN (SELECT max(rowid) FROM tp_sign_in_attempts WHERE key IN (?2,?3) GROUP BY key)`,
+				)
+					.bind(pair, place, account)
 					.run()
 		: null;
 }
@@ -236,10 +249,7 @@ export async function passwordSignIn(
 	const email = address.toLowerCase();
 	if (!validEmail(email) || !password || password.length > 1024)
 		return "password";
-	const client = clientNetwork(
-		request.headers.get("CF-Connecting-IP") ?? "unknown",
-	);
-	const forget = await admitAttempt(env, client, email);
+	const forget = await admitAttempt(env, clientOf(request), email);
 	if (!forget) return "limited";
 	const row = await env.DB.prepare(
 		`SELECT a.password FROM account a JOIN user u ON u.id=a.userId JOIN tp_members m ON m.id=u.id
@@ -259,6 +269,7 @@ export async function passwordSignIn(
 
 /** Sets the password of whoever holds an emailed code, and signs out everywhere else. */
 export async function resetPassword(
+	request: Request,
 	env: Bindings,
 	code: string,
 	password: string,
@@ -267,7 +278,12 @@ export async function resetPassword(
 	if (!used) return null;
 	const hash = await hashPassword(password);
 	const member = "(SELECT id FROM user WHERE email=?1)";
+	// Whoever tried the old password too often can use the new one on other devices.
+	const [pair, , account] = await attemptKeys(env, clientOf(request), used.email);
 	await env.DB.batch([
+		env.DB.prepare(
+			"DELETE FROM tp_sign_in_attempts WHERE key IN (?,?)",
+		).bind(pair, account),
 		env.DB.prepare(
 			`DELETE FROM account WHERE providerId='credential' AND userId=${member}`,
 		).bind(used.email),

@@ -183,7 +183,7 @@ test("login is same-origin, bounded and redirects only within the site", async (
 			Origin: origin,
 			"Content-Type": "application/x-www-form-urlencoded",
 		},
-		body: new Blob(["x".repeat(4097)]).stream(),
+		body: new Blob(["x".repeat(16385)]).stream(),
 		duplex: "half",
 	});
 	assert.equal(long.status, 413);
@@ -213,6 +213,35 @@ test("login is same-origin, bounded and redirects only within the site", async (
 	assert.equal(limited.headers.get("retry-after"), "60");
 	assert.match(await limited.text(), /Too many attempts/);
 	assert.equal(limited.headers.get("set-cookie"), null);
+});
+
+test("a whole IPv6 network has few tries of the site password, but more than one address", async (t) => {
+	const { origin } = await start(t, { password, limit: 3 });
+	const guess = async (address) =>
+		(
+			await login(
+				origin,
+				{ password: "incorrect" },
+				{ Origin: origin, "CF-Connecting-IP": address },
+			)
+		).status;
+	for (const end of [":1", "2:3:4:51", ":abc1"])
+		assert.equal(await guess("2001:db8:0:12:" + end), 401);
+	for (const end of [":1", ":7:91", "a:b:c:d1"])
+		assert.equal(await guess("2001:db8:0:12:" + end), 429);
+	for (const other of ["2001:db8:0:12::2", "2001:db8:0:13::1", "203.0.113.1"])
+		assert.equal(await guess(other), 401, other);
+});
+
+test("the site password leads on to a long address, and to the way back from Google", async (t) => {
+	const { origin } = await start(t, { password });
+	const long = "/?view=feed&q=" + "a%20".repeat(1500);
+	assert.equal((await login(origin, { password, back: long })).headers.get("location"), long);
+	const back = "/api/auth/callback/google?state=abc&code=4%2F0A";
+	const page = await request(origin, back, { headers: html });
+	assert.equal(page.status, 401);
+	assert.match(await page.text(), /name="back" value="\/api\/auth\/callback\/google\?state=abc&(amp;)?code=4%2F0A"/);
+	assert.equal((await login(origin, { password, back })).headers.get("location"), back);
 });
 
 test("the site pass is a scoped, expiring, password-bound cookie", async (t) => {

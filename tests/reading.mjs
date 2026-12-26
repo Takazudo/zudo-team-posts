@@ -345,6 +345,51 @@ async function exerciseEnhancements(context, articles, url) {
 	}
 }
 
+/** Links to headings in tabs that aren't selected. */
+async function exerciseTabLinks(page, articles, url) {
+	const tabs = (one, two) => [
+		'<Tabs groupId="way">',
+		'<TabItem label="One">',
+		"### " + one,
+		"</TabItem>",
+		'<TabItem label="Two">',
+		"### " + two,
+		"</TabItem>",
+		"</Tabs>",
+	];
+	const { id } = await articles.save(
+		{
+			title: "Places in tabs",
+			topic: "Read",
+			body: [
+				"[Second](#second)",
+				...tabs("First", "Second"),
+				...Array(40).fill("Synthetic reading paragraph.\n"),
+				...tabs("Third", "Fourth"),
+				...Array(40).fill("Second paragraph.\n"),
+			].join("\n"),
+		},
+		{ expected: 0, key: "tab-links", publish: true },
+	);
+	const reached = (heading) =>
+		page.waitForFunction((id) => {
+			const { top, height } = document.getElementById(id).getBoundingClientRect();
+			const two = document.querySelectorAll('[role="tab"][id$=":1"][aria-selected="true"]');
+			return height > 0 && top > 0 && top < 200 && two.length === 2;
+		}, heading);
+	await page.goto(url.href + "?view=post&id=" + id + "#fourth");
+	await reached("fourth");
+	for (const press of [1, 2]) {
+		await page.getByRole("tab", { name: "One" }).first().click();
+		assert.equal(await page.locator("#fourth").isVisible(), false, "press " + press);
+		await page.getByRole("link", { name: "Second", exact: true }).click();
+		await reached("second");
+	}
+	await page.getByRole("tab", { name: "One" }).first().click();
+	await page.goBack();
+	await reached("fourth");
+}
+
 async function exercisePanels(page, articles, url) {
 	const item = await articles.save(
 		{
@@ -428,10 +473,15 @@ async function exercisePanels(page, articles, url) {
 		await page.getByRole("tabpanel").innerText(),
 		"Run npm install.",
 	);
+	// With Alt or Command the browser goes back and forward.
+	for (const keys of ["Alt+ArrowLeft", "Meta+ArrowLeft"])
+		await page.keyboard.press(keys);
+	assert.equal(await pm.getAttribute("aria-selected"), "false");
 	await page.locator('aside a[href="#beta"]').click();
 	await page
 		.locator('aside a[href="#beta"][aria-current="location"]')
 		.waitFor();
+	await exerciseTabLinks(page, articles, url);
 	await page.goto(url.href + "?view=feed");
 	assert.equal(await page.getByLabel("Sort posts").inputValue(), "latest");
 	await page.getByLabel("Sort posts").selectOption("stars");
