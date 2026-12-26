@@ -242,8 +242,9 @@ export function memberLifecycle(
 				post,
 				guard,
 			),
+			// A page that never heard its last answer asks for it when the post is opened there again.
 			sql(
-				"DELETE FROM tp_draft_requests WHERE member=?1 AND recorded<unixepoch()-86400",
+				"DELETE FROM tp_draft_requests WHERE member=?1 AND recorded<unixepoch()-7*86400",
 				member,
 			),
 		];
@@ -378,6 +379,7 @@ export function memberLifecycle(
 	/**
 	 * Saves the member's draft as a new version. It is one commit, and the version
 	 * exists once Git confirmed it. Without changes, only the comment is stored.
+	 * `published` tells what readers see, because a co-editor can have changed that.
 	 */
 	async function checkpoint(
 		id: string,
@@ -395,7 +397,14 @@ export function memberLifecycle(
 		const head = count(input.head),
 			revision = count(input.revision);
 		const fingerprint = await digest(["checkpoint", id, head, revision, text]);
-		const replay = () => receipt(member, requestKey, fingerprint);
+		const replay = async () => {
+			const done = await receipt(member, requestKey, fingerprint);
+			if (!done) return null;
+			const post = await sql("SELECT published FROM tp_posts WHERE id=?", id).first<{
+				published: number | null;
+			}>();
+			return { ...done, published: post?.published ?? null };
+		};
 		const prior = await replay();
 		if (prior) return prior;
 		await stateOf(member, id);
@@ -425,9 +434,9 @@ export function memberLifecycle(
 					id,
 					state.head,
 				).run();
-				return { id, version: state.head };
+				return { id, version: state.head, published: state.published };
 			}
-			return submit(
+			const saved = await submit(
 				env,
 				{
 					post: id,
@@ -445,6 +454,7 @@ export function memberLifecycle(
 				},
 				saving,
 			);
+			return { ...saved, published: state.published };
 		});
 	}
 	async function setComment(

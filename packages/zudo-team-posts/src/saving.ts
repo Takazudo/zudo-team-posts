@@ -373,14 +373,17 @@ class Saver {
 	/** Makes the version. Doing it twice changes nothing, because the last step removes what the others read. */
 	private async finish(row: { post: string; operation: string }) {
 		const pending = "FROM tp_pending n WHERE n.operation=?1";
+		// Whoever moves a post to draft while an app's update waits for Git wants it to stay a draft.
+		const live = `n.live=1 AND NOT EXISTS(SELECT 1 FROM tp_publications w
+ WHERE w.post=n.post AND w.action='withdraw' AND w.recorded>n.recorded)`;
 		const results = await this.db.batch(
 			[
 				// What was typed since stays, as changes on top of this version.
 				`UPDATE tp_drafts SET base=n.version FROM tp_pending n WHERE n.operation=?1 AND n.revision IS NOT NULL
  AND tp_drafts.post=n.post AND tp_drafts.member=n.member`,
 				`INSERT INTO tp_versions(post,version,actor,title,summary,topic,body,assets,live,recorded,edits)
- SELECT n.post,n.version,n.member,n.title,n.summary,n.topic,n.body,n.assets,n.live,n.recorded,n.edits ${pending}`,
-				`INSERT INTO tp_publications(post,actor,action,version) SELECT n.post,n.member,'publish',n.version ${pending} AND n.live=1`,
+ SELECT n.post,n.version,n.member,n.title,n.summary,n.topic,n.body,n.assets,${live},n.recorded,n.edits ${pending}`,
+				`INSERT INTO tp_publications(post,actor,action,version) SELECT n.post,n.member,'publish',n.version ${pending} AND ${live}`,
 				`INSERT INTO tp_commits(post,version,commit_oid,digest,message,trailers,verified)
  SELECT n.post,n.version,n.commit_oid,n.file_digest,n.message,n.trailers,1 ${pending} AND n.commit_oid IS NOT NULL`,
 				// A push that Git accepted ends every problem. The first of several versions that come back

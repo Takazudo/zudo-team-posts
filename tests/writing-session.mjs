@@ -595,8 +595,8 @@ try {
 	await add(" Eleven.");
 	await page.unroute(everything, nothing);
 	await saveKey();
-	await saved(12);
-	assert.doesNotMatch(await message.textContent(), /until you update/);
+	// The answer to a Save tells what became of the Update.
+	await told("Saved as version " + (earlier + 12), `sees version ${earlier + 11} until you update.`);
 	await update();
 	await told("Post updated");
 
@@ -900,6 +900,261 @@ try {
 		await listed("Here").click();
 		await left.waitForFunction(() => document.querySelector("#title").value === "Never arrived");
 		await leaving.close();
+	}
+
+	// One member with a computer and a phone, and a co-editor.
+	{
+		const cookie = await signIn("admin@example.test");
+		const mobile = f.as(cookie);
+		const create = async (title, body) => {
+			const { id } = await mobile.sync(undefined, {
+				revision: 0,
+				fields: { title, summary: "", topic: "", body },
+				key: crypto.randomUUID(),
+			});
+			await mobile.checkpoint(id, { head: 0, revision: 1, key: crypto.randomUUID() });
+			return id;
+		};
+		const id = await create("Two devices", "At the desk.");
+		/** Another device writes on. */
+		const wrote = async (words, writer = mobile) => {
+			const { revision, fields } = await writer.draft(id);
+			await writer.sync(id, {
+				revision,
+				fields: { ...fields, body: fields.body + words },
+				key: crypto.randomUUID(),
+			});
+		};
+		let { page: desk, context: office } = await open(cookie, editor + "&id=" + id);
+		const said = (hasText) => desk.locator("#messages .toast").filter({ hasText }).waitFor();
+		const asked = () => desk.locator("#choices[open]").count();
+		const text = () => desk.locator("#mount .cm-content").innerText();
+		const has = (words) => until(words, async () => (await text()).endsWith(words));
+		const type = async (words) => {
+			await desk.locator("#mount .cm-content").click();
+			await desk.keyboard.press("ControlOrMeta+End");
+			await desk.keyboard.insertText(words);
+		};
+		const later = (seconds) =>
+			desk.evaluate((ms) => {
+				const { now } = Date;
+				Date.now = () => now() + ms;
+			}, seconds * 1000);
+		const comeBack = () => desk.evaluate(() => dispatchEvent(new Event("focus")));
+
+		// What the phone wrote is there when the member comes back to this window, or only moves the mouse.
+		await wrote(" On the phone.");
+		await later(11);
+		await comeBack();
+		await has("At the desk. On the phone.");
+		await wrote(" Again.");
+		await later(61);
+		await desk.mouse.move(300, 300);
+		await has("On the phone. Again.");
+		await type(" And here.");
+		await desk.click("#save");
+		await said("Saved as version 2");
+		assert.equal(await asked(), 0);
+
+		// Nobody is asked anything for coming back. That waits for the next Save.
+		await f.db.prepare("INSERT INTO tp_editors VALUES(?,?)").bind(id, f.ids.reader).run();
+		const ren = f.as(await signIn("ren@example.test"));
+		const newer = async (words, name = "") => {
+			await wrote(words, ren);
+			const { head, revision } = await ren.draft(id);
+			await ren.checkpoint(id, { head, revision, name, key: crypto.randomUUID() });
+		};
+		await type(" Mine.");
+		await state(desk, "synced");
+		await newer(" Of Ren.");
+		await later(11);
+		const [looked] = await Promise.all([desk.waitForResponse(/action=draft/), comeBack()]);
+		await looked.finished();
+		await desk.waitForResponse(/action=version/);
+		await desk.waitForTimeout(300);
+		assert.equal(await asked(), 0);
+		await has("And here. Mine.");
+		await desk.click("#save");
+		await desk.getByLabel("Resolve body").selectOption("mine");
+		await desk.getByRole("button", { name: "Use this text" }).click();
+		await said("Saved as version 4");
+
+		// A Save says what readers see now, also when a co-editor has changed that.
+		await ren.publish(id, { head: 4, key: crypto.randomUUID() });
+		await type(" Five.");
+		await desk.click("#save");
+		await said("still sees version 4 until you update.");
+		assert.equal((await desk.locator("#publish").innerText()).trim(), "Update");
+		await ren.withdraw(id, { published: 4 });
+		await type(" Six.");
+		await desk.click("#save");
+		await said("Saved as version 6Only you and your co-editors can see it.");
+		assert.equal((await desk.locator("#publish").innerText()).trim(), "Publish");
+		// An answer from before a Save doesn't take that back.
+		await type(" Seven.");
+		await state(desk, "synced");
+		const held = Promise.withResolvers();
+		await desk.route(
+			/action=draft/,
+			async (route) => {
+				const response = await route.fetch();
+				await held.promise;
+				await route.fulfill({ response });
+			},
+			{ times: 1 },
+		);
+		await later(11);
+		await Promise.all([desk.waitForRequest(/action=draft/), comeBack()]);
+		await desk.click("#save");
+		await said("Saved as version 7");
+		const [again] = await Promise.all([desk.waitForRequest(/action=draft/), held.resolve()]);
+		await (await again.response()).finished();
+		await desk.waitForTimeout(200);
+		assert.equal(await desk.locator("#save").getAttribute("aria-disabled"), "true");
+
+		// A backup whose answer came too late for the page isn't asked about, when the phone has gone on from there.
+		await type(" Left");
+		await desk.goto(f.url.href + "?view=starred");
+		await until("the backup arrived", async () => (await mobile.draft(id)).fields.body.endsWith(" Left"));
+		await wrote(" in a hurry.");
+		await desk.goBack();
+		await has("Seven. Left in a hurry.");
+		assert.equal(await asked(), 0);
+		await type(" Closed");
+		await desk.close();
+		await until("the backup arrived", async () => (await mobile.draft(id)).fields.body.endsWith(" Closed"));
+		await wrote(" too soon.");
+		/** The same post in another tab of the computer. */
+		const reopen = async (query = "") => {
+			desk = await office.newPage();
+			desk.setDefaultTimeout(8000);
+			desk.on("pageerror", (e) => errors.push(e.message));
+			await desk.goto(editor + "&id=" + id + query);
+			await desk.waitForSelector(".cm-content");
+		};
+		await reopen();
+		await has("Closed too soon.");
+		await desk.waitForTimeout(500);
+		assert.equal(await asked(), 0);
+		await until("the copy was dropped", () =>
+			desk.evaluate(() => !Object.keys(localStorage).some((key) => key.includes("team-posts:recovery") && !key.includes("forward"))),
+		);
+
+		// What was typed after such a backup is offered, and fits what the phone wrote.
+		await desk.route(/action=sync/, async (route) => {
+			await route.fetch();
+			await route.abort();
+		});
+		await type(" Unheard");
+		await until("the backup arrived", async () => (await mobile.draft(id)).fields.body.endsWith(" Unheard"));
+		await desk.unrouteAll({ behavior: "ignoreErrors" });
+		await desk.route(/action=sync/, (route) => route.abort());
+		await desk.fill("#title", "Two devices and a title");
+		await wrote(" of.");
+		await desk.waitForTimeout(700);
+		await desk.close();
+		await reopen();
+		await desk.getByText("Recover text from this device?").waitFor();
+		await desk.getByRole("button", { name: "Recover draft" }).click();
+		await notice(desk).filter({ hasText: "Recovered." }).waitFor();
+		assert.equal(await asked(), 0);
+		assert.equal(await desk.locator("#title").inputValue(), "Two devices and a title");
+		await has("Closed too soon. Unheard of.");
+
+		// A comment that was typed is still there after a press beside its form.
+		const field = desk.locator("#comment-form input");
+		const comment = async () => {
+			await desk.click("#more");
+			await desk.click('#more-menu [data-command="comment"]');
+		};
+		const comments = async () =>
+			(await mobile.timeline(id)).map((entry) => entry.version + " " + entry.comment);
+		await comment();
+		await field.fill("Half a comm");
+		await desk.locator("#title").click();
+		assert.ok(!(await field.isVisible()));
+		await comment();
+		assert.equal(await field.inputValue(), "Half a comm");
+		await desk.keyboard.type("A whole one");
+		assert.equal(await field.inputValue(), "A whole one");
+		await desk.keyboard.press("Escape");
+		await comment();
+		assert.equal(await field.inputValue(), "");
+		await desk.keyboard.press("Escape");
+		// A Save that didn't happen leaves its comment to the next one.
+		const missing = () => notice(desk).filter({ hasText: "Give the post a title first." }).waitFor();
+		await desk.fill("#title", "");
+		await comment();
+		await field.fill("With a title");
+		await desk.keyboard.press("Enter");
+		await missing();
+		await desk.keyboard.type("Titled");
+		await desk.click("#save");
+		await said("Saved as version 8");
+		await type(" Refused.");
+		await comment();
+		await field.fill("Refused once");
+		await desk.route(
+			/action=checkpoint/,
+			(route) => route.fulfill({ status: 400, json: { code: "invalid", message: "Not now." } }),
+			{ times: 1 },
+		);
+		await desk.keyboard.press("Enter");
+		await said("Couldn’t save");
+		await desk.click("#save");
+		await said("Saved as version 9");
+		// One without an answer may have happened, so its comment isn't used twice.
+		await desk.evaluate(() => {
+			const { setTimeout } = window;
+			window.setTimeout = (run, wait) =>
+				setTimeout(run, [1000, 2000, 4000].includes(wait) ? wait / 100 : wait);
+		});
+		await desk.route(/action=checkpoint/, async (route) => {
+			await route.fetch();
+			await route.abort();
+		});
+		await type(" Unclear.");
+		await comment();
+		await field.fill("Only once");
+		await desk.keyboard.press("Enter");
+		await said("Not confirmed yet");
+		await desk.unrouteAll({ behavior: "ignoreErrors" });
+		await type(" Clear.");
+		await desk.click("#save");
+		await said("Saved as version 11");
+		assert.deepEqual((await comments()).slice(0, 4), ["11 ", "10 Only once", "9 Refused once", "8 With a title"]);
+		// The maximized editor hides the title, so it makes room for it.
+		await desk.fill("#title", "");
+		await desk.getByRole("button", { name: "Maximize editor" }).click();
+		await desk.click("#quick");
+		await missing();
+		await desk.keyboard.type("Titled again");
+		assert.equal(await desk.locator("#title").inputValue(), "Titled again");
+		await desk.click("#save");
+		await said("Saved as version 12");
+
+		// "Restore" in History can be tried again when the connection breaks.
+		const cut = office.route(/action=version/, (route) => route.abort(), { times: 1 });
+		await cut;
+		await desk.close();
+		await reopen("&restore=1");
+		await said("Version 1 isn’t in the editor yet");
+		await desk.getByRole("button", { name: "Try again" }).click();
+		await said("Version 1 is in the editor");
+		assert.equal(await text(), "At the desk.");
+
+		// Whoever invites co-editors to a post that was never saved learns when they can open it.
+		const sentence = desk.getByText("They can open this post after you save it for the first time.");
+		await desk.click("#share");
+		await desk.getByRole("button", { name: /Ren/ }).waitFor();
+		assert.equal(await sentence.count(), 0);
+		await desk.keyboard.press("Escape");
+		await desk.goto(editor);
+		await desk.waitForSelector(".cm-content");
+		await desk.fill("#title", "Never saved");
+		await desk.click("#share");
+		await sentence.waitFor();
+		await office.close();
 	}
 
 	assert.deepEqual(errors, []);

@@ -112,6 +112,8 @@ function writer(root: HTMLElement, viewer: string) {
 	let saving: Fields | null = null;
 	/** An Update got no answer, and the post hasn't been looked at since. So who sees what isn't known. */
 	let unheard = false;
+	/** When this page last had the text and the versions of the server. */
+	let looked = Date.now();
 	const inputs = { title, summary, topic };
 	const names = ["title", "summary", "topic"] as const;
 	/**
@@ -532,16 +534,16 @@ function writer(root: HTMLElement, viewer: string) {
 	 * overlapping ones pause syncing until the member chooses. Resolves true when a
 	 * sync may be retried.
 	 */
-	async function refresh(reconcileEdits: boolean): Promise<boolean> {
-		const { revision } = autosave;
+	async function refresh(reconcileEdits: boolean, asks = true): Promise<boolean> {
+		const { revision } = autosave,
+			before = state;
 		const remote = await request<State>("draft");
-		// A backup was faster, so this draft is older than the text.
-		if (autosave.revision !== revision) return refresh(reconcileEdits);
+		// A backup or a Save was faster, so this draft is older than the text.
+		if (autosave.revision !== revision || state !== before) return refresh(reconcileEdits, asks);
+		looked = Date.now();
 		const known = arrived(autosave.unsent, remote) ? remote.fields : autosave.acked;
 		state = { ...remote };
-		// This tells how an Update without an answer went. The next one is a new request.
-		if (unheard) last.sent = "";
-		unheard = false;
+		heard();
 		render();
 		if (!reconcileEdits && autosave.knows(remote)) {
 			autosave.saved(remote.base);
@@ -550,18 +552,23 @@ function writer(root: HTMLElement, viewer: string) {
 		const local = fields();
 		const first = reconcile(known, local, remote.fields);
 		if (first.conflicts.length) {
-			review(known, local, remote, first.merged, first.conflicts);
+			if (asks) review(known, local, remote, first.merged, first.conflicts);
 			return false;
 		}
 		if (!apply(first.merged)) return false;
 		autosave.adopt(remote);
 		if (autosave.halted === "conflict") autosave.resume();
-		if (autosave.basis < remote.head) return rebase(remote);
+		if (autosave.basis < remote.head) return rebase(remote, asks);
 		changed();
 		return true;
 	}
+	/** The server said what readers see, and so how an Update without an answer went. The next one is a new request. */
+	function heard() {
+		if (unheard) last.sent = "";
+		unheard = false;
+	}
 	/** The text fell behind a version recorded elsewhere: merge it, then sync with the new base. */
-	async function rebase(remote: State): Promise<boolean> {
+	async function rebase(remote: State, asks = true): Promise<boolean> {
 		const from = autosave.basis;
 		// A post that was never checkpointed has base 0, which is no stored version.
 		const base = from
@@ -573,14 +580,15 @@ function writer(root: HTMLElement, viewer: string) {
 		const local = fields();
 		const result = reconcile(base, local, head);
 		if (result.conflicts.length) {
-			review(
-				base,
-				local,
-				{ ...remote, fields: head },
-				result.merged,
-				result.conflicts,
-				remote.head,
-			);
+			if (asks)
+				review(
+					base,
+					local,
+					{ ...remote, fields: head },
+					result.merged,
+					result.conflicts,
+					remote.head,
+				);
 			return false;
 		}
 		if (!apply(result.merged)) return false;
@@ -732,6 +740,7 @@ function writer(root: HTMLElement, viewer: string) {
 			notify("The draft changed. Check it and try again.");
 			return false;
 		}
+		looked = Date.now();
 		state = remote;
 		autosave.saved(remote.base);
 		render();
@@ -839,11 +848,17 @@ function writer(root: HTMLElement, viewer: string) {
 				actions: [{ label: "Save without it", run: () => void save(name, note) }],
 			});
 	}
-	/** After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost. */
-	function finished(comment = "") {
+	/** The comment of a Save that didn't happen. The next one takes it. */
+	let unused = "";
+	/**
+	 * After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost.
+	 * When its outcome isn't known, there may be a version that has the comment already.
+	 */
+	function finished(comment = "", unsure = false) {
 		busy = updating = false;
 		saving = null;
 		if (later) later.name ||= comment;
+		else if (!unsure) unused ||= comment;
 		render();
 	}
 	async function save(name = "", note = "") {
@@ -863,8 +878,13 @@ function writer(root: HTMLElement, viewer: string) {
 		const waited = !!later;
 		later = null;
 		if (waited) render();
+		name ||= unused;
+		unused = "";
 		if (!unsaved()) return;
 		if (!title.value.trim()) {
+			unused = name;
+			// The maximized editor hides the title.
+			if (view.maximized) view.maximize(false);
 			notify("Give the post a title first.");
 			title.focus();
 			return;
@@ -876,7 +896,8 @@ function writer(root: HTMLElement, viewer: string) {
 		render();
 		const earlier = note;
 		const combined = (what = "version " + state.head) => earlier + "Combined with " + what + ". ";
-		let unanswered = false;
+		let unanswered = false,
+			unsure = false;
 		try {
 			for (let tries = 0; ; tries++) {
 				if (["rejected", "stale"].includes(autosave.halted)) autosave.resume();
@@ -887,14 +908,20 @@ function writer(root: HTMLElement, viewer: string) {
 				if (kept && state.base === state.head) {
 					try {
 						unanswered = true;
-						const { version } = await confirmed<{ version: number }>("checkpoint", {
+						const { version, published } = await confirmed<{
+							version: number;
+							published: number | null;
+						}>("checkpoint", {
 							head: state.head,
 							revision: kept.revision,
 							name,
 							key: keyFor("save", state.head, kept.revision, name),
 						});
-						saved(version, kept.fields, name, note);
+						const elsewhere = published !== state.published;
+						saved(version, published, kept.fields, name, note);
 						name = "";
+						// The buttons need the text that readers see now, too.
+						if (elsewhere) await refresh(false, false).catch(() => {});
 						return;
 					} catch (error) {
 						if (!(error instanceof Failure) || error.code !== "stale" || tries > 3) throw error;
@@ -930,6 +957,7 @@ function writer(root: HTMLElement, viewer: string) {
 				if (!ready) throw new Failure("stale", "The text changed meanwhile. Save again.");
 				if (!unsaved()) {
 					toast.show("Now on version " + state.head, { tone: "info", text: "It has all of your text." });
+					name = "";
 					return;
 				}
 			}
@@ -938,34 +966,34 @@ function writer(root: HTMLElement, viewer: string) {
 				askToSignIn("Couldn’t save");
 				return;
 			}
-			const late = unanswered && (!(error instanceof Failure) || error.code === "checking");
-			toast.show(late ? "Not confirmed yet" : "Couldn’t save", {
-				tone: late ? "info" : "danger",
+			unsure = unanswered && (!(error instanceof Failure) || error.code === "checking");
+			toast.show(unsure ? "Not confirmed yet" : "Couldn’t save", {
+				tone: unsure ? "info" : "danger",
 				stay: 0,
 				text:
-					(late ? "The answer is late, so it isn’t clear whether this was saved." : explain(error)) +
+					(unsure ? "The answer is late, so it isn’t clear whether this was saved." : explain(error)) +
 					(lost(error)
 						? ""
 						: autosave.pending
 							? " " + autosave.kept
 							: " Your text is still backed up."),
-				actions: [{ label: late ? "Check again" : "Try again", run: () => void save(name, note) }],
+				actions: [{ label: unsure ? "Check again" : "Try again", run: () => void save(name, note) }],
 			});
 		} finally {
-			finished(name);
+			finished(name, unsure);
 		}
 	}
-	function saved(version: number, text: Fields, name: string, note: string) {
-		state = { ...state, head: version, base: version, headFields: text };
+	/** A co-editor can have changed what readers see since the last look, so the server says it again. */
+	function saved(version: number, published: number | null, text: Fields, name: string, note: string) {
+		state = { ...state, head: version, base: version, headFields: text, published };
+		heard();
 		autosave.saved(version);
 		toast.show("Saved as version " + version, {
 			text:
 				note +
-				(unheard
-					? ""
-					: state.published === null
-						? "Only you and your co-editors can see it."
-						: audience("still") + " version " + state.published + " until you update."),
+				(published === null
+					? "Only you and your co-editors can see it."
+					: audience("still") + " version " + published + " until you update."),
 			actions: name ? [] : [{ label: "Add comment", run: () => openComment(version) }],
 		});
 	}
@@ -982,16 +1010,21 @@ function writer(root: HTMLElement, viewer: string) {
 			version === null ? "What changed?" : "Comment for version " + version;
 		part("small").textContent = version === null ? "Enter saves, also when it’s empty" : "";
 		part("button").textContent = version === null ? "Save" : "Add";
-		commentInput.value = "";
+		// What was typed before a press beside the form is still there, and typing replaces it.
+		if (version === null) commentInput.value ||= unused;
 		commentForm.hidden = false;
 		placeUnder(commentForm, saveButtons[view.maximized ? 1 : 0]);
 		commentInput.focus();
+		commentInput.select();
 	}
 	/** With `press`, for Save in the bar and Ctrl+S, also saves what was typed since that version. */
 	function sendComment(press = false) {
 		const name = commentInput.value.trim();
 		closeComment();
-		if (commentOn === null) void save(name);
+		if (commentOn === null) {
+			unused = "";
+			void save(name);
+		}
 		else if (name) void addComment(commentOn, name, press);
 		else if (press) void save();
 	}
@@ -1024,6 +1057,7 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	function closeComment() {
 		commentForm.hidden = true;
+		commentInput.value = "";
 		editor.focus();
 	}
 	commentForm.addEventListener("keydown", (event) => {
@@ -1170,6 +1204,8 @@ function writer(root: HTMLElement, viewer: string) {
 		render();
 		const heading = () =>
 			unheard ? "Not confirmed yet" : live ? "Couldn’t update" : "Couldn’t publish";
+		/** Somebody changed the post, and the look at it failed. */
+		let unseen = false;
 		/** `again` is the version that the button of the message is about. Without one, there is none. */
 		const failed = (text: string, again = head) => {
 			const open = unheard;
@@ -1180,7 +1216,7 @@ function writer(root: HTMLElement, viewer: string) {
 				stay: 0,
 				text:
 					text +
-					(open || state.published === null
+					(open || unseen || state.published === null
 						? ""
 						: " " + audience("still") + " version " + state.published + "."),
 				actions: again
@@ -1244,7 +1280,10 @@ function writer(root: HTMLElement, viewer: string) {
 			unheard ||= last.unclear;
 			const moved = error instanceof Failure && ["stale", "unsaved"].includes(error.code);
 			const looks = unheard || moved;
-			if (looks) await refresh(true).catch(() => {});
+			if (looks)
+				await refresh(true).catch(() => {
+					unseen = true;
+				});
 			if (autosave.away) askToSignIn(heading());
 			else if (unheard)
 				failed(
@@ -1730,15 +1769,29 @@ function writer(root: HTMLElement, viewer: string) {
 		return safe;
 	}
 	addEventListener("pagehide", () => void leave());
+	/** The member may have written more on another device meanwhile, or a co-editor may have saved. */
+	function lookAgain(patience: number) {
+		if (Date.now() - looked < patience || busy || dialog.open) return;
+		if (!state.id || autosave.halted || autosave.pending) return;
+		looked = Date.now();
+		// A question waits until there is something to back up or to save.
+		void refresh(false, false)
+			.then((ready) => ready && autosave.basis < state.head && rebase(state, false))
+			.catch(() => {});
+	}
 	/** The member may have signed in again in another tab or window. */
 	const returned = () => {
 		if (autosave.away) void autosave.retryNow();
+		else lookAgain(10_000);
 	};
 	addEventListener("focus", returned);
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "hidden") leave();
 		else returned();
 	});
+	// A window that stays open beside the phone keeps its focus.
+	for (const type of ["pointermove", "pointerdown"])
+		document.addEventListener(type, () => lookAgain(60_000), { passive: true });
 	const risk = () => {
 		if (autosave.ended) return "";
 		if (!leave()) return "Leave without your changes?";
@@ -1780,6 +1833,8 @@ function writer(root: HTMLElement, viewer: string) {
 			show("Co-editors");
 			if (!members.length)
 				answers.append(element("p", "No other editors available."));
+			else if (!state.head)
+				answers.append(element("p", "They can open this post after you save it for the first time."));
 			for (const person of members) {
 				const shared = state.coEditors.some((p) => p.id === person.id);
 				if (!owner) {
@@ -1969,37 +2024,70 @@ function writer(root: HTMLElement, viewer: string) {
 	};
 
 	// Recovery of unsynchronized edits from this device.
-	function restoreCopy(copy: ReturnType<typeof store.list>[number]) {
-		const local = withEarly(copy.current);
+	type Copy = ReturnType<typeof store.list>[number];
+	/** The page was closed before an answer, and the draft has changed since, for example on a phone. */
+	const unanswered = ({ unsent }: Copy) =>
+		!!unsent?.id && unsent.revision < state.revision && !arrived(unsent, state);
+	/** Whether that backup arrived: the server repeats the answer to a request that it has seen, and refuses any other. */
+	async function ask(copy: Copy) {
+		const { unsent } = copy;
+		if (!unsent) return;
+		const answer = await Promise.race([
+			request<{ revision: number }>("sync", unsent).catch(() => null),
+			pause(3000).then(() => null),
+		]);
+		if (!answer) return;
+		copy.revision = answer.revision;
+		copy.acked = unsent.fields;
+		copy.drafted = unsent.base ?? copy.drafted;
+		copy.unsent = null;
+	}
+	function restoreCopy(copy: Copy, asked = false) {
+		const waits = !asked && unanswered(copy);
+		const local = asked ? fields() : withEarly(copy.current);
 		const known = arrived(copy.unsent, state) ? state.fields : copy.acked;
 		const result = reconcile(known, local, state.fields);
 		const merged = withEarly(result.merged);
-		if (result.conflicts.length) {
+		if (!waits && result.conflicts.length) {
 			apply(local);
 			// Until that is answered the text builds on the older draft, so nothing sends it unasked.
 			autosave.restore(copy, state.base);
 			review(known, local, state, merged, result.conflicts);
 			return true;
 		}
-		if (!apply(merged)) return false;
+		if (!apply(waits ? local : merged)) return false;
 		autosave.restore(copy, state.base);
-		autosave.adopt(state);
-		if (copy.unsent && copy.unsent.revision === autosave.revision)
-			autosave.replay(copy.unsent);
-		if (copy.selection) {
+		if (waits) {
+			// Nothing else is sent or merged until then.
+			autosave.halt("conflict");
+			busy = true;
+			catching = ask(copy).then(async () => {
+				while (dialog.open || wordOpen()) await pause(50);
+				busy = false;
+				catching = null;
+				restoreCopy(copy, true);
+				if (!autosave.pending) notify("");
+			});
+		} else {
+			autosave.adopt(state);
+			if (autosave.halted === "conflict") autosave.resume();
+			if (copy.unsent && copy.unsent.revision === autosave.revision)
+				autosave.replay(copy.unsent);
+		}
+		if (!asked && copy.selection) {
 			const length = editor.getText().length;
 			editor.setSelection({
 				anchor: Math.min(copy.selection.anchor, length),
 				head: Math.min(copy.selection.head, length),
 			});
 		}
-		if (copy.expanded) view.maximize(true);
+		if (!asked && copy.expanded) view.maximize(true);
 		changed();
 		catchUp();
 		return true;
 	}
 	/** Adds what another tab left on this device to the text in the editor. */
-	function combine(copy: ReturnType<typeof store.list>[number]) {
+	function combine(copy: Copy) {
 		const known = arrived(copy.unsent, state) ? state.fields : copy.acked;
 		const local = fields();
 		const { merged, conflicts } = reconcile(known, local, copy.current);
@@ -2022,7 +2110,7 @@ function writer(root: HTMLElement, viewer: string) {
 		catchUp();
 		notify("Recovered.");
 	}
-	function recover() {
+	async function recover() {
 		const copies = store
 			.list(post)
 			.filter((copy) => !same(copy.current, state.fields));
@@ -2037,11 +2125,21 @@ function writer(root: HTMLElement, viewer: string) {
 					if (node) node.scrollTop = mine.scrollTop ?? 0;
 				});
 		}
-		const others = copies.filter((copy) => copy !== mine);
+		let others = copies.filter((copy) => copy !== mine);
 		const unfinished =
 			state.id || requestedDraft
 				? []
 				: store.list().filter((copy) => isNewDraft(copy.post));
+		const asked = others.filter(unanswered);
+		if (asked.length) {
+			await Promise.all(asked.map(ask));
+			others = others.filter((copy) => {
+				// Nothing was typed after the backup that arrived.
+				const done = asked.includes(copy) && !copy.unsent && same(copy.current, copy.acked);
+				if (done) store.removeKey(copy.key);
+				return !done;
+			});
+		}
 		const offered = [...others, ...unfinished];
 		if (!offered.length || dialog.open) return;
 		show(
@@ -2094,7 +2192,7 @@ function writer(root: HTMLElement, viewer: string) {
 		params.delete("restore");
 		history.replaceState(history.state, "", "/?" + params);
 	}
-	recover();
+	void recover();
 	catchUp();
 	if (Object.keys(early).length) keepEarly();
 	/** "Restore" in History. Questions about text on this device come first. */
@@ -2122,7 +2220,19 @@ function writer(root: HTMLElement, viewer: string) {
 		if (dialog.open) dialog.addEventListener("close", keepEarly, { once: true });
 		else changed();
 	}
-	if (wanted && state.id) void bring(wanted).catch(report);
+	const restored = () =>
+		void bring(wanted).catch((error) => {
+			const heading = "Version " + wanted + " isn’t in the editor yet";
+			if (autosave.away) askToSignIn(heading, restored);
+			else
+				toast.show(heading, {
+					tone: "danger",
+					stay: 0,
+					text: explain(error),
+					actions: [{ label: "Try again", run: restored }],
+				});
+		});
+	if (wanted && state.id) restored();
 	else if (state.head && !same(withoutEarly(fields()), state.headFields) && !dialog.open)
 		toast.show("Your unsaved changes are back", {
 			tone: "info",

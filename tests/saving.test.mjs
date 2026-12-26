@@ -115,7 +115,7 @@ for (const kind of ["drop-response", "truncate-response"])
 		const first = await save.send().catch((error) => error);
 		// Either the head was read afterwards, or the same request finds out.
 		if (first instanceof Error) assert.equal(first.code, "checking");
-		assert.deepEqual(await save.send(), { id, version: 2 });
+		assert.deepEqual(await save.send(), { id, version: 2, published: null });
 		assert.equal(s.remote.pushCount(await s.repository(id)), 2);
 		await same(s, id, ["One", "Two"]);
 	});
@@ -137,7 +137,7 @@ test("a push that never arrived is sent again as the same commit", async (t) => 
 	assert.equal((await s.kit.timeline(id)).length, 1, "it isn't a version yet");
 	// Another request comes a while later, and the commit is still the same.
 	s.wait(MINUTE);
-	assert.deepEqual(await save.send(), { id, version: 2 });
+	assert.deepEqual(await save.send(), { id, version: 2, published: null });
 	await same(s, id, ["One", "Two"]);
 	assert.equal(s.remote.head(await s.repository(id)), commit_oid);
 });
@@ -234,7 +234,7 @@ test("a Save that can't get a token ends, and frees the post for others", async 
 	const { get } = s.env.ARTIFACTS;
 	await assert.rejects(save.send(lost), code("checking"));
 	s.env.ARTIFACTS.get = get;
-	assert.deepEqual(await save.send(without), { id, version: 2 });
+	assert.deepEqual(await save.send(without), { id, version: 2, published: null });
 	await same(s, id, ["One", "Two"]);
 });
 
@@ -271,7 +271,7 @@ test("a push that arrived long ago isn't given up while Git can't be reached", a
 			ARTIFACTS.get = get;
 			assert.equal((await s.kit.draft(id)).pending, true);
 		}
-		assert.deepEqual(await save.send(readable ? unreachable : s.as()), { id, version });
+		assert.deepEqual(await save.send(readable ? unreachable : s.as()), { id, version, published: null });
 	}
 	await same(s, id, ["One", "Save 2", "Save 3"]);
 });
@@ -341,6 +341,47 @@ test("an app that changes two posts at once with the same key leaves both usable
 	assert.equal((await same(s, two.id)).at(-1).body, "Two, again");
 });
 
+test("a post that is moved to draft while an app's update waits for Git stays a draft", async (t) => {
+	const s = await setup(t);
+	const offline = async (input, init) => {
+		if (isPush(input, init)) throw new TypeError("offline");
+		return s.git(input, init);
+	};
+	const app = (fetch, now = Date.now) =>
+		agentArticles(
+			s.env,
+			async () => ({
+				member: s.owner,
+				client: "app",
+				scopes: ["draft", "publish"],
+				expiresAt: Date.now() + MINUTE,
+			}),
+			{ now, fetch },
+		);
+	const { id } = await app(s.git).save(
+		{ ...fields("One"), agentName: "Notebook" },
+		{ expected: 0, publish: true, key: key() },
+	);
+	const update = (body, expected, ...how) =>
+		app(...how).save(fields(body), { id, expected, publish: true, key: key() });
+	await assert.rejects(update("Two", 1, offline, () => Date.now() - MINUTE), code("checking"));
+	await s.kit.withdraw(id, { published: 1 });
+	await settle(s.env, id, { now: Date.now, fetch: s.git });
+	const draft = await s.kit.draft(id);
+	assert.deepEqual([draft.head, draft.published], [2, null]);
+	assert.deepEqual(
+		await s.all("SELECT action,version FROM tp_publications WHERE post=? ORDER BY seq", id),
+		[
+			{ action: "publish", version: 1 },
+			{ action: "withdraw", version: 1 },
+		],
+	);
+	assert.equal((await same(s, id)).at(-1).live, 0);
+	// An update that comes after that publishes the post.
+	await update("Three", 2, s.git);
+	assert.equal((await s.kit.draft(id)).published, 3);
+});
+
 test("a zero character in a comment doesn't stop the Save", async (t) => {
 	const s = await setup(t);
 	const id = await s.commit(undefined, "One", "\0First");
@@ -375,7 +416,7 @@ test("a slow Save that another run finished meanwhile isn't reported as not save
 		},
 	};
 	await assert.rejects(save.send(s.as(s.admin, {}, { ...s.env, ARTIFACTS })), code("checking"));
-	assert.deepEqual(await save.send(), { id, version: 2 });
+	assert.deepEqual(await save.send(), { id, version: 2, published: null });
 	await same(s, id, ["One", "Two"]);
 });
 
@@ -426,7 +467,7 @@ test("a Save that stopped after its push is finished by the next visit", async (
 	await same(s, id, ["One", "Two"]);
 	assert.equal(s.remote.pushCount(name), 2, "the commit was there already");
 	// The answer to the first request comes late, and says the same.
-	assert.deepEqual(await save.send(), { id, version: 2 });
+	assert.deepEqual(await save.send(), { id, version: 2, published: null });
 	assert.equal((await s.kit.timeline(id)).length, 2);
 });
 
@@ -483,7 +524,7 @@ test("the same press twice makes one version", async (t) => {
 	const s = await setup(t);
 	const { id } = await s.type(undefined, "One");
 	const { send } = await s.press(id);
-	assert.deepEqual(await Promise.all([send(), send(), send()]), Array(3).fill({ id, version: 1 }));
+	assert.deepEqual(await Promise.all([send(), send(), send()]), Array(3).fill({ id, version: 1, published: null }));
 	await same(s, id);
 });
 

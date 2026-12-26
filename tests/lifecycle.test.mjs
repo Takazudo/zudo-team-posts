@@ -141,6 +141,20 @@ test("working drafts sync idempotently and reject stale writes", async (t) => {
 		}),
 		{ id, revision: 2 },
 	);
+	// A page that never heard an answer can ask for it again for a week.
+	const unheard = { revision: 2, fields: fields("Draft three"), key: key() };
+	const third = await kit.sync(id, unheard);
+	const later = async (days, body, revision) => {
+		await db
+			.prepare("UPDATE tp_draft_requests SET recorded=recorded-?*86400 WHERE request_key=?")
+			.bind(days, unheard.key)
+			.run();
+		return kit.sync(id, { revision, fields: fields(body), key: key() });
+	};
+	await later(6, "Draft four", 3);
+	assert.deepEqual(await kit.sync(id, unheard), third);
+	await later(2, "Draft two", 4);
+	await assert.rejects(kit.sync(id, unheard), { code: "stale" });
 	await assert.rejects(
 		kit.sync(id, { revision: 1, fields: fields("Late tab"), key: key() }),
 		{ code: "stale" },
@@ -151,7 +165,7 @@ test("working drafts sync idempotently and reject stale writes", async (t) => {
 	// Only the owner and co-editors may read or write.
 	await assert.rejects(ren.draft(id), { code: "unavailable" });
 	await assert.rejects(
-		mina.sync(id, { revision: 2, fields: fields("x"), key: key() }),
+		mina.sync(id, { revision: 5, fields: fields("x"), key: key() }),
 		{ code: "unavailable" },
 	);
 	const shared = await db
@@ -331,7 +345,7 @@ test("versions of others fast-forward clean drafts and hold dirty ones", async (
 	state = await kit.draft(id);
 	assert.deepEqual(
 		await kit.checkpoint(id, { head: 4, revision: state.revision, name: "Final", key: key() }),
-		{ id, version: 4 },
+		{ id, version: 4, published: 4 },
 	);
 	const comment = async () =>
 		(await kit.timeline(id)).find((e) => e.kind === "version" && e.version === 4).comment;

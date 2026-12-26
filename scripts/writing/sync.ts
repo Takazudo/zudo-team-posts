@@ -372,6 +372,8 @@ export class Autosave {
 			...(named ? { base: this.basis } : {}),
 		};
 		this.#retry = op;
+		// The page can be closed before the answer. The next visit asks how this one went.
+		this.#stored = this.host.store();
 		let retry = false,
 			waits = false;
 		this.#inflight = (async () => {
