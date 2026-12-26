@@ -7,8 +7,9 @@ const literal = new RegExp(
 		`</?(?:${componentNames.join("|")})${tagRest}>`,
 	"gm",
 );
-// The words can hold brackets, an address parentheses, as in "https://example.com/Fold_(paper)", and a title both.
-const link = String.raw`\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*(?:<[^<>\n]*>|(?:[^\s()<>]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)`;
+// The words can hold brackets but no link, an address parentheses, as in
+// "https://example.com/Fold_(paper)", and a title both.
+const link = String.raw`\[((?:[^[\]]|\[[^[\]]*\](?!\())*)\]\(\s*(?:<[^<>\n]*>|(?:[^\s()<>]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)`;
 const images = new RegExp("!" + link, "g"),
 	links = new RegExp(link, "g");
 /** The first line of a block of code, also in a quotation or after a list mark. */
@@ -43,6 +44,15 @@ function codeBlocks(text: string) {
 	}
 	return blocks;
 }
+/** A table: its header, the line below it, and the rows until an empty line, also in a quotation. */
+const table =
+	/^(?=.*\|)(.*\n)([ \t>]*(?=[|:]|-\S)(?=[ \t|:]*-)[ \t|:-]+)$((?:\n(?=[ \t>]*[^\s>]).*)*)/gm;
+const columns = (row: string) =>
+	row
+		.replace(/^[ \t>]+/, "")
+		.trim()
+		.replace(/^\||(?<!\\)\|$/g, "")
+		.split(/(?<!\\)\|/).length;
 /** The address of links such as "[words][name]". */
 const source =
 	/^ {0,3}\[([^[\]]+)\]:[ \t]*<?https:\/\/\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$/gim;
@@ -57,33 +67,39 @@ export function plainText(text: string, from = 0, to = text.length) {
 	const sources = new Set(
 		Array.from(text.matchAll(source), ([, name = ""]) => sourceName(name)),
 	);
+	// Of the same length, so that every place in the text stays the same.
+	const cells = (rows: string) =>
+		rows.replaceAll("\\|", "\ue002|").replace(/(?<!\ue002)\|/g, "\ue001");
+	const prose = text.replace(table, (all, head, line, rows) =>
+		// The numbers of columns can differ when both lines begin with a "|".
+		/^\s*\|.*\n\s*\|/.test(head + line) || columns(head) === columns(line)
+			? cells(head) + " ".repeat(line.length) + cells(rows)
+			: all,
+	);
 	let words = "",
 		at = from;
 	for (const block of codeBlocks(text)) {
 		if (block.to <= from || block.from >= to) continue;
 		const code = text.slice(Math.max(block.start, from), Math.min(block.end, to));
 		words +=
-			text.slice(at, block.from) +
+			prose.slice(at, block.from) +
 			keep(code.replace(new RegExp(`^${block.quote}[ \\t]?`, "gm"), "")) +
 			"\n";
 		at = block.to;
 	}
-	return (words + text.slice(at, to))
+	return (words + prose.slice(at, to))
 		.replace(/^(?:[ \t]*>)+[ \t]?/gm, "")
 		.replace(literal, (all, _marks, code, sign) =>
 			all.startsWith("<") ? " " : keep(code ?? sign ?? entity(all)),
 		)
-		// A fence, a line across the page, an empty item, and the second line of a table.
-		.replace(
-			/^(?:[ \t]*(?:(?:```|~~~|:::).*|([-*_])(?:[ \t]*\1){2,}[ \t]*|-[ \t]*)|(?<=\|.*\n)[ \t:|-]+)$/gm,
-			"",
-		)
+		// A fence, a line across the page, and an empty item.
+		.replace(/^[ \t]*(?:(?:```|~~~|:::).*|([-*_])(?:[ \t]*\1){2,}[ \t]*|-[ \t]*)$/gm, "")
 		// The empty line keeps the marks of an item, a heading or a cell apart from those of the next one.
 		.replace(
 			/^[ \t]*(?:(?:>[ \t]?|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)+(?:#{1,6}[ \t]+)?|#{1,6}[ \t]+)/gm,
 			"\n",
 		)
-		.replace(/^[ \t]*\|.*/gm, (row) => row.replaceAll("|", "\n\n"))
+		.replaceAll("\ue001", "\n\n")
 		.replace(images, "$1")
 		.replace(links, "$1")
 		.replace(/<(https:\/\/[^\s<>]+)>/gi, "$1")
@@ -102,6 +118,7 @@ export function plainText(text: string, from = 0, to = text.length) {
 		)
 		.replace(/`+/g, "")
 		.replace(/\ue000(\d+)\ue000/g, (_all, index) => kept[index] ?? "")
+		.replaceAll("\ue002", "")
 		.replace(/\s+/g, " ")
 		.trim();
 }

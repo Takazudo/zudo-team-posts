@@ -87,7 +87,13 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["**Yes | No** and *a | b*", "Yes | No and a | b"],
 		["-_-", "-_-"],
 		[":-|", ":-|"],
-		["a | b\n:- | -:\n1 | 2\n\n- one\n-\n- - -\n--", "a | b 1 | 2 one --"],
+		["a | b\n:- | -:\n1 | 2\n\n3 | 4\n\n- one\n-\n- - -\n--", "a b 1 2 3 | 4 one --"],
+		["> a | b\n> -- | --\n> 1 | `2`\n>\n> 3 | 4", "a b 1 2 3 | 4"],
+		["| a | b |\n\nc | d\n---\ne\n\nf | g\n|-|", "| a | b | c | d e f | g |-|"],
+		["| a | b |\n|-|\n| 1 | 2 |", "a b 1 2"],
+		[":::note\n| a | b |\n:::\n\nYes | No\n- | -", "| a | b | Yes | No | -"],
+		["| Name | Side |\n|-|-|\n| `align` | `left \\| right` \\| none", "Name Side align left | right | none"],
+		["[[Build](https://example.test/a)](https://example.test/b)", "[Build](https://example.test/b)"],
 		["| 2**8 | 3**8 |\n| - | - |\n| *a | b* |", "2**8 3**8 *a b*"],
 		["# 1. One\n- ## 2) Two", "1. One 2) Two"],
 		["2 ** 3 ** 4, **2 * 3** and *2 * 3*", "2 ** 3 ** 4, 2 * 3 and 2 * 3"],
@@ -101,6 +107,8 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		assert.equal(plainText(text), words);
 	const piece = "> ```\n> one *two*\n> three\n> ```\n**four**";
 	assert.equal(plainText(piece, piece.indexOf("*two"), piece.indexOf("ee")), "*two* thr");
+	const cells = "a | b\n-- | -\n1 | 2 \\| 3\n4 | 5";
+	assert.equal(plainText(cells, cells.indexOf("1")), "1 2 | 3 4 5");
 	// A long block of code around the match, whose start is far away.
 	const body = "```tsx\n" + "<Row>\n".repeat(300) + "<Tab name={needle} />\n```\n## Then **bold**";
 	const [, shown] = excerpt({ title: "", summary: "", body }, ["needle"]).split("<Row> <Tab");

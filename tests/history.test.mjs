@@ -98,6 +98,11 @@ test("a version without a comment names the parts that it changed", () => {
 		"Edited “New A” and 1 more section",
 	);
 	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "C"))), "Edited “B”");
+	assert.equal(
+		said(article("## Setup\n\nOne sentence.\n\n## Use"), article("## Install\n\nOne sentence now.\n\n## Usage")),
+		"Edited “Install” and 1 more section",
+	);
+	assert.equal(said(article(parts("A", "B")), article(parts("A", "B").replace("## B\n\n", ""))), "Edited “B”");
 	// A deleted section next to one with a new heading, and one that joined the section above.
 	assert.equal(
 		said(article(parts("A", "B", "C") + "\n\nMore"), article(parts("A", "D").replace("About D", "About C\n\nMore"))),
