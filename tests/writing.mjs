@@ -1067,6 +1067,30 @@ try {
 	await page.click("#quick");
 	await message(page, "Saved as version");
 	await shot(page, "saved-maximized");
+	// The autosave panel works there, too.
+	await page.click("#focus-sync");
+	await page.locator("#sync-delay:focus").waitFor();
+	await page.selectOption("#sync-delay", "30");
+	await page.keyboard.press("Escape");
+	await page.locator("#sync-panel").waitFor({ state: "hidden" });
+	await page.keyboard.press(docEnd);
+	await body.click();
+	await page.keyboard.insertText(" by hand");
+	await page.click("#focus-sync");
+	await shot(page, "autosave-maximized");
+	await page.click("#sync-now");
+	await synced(page);
+	await page.selectOption("#sync-delay", "1");
+	await page.keyboard.press("Escape");
+	// A reload brings the expanded editor back with the text that only this device has.
+	const cut = (route) => route.abort();
+	await page.route("**/*action=sync*", cut);
+	await body.click();
+	await page.keyboard.insertText(" reloaded");
+	await page.reload();
+	await page.waitForSelector("#desk.maximized");
+	await page.unroute("**/*action=sync*", cut);
+	await synced(page);
 	await page.click("#assets");
 	await page.keyboard.press("Escape");
 	assert.ok(await page.locator("#desk.maximized").isVisible());
@@ -1229,29 +1253,81 @@ try {
 	await late.getByRole("button", { name: "Try again" }).click();
 	await message(late, "Comment added");
 	assert.equal((await elsewhere.timeline(both)).find((entry) => entry.version === 4).comment, "Sent again");
-	// The Save button of the bar takes it as well. What was typed since is saved with the next press.
-	await saves(5, " again");
-	await late.keyboard.insertText(" since");
-	await late.getByRole("button", { name: "Add comment" }).click();
-	await late.fill("#comment-form input", "From the bar");
-	await late.click("#save");
-	await message(late, "Comment added");
+	// The Save button of the bar takes it as well, and saves what was typed since.
+	const commented = async (version, words, comment) => {
+		await saves(version, words);
+		await late.keyboard.insertText(" since");
+		await late.getByRole("button", { name: "Add comment" }).click();
+		await late.fill("#comment-form input", comment);
+	};
+	let arrive;
+	await late.route(
+		"**/?view=write&action=comment**",
+		(route) => new Promise((resolve) => (arrive = () => resolve(route.continue()))),
+		{ times: 1 },
+	);
+	await commented(5, " again", "From the bar");
 	await late.click("#save");
 	await message(late, "Saved as version 6");
-	// Without a comment, the first press saves.
-	await late.locator("#mount .cm-content").click();
-	await late.keyboard.insertText(" then");
-	await late.getByRole("button", { name: "Add comment" }).click();
+	arrive();
+	// Only one message fits, and it says what didn't work.
+	await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
+	await commented(7, " then", "Sent again");
 	await late.click("#save");
-	await message(late, "Saved as version 7");
+	await message(late, "Couldn’t add the comment");
+	assert.doesNotMatch(await late.locator("#messages").textContent(), /isn’t saved/);
+	await late.getByRole("button", { name: "Try again" }).click();
+	await message(late, "Comment added");
+	const lost = /[?]view=write&action=(comment|sync)/;
+	await commented(9, " lost", "Lost at first");
+	await late.route(lost, (route) => route.abort());
+	await late.click("#save");
+	await message(late, "Your text isn’t saved yet, either.");
+	await late.unroute(lost);
+	await late.getByRole("button", { name: "Try again" }).click();
+	await message(late, "Saved as version 10");
+	// Also when the Save waits for the end of a word, and the message after it.
+	await commented(11, " word", "After the word");
+	await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
+	await late.locator("#mount .cm-content").dispatchEvent("compositionstart");
+	const missed = late.waitForEvent("requestfailed");
+	await late.click("#save");
+	await missed;
+	await late.locator("#mount .cm-content").dispatchEvent("compositionend");
+	await message(late, "Couldn’t add the comment");
+	assert.equal((await elsewhere.draft(both)).head, 12);
+	await late.getByRole("button", { name: "Try again" }).click();
+	await message(late, "Comment added");
+	// The keyboard saves as well, and an empty comment isn't sent.
+	await commented(13, " key", "From the keyboard");
+	await late.keyboard.press("Control+s");
+	await message(late, "Saved as version 14");
+	await late.locator("#mount .cm-content").click();
+	await late.keyboard.insertText(" empty");
+	await late.getByRole("button", { name: "Add comment" }).click();
+	await late.keyboard.press("Control+s");
+	await message(late, "Saved as version 15");
 	assert.equal(await late.locator("#comment-form").isVisible(), false);
-	const timeline = await elsewhere.timeline(both);
-	const commentOn = (version) => timeline.find((entry) => entry.version === version).comment ?? "";
-	assert.deepEqual([5, 6, 7].map(commentOn), ["From the bar", "", ""]);
+	assert.deepEqual(
+		(await elsewhere.timeline(both)).flatMap(({ version, comment }) => (comment ? [[version, comment]] : [])),
+		[
+			[13, "From the keyboard"],
+			[11, "After the word"],
+			[9, "Lost at first"],
+			[7, "Sent again"],
+			[5, "From the bar"],
+			[4, "Sent again"],
+		],
+	);
 	// A draft that was never saved.
 	await late.goto(endpoint);
 	await delay(late, 1);
 	await late.fill("#title", "Deleted elsewhere");
+	// Its first backup comes while the settings are open. The address follows.
+	await late.click("#editor-settings");
+	await late.waitForURL(/view=settings&section=editor&from=/);
+	await late.click("#back-to-editor");
+	await late.waitForURL(/view=write&id=/);
 	await synced(late);
 	await elsewhere.discard(idOf(late));
 	await menu(late, "discard");
@@ -1450,6 +1526,76 @@ try {
 		assert.equal(await rest.first(), null);
 	}
 
+	// The next word can be open already when the backup before a Save ends, or when a newer version
+	// has to be combined first. The Save goes on after it.
+	const word = (event) =>
+		slow.locator("#mount .cm-content").dispatchEvent("composition" + event);
+	const savedAfterWord = async (action, words, version) => {
+		const request = await held(action);
+		await typed(words[0]);
+		if (action === "sync") await request.asked;
+		await typed(words[1]);
+		await slow.click("#save");
+		await request.asked;
+		await word("start");
+		request.release();
+		await slow.waitForTimeout(500);
+		assert.equal(await slow.locator("#messages .toast", { hasText: "Couldn’t" }).count(), 0);
+		await word("end");
+		await message(slow, "Saved as version " + version);
+	};
+	await slow.goto(endpoint);
+	await slow.fill("#title", "Open word");
+	await savedAfterWord("sync", ["One", " two"], 1);
+	// A draft without changes of its own has the newer version at once, so its next backup is refused.
+	// Otherwise the Save is.
+	let own = "One two";
+	for (const [version, change] of [
+		[2, ""],
+		[4, " and"],
+	]) {
+		if (change) {
+			await typed(change);
+			await synced(slow);
+		}
+		await api.save(
+			{ title: "Open word", body: "New " + version + "\n\n" + own },
+			{ id: idOf(slow), key: "open-word-" + version, expected: version - 1, publish: false },
+		);
+		await savedAfterWord("draft", ["", " on"], version + 1);
+		await message(slow, "Combined with version " + version + ".");
+		own += change + " on";
+		await reads("New " + version + "\n\n" + own);
+	}
+	// It doesn't wait for an image that was added after it was pressed, and isn't dropped with it.
+	const pressed = await held("sync");
+	await typed(" then");
+	await pressed.asked;
+	await typed(" more");
+	await slow.click("#save");
+	let lose;
+	const noAnswer = new Promise((resolve) => (lose = resolve));
+	await slow.route(
+		"**/?view=write&action=upload**",
+		async (route) => {
+			await noAnswer;
+			await route.abort();
+		},
+		{ times: 1 },
+	);
+	await slow.click("#assets");
+	await slow
+		.locator("#answers input")
+		.setInputFiles("scripts/studio/zudo-team-posts-slack.png");
+	await slow.keyboard.press("Control+s");
+	await word("start");
+	pressed.release();
+	await slow.waitForTimeout(500);
+	await word("end");
+	lose();
+	await message(slow, "Saved as version 6");
+	await synced(slow);
+
 	// What another tab left on this device is added to what this tab left there.
 	const tabs = slow.context();
 	const nothing = (route) => route.abort();
@@ -1514,7 +1660,7 @@ try {
 	await reads("All shared here and there");
 	await synced(slow);
 	const named = (body) => ({ title: "Two tabs, one text", summary: "", topic: "", body });
-	const recoverText = async (base, drafted, acked, current) => {
+	const leaveText = async (base, drafted, acked, current) => {
 		const { revision } = await draftRow(idOf(slow));
 		await slow.evaluate(
 			(copy) => {
@@ -1534,6 +1680,9 @@ try {
 				at: Date.now(),
 			},
 		);
+	};
+	const recoverText = async (...copy) => {
+		await leaveText(...copy);
 		await slow.reload();
 		await slow.getByRole("button", { name: "Recover draft" }).click();
 	};
@@ -1565,6 +1714,37 @@ try {
 	await synced(slow);
 	assert.equal(await slow.inputValue("#topic"), "");
 	assert.equal((await draftRow(idOf(slow))).base, 3);
+	// "Restore" in History waits until the questions about it are answered.
+	await leaveText(3, 3, "Everything shared here and there!", "Everything shared here and there?");
+	await slow.fill("#title", "Two tabs, two titles");
+	await synced(slow);
+	await slow.goto(slow.url() + "&restore=1");
+	await slow.getByRole("button", { name: "Recover draft" }).click();
+	await message(slow, "Version 1 is in the editor");
+	await reads("Shared");
+	await slow.locator("#messages").getByRole("button", { name: "Undo" }).click();
+	await reads("Everything shared here and there?");
+	assert.equal(await slow.inputValue("#title"), "Two tabs, two titles");
+	// So does a question that was cancelled first.
+	await synced(slow);
+	await api.save(
+		{ title: "Two tabs, two titles", body: "Nothing shared" },
+		{ id: idOf(slow), key: "another-end", expected: 3, publish: false },
+	);
+	const oldest = await held("version&id=" + idOf(slow) + "&version=1");
+	await slow.goto(slow.url() + "&restore=1");
+	await slow.getByLabel("Resolve body").waitFor();
+	oldest.release();
+	await slow.getByRole("button", { name: "Cancel" }).click();
+	await message(slow, "Version 1 isn’t in the editor yet");
+	await slow.route("**/*action=draft*", (route) => route.abort(), { times: 1 });
+	await slow.getByRole("button", { name: "Choose" }).click();
+	await notice(slow, "Connection interrupted.");
+	await slow.getByRole("button", { name: "Choose" }).click();
+	await slow.getByLabel("Resolve body").selectOption("mine");
+	await slow.getByRole("button", { name: "Use this text" }).click();
+	await message(slow, "Version 1 is in the editor");
+	await reads("Shared");
 	await slow.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",

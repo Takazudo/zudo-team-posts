@@ -37,6 +37,17 @@
 - When the account of an administrator couldn't be deleted because Git didn't answer, "Your account" still shows the members and says whether somebody else has to become an administrator first.
 - The time after "Can resend at" on Invitations is no longer up to a minute too early, and the sign-in of an AI app says what to do when you forgot your password and the site also offers Google.
 - When a comment can't be stored because of a fault, the log of the Worker says why.
+- The autosave panel works in the maximized editor. "Back up now" and the pause ignored clicks and keys there.
+- When you reload the page, the maximized editor stays maximized if it has text that isn't backed up yet.
+- "Restore" in History works when your device also has text from another tab. The editor asks about that text first, and then the version comes. It didn't come at all.
+- "Save" and Ctrl+S also save your text while you comment on an earlier version. They only added the comment.
+- When you open the editor settings in a new post, "Back to editor" leads to the address of the post, which you can send to a co-editor. It led to one that only your browser understood.
+- A Save that arrived in Git while its answer got lost is no longer given up when the connection is bad a second time. It was reported as "Not saved", and then saving stopped for that post.
+- When an AI app repeats its request for a new article at the wrong moment, only one article comes of it. A second, unfinished one could stay behind.
+- Texts that an AI app sends with the line breaks of Windows no longer show up as changed in every line, in the editor ("Your unsaved changes are back") and in History.
+- A comment on a version that starts with an invisible zero character no longer keeps the post from being saved.
+- On a slow connection, the editor keeps to the pause between two backups while you type. It sent one after the other, and "Save" waited until you stopped for a moment.
+- "Save" no longer says "Couldn't save" when an input method already has the next word open. It saves after that word.
 
 # 0.21.0
 
