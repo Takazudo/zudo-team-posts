@@ -486,6 +486,41 @@ test("a refused write stops with a message until Sync now, and stale streaks res
 	assert.equal(h.autosave.status, "synced");
 });
 
+test("a text that was corrected before its refusal came is sent after a pause", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const pass = async (time) => {
+		t.mock.timers.tick(time);
+		await settle();
+		await settle();
+	};
+	// The answer comes before the pause ends, and after it.
+	for (const wait of [500, 1500]) {
+		const h = harness({ delay: 1 });
+		const late = Promise.withResolvers();
+		h.responses.push(() => late.promise);
+		h.edit("too large");
+		await pass(1000);
+		h.edit("shorter");
+		await pass(wait);
+		late.resolve({ ok: false, reason: "invalid", why: "Too long." });
+		await settle();
+		await settle();
+		assert.equal(h.autosave.why, "Too long.", "a Save can still say why");
+		assert.equal(h.sends().length, 1);
+		await pass(1000);
+		assert.deepEqual(h.sends().map((e) => e[3]), ["too large", "shorter"]);
+		assert.equal(h.autosave.status, "synced");
+	}
+	// The refused text itself isn't sent again.
+	const h = harness({ delay: 1 });
+	h.responses.push({ ok: false, reason: "invalid" });
+	h.edit("too large");
+	await pass(1000);
+	await pass(120000);
+	assert.equal(h.sends().length, 1);
+	assert.equal(h.autosave.halted, "rejected");
+});
+
 test("an ended session sends no text until the same member is signed in again", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	const h = harness({ delay: 1 });

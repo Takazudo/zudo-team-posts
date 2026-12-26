@@ -410,6 +410,10 @@ try {
 	await message
 		.filter({ hasText: "Body must be at most 100000 characters. Your changes are only on this page, so keep it open." })
 		.waitFor();
+	// Also one whose bytes are too many for a backup.
+	await write("長い文章。".repeat(52_000));
+	await page.click("#save");
+	await message.filter({ hasText: /Couldn’t save.*Body must be at most 100000 characters\./s }).waitFor();
 	await write("Short enough.");
 	await page.click("#save");
 	await message.filter({ hasText: "Saved as version" }).waitFor();
@@ -535,37 +539,206 @@ try {
 	});
 	await second.context.close();
 	await page.getByLabel("Resolve body").selectOption("mine");
+	assert.equal(await message.filter({ hasText: "Couldn’t update" }).count(), 0);
 	await page.getByRole("button", { name: "Use this text" }).click();
 	await saved(9);
 	assert.deepEqual((await versions()).slice(-2), ["Something else.", "Eight."]);
 
-	// An Update whose answers got lost can have arrived, so nothing is said about the readers.
+	// An Update whose answers got lost can have arrived, and the post says whether it did.
 	await page.evaluate(() => {
 		const { setTimeout } = window;
-		window.patience = () => Object.assign(window, { setTimeout });
-		window.setTimeout = (run, wait) => setTimeout(run, wait / 100);
+		// Only the pauses between the tries are shorter.
+		window.setTimeout = (run, wait) =>
+			setTimeout(run, [1000, 2000, 4000].includes(wait) ? wait / 100 : wait);
 	});
-	// Nor when a firewall refuses the second try.
-	let tries = 0;
+	const publication = "**/?view=write&action=publish**";
+	const told = (...words) =>
+		words.reduce((found, hasText) => found.filter({ hasText }), message).waitFor();
+	const now = () => f.db.prepare("SELECT head, published FROM tp_posts WHERE id=?").bind(f.id).first();
+	const phone = f.as(await signIn("admin@example.test"));
 	const unheard = async (route) => {
-		if (tries++) return route.fulfill({ status: 429 });
 		await route.fetch();
 		await route.abort();
 	};
-	await page.route("**/?view=write&action=publish**", unheard);
+	await page.route(publication, unheard);
 	await update();
+	await add(" Nine.");
+	await saveKey();
+	await told("Saved as version " + (earlier + 10), `sees version ${earlier + 9} until you update.`);
+	await page.unroute(publication, unheard);
+
+	// Without a connection nobody knows, so nothing is said about the readers.
+	const everything = "**/?view=write&action=**";
+	const nothing = (route) =>
+		route.request().url().includes("publish") ? unheard(route) : route.abort();
 	const unsure = message.filter({ hasText: "Not confirmed yet" });
-	await unsure.waitFor();
-	assert.doesNotMatch(await unsure.textContent(), /version/);
 	const check = unsure.getByRole("button", { name: "Check again" });
-	const refused = page.waitForResponse((response) => response.status() === 429);
+	const lose = async () => {
+		await page.route(everything, nothing);
+		await update();
+		await unsure.waitFor();
+		assert.doesNotMatch(await unsure.textContent(), /version/);
+	};
+	await lose();
+	const failure = page.waitForEvent("requestfailed");
 	await check.click();
-	await refused;
+	await failure;
 	await check.waitFor();
-	await page.unroute("**/?view=write&action=publish**", unheard);
-	await page.evaluate(() => patience());
+	// It is found out also after more typing.
+	await add(" Ten.");
+	await page.unroute(everything, nothing);
 	await check.click();
-	await message.filter({ hasText: "Post updated" }).waitFor();
+	await told("Post updated", "now sees version " + (earlier + 10));
+	await saveKey();
+	await saved(11);
+	await lose();
+	await add(" Eleven.");
+	await page.unroute(everything, nothing);
+	await saveKey();
+	await saved(12);
+	assert.doesNotMatch(await message.textContent(), /until you update/);
+	await update();
+	await told("Post updated");
+
+	/** A co-editor puts words before the newest version. */
+	await f.db.prepare("INSERT INTO tp_editors VALUES(?,?)").bind(f.id, f.ids.reader).run();
+	const peer = f.as(await signIn("ren@example.test"));
+	const theirs = async (words) => {
+		const { headFields, head, base, revision } = await peer.draft(f.id);
+		await peer.sync(f.id, {
+			revision,
+			fields: { ...headFields, body: words + headFields.body },
+			key: crypto.randomUUID(),
+			...(base === head ? {} : { base: head }),
+		});
+		const draft = await peer.draft(f.id);
+		await peer.checkpoint(f.id, { head, revision: draft.revision, key: crypto.randomUUID() });
+	};
+
+	// Since then, a co-editor can have published a newer version, or moved the post to draft.
+	await add(" Twelve.");
+	await saveKey();
+	await saved(13);
+	await lose();
+	await page.unroute(everything, nothing);
+	await theirs("Hello! ");
+	await peer.publish(f.id, { head: earlier + 14, key: crypto.randomUUID() });
+	await check.click();
+	await told("Post updated", "now sees version " + (earlier + 14));
+	await add(" Thirteen.");
+	await saveKey();
+	await saved(15);
+	await lose();
+	await page.unroute(everything, nothing);
+	await phone.withdraw(f.id, { published: earlier + 15 });
+	await check.click();
+	await told("Couldn’t update", "This post was moved to draft meanwhile.");
+	assert.equal(await page.locator("#state").getAttribute("data-status"), "draft");
+	await update();
+	await told("Post published");
+	assert.equal((await now()).published, earlier + 15);
+
+	/** The page learns with a backup what the co-editor saved. */
+	const learn = async (words) => {
+		await add("x");
+		await body.filter({ hasText: words }).waitFor();
+		await page.keyboard.press("ControlOrMeta+End");
+		await page.keyboard.press("Backspace");
+	};
+	const publishable = (version) =>
+		page.waitForSelector(`#publish[aria-disabled=false][title="Show version ${version} to your team"]`);
+
+	// "Try again" doesn't publish a version that a co-editor saved since: nobody has looked at it.
+	await add(" Fourteen.");
+	await saveKey();
+	await saved(16);
+	const broken = (route) => route.abort();
+	await page.route(publication, broken);
+	await update();
+	await told("Couldn’t update", "Connection interrupted.", `still sees version ${earlier + 15}.`);
+	await page.unroute(publication, broken);
+	await theirs("Look! ");
+	await learn("Look!");
+	await publishable(earlier + 17);
+	const again = message.getByRole("button", { name: "Try again" });
+	await again.click();
+	await told("There is a newer version. Look at it first.");
+	assert.deepEqual(await now(), { head: earlier + 17, published: earlier + 15 });
+	await again.click();
+	await told("Post updated", "now sees version " + (earlier + 17));
+
+	// One that comes while the answer to an Update is on its way isn't taken for the published one.
+	await add(" Fifteen.");
+	await saveKey();
+	await saved(18);
+	const reply = Promise.withResolvers();
+	await page.route(
+		publication,
+		async (route) => {
+			const response = await route.fetch();
+			await reply.promise;
+			await route.fulfill({ response });
+		},
+		{ times: 1 },
+	);
+	await update();
+	await until("The Update arrives", async () => (await now()).published === earlier + 18);
+	await theirs("Again! ");
+	await learn("Again!");
+	reply.resolve();
+	await told("Post updated", "now sees version " + (earlier + 18));
+	await publishable(earlier + 19);
+
+	// Words from another device have to be saved first.
+	await state(page, "synced");
+	const { revision, fields } = await phone.draft(f.id);
+	await phone.sync(f.id, {
+		revision,
+		fields: { ...fields, body: fields.body + " From the phone." },
+		key: crypto.randomUUID(),
+	});
+	await update();
+	await told("Couldn’t update", "Save your changes first.");
+	await body.filter({ hasText: "From the phone." }).waitFor();
+	await saveKey();
+	await saved(20);
+
+	// A Save that meets a newer version still says what went wrong before.
+	const refusedFirst = () =>
+		during(
+			"publish",
+			update,
+			async () => {
+				await add(" Sixteen.");
+				await saveKey();
+			},
+			refuse,
+		);
+	await during("checkpoint", refusedFirst, () => theirs("Once more! "));
+	await told(
+		"Saved as version " + (earlier + 22),
+		`Couldn’t update. Not now. Combined with version ${earlier + 21}.`,
+	);
+	// And it waits for a dialog that was opened meanwhile.
+	await add(" Seventeen.");
+	const met = page.waitForResponse((r) => r.url().includes("action=checkpoint"));
+	await during("checkpoint", saveKey, async () => {
+		await theirs("Last! ");
+		await page.click("#assets");
+		await page.getByLabel("Upload image").waitFor();
+	});
+	assert.equal((await met).status(), 409);
+	await page.keyboard.press("Escape");
+	await saved(24);
+	// One that opens only while the newer version comes doesn't hold it up.
+	await add(" Eighteen.");
+	const collide = () => during("checkpoint", saveKey, () => theirs("Really! "));
+	await during("draft", collide, async () => {
+		await page.click("#assets");
+		await page.getByLabel("Upload image").waitFor();
+	});
+	await saved(26);
+	await page.keyboard.press("Escape");
 
 	// The way back to the published version names "Save" only when there is something to save.
 	const goBack = async () => {
@@ -573,12 +746,14 @@ try {
 		await page.click("#more-menu [data-command=live]");
 		return message.filter({ hasText: "the published one" }).locator("p").textContent();
 	};
-	await add(" Nine.");
+	await update();
+	await told("Post updated");
+	await add(" More.");
 	assert.equal(await goBack(), "Nothing changes for your team.");
 	assert.equal(await saveButton.getAttribute("aria-disabled"), "true");
-	await add(" Nine.");
+	await add(" More.");
 	await saveKey();
-	await saved(10);
+	await saved(27);
 	assert.equal(await goBack(), "Nothing changes for your team. Save to keep it.");
 	assert.equal(await saveButton.getAttribute("aria-disabled"), "false");
 	await context.close();

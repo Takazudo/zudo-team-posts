@@ -234,6 +234,8 @@ export class Autosave {
 		this.#serverTimer = setTimeout(
 			() => {
 				this.#serverTimer = undefined;
+				// Only a text that was corrected since its refusal gets here.
+				if (this.#halted === "rejected") this.#halted = "";
 				// A backup that is under way plans the next one at its end.
 				if (!this.#inflight) void this.flush();
 			},
@@ -423,8 +425,10 @@ export class Autosave {
 			return false;
 		}
 		if (retry && !this.#holds(before)) return this.flush(before);
-		if (this.pending && !this.#halted && !this.#serverTimer)
-			this.#schedule(this.host.delay() * 1000, !waits);
+		// The refusal is about a text that was corrected while the answer was on its way.
+		const corrected = this.halted === "rejected" && !same(this.host.read(), op.fields);
+		if (this.pending && (!this.#halted || corrected) && !this.#serverTimer)
+			this.#schedule(this.host.delay() * 1000, !waits && !corrected);
 		if (!this.pending) this.host.clear();
 		else this.persist();
 		this.#report();
