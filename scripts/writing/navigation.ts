@@ -67,7 +67,8 @@ function signature(root: Element) {
 				node.getAttribute("src"),
 				node.getAttribute("action"),
 				node.getAttribute("name"),
-				node.matches("a,strong") ? node.textContent?.trim() : "",
+				// The number of the bell is counted again after every page change.
+				node.matches("a:not([data-bell]),strong") ? node.textContent?.trim() : "",
 			].join("\u0000"),
 	).join("\n");
 }

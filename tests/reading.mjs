@@ -390,6 +390,71 @@ async function exerciseTabLinks(page, articles, url) {
 	await reached("fourth");
 }
 
+/** Back leads to the tab that was open, and to the same line in it. */
+async function exerciseOpenTabs(page, articles, url) {
+	const { id } = await articles.save(
+		{
+			title: "Open tabs",
+			topic: "Read",
+			body: [
+				"[To the plan](#plan)",
+				"<Tabs>",
+				'<TabItem label="Short">',
+				"One line.",
+				"</TabItem>",
+				'<TabItem label="Long">',
+				...Array(30).fill("Paragraph of the long tab.\n"),
+				"### Plan",
+				...Array(30).fill("Paragraph of the plan.\n"),
+				"</TabItem>",
+				"</Tabs>",
+				...Array(40).fill("Paragraph after the tabs.\n"),
+			].join("\n"),
+		},
+		{ expected: 0, key: "open-tabs", publish: true },
+	);
+	const long = page.getByRole("tab", { name: "Long" });
+	const place = () => page.evaluate(() => Math.round(scrollY));
+	const returned = async (y) => {
+		await page.locator(".rail").getByRole("link", { name: "Starred" }).click();
+		await page.locator("main").getByRole("heading", { level: 1, name: "Starred" }).waitFor();
+		// Its own scroll to the top is over then, and doesn't count for the page before it.
+		await page.evaluate(
+			() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+		);
+		await page.goBack();
+		await page.locator('[role="tab"]', { hasText: "Long" }).waitFor();
+		await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, y);
+		assert.equal(await long.getAttribute("aria-selected"), "true");
+	};
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto(url.href + "?view=post&id=" + id);
+	await long.click();
+	await page.evaluate(() => scrollTo(0, 1200));
+	await returned(1200);
+	// The same after a link to a heading, which leads there only the first time.
+	for (const whole of [false, true]) {
+		await page.goto(url.href + "?view=post&id=" + id);
+		const link = page.getByRole("link", { name: "To the plan" });
+		// A member can paste the whole address too.
+		if (whole) await link.evaluate((a) => a.setAttribute("href", a.href));
+		await link.click();
+		await page.waitForFunction(() => {
+			const { top, height } = document.getElementById("plan").getBoundingClientRect();
+			return height > 0 && top > 0 && top < 200;
+		});
+		const y = (await place()) + 300;
+		await page.evaluate((y) => scrollTo(0, y), y);
+		await returned(y);
+	}
+	await page.goto(url.href + "?view=starred");
+	await page.goto(url.href + "?view=post&id=" + id + "#plan");
+	await page.waitForFunction(() => scrollY > 300);
+	const y = (await place()) + 300;
+	await page.evaluate((y) => scrollTo(0, y), y);
+	await returned(y);
+}
+
 /** The last sections of a post can be too short to reach the top of the window. */
 async function exerciseShortEnd(page, articles, url) {
 	const { id } = await articles.save(
@@ -519,6 +584,7 @@ async function exercisePanels(page, articles, url) {
 		.locator('aside a[href="#beta"][aria-current="location"]')
 		.waitFor();
 	await exerciseTabLinks(page, articles, url);
+	await exerciseOpenTabs(page, articles, url);
 	await exerciseShortEnd(page, articles, url);
 	await page.goto(url.href + "?view=feed");
 	assert.equal(await page.getByLabel("Sort posts").inputValue(), "latest");

@@ -374,6 +374,20 @@ async function restore() {
 	};
 	field.value = saved.q;
 	open();
+	// Somebody who goes on in the list meanwhile stays there. Input counts only
+	// if it scrolls: the swipe that goes back runs on for a while.
+	const reading = new AbortController();
+	let from = 0;
+	let touched = false;
+	panel.addEventListener(
+		"scroll",
+		() => {
+			if (!touched) from = panel.scrollTop;
+		},
+		{ signal: reading.signal },
+	);
+	for (const type of ["wheel", "touchmove", "pointerdown", "keydown"])
+		addEventListener(type, () => (touched = true), { signal: reading.signal });
 	// Loading writes the entry too; what it held is applied at the end.
 	const mine = ++turn;
 	// A search that failed has no pages yet.
@@ -384,7 +398,8 @@ async function restore() {
 			(page + 1 < saved.pages && !next)
 		)
 			break;
-	if (turn !== mine || !pages) return;
+	reading.abort();
+	if (turn !== mine || !pages || (touched && panel.scrollTop !== from)) return;
 	panel.scrollTop = saved.y;
 	hits()[saved.at]?.focus({ preventScroll: true });
 	remember(saved.at);
@@ -521,6 +536,7 @@ document.addEventListener(
 			// The next part belongs to the list on screen, not to a search that is under way.
 			if (text() !== query.q || JSON.stringify(query) !== answered)
 				return void refine({});
+			turn++;
 			const count = hits().length;
 			void load(true).then((done) => {
 				// The button may be gone, and the new results start here.

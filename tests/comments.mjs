@@ -739,6 +739,9 @@ try {
 	});
 	assert.equal(await text(posting), "Earlier today");
 	await kept("Earlier today");
+	// After a restart, browsers can put an earlier text of it back.
+	await visit((field) => field.fill("Earlier to"));
+	assert.equal(await text(posting), "Earlier today");
 	// The same words elsewhere in a new one are no reason to drop it.
 	await visit(async (field) => {
 		await field.click();
@@ -750,28 +753,60 @@ try {
 	await kept("Earlier today\n\nNot Earlier today?!");
 	await posting.keyboard.press("ControlOrMeta+A");
 	await posting.keyboard.type("Held");
-	let release;
-	const held = new Promise((resolve) => (release = resolve));
+	let held = Promise.withResolvers();
 	await posting.route(posts, async (route) => {
-		if (route.request().method() === "POST") await held;
+		if (route.request().method() === "POST") await held.promise;
 		await route.continue();
 	});
 	await posting.getByRole("button", { name: "Post comment" }).click();
 	await asks(posting.getByRole("banner").getByRole("link", { name: "New post" }), "Held");
-	const next = async () => {
+	const next = async (title = "Deleting comments", address = talkUrl) => {
 		await posting.locator(".article-tools").getByRole("link", { name: "Back" }).click();
-		await posting.getByRole("main").getByRole("link", { name: "Deleting comments" }).first().click();
-		await posting.waitForURL(talkUrl);
+		await posting.getByRole("main").getByRole("link", { name: title }).first().click();
+		await posting.waitForURL(address);
 		await editor(posting).waitFor();
 	};
 	await next();
 	// Every copy of the editor leaves one on the document, and stays in memory with it.
 	assert.equal(await posting.evaluate(() => Object.getOwnPropertySymbols(document).length), 1);
 	const total = await posting.locator("[data-comment-count]").allInnerTexts();
-	release();
+	held.resolve();
 	await empty(posting);
 	assert.deepEqual(await posting.locator("[data-comment-count]").allInnerTexts(), total);
 	assert.ok((await comments()).includes("Held"));
+	// The same post can be open again before the answer. It shows the comment then.
+	held = Promise.withResolvers();
+	await posting.goto(article);
+	await editor(posting).click();
+	await posting.keyboard.type("Again");
+	await posting.getByRole("button", { name: "Post comment" }).click();
+	await next("A fold through the harbour", article);
+	assert.equal(await text(posting), "Again");
+	const again = posting.locator("[data-thread] .message", { hasText: "Again" });
+	assert.equal(await again.count(), 0);
+	held.resolve();
+	await again.waitFor();
+	assert.equal(await text(posting), "");
+	assert.equal(await posting.locator("[data-comment-status]").innerText(), "Comment posted.");
+	await empty(posting);
+	// Two posts that open before the script comes for the first time make one editor.
+	held = Promise.withResolvers();
+	const slow = await (await context(ren)).newPage();
+	await slow.route("**/*asset=comment*", async (route) => {
+		await held.promise;
+		await route.continue();
+	});
+	await slow.goto(url.href + "?view=feed");
+	for (const title of ["Deleting comments", "Walking the west path"]) {
+		await slow.locator("main").getByRole("link", { name: title, exact: true }).first().click();
+		await slow.locator("main").getByRole("heading", { level: 1, name: title }).waitFor();
+		if (title === "Deleting comments") await slow.goBack();
+	}
+	held.resolve();
+	await editor(slow).first().waitFor();
+	await slow.waitForLoadState("networkidle");
+	assert.equal(await editor(slow).count(), 1);
+	await slow.close();
 	// What was copied with Vim keys stays with its post.
 	await posting.evaluate(
 		([member, prefs]) =>

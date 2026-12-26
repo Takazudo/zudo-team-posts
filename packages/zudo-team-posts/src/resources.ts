@@ -731,6 +731,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		function move(index) {
 			choose(index);
 			buttons[index].focus();
+			keep();
 		}
 		select(
 			Math.max(
@@ -739,6 +740,15 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			),
 		);
 		tabSets.push({ group, sections, select, choose });
+	}
+	const address = () => location.href.split("#")[0];
+	const own = address();
+	/** An entry of the history keeps the open tabs, or Back would lead to another text. */
+	function keep() {
+		// From "Back" on, the entry is that of the page that still loads.
+		if (!history.state || address() !== own) return;
+		const tabs = tabSets.map(({ sections }) => sections.findIndex((s) => !s.hidden));
+		history.replaceState({ ...history.state, tabs }, "");
 	}
 	if (tabSets.length) {
 		/** The browser can't go to a place in a tab that isn't selected. Returns that place. */
@@ -755,13 +765,31 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			}
 		};
 		const go = () => reveal(location.hash)?.scrollIntoView();
-		go();
-		addEventListener("hashchange", go, { signal });
+		const { tabs, scrollY: y } = history.state ?? {};
+		if (tabs) {
+			tabSets.forEach(({ sections, select }, i) => {
+				if (sections[tabs[i]]) select(tabs[i]);
+			});
+			// The router was there before the other tabs closed.
+			scrollTo(0, y);
+		} else go();
+		document.addEventListener("zfb:page-load", keep, { once: true, signal });
+		addEventListener(
+			"hashchange",
+			() => {
+				go();
+				keep();
+			},
+			{ signal },
+		);
 		app.addEventListener(
 			"click",
 			(event) => {
-				const link = event.target.closest("a[href^='#']");
-				if (link) reveal(link.hash);
+				const [page, part] = event.target.closest("a")?.href.split("#") ?? [];
+				if (!part || page !== own) return;
+				reveal("#" + part);
+				// By then the link has added its entry.
+				setTimeout(keep);
 			},
 			{ signal },
 		);
