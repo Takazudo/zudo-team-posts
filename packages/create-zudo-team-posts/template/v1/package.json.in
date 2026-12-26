@@ -13,7 +13,7 @@
     "preview": "node local.mjs serve"
   },
   "dependencies": {
-    "@takazudo/zudo-team-posts": "0.21.0",
+    "@takazudo/zudo-team-posts": "0.21.1",
     "@takazudo/zfb": "10.2.0",
     "@takazudo/zfb-adapter-cloudflare": "10.2.0",
     "@takazudo/zfb-runtime": "10.2.0",

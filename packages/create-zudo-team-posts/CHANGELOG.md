@@ -1,5 +1,11 @@
 # Unreleased
 
+- New projects use ZFB 10.2.0. In an existing app, update the three `@takazudo/zfb*` packages in `package.json` together with the runtime, and build again.
+
+# 0.21.1
+
+Generate a private app pinned to runtime 0.21.1. An existing app only needs a new build.
+
 - On Windows, the initializer says that the project needs WSL. It stopped with "Invalid template".
 - The template's `local.mjs` says what to do when others can read `.dev.vars`, as on a Windows drive in WSL, and `dev` asks for `setup:local` when it was forgotten. An existing app doesn't need this change.
 - `setup:local` also creates the secret when `.dev.vars` is there without it, for example as a copy of `env.example`. It said that all was ready, and `dev` then asked for `setup:local` again.
