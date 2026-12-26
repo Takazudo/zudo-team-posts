@@ -85,6 +85,18 @@ export async function seeded(db) {
 	);
 }
 
+/** False for a team that isn't the fixture, and after an interrupted seeding. */
+export async function complete(db) {
+	// Public reading is turned on near the end, and its count never goes back.
+	const row = await db
+		.prepare(
+			"SELECT 1 FROM user,tp_public_site WHERE email=? AND generation>0",
+		)
+		.bind(people.revoked.email)
+		.first();
+	return Boolean(row);
+}
+
 /**
  * Seed the fixture into a migrated, empty local Worker. Idempotent: a second
  * call on a seeded database changes nothing and returns null.
