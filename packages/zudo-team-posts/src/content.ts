@@ -6,6 +6,7 @@ import {
 	directiveNames,
 	limits,
 	notation,
+	tagRest,
 	type Notation,
 	type Variant,
 } from "./notation.js";
@@ -122,6 +123,8 @@ type Env = {
 	used: Set<string>;
 	/** Lines on which an open ~~~ is known to have no end. */
 	unclosed?: { from: number; to: number; indent: number; length: number };
+	/** By nesting level: before line `to`, no "~~~" of this length or more has an end. */
+	lone: Map<number, { to: number; length: number }>;
 };
 const envOf = (state: StateBlock) => state.env as unknown as Env;
 
@@ -224,27 +227,56 @@ const fenceStart = /^(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,})[^`]*$|^(~{3,})/;
 const endsFence = (text: string, mark: string) =>
 	text.startsWith(mark) && !text.replaceAll(mark[0], "");
 
+function openCode(env: Env, line: number, mark: string): never {
+	return reject(
+		env,
+		line,
+		`The code block is not closed. Add ${mark} on its own line after the code`,
+	);
+}
 /** Finds the line that closes a block, skipping fenced code. */
 function closing(
 	state: StateBlock,
-	from: number,
+	start: number,
 	end: number,
+	[opening, last]: [string, string],
 	step: (text: string) => boolean,
 ) {
-	let fence = "";
-	for (let line = from; line < end; line++) {
-		if (state.isEmpty(line)) continue;
-		if (state.sCount[line] < state.blkIndent) return -1;
+	const env = envOf(state);
+	const outside = (line: number) =>
+		!state.isEmpty(line) && state.sCount[line] < state.blkIndent;
+	let line = start + 1;
+	for (; line < end && !outside(line); line++) {
 		const text = lineOf(state, line);
-		if (fence) {
-			if (endsFence(text, fence)) fence = "";
+		const fence = text.match(fenceStart);
+		const mark = fence?.[1] ?? fence?.[2] ?? "";
+		const lone = env.lone.get(state.level);
+		if (
+			!mark ||
+			(mark[0] === "~" &&
+				lone &&
+				line < lone.to &&
+				mark.length >= lone.length)
+		) {
+			if (step(text)) return line;
 			continue;
 		}
-		const open = text.match(fenceStart);
-		if (open) fence = open[1] ?? open[2];
-		else if (step(text)) return line;
+		let to = line + 1;
+		while (to < end && !outside(to) && !endsFence(lineOf(state, to), mark))
+			to++;
+		if (to < end && !outside(to)) line = to;
+		else if (mark[0] === "`") openCode(env, line, mark);
+		// A "~~~" without an end is a line of text.
+		else env.lone.set(state.level, { to, length: mark.length });
 	}
-	return -1;
+	const next = `line ${(env.origin[line] ?? line) + 1}`;
+	return reject(
+		env,
+		start,
+		line < end && state.blkIndent
+			? `${opening} is not closed inside the list item, which ends at ${next}. Indent every line down to ${last} as far as ${opening}, or add ${last} before ${next}`
+			: `${opening} is not closed. Add ${last} on its own line after the content`,
+	);
 }
 
 /** Reads the lines between an opening and a closing line as blocks. */
@@ -381,20 +413,13 @@ function element(
 		return true;
 	}
 	let depth = 1;
-	// A title can hold a ">".
-	const opens = new RegExp(`^<${name}(?:\\s(?:[^>"']|"[^"]*"|'[^']*')*)?>$`);
+	const opens = new RegExp(`^<${name}${tagRest}>$`);
 	const closes = new RegExp(`^</${name}\\s*>$`);
-	const close = closing(state, start + 1, end, (line) => {
+	const close = closing(state, start, end, [`<${name}>`, end_], (line) => {
 		if (closes.test(line)) depth--;
 		else if (opens.test(line)) depth++;
 		return !depth;
 	});
-	if (close < 0)
-		reject(
-			env,
-			start,
-			`<${name}> is not closed. Add ${end_} on its own line after the content`,
-		);
 	body(state, component, values, start, close);
 	return true;
 }
@@ -411,7 +436,7 @@ function directive(
 	if (!opening) return false;
 	if (silent) return true;
 	const env = envOf(state);
-	const [, , name, rest] = opening;
+	const [, colons, name, rest] = opening;
 	const component = directives.get(name.toLowerCase());
 	if (!component)
 		reject(
@@ -440,24 +465,18 @@ function directive(
 			start,
 			`${component.name} cannot be placed inside Tabs or CodeGroup. Use Details or headings there`,
 		);
-	const open = [opening[1].length];
-	const close = closing(state, start + 1, end, (line) => {
-		const colons = line.match(/^(:{3,})\s*([A-Za-z])?/);
-		if (!colons) return false;
-		if (colons[2]) open.push(colons[1].length);
+	const open = [colons.length];
+	const close = closing(state, start, end, [colons + name, colons], (line) => {
+		const mark = line.match(/^(:{3,})\s*([A-Za-z])?/);
+		if (!mark) return false;
+		if (mark[2]) open.push(mark[1].length);
 		else if (
 			!line.replaceAll(":", "") &&
-			colons[1].length >= open[open.length - 1]
+			mark[1].length >= open[open.length - 1]
 		)
 			open.pop();
 		return !open.length;
 	});
-	if (close < 0)
-		reject(
-			env,
-			start,
-			`:::${name} is not closed. Add ::: on its own line after the content`,
-		);
 	body(state, component, label ? { title: entity(label) } : {}, start, close);
 	return true;
 }
@@ -530,12 +549,7 @@ md.block.ruler.at(
 			!last.replaceAll(markup[0], "")
 		)
 			return true;
-		if (markup[0] === "`")
-			reject(
-				env,
-				start,
-				`The code block is not closed. Add ${markup} on its own line after the code`,
-			);
+		if (markup[0] === "`") openCode(env, start, markup);
 		// A lone ~~~ is a decorative line in stored articles.
 		state.tokens.length = count;
 		env.unclosed = {
@@ -1205,6 +1219,7 @@ export function parseArticle(source: string) {
 	const env: Env = {
 		origin,
 		parents: [],
+		lone: new Map(),
 		used,
 		references: new Proxy(Object.create(null) as Record<string, unknown>, {
 			get(target, label) {

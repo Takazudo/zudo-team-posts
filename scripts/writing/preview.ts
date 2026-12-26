@@ -1,5 +1,6 @@
 import { parseArticle } from "../../packages/zudo-team-posts/src/content.js";
 import {
+	type Child,
 	type Element as Drawn,
 	view,
 } from "../../packages/zudo-team-posts/src/view.js";
@@ -20,6 +21,13 @@ const looks = (block: Drawn) =>
 	JSON.stringify(block, (name, value) =>
 		name === "id" || name === "data-tab" ? undefined : value,
 	);
+/** The names of the headings, in the order of the text. */
+const names = (parts: Child[]): unknown[] =>
+	parts.flatMap((part) =>
+		typeof part === "string"
+			? []
+			: [...("id" in part.attributes ? [part.attributes.id] : []), ...names(part.children)],
+	);
 /** Draws the article into `paper` while it can be seen. */
 export function articlePreview(paper: HTMLElement) {
 	const body = element("div");
@@ -29,6 +37,7 @@ export function articlePreview(paper: HTMLElement) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let drawnHead = "";
 	let drawnBlocks: string[] = [];
+	let headings: unknown[] = [];
 
 	/** Selects a tab of a set by its key, or leaves the set as it is. */
 	const choosers = new WeakMap<Element, (key?: string) => void>();
@@ -118,14 +127,17 @@ export function articlePreview(paper: HTMLElement) {
 		const range = document.createRange();
 		range.setStart(body, start);
 		range.setEnd(body, drawnBlocks.length - end);
-		const before = tabSets(range.extractContents()).map((set) =>
-			chosen.get(set),
-		);
+		const old = range.extractContents();
+		const before = tabSets(old).map((set) => chosen.get(set));
+		const open = Array.from(old.querySelectorAll("details"), (box) => box.open);
 		const fresh = document.createDocumentFragment();
 		fresh.append(...nodes(blocks.slice(start, next.length - end)));
 		// The page around the preview has its own ids.
 		for (const node of fresh.querySelectorAll("[id]"))
 			node.removeAttribute("id");
+		const boxes = fresh.querySelectorAll("details");
+		if (boxes.length === open.length)
+			for (const [index, box] of boxes.entries()) box.open = open[index];
 		const added = tabSets(fresh);
 		for (const [index, set] of added.entries()) {
 			enhance(set);
@@ -133,9 +145,26 @@ export function articlePreview(paper: HTMLElement) {
 		}
 		body.insertBefore(fresh, body.childNodes[start] ?? null);
 		drawnBlocks = next;
+		headings = names(blocks);
 		for (const [index, set] of tabSets(body).entries())
 			set.children[0].setAttribute("aria-label", "Article tabs " + (index + 1));
 	}
+	/** The address belongs to the page around the preview, so links to a heading scroll here. */
+	body.addEventListener("click", (event) => {
+		const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+		if (!link) return;
+		event.preventDefault();
+		const at = headings.indexOf(decodeURIComponent(link.hash.slice(1)));
+		const heading = body.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6")[at];
+		for (let box = heading?.parentElement; box && box !== body; box = box.parentElement) {
+			if (box instanceof HTMLDetailsElement) box.open = true;
+			if (box.parentElement) choosers.get(box.parentElement)?.(box.dataset.key);
+		}
+		if (!heading) return;
+		heading.focus({ preventScroll: true });
+		const top = paper.getBoundingClientRect().top + 12;
+		paper.scrollTop += heading.getBoundingClientRect().top - top;
+	});
 	function drawHead(title: string, summary: string, problem: string) {
 		const key = JSON.stringify([title, summary, problem, !drawnBlocks.length]);
 		if (key === drawnHead) return;

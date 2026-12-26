@@ -181,6 +181,14 @@ test("a block ends at its own last line", () => {
 	]);
 });
 
+test("a lone ~~~ in a notice or component is a line of text", () => {
+	for (const [first, last] of [[":::note", ":::"], ["<Note>", "</Note>"]]) {
+		has(`${first}\n~~~\nHello\n${last}\n\nEnd`, "<p>~~~<br>Hello</p></div><p>End</p>");
+		has(`${first}\n~~~ x ~~~\nHello\n${last}`, "<p>~~~ x ~~~<br>Hello</p>");
+		has(`${first}\n~~~\n${last}\n~~~\nHello\n${last}`, "</code></pre></figure><p>Hello</p></div>");
+	}
+});
+
 test("rejections name the line and the fix", () => {
 	for (const [body, ...parts] of [
 		["ok\n\n<Foo>\nx\n</Foo>", /^Line 3\b/, /Foo/, /Note/],
@@ -194,6 +202,12 @@ test("rejections name the line and the fix", () => {
 		["[x](javascript:alert(1))", /^Line 1\b/, /https/],
 		["![x](https://a.example/b.png)", /^Line 1\b/, /asset/],
 		["```js\nx", /^Line 1\b/, /```/],
+		["<Note>\nok\n```js\nx\n</Note>", /^Line 3\b/, /code block is not closed/],
+		[":::note\n~~~\nx", /^Line 1\b/, /:::note is not closed/],
+		["::::tip\nx\n:::", /^Line 1\b/, /::::tip is not closed. Add :::: on/],
+		["- a\n  <Note>\n  x\n\nb", /^Line 2\b/, /list item, which ends at line 5/, /<\/Note> before/],
+		["- a\n\n  :::note\n  x\n\ny\n  :::", /^Line 3\b/, /ends at line 6/, /Indent/],
+		["- <Note>\n  ```\n  x\n\n  </Note>\n- b", /^Line 2\b/, /code block is not closed/],
 		["<Tabs>\nx\n</Tabs>", /^Line/, /TabItem/],
 		["<Tabs>\n<TabItem>\nx\n</TabItem>\n</Tabs>", /^Line 2\b/, /label/],
 		['<TabItem label="x">\nx\n</TabItem>', /^Line 1\b/, /Tabs/],
@@ -434,6 +448,9 @@ test("code keeps its text, and highlighting only adds roles", () => {
 	);
 	const long = "const a = 1;\n".repeat(limits.highlight / 10);
 	assert.doesNotMatch(html("```js\n" + long + "```"), /syntax-/);
+	// Code that stays plain takes no colors from the blocks below it.
+	const logs = ("```log\n" + "12:00 ok\n".repeat(2222) + "```\n\n").repeat(3);
+	has(logs + "```js\nconst a = 1;\n```", '<span class="syntax-keyword">const</span>');
 });
 
 test("comments share the notation without anchors, images or endorsed links", () => {
@@ -508,6 +525,11 @@ test("hostile input of the full length ends quickly", () => {
 			if (time > 1500) slow.push(name + " " + Math.round(time));
 		}
 	assert.deepEqual(slow, []);
+	// Lines of "~~~" that never end, in each of many notices.
+	const lone = Array.from({ length: 10 }, (_, i) => "~".repeat(12 - i) + " x\n");
+	const start = performance.now();
+	html(`<Note>\n${lone.join("")}</Note>\n`.repeat(limits.body / 125));
+	assert.ok(performance.now() - start < 1500);
 	for (const language of languageNames)
 		for (const unit of [
 			"a",
