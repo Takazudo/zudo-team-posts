@@ -439,7 +439,11 @@ export function connectionSignIn(props: {
 					)}
 					{(methods.google || methods.password) && (
 						<p class="hint">
-							{methods.google ? "To use Google" : "Forgot your password?"}{" "}
+							{!methods.google
+								? "Forgot your password?"
+								: methods.password
+									? "To use Google, or if you forgot your password,"
+									: "To use Google,"}{" "}
 							<a href={site}>
 								{methods.google ? "sign in on the site" : "Open the site"}
 							</a>

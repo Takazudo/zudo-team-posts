@@ -26,6 +26,17 @@
 - After "Back" to an earlier search, the search field says what that page searched for. It kept the later words.
 - In the search panel, "Show more" no longer mixes two orders when you have just chosen another one, and the heading fits the results when you go back to the words before. If you had to sign in first, "Back" repeats the search instead of showing an empty page.
 - A comment that was refused because somebody else is signed in now isn't posted under that person's name when you press "Post comment" again. That could happen when it was sent before the page had loaded completely.
+- A comment that you haven't sent yet is no longer lost when the same post is open in a second tab and you post another comment there.
+- "Back" returns to the place in a long feed also when the page that you left was still scrolling. The feed came back with its first ten posts.
+- The last theme that you choose in "Appearance" is saved when you leave the page at once. On a slow connection the one before it stayed.
+- When you choose to stay on a page because a text isn't saved yet, the page no longer stays dark in older versions of Safari and Firefox.
+- An image whose label has a bracket or a backslash in it, such as "Q3 [draft]", can be copied from Images into a post. Its Markdown was broken.
+- Somebody whose access was revoked has no profile, so the name on their posts no longer leads to "Not available".
+- A notification that a post was moved to draft leads to the post again when it has been published since. It said that the post is a draft.
+- After you deleted the team, the bell in another tab leads to the page that says so. It showed that page in its menu.
+- When the account of an administrator couldn't be deleted because Git didn't answer, "Your account" still shows the members and says whether somebody else has to become an administrator first.
+- The time after "Can resend at" on Invitations is no longer up to a minute too early, and the sign-in of an AI app says what to do when you forgot your password and the site also offers Google.
+- When a comment can't be stored because of a fault, the log of the Worker says why.
 - The autosave panel works in the maximized editor. "Back up now" and the pause ignored clicks and keys there.
 - When you reload the page, the maximized editor stays maximized if it has text that isn't backed up yet.
 - "Restore" in History works when your device also has text from another tab. The editor asks about that text first, and then the version comes. It didn't come at all.

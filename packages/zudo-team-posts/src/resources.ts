@@ -62,10 +62,13 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		let loading = false;
 		let failed = false;
 		let returning = false;
+		const address = () => location.pathname + location.search;
+		const own = address();
 		// The addresses of the added pages. Back asks for all of them at once.
 		const trail = [];
 		const remember = () => {
-			if (!returning)
+			// From "Back" on, the entry is that of the page that still loads.
+			if (!returning && address() === own)
 				history.replaceState({ ...history.state, trail, y: scrollY }, "");
 		};
 		window.addEventListener("pagehide", remember, { signal });
@@ -376,6 +379,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		const result = themes.querySelector("[data-result]");
 		const chosen = { theme: "graphite", mode: "system" };
 		let timer, latest, sending;
+		let unsent = false;
 		// A member with a saved theme can also be on a public page.
 		const onAccount = () =>
 			app.dataset.reader !== "guest" || root.hasAttribute("data-account-theme");
@@ -396,6 +400,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			// One at a time, so an older choice cannot arrive last.
 			if (!leaving) while (sending) await sending;
 			if (latest !== request) return;
+			unsent = false;
 			let done;
 			sending = new Promise((resolve) => (done = resolve));
 			let saved = false;
@@ -475,6 +480,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			}
 			root.dataset.accountTheme = "";
 			// Arrow keys pass over many themes; only the one they stop at is saved.
+			unsent = true;
 			clearTimeout(timer);
 			timer = setTimeout(save, 400);
 		}
@@ -536,7 +542,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		addEventListener(
 			"pagehide",
 			() => {
-				if (timer) save(true);
+				if (unsent) save(true);
 			},
 			{ signal },
 		);

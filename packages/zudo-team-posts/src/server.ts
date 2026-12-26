@@ -291,7 +291,7 @@ async function renderAccount(
 	const [list, people, admins, revoked, mails, google, own, facts, frame] = await Promise.all([
 		admin && listing ? invitations(env.DB, url, admin.id) : undefined,
 		// A refused invitation does not show whose address it was.
-		admin && status < 409 ? roster(env) : [],
+		admin && (status < 409 || error === "leaveTexts") ? roster(env) : [],
 		me && !admin && changed === me.id ? administrators(env) : [],
 		admin && former
 			? env.DB.prepare(

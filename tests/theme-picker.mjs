@@ -198,6 +198,29 @@ try {
 	await other.reload();
 	assert.equal(await other.evaluate(() => window.themeAtBody), "riso");
 
+	// Leaving the page doesn't lose a choice that waits for the one before it.
+	const sent = [];
+	const held = Promise.withResolvers();
+	other.on("request", (request) => {
+		if (request.method() === "POST")
+			sent.push(new URLSearchParams(request.postData()).get("theme"));
+	});
+	await other.route("**/account", async (route) => {
+		if (sent.length === 1) await held.promise;
+		await route.continue();
+	});
+	await pick(other, "Fjord");
+	await other.waitForTimeout(500);
+	await pick(other, "Matcha");
+	await other.waitForTimeout(500);
+	assert.deepEqual(sent, ["fjord"]);
+	await other.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
+	await other.waitForTimeout(100);
+	assert.deepEqual(sent, ["fjord", "matcha"]);
+	held.resolve();
+	await dialog(other).getByText("Saved.").waitFor();
+	await other.unroute("**/account");
+
 	// A host that sets its own tokens keeps them under the default entry.
 	const branded = await open();
 	await branded.route(/view=stylesheet/, async (route) => {

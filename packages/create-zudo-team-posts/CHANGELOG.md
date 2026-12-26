@@ -2,6 +2,8 @@
 
 - On Windows, the initializer says that the project needs WSL. It stopped with "Invalid template".
 - The template's `local.mjs` says what to do when others can read `.dev.vars`, as on a Windows drive in WSL, and `dev` asks for `setup:local` when it was forgotten. An existing app doesn't need this change.
+- `setup:local` also creates the secret when `.dev.vars` is there without it, for example as a copy of `env.example`. It said that all was ready, and `dev` then asked for `setup:local` again.
+- Without Git on the computer, the initializer says so and goes on. It stopped before the dependencies were installed.
 
 # 0.21.0
 

@@ -64,9 +64,9 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		"aria-multiline": "true",
 	};
 
-	function read(): Recovery {
+	function parse(stored: string | null): Recovery {
 		try {
-			const value = JSON.parse(localStorage.getItem(slot) ?? "null");
+			const value = JSON.parse(stored ?? "null");
 			if (value && typeof value.text === "string")
 				return {
 					text: value.text,
@@ -81,6 +81,13 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			/* Recovery is optional. */
 		}
 		return { text: "" };
+	}
+	function read() {
+		try {
+			return parse(localStorage.getItem(slot));
+		} catch {
+			return parse(null);
+		}
 	}
 	const recovery = read();
 	/** The comment arrived, but its page was closed before the answer. */
@@ -107,26 +114,43 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	};
 	/** The last text could be stored. False until one was. */
 	let storing = false;
+	/** The post is open in another tab too, whose comment is stored in the same place now. */
+	let taken = false;
 	function store() {
 		clearTimeout(timer);
 		timer = 0;
 		const text = editor.getText();
 		try {
-			if (!text && !pending) localStorage.removeItem(slot);
-			else {
+			if (text || pending) {
 				localStorage.setItem(slot, JSON.stringify({ text, pending }));
 				storing = true;
-			}
+				taken = false;
+			} else if (!taken) localStorage.removeItem(slot);
 		} catch {
 			storing = false;
 		}
+		guard();
+	}
+	function guard() {
 		// Storage may be full or disabled. The text is only here, so leaving asks first.
-		const kept = storing || !text;
+		const kept = storing || !editor.getText();
 		form.toggleAttribute("data-unsynced", !kept);
 		// Another page of the team opens in this one, and the comment is sent meanwhile.
 		if (kept && !sending) removeEventListener("beforeunload", ask);
 		else addEventListener("beforeunload", ask);
 	}
+	const elsewhere = ({ key, oldValue, newValue }: StorageEvent) => {
+		if (key !== slot) return;
+		const text = editor.getText();
+		taken = newValue !== null && parse(newValue).text !== text;
+		if (taken) {
+			storing = false;
+			guard();
+		}
+		// The place is free again. Only a comment that was just posted there has no need of it.
+		else if (text && newValue === null && parse(oldValue).pending?.body !== text) store();
+	};
+	addEventListener("storage", elsewhere);
 	function schedule() {
 		clearTimeout(timer);
 		timer = window.setTimeout(store, storing ? 500 : 0);
@@ -319,6 +343,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		() => {
 			flush();
 			removeEventListener("pagehide", flush);
+			removeEventListener("storage", elsewhere);
 			removeEventListener("beforeunload", ask);
 			unthemed();
 			unwatch();

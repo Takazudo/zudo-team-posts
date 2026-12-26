@@ -130,10 +130,8 @@ function target(n: Notice, detail: Detail | undefined) {
 			return detail.version
 				? "/?view=history&id=" + post + "&at=v" + detail.version
 				: "/?view=write&id=" + post;
-		case "publish":
-			return detail.live ? "/?view=post&id=" + post : "/?view=write&id=" + post;
 		default:
-			return "/?view=write&id=" + post;
+			return detail.live ? "/?view=post&id=" + post : "/?view=write&id=" + post;
 	}
 }
 
@@ -202,7 +200,7 @@ function InboxPanel({
 					const detail = extra.get(n.id);
 					const link = target(n, detail);
 					const excerpt =
-						n.kind === "withdraw" || (n.kind !== "checkpoint" && !detail?.live)
+						n.kind !== "checkpoint" && !detail?.live
 							? "Post is now a draft"
 							: n.kind === "comment"
 								? brief(plainText(detail?.excerpt ?? ""))
@@ -420,6 +418,7 @@ export async function commentRequest(
 			},
 		});
 	} catch (error) {
+		if (!(error instanceof ArticleError)) report(request, error);
 		const failure = commentFailure(error);
 		if (asJson) return json(failure, failure.status);
 		if (failure.status === 404) throw new ArticleError("unavailable");

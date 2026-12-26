@@ -48,7 +48,14 @@ test("an administrator restores revoked access as a plain member", async (t) => 
 			.bind(ids.member)
 			.first("n");
 	const before = await posts();
+	const byline = async () => {
+		const feed = await (await get("/?view=feed&q=Mina", cookies.editor)).text();
+		assert.match(feed, /class="credit"/);
+		return feed.includes(`href="/?view=profile&amp;id=${ids.member}"`);
+	};
+	assert.equal(await byline(), true);
 	const revoked = await change("revoked");
+	assert.equal(await byline(), false, "a revoked member has no profile");
 	assert.equal(revoked.status, 303);
 	const former = revoked.headers.get("location");
 	assert.equal(former, "/account?section=revoked#members");
