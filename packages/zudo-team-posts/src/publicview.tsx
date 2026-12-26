@@ -21,6 +21,7 @@ import {
 	currentPublication,
 	decide,
 	publicReading,
+	publishedAt,
 	released,
 } from "./publication.js";
 import { failed } from "./report.js";
@@ -145,8 +146,7 @@ type PublicPost = {
 	isAgent: number;
 	first_seq: number;
 };
-const columns =
-	"p.id,v.title,v.summary,v.topic,v.recorded,u.name,p.agent,p.client!='' isAgent,p.first_seq";
+const columns = `p.id,v.title,v.summary,v.topic,${publishedAt} recorded,u.name,p.agent,p.client!='' isAgent,p.first_seq`;
 const publicPosts = released + " JOIN user u ON u.id=p.owner";
 const pageSize = 10;
 // Member ids stay private, so guests get the names without profile links.

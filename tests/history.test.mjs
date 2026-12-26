@@ -397,3 +397,52 @@ test("the full timeline stays open after a comment, and a Save that is still che
 	await f.db.prepare("DELETE FROM tp_pending").run();
 	assert.doesNotMatch(await read("&notice=checking"), /history-notice/);
 });
+
+test("the editors of a draft learn that the post is one, and nobody else does", async (t) => {
+	const { mf, url, env, id, ids, cookies, kit } = await historyFixture();
+	t.after(() => mf.dispose());
+	const open = async (query, cookie, accept = "text/html") => {
+		const response = await mf.dispatchFetch(new URL("/?view=post&id=" + query, url), {
+			headers: { cookie, accept },
+		});
+		const html = await response.text();
+		return {
+			status: response.status,
+			title: html.match(/<title>(.*?) · /)?.[1],
+			html,
+			inside: html.match(/<section class="empty-list"[\s\S]*?<\/section>/)?.[0],
+		};
+	};
+	await kit.withdraw(id, { published: 3 });
+	const missing = await open("missing", cookies.admin);
+	assert.equal(missing.title, "Not available");
+	for (const cookie of [cookies.admin, cookies.coeditor]) {
+		const draft = await open(id, cookie);
+		assert.equal(draft.status, 404);
+		assert.equal(draft.title, "This post is a draft");
+		assert.match(draft.inside, new RegExp(`href="/\\?view=write&amp;id=${id}"`));
+		assert.equal((await open(id + "&revision=99", cookie)).inside, missing.inside);
+		assert.equal((await open(id, cookie, "*/*")).html, "");
+		assert.equal((await open(id + "&revision=2", cookie)).status, 200);
+	}
+	assert.equal((await open(id, cookies.reader)).inside, missing.inside);
+	// Nor does somebody who was a co-editor.
+	const owned = memberArticles(
+		env,
+		new Request(url, { method: "POST", headers: { cookie: cookies.admin, origin: url.origin } }),
+	);
+	const { sharing } = await owned.editors(id);
+	await owned.share(id, ids.coeditor, false, sharing);
+	assert.equal((await open(id, cookies.coeditor)).inside, missing.inside);
+	// A post that was never saved is a draft as well.
+	const { id: fresh } = await kit.sync(undefined, {
+		revision: 0,
+		fields: article("Not saved yet"),
+		key: crypto.randomUUID(),
+	});
+	assert.equal((await open(fresh, cookies.admin)).title, "This post is a draft");
+	assert.equal((await open(fresh, cookies.reader)).inside, missing.inside);
+	// The editor opens it for co-editors only after the first Save.
+	await owned.share(fresh, ids.reader, true, 0);
+	assert.equal((await open(fresh, cookies.reader)).inside, missing.inside);
+});

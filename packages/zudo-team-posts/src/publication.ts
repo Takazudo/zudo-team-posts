@@ -6,6 +6,13 @@ import { formFields } from "./body.js";
 // CROSS JOIN makes SQLite start with the posts, which are fewer than the versions.
 export const currentPublication =
 	"tp_posts p CROSS JOIN tp_versions v ON v.post=p.id AND v.version=p.published";
+/**
+ * When readers got the version `v` of the post `p`, which can be weeks after its Save.
+ * Without an entry it is the time of the Save: nobody published the version, or
+ * an earlier release did so together with the Save.
+ */
+export const publishedAt = `coalesce((SELECT e.recorded FROM tp_publications e
+ WHERE e.post=p.id AND e.version=v.version AND e.action='publish' ORDER BY e.seq DESC LIMIT 1),v.recorded)`;
 /** With public reading on, every published version is open to everyone. */
 export const released =
 	currentPublication + " JOIN tp_public_site s ON s.enabled=1";
