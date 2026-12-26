@@ -1,3 +1,7 @@
+# 0.21.3
+
+Generate a private app pinned to runtime 0.21.3. Existing apps can upgrade the runtime and rebuild for the keyboard focus fix.
+
 # 0.21.2
 
 - New projects use ZFB 10.2.0. In an existing app, update the three `@takazudo/zfb*` packages in `package.json` together with the runtime, and build again.

@@ -1,6 +1,6 @@
 {
 	"name": "@takazudo/zudo-team-posts",
-	"version": "0.21.2",
+	"version": "0.21.3",
 	"type": "module",
 	"publishConfig": {
 		"access": "public"
