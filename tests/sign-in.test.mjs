@@ -3,6 +3,7 @@ import test from "node:test";
 import { connectionSignIn } from "../packages/zudo-team-posts/dist/account.js";
 import { googleSimulation } from "../scripts/fixtures/google.mjs";
 import { googleCallback } from "../packages/zudo-team-posts/dist/google.js";
+import { handle } from "../packages/zudo-team-posts/dist/server.js";
 import { clientNetwork } from "../packages/zudo-team-posts/dist/signin.js";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
 
@@ -308,7 +309,8 @@ test("with email codes off, only invitations still use one", async (t) => {
 	const sent = s.mf.messages.length;
 	await s.wait();
 	const asked = await s.send("request", { email: "admin@example.test" });
-	assert.equal(asked.headers.get("location"), "/account?sent=1&back=%2F");
+	assert.equal(asked.headers.get("location"), "/account?back=%2F");
+	assert.doesNotMatch(await s.page("/account?sent=1"), /a code is on its way/);
 	assert.equal(s.mf.messages.length, sent);
 	assert.equal((await s.send("verify", { code: early })).status, 400);
 	const joined = await s.send("verify", { code: await s.invite(mina) });
@@ -380,7 +382,7 @@ test("Google signs a member in without connecting first when it vouches for the 
 	assert.equal((await fetch(pending.location)).status, 404);
 });
 
-test("the log names a sign-in that failed because of Google, not one with a wrong account", async (t) => {
+test("the log names what failed in a sign-in, not a mistake of the member", async (t) => {
 	const google = googleSimulation();
 	const s = await site(t, google);
 	const env = await s.mf.getBindings();
@@ -395,18 +397,43 @@ test("the log names a sign-in that failed because of Google, not one with a wron
 			? new Response(null, { status: keys })
 			: google.fetch(request);
 	});
-	const visit = async (who) => {
+	const visit = async (who, known = true) => {
 		const { location, cookies } = await google.consent(s.mf, who);
-		const headers = { cookie: cookies.map((c) => c.split(";")[0]).join("; ") };
+		const headers = known
+			? { cookie: cookies.map((c) => c.split(";")[0]).join("; ") }
+			: {};
 		const answer = await googleCallback(new Request(location, { headers }), env);
 		assert.equal(answer.headers.get("location"), "/account?google=failed&back=%2F");
+		return lines.splice(0);
 	};
-	await visit("admin");
-	assert.equal(lines.length, 1);
-	assert.match(lines[0], /The identity token of Google could not be verified/);
+	const [token, ...more] = await visit("admin");
+	assert.match(token, /The identity token of Google could not be verified/);
+	assert.deepEqual(more, []);
 	keys = 200;
-	await visit("member");
-	assert.equal(lines.length, 1);
+	assert.deepEqual(await visit("member"), []);
+	assert.deepEqual(await visit("admin", false), [], "in another browser");
+
+	const full = /^Unexpected error [a-f0-9]{8} in sign-in: Error: D1_ERROR: full/;
+	const refuse = (table) =>
+		s.db
+			.prepare(
+				`CREATE TRIGGER full_${table} BEFORE DELETE ON ${table} BEGIN SELECT RAISE(ABORT,'full'); END`,
+			)
+			.run();
+	await refuse("verification");
+	const [state] = await visit("admin");
+	assert.match(state, full);
+	await refuse("session");
+	const headers = { Origin: s.origin, cookie: s.admin };
+	const ask = (path, init) =>
+		handle(new Request(s.origin + path, { headers, ...init }), env, "account");
+	const body = new URLSearchParams({ action: "logout" });
+	const out = await ask("/account", { method: "POST", body });
+	assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
+	assert.match(lines.splice(0).join(), full);
+	await s.db.prepare("ALTER TABLE session RENAME TO away").run();
+	assert.equal((await ask("/account")).status, 503);
+	assert.match(lines[0], /in sign-in: Error: D1_ERROR: no such table: session/);
 });
 
 test("a sign-in page that stayed open knows when another tab has signed in", async (t) => {

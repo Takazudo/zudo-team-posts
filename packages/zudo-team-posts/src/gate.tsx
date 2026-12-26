@@ -38,6 +38,8 @@ const headers = {
 };
 export const gateMessages = {
 	rejected: "That password did not match. Check it and try again.",
+	expired:
+		"The site password is needed again. What you sent was not saved. Enter the password, then send it again.",
 	limited:
 		"Too many attempts from this connection. Wait one minute before trying again.",
 	unavailable:
@@ -218,9 +220,10 @@ function form(
 		},
 	);
 }
+/** Whether a person sees the answer. A form of an open page counts, the page's own requests ask for JSON. */
 function browser(request: Request, path: string) {
 	return (
-		(request.method === "GET" || request.method === "HEAD") &&
+		["GET", "HEAD", "POST"].includes(request.method) &&
 		// Google sends people back to an address of the API.
 		(!path.startsWith("/api/") || path === "/api/auth/callback/google") &&
 		!path.startsWith("/oauth/") &&
@@ -375,7 +378,12 @@ export async function siteGate(
 	if (await admitted(request, env, url)) return privatize(await next());
 	if (mcp && mcpFlow(request, url)) return privatize(await mcp());
 	if (browser(request, path))
-		return form(request, safeReturn(path + url.search), 401);
+		return form(
+			request,
+			safeReturn(path + url.search),
+			401,
+			read ? undefined : "expired",
+		);
 	return head ? bare(401) : machine(401, "site_password_required", head);
 }
 /** Serves a static file that no zudo-team-posts route claims, behind the gate. */

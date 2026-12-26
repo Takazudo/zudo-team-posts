@@ -237,7 +237,7 @@ async function admitAttempt(env: Bindings, client: string, email: string) {
 		: null;
 }
 // Checked when there is no password, so the answer takes as long either way.
-let decoy: Promise<string> | undefined;
+const decoy = "0".repeat(32) + ":" + "0".repeat(128);
 
 /** A new session, or why there is none. Every wrong input gets the same answer. */
 export async function passwordSignIn(
@@ -257,14 +257,10 @@ export async function passwordSignIn(
 	)
 		.bind(email)
 		.first<{ password: string | null }>();
-	decoy ??= hashPassword(crypto.randomUUID());
-	const matches = await verifyPassword(
-		row?.password ?? (await decoy),
-		password,
-	);
+	const matches = await verifyPassword(row?.password ?? decoy, password);
 	if (!matches || !row?.password) return "password";
 	await forget();
-	return openSession(env, email);
+	return openSession(request, env, email);
 }
 
 /** Sets the password of whoever holds an emailed code, and signs out everywhere else. */
@@ -295,5 +291,5 @@ export async function resetPassword(
 			used.email,
 		),
 	]);
-	return openSession(env, used.email);
+	return openSession(request, env, used.email);
 }

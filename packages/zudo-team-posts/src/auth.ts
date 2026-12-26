@@ -15,7 +15,7 @@ import {
 import { migrations } from "./migrations.js";
 import { report } from "./report.js";
 import { sessionDays } from "./signinview.js";
-import { betterAuth } from "better-auth";
+import { betterAuth, BetterAuthError } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 
@@ -128,7 +128,15 @@ export function authOptions(env: Bindings) {
 		baseURL: env.BETTER_AUTH_URL,
 		secret: env.BETTER_AUTH_SECRET,
 		telemetry: { enabled: false },
-		logger: { disabled: true },
+		// Better Auth answers some failures of the database as if nothing had happened.
+		// A `BetterAuthError` is a mistake of the visitor, such as a used link.
+		logger: {
+			level: "error" as const,
+			log: (_level: string, message: string, error?: unknown) => {
+				if (!(error instanceof BetterAuthError))
+					report("sign-in", error instanceof Error ? error : Error(message));
+			},
+		},
 		session: {
 			expiresIn: sessionDays * 86400,
 			// At most once a day, a visit starts the 30 days anew.
@@ -517,15 +525,28 @@ export async function consumeCode(
 		.first<{ email: string; kind: "bootstrap" | "invite" | "login" }>();
 }
 /** Signs in the member with this address. The caller has verified who asks. */
-export function openSession(env: Bindings, email: string): Promise<Response> {
-	return auth(env, email).api.redeem({ asResponse: true });
+export async function openSession(
+	request: Request,
+	env: Bindings,
+	email: string,
+): Promise<Response> {
+	const response = await auth(env, email).api.redeem({ asResponse: true });
+	// The session of the cookie that the new one replaces would count as another browser.
+	if (request.headers.has("cookie"))
+		await auth(env).api.signOut({ headers: request.headers });
+	return response;
 }
-export async function redeem(env: Bindings, code: string, use?: CodeUse) {
+export async function redeem(
+	request: Request,
+	env: Bindings,
+	code: string,
+	use?: CodeUse,
+) {
 	const used = await consumeCode(env, code, use);
 	return (
 		used && {
 			enrolled: used.kind !== "login",
-			response: await openSession(env, used.email),
+			response: await openSession(request, env, used.email),
 		}
 	);
 }

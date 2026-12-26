@@ -92,6 +92,15 @@
 - In History, the pencil of a version no longer covers the end of a long name, or the arrow of the wide list.
 - On paper, a table that scrolls on the screen shows its other columns too, as far as they fit on the sheet. A draft from the editor and a version or comparison from History are printed completely, not only the part on the screen.
 - In a very low window, the small panels of the editor can be scrolled. In high contrast themes, the fields of the editor show which one is active.
+- A form that you send after the site password ran out shows the password page, which says that nothing was saved. It showed a line of code.
+- The sign-in page no longer says that a code is on its way when codes by email are turned off.
+- The first sign-in with a password after a quiet time takes about half as long.
+- When you sign in again in the same browser, "Your account" no longer counts the earlier session as another browser.
+- When the database fails during a sign-in, a sign-out or the way back from Google, the log says why.
+- A second click on "Step down" no longer shows "Not allowed", and one on "Delete account" no longer speaks of published posts that you never had.
+- When your account can't be deleted because no administrator who stays could sign in again, the page still has "Delete account" and leads to it.
+- When a display name is refused, the form keeps it, and also the introduction typed beside it.
+- A version that was never published says "Draft" on its page. It said "Published" when readers saw another version of the post.
 
 # 0.21.0
 

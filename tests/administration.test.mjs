@@ -144,6 +144,15 @@ test("an administrator steps down only while another one stays", async (t) => {
 		post(mf, { action: "member", id: ids.member }, cookies.member),
 	]);
 	assert.deepEqual(results.map(({ status }) => status).sort(), [303, 409]);
+	// A second click says the same as the first one. The other roles stay out of reach.
+	const [former, other] =
+		results[0].status === 303 ? ["admin", "member"] : ["member", "admin"];
+	const change = (id) => post(mf, { action: "member", id }, cookies[former]);
+	assert.equal(
+		(await change(ids[former])).headers.get("location"),
+		"/account?changed=" + ids[former],
+	);
+	assert.equal((await change(ids[other])).status, 403);
 });
 
 test("the role goes only to somebody who can sign in again", async (t) => {
@@ -164,14 +173,21 @@ test("the role goes only to somebody who can sign in again", async (t) => {
 	assert.match(await refused.text(), /connect Google/);
 	// Making somebody an administrator first is no way around it.
 	await post(mf, { action: "admin", id: ids.member }, cookies.admin);
-	for (const values of [
-		{ action: "member", id: ids.admin },
+	const stay = /no administrator who stays could sign in/;
+	const down = await post(mf, { action: "member", id: ids.admin }, cookies.admin);
+	assert.equal(down.status, 409);
+	assert.match(await down.text(), stay);
+	const leaving = await post(
+		mf,
 		{ action: "leave", id: ids.admin, email: "admin@example.test", posts: "keep" },
-	]) {
-		const response = await post(mf, values, cookies.admin);
-		assert.equal(response.status, 409, values.action);
-		assert.match(await response.text(), /no administrator who stays could sign in/);
-	}
+		cookies.admin,
+	);
+	assert.equal(leaving.status, 403);
+	const page = await leaving.text();
+	assert.match(page, stay);
+	// The way back leads to the dialog, which is on the page.
+	assert.match(page, /href="#delete-account">Review form/);
+	assert.match(page, /id="delete-account"[\s\S]*id="leave-dialog"/);
 	const connect = (who) =>
 		db
 			.prepare(

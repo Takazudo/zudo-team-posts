@@ -717,6 +717,10 @@ export async function articlePage(
 			const shown = !!state?.shown;
 			// An editor also reads the versions of a post that is not published.
 			const live = !!state?.live;
+			// A version that was never published is a draft, also when readers see another one.
+			const read =
+				live &&
+				(!version || history.some((v) => v.live && v.version === p.version));
 			const discussion = !version && live;
 			const managed = !!state?.orphaned && me.role === "admin";
 			// The only comment of an older part was deleted.
@@ -739,9 +743,9 @@ export async function articlePage(
 							{!!history.length && (
 								<span
 									class="status-tag"
-									data-status={live ? "published" : "draft"}
+									data-status={read ? "published" : "draft"}
 								>
-									{live ? "Published" : "Draft"}
+									{read ? "Published" : "Draft"}
 								</span>
 							)}
 							<div class="push line">

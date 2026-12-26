@@ -227,7 +227,11 @@ function invitationNotice(url: URL, maxAge: number, state = "accepted") {
 const leftCookie = (url: URL, posts: string, maxAge: number) =>
 	`tp-left=${posts}; Path=/account; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${url.protocol === "https:" ? "; Secure" : ""}`;
 /** Signs the browser out and leads to the page about the deleted account. */
-async function farewell(request: Request, env: Bindings, posts: string) {
+async function farewell(
+	request: Request,
+	env: Bindings,
+	posts: PostsChoice | "none",
+) {
 	const response = redirect(
 		"/account",
 		await auth(env).api.signOut({
@@ -251,7 +255,8 @@ async function renderAccount(
 	status = 200,
 	returnPath?: string,
 	step?: AccountProps["step"],
-	email?: string,
+	/** What was typed into a refused form, to keep it there. */
+	typed: Pick<OwnAccountProps, "email" | "profile"> = {},
 ) {
 	const url = new URL(request.url);
 	const [methods, me] = await Promise.all([
@@ -352,8 +357,11 @@ async function renderAccount(
 							: "/"),
 			),
 		siteGate: siteGateEnabled(env),
-		email,
-		sent: (!me || step === "reset") && !error && url.searchParams.has("sent"),
+		...typed,
+		sent:
+			(step === "reset" || (!me && methods.code)) &&
+			!error &&
+			url.searchParams.has("sent"),
 		invitations: list,
 		mails,
 		times: readerTimes(request),
@@ -370,7 +378,7 @@ async function renderAccount(
 								? "#new-password"
 								: error === "password" || error === "limited"
 									? "#email"
-							: ["leave", "leaveAdmin", "leaveTexts"].includes(error)
+							: error.startsWith("leave")
 								? "#delete-account"
 							: error === "close"
 								? "/?view=team#delete-team"
@@ -507,11 +515,14 @@ async function settings(
 				get("email").toLowerCase(),
 				requestLanguage(request),
 			);
-		return redirect("/account?sent=1&back=" + encodeURIComponent(back));
+		return redirect(
+			`/account?${methods.code ? "sent=1&" : ""}back=${encodeURIComponent(back)}`,
+		);
 	}
 	if (action === "verify") {
 		// Invitations always work, whatever members sign in with afterwards.
 		const session = await redeem(
+			request,
 			env,
 			get("code"),
 			methods.code ? "any" : "enroll",
@@ -547,7 +558,7 @@ async function settings(
 					result === "limited" ? 429 : 401,
 					back,
 					undefined,
-					get("email"),
+					{ email: get("email") },
 				)
 			);
 		}
@@ -597,27 +608,31 @@ async function settings(
 				asResponse: true,
 			}),
 		);
-	if (action === "transfer" && sameOrigin(request, env)) {
+	if (["transfer", "member"].includes(action) && sameOrigin(request, env)) {
 		// A second click arrives after the first one took the role away.
 		const me = await identity(request, env);
 		const done =
 			me?.role === "member" &&
 			(await env.DB.prepare(
-				"SELECT 1 FROM tp_audit WHERE actor=? AND subject=? AND event='admin' AND recorded>unixepoch()-60",
+				"SELECT 1 FROM tp_audit WHERE actor=? AND subject=? AND event=? AND recorded>unixepoch()-60",
 			)
-				.bind(me.id, get("id"))
+				.bind(me.id, get("id"), action === "transfer" ? "admin" : "member")
 				.first());
 		if (done) return redirect("/account?changed=" + me.id);
 	}
 	if (action === "leave" && sameOrigin(request, env)) {
 		// A second click arrives after the first one ended the session.
 		const posts = postsChoice(get("posts"));
-		if (
+		const left =
 			posts &&
 			!(await identity(request, env)) &&
-			(await justLeft(env, get("id")))
-		)
-			return farewell(request, env, posts);
+			(await justLeft(env, get("id")));
+		if (left)
+			return farewell(
+				request,
+				env,
+				posts === "keep" && !left.posts ? "none" : posts,
+			);
 	}
 	return withMember(
 		request,
@@ -632,16 +647,20 @@ async function settings(
 					// A form sends a line break as two characters, the field counts one.
 					intro = get("intro").replace(/\r\n?/g, "\n"),
 					avatar = get("avatar");
+				const refuse = (error: AccountError) =>
+					renderAccount(views, request, env, error, 400, undefined, undefined, {
+						profile: { name, introduction: intro, avatar },
+					});
 				if (
 					!name ||
 					name.length > 80 ||
 					intro.length > 400 ||
 					(avatar && !Object.hasOwn(colors, avatar))
 				)
-					return renderAccount(views, request, env, "profile", 400);
+					return refuse("profile");
 				// A name from before this rule stays until its owner changes it.
 				if (name !== me.name && (!readableName(name) || reservedName(name)))
-					return renderAccount(views, request, env, "name", 400);
+					return refuse("name");
 				await db.batch([
 					db
 						.prepare(
@@ -660,7 +679,7 @@ async function settings(
 				if (!posts || get("id") !== me.id)
 					return renderAccount(views, request, env, "leave", 400);
 				if (!(await othersReturn(env, me.id)))
-					return renderAccount(views, request, env, "heirs", 409);
+					return renderAccount(views, request, env, "leaveHeirs", 403);
 				const facts = await leaving(env, me.id);
 				const problem = await leave(
 					env,

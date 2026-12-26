@@ -290,6 +290,16 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	);
 	assert.equal((await peer.read(shared.id)).title, article.title);
 	assert.equal((await api.history(shared.id)).length, 3);
+	for (const [version, state] of [
+		["", "Published"],
+		["&revision=2", "Published"],
+		["&revision=3", "Draft"],
+	])
+		assert.match(
+			await get("post&id=" + shared.id + version, admin),
+			new RegExp(`class="status-tag"[^>]*>${state}<`),
+			state + version,
+		);
 	assert.equal(await count("tp_outbox"), 5);
 	const collection = await api.organize({
 		action: "create",

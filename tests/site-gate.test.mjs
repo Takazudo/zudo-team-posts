@@ -131,6 +131,22 @@ test("the password gate guards pages, protocols, images and static files", async
 		assert.equal(res.headers.get("content-type"), "application/json", path);
 		assert.deepEqual(await res.json(), { error: "site_password_required" });
 	}
+	// A form of a page that stayed open longer than its pass.
+	const send = (path) =>
+		request(origin, path, {
+			method: "POST",
+			headers: { Origin: origin, ...html },
+			body: new URLSearchParams({ action: "star" }),
+		});
+	const late = await send("/?view=post&id=a1");
+	assert.equal(late.status, 401);
+	closed(late);
+	const page = await late.text();
+	assert.match(page, /What you sent was not saved\./);
+	assert.ok(page.includes('name="back" value="/?view=post&amp;id=a1"'));
+	assert.deepEqual(await (await send("/api/v1/posts")).json(), {
+		error: "site_password_required",
+	});
 	// The MCP OAuth flow answers for itself; tests/mcp-gate.test.mjs covers it.
 	const mcp = await request(origin, "/api/mcp", { method: "POST", body: "{}" });
 	assert.equal(mcp.status, 401);
