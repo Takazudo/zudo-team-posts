@@ -23,10 +23,20 @@ export function codeBlocks(text: string) {
 	}
 	return blocks;
 }
-/** The words of a piece of Markdown on one line, without its notation. Code stays as written. */
-export function plainText(text: string) {
-	const code: string[] = [];
-	const keep = (words: string) => "\ue000" + (code.push(words) - 1) + "\ue000";
+/** The address of links such as "[words][name]". */
+const source =
+	/^ {0,3}\[([^[\]]+)\]:[ \t]*<?https:\/\/\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$/gim;
+const sourceName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+/**
+ * The words of a piece of Markdown on one line, without its notation. Code stays as written.
+ * The sources of its links can stand elsewhere in the whole text.
+ */
+export function plainText(text: string, whole = text) {
+	const kept: string[] = [];
+	const keep = (words: string) => "\ue000" + (kept.push(words) - 1) + "\ue000";
+	const sources = new Set(
+		Array.from(whole.matchAll(source), ([, name = ""]) => sourceName(name)),
+	);
 	let rest = "",
 		at = 0;
 	for (const block of codeBlocks(text)) {
@@ -34,16 +44,27 @@ export function plainText(text: string) {
 		at = block.to;
 	}
 	return (rest + text.slice(at))
-		.replace(/(`+)(.+?)\1/g, (_all, _marks, words) => keep(words))
+		.replace(/(`+)(.+?)\1|\\([!#-/:-@[-`{-~]|$)/gm, (_all, _marks, code, mark) =>
+			keep(code ?? mark),
+		)
 		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|-]+)$/gm, "")
 		.replace(tags, " ")
+		.replace(/<(https:\/\/[^\s<>]+)>/gi, "$1")
 		.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/!?\[([^[\]]*)\](?:\[([^[\]]*)\]|(?!:))/g, (all, words, name) =>
+			sources.has(sourceName(name || words)) ? words : all,
+		)
+		// It is no mark in a word, as in "file_name", or in an address.
+		.replace(
+			/(?<![\p{L}\p{N}_/.=&?#%+:~-])(_{1,3})([^\s_|](?:[^_|\n]*[^\s_|])?)\1(?![\p{L}\p{N}_/])/gu,
+			"$2",
+		)
 		.replace(/`+/g, "")
 		.replace(/[\s|]+/g, " ")
 		.replace(/(\*\*|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
 		.replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
-		.replace(/\ue000(\d+)\ue000/g, (_all, index) => code[index] ?? "")
+		.replace(/\ue000(\d+)\ue000/g, (_all, index) => kept[index] ?? "")
 		.replace(/\s+/g, " ")
 		.trim();
 }

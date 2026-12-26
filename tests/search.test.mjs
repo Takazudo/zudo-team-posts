@@ -41,6 +41,8 @@ test("quotes from long articles stay quick and start at a match in the text", ()
 		"\n".repeat(90000) + "a",
 		"<A".repeat(40000),
 		"[".repeat(40000) + "a",
+		"[a\n".repeat(30000),
+		"_a ".repeat(30000),
 	])
 		quote(body, "a");
 	assert.ok(performance.now() - start < 500);
@@ -50,6 +52,17 @@ test("short texts from a post or comment leave out the notation, and nothing els
 	for (const [text, words] of [
 		["## Friday\n\n- **one** [two](https://example.test)\n> *three* ~~four~~", "Friday one two three four"],
 		["***both*** and **a *nested* word**", "both and a nested word"],
+		["_Really_ __good__, __**both**__ and file_name_a", "Really good, both and file_name_a"],
+		["- _foo is internal\n- bar_ is reserved", "_foo is internal bar_ is reserved"],
+		["2 \\* 3 \\* 4, \\_x\\_ and `a\\*b`\\\nnext", "2 * 3 * 4, _x_ and a\\*b next"],
+		["<https://example.test/_a_/b?_c_=_d_> \\<_e_>", "https://example.test/_a_/b?_c_=_d_ <e>"],
+		["**See https://example.test/x**, then https://example.test/aを見て、**重要**です", "See https://example.test/x, then https://example.test/aを見て、重要です"],
+		[
+			"[The guide][1], [Map][], [shop] and x[0][2]\n\n[1]: https://example.test/1 'One'\n[map]: <https://example.test/2>\n[Shop]: https://example.test/3",
+			"The guide, Map, shop and x[0][2] [1]: https://example.test/1 'One' [map]: https://example.test/2 [Shop]: https://example.test/3",
+		],
+		["[Update]: https://example.test/1 is [down][update]", "[Update]: https://example.test/1 is [down][update]"],
+		['<Details title="C:\\logs\\">\nText\n</Details>', "Text"],
 		["3 * 4 = 12 and `SELECT * FROM t`", "3 * 4 = 12 and SELECT * FROM t"],
 		[":::note[Hint]\nPrint twice\n:::", "Print twice"],
 		["| Ink | Price |\n| --- | ---: |\n| Green | 12 |", "Ink Price Green 12"],
@@ -69,6 +82,8 @@ test("short texts from a post or comment leave out the notation, and nothing els
 	const body = "```tsx\n" + "<Row>\n".repeat(300) + "<Tab name={needle} />\n```\n## Then **bold**";
 	const [, shown] = excerpt({ title: "", summary: "", body }, ["needle"]).split("<Row> <Tab");
 	assert.equal(shown, " name={needle} /> Then bold");
+	const far = "A needle in [the guide][1]" + "\nWords".repeat(400) + "\n\n[1]: https://example.test/";
+	assert.match(excerpt({ title: "", summary: "", body: far }, ["needle"]), /^A needle in the guide Words/);
 	const list =
 		"- ```sh\n  npm ci\n  ```\n- ```npm test``` too\n" + "\nWords".repeat(200) + "\n\n**A bold needle**";
 	assert.match(excerpt({ title: "", summary: "", body: list }, ["needle"]), /Words A bold needle$/);
