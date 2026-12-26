@@ -407,7 +407,10 @@ const tests = {
 		// In a tall window, one can go on without scrolling.
 		await page.setViewportSize({ width: 1280, height: 5000 });
 		await back(-1);
-		await panel(page).getByRole("button", { name: "Show more" }).click();
+		// Safari doesn't focus a button that is clicked.
+		await panel(page)
+			.getByRole("button", { name: "Show more" })
+			.evaluate((button) => button.click());
 		released.resolve();
 		await shown(48);
 		await calm(page);

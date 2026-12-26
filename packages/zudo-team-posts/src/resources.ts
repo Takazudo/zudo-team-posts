@@ -765,25 +765,26 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				return;
 			}
 		};
-		const restore = () => {
+		/** Shows the tabs and the place that the entry of the history keeps. */
+		const show = () => {
 			const { tabs, scrollY: y } = history.state ?? {};
-			if (!tabs) return false;
+			if (!tabs) return go();
 			tabSets.forEach(({ sections, select }, i) => {
 				if (sections[tabs[i]]) select(tabs[i]);
 			});
 			// The router was there before the tabs changed. Firefox has followed its text since.
 			scrollTo(0, y);
-			return true;
 		};
-		if (!restore()) go();
+		show();
 		keep();
 		// The first page has no entry to keep them in before its load.
 		document.addEventListener("zfb:page-load", keep, { once: true, signal });
+		// Another entry of this page is there without a load.
 		addEventListener(
-			"hashchange",
+			"popstate",
 			() => {
-				restore();
-				go();
+				if (address() !== own) return;
+				show();
 				keep();
 			},
 			{ signal },
@@ -792,16 +793,26 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			"click",
 			(event) => {
 				const [page, part] = event.target.closest("a")?.href.split("#") ?? [];
-				if (page !== own) return;
+				if (!part || page !== own) return;
 				// By then the router has kept the place in the entry that the reader leaves.
 				setTimeout(() => {
 					if (!event.defaultPrevented) return;
-					if (part) {
-						go();
-						keep();
-						// The page loads again into the same entry, and begins at its top.
-					} else history.replaceState({ ...history.state, tabs: undefined }, "");
+					go();
+					keep();
 				});
+			},
+			{ signal },
+		);
+		document.addEventListener(
+			"zfb:before-preparation",
+			({ navigationType, sourceElement, to }) => {
+				// A link to the page itself loads it into the same entry, and leads to its top.
+				if (
+					navigationType !== "traverse" &&
+					sourceElement?.matches("a") &&
+					to.href === location.href
+				)
+					history.replaceState({ ...history.state, tabs: undefined }, "");
 			},
 			{ signal },
 		);

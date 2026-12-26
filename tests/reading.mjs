@@ -371,23 +371,40 @@ async function exerciseTabLinks(page, articles, url) {
 		},
 		{ expected: 0, key: "tab-links", publish: true },
 	);
-	const reached = (heading) =>
-		page.waitForFunction((id) => {
-			const { top, height } = document.getElementById(id).getBoundingClientRect();
-			const two = document.querySelectorAll('[role="tab"][id$=":1"][aria-selected="true"]');
-			return height > 0 && top > 0 && top < 200 && two.length === 2;
-		}, heading);
+	const reached = (heading, tab = 1) =>
+		page.waitForFunction(
+			([id, tab]) => {
+				const { top, height } = document.getElementById(id).getBoundingClientRect();
+				const open = document.querySelectorAll(
+					`[role="tab"][id$=":${tab}"][aria-selected="true"]`,
+				);
+				return height > 0 && top > 0 && top < 200 && open.length === 2;
+			},
+			[heading, tab],
+		);
 	await page.goto(url.href + "?view=post&id=" + id + "#fourth");
 	await reached("fourth");
 	for (const press of [1, 2]) {
+		await page.evaluate(() => scrollTo(0, 0));
 		await page.getByRole("tab", { name: "One" }).first().click();
 		assert.equal(await page.locator("#fourth").isVisible(), false, "press " + press);
 		await page.getByRole("link", { name: "Second", exact: true }).click();
 		await reached("second");
 	}
-	await page.getByRole("tab", { name: "One" }).first().click();
+	// Back shows the tabs that the reader left.
+	await page.getByRole("tab", { name: "Two" }).first().click();
 	await page.goBack();
-	await reached("fourth");
+	await page.waitForFunction(() => location.hash === "#fourth" && scrollY === 0);
+	assert.equal(await page.locator("#fourth").isVisible(), false);
+	// An entry that the browser made keeps none, so Back opens the tab of the heading in its address.
+	await page.evaluate(() => {
+		location.hash = "#third";
+	});
+	await reached("third", 0);
+	await page.getByRole("link", { name: "Second", exact: true }).click();
+	await reached("second");
+	await page.goBack();
+	await page.locator("#third").waitFor();
 }
 
 /** Back leads to the tab that was open, and to the same line in it. */
@@ -464,8 +481,12 @@ async function exerciseOpenTabs(page, articles, url) {
 			once: true,
 		}),
 	);
-	await page.locator("main").getByRole("link", { name: "Open tabs", exact: true }).first().click();
+	const open = () =>
+		page.locator("main").getByRole("link", { name: "Open tabs", exact: true }).first().click();
+	await open();
 	const link = page.getByRole("link", { name: "Further up" });
+	// A click during the page change would scroll first, away from the place below.
+	await link.click({ trial: true });
 	await link.evaluate((a) => a.scrollIntoView({ block: "center" }));
 	const left = await place();
 	for (const press of [1, 2]) {
@@ -495,8 +516,40 @@ async function exerciseOpenTabs(page, articles, url) {
 		a.scrollIntoView({ block: "center" });
 	});
 	await link.click();
-	await page.waitForFunction(() => scrollY === 0);
-	assert.equal(await long.getAttribute("aria-selected"), "false");
+	const top = async () => {
+		await page.waitForFunction(() => scrollY === 0);
+		assert.equal(await long.getAttribute("aria-selected"), "false");
+	};
+	await top();
+	// Its other entries keep what they have.
+	await page.getByRole("link", { name: "To the plan" }).click();
+	await page.waitForFunction(() => scrollY > 300);
+	const heading = (await place()) + 300;
+	await page.evaluate((y) => scrollTo(0, y), heading);
+	await page.evaluate(() => {
+		const link = document.querySelector('a[href="#plan"]');
+		link.href = location.href.split("#")[0];
+		link.click();
+	});
+	await top();
+	await page.goBack();
+	await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, heading);
+	assert.equal(await long.getAttribute("aria-selected"), "true");
+	// The search leads to the article that is open by closing its panel.
+	await page.locator("[data-search] [name=q]").fill("Open tabs");
+	await page.locator("[data-hits] h3 a").first().click();
+	await returned(heading);
+	// Two entries of the article can follow each other without a load between them.
+	await page.goto(url.href + "?view=post&id=" + id);
+	await long.click();
+	await page.evaluate(() => scrollTo(0, 1200));
+	await page.locator(".rail").getByRole("link", { name: "Team feed" }).click();
+	await open();
+	await long.waitFor();
+	await top();
+	await page.evaluate(() => history.go(-2));
+	await page.waitForFunction(() => Math.abs(scrollY - 1200) < 2);
+	assert.equal(await long.getAttribute("aria-selected"), "true");
 }
 
 /** The last sections of a post can be too short to reach the top of the window. */
