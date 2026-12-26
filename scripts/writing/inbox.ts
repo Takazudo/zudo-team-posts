@@ -97,13 +97,14 @@ if (bellOf()) {
 			});
 			status = response.type === "opaqueredirect" ? 401 : response.status;
 			if (!response.ok) throw Error(String(status));
-			const html = await response.text();
+			const panel = new DOMParser()
+				.parseFromString(await response.text(), "text/html")
+				.querySelector<HTMLElement>(".inbox");
 			if (ticket !== loading) return;
-			fill(() => {
-				menu.innerHTML = html;
-			}, ".switch [aria-current=page]");
-			const panel = menu.querySelector<HTMLElement>(".inbox");
-			badge(Number(panel?.dataset.unread ?? 0));
+			// Another page answers when the team was closed meanwhile.
+			if (!panel) return location.assign(current);
+			fill(() => menu.replaceChildren(panel), ".switch [aria-current=page]");
+			badge(Number(panel.dataset.unread ?? 0));
 		} catch {
 			if (ticket === loading) failed("Couldn’t load notifications.", status);
 		} finally {

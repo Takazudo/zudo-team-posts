@@ -612,6 +612,8 @@ try {
 		Storage.prototype.setItem = () => {
 			throw new DOMException("Full", "QuotaExceededError");
 		};
+		// Older browsers don't tell the page that somebody chose to stay.
+		Object.defineProperty(window, "navigation", { value: undefined });
 	});
 	const unkept = await full.newPage();
 	const asks = async (leave, words = "Kept nowhere else") => {
@@ -639,6 +641,8 @@ try {
 	assert.ok(!(await comments()).includes("Goes now"));
 	await unkept.keyboard.press("Escape");
 	await asks(unkept.locator(".article-tools").getByRole("link", { name: "Back" }));
+	await unkept.waitForTimeout(250);
+	assert.equal(await unkept.locator(".tp-loading").isVisible(), false);
 
 	// So does one that is posting a comment. Another post opens in the same page meanwhile.
 	const posting = await (await context(ren)).newPage();
@@ -726,6 +730,52 @@ try {
 	await editor(posting).waitFor();
 	assert.equal(await editor(posting).locator(".cm-line").textContent(), "");
 	await empty(posting);
+
+	// The same post in two tabs: neither comment takes the place of the other.
+	const first = await posting.context().newPage();
+	await first.goto(article);
+	const two = await posting.context().newPage();
+	await two.goto(article);
+	const unsynced = (page) => page.locator("form#newComment[data-unsynced]");
+	await editor(first).click();
+	await first.keyboard.insertText("Still thinking about this one");
+	await first.waitForFunction(() => Object.values(localStorage).some((value) => value.includes("Still thinking")));
+	await editor(two).click();
+	await two.keyboard.insertText("Short one");
+	await unsynced(first).waitFor({ state: "attached" });
+	assert.equal(await unsynced(two).count(), 0);
+	await two.keyboard.press("Control+Enter");
+	await two.locator("[data-comment-status]", { hasText: "Comment posted." }).waitFor();
+	await unsynced(first).waitFor({ state: "detached" });
+	// One tab gives its comment up while the other one couldn't post.
+	await editor(two).click();
+	await two.keyboard.insertText("Never mind");
+	await unsynced(first).waitFor({ state: "attached" });
+	await first.context().setOffline(true);
+	await editor(first).click();
+	await first.keyboard.press("Control+Enter");
+	await first.locator("[data-comment-status]", { hasText: "Your comment is kept." }).waitFor();
+	await unsynced(two).waitFor({ state: "attached" });
+	await two.keyboard.press("Control+A");
+	await two.keyboard.press("Delete");
+	await unsynced(two).waitFor({ state: "detached" });
+	await first.context().setOffline(false);
+	await first.reload();
+	await editor(first).waitFor();
+	assert.equal(await text(first), "Still thinking about this one");
+	// The one that is posted in the other tab isn't offered again.
+	await two.reload();
+	await editor(two).waitFor();
+	assert.equal(await text(two), "Still thinking about this one");
+	await editor(two).click();
+	await two.keyboard.press("Control+Enter");
+	await two.locator("[data-comment-status]", { hasText: "Comment posted." }).waitFor();
+	await empty(first);
+	await first.reload();
+	await editor(first).waitFor();
+	assert.equal(await text(first), "");
+	await first.close();
+	await two.close();
 
 	// An administrator without JavaScript.
 	const bare = await open(await context(kit, { javaScriptEnabled: false }), talkUrl);

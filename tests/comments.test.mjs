@@ -8,6 +8,7 @@ import {
 	commentProblem,
 	commentView,
 } from "../packages/zudo-team-posts/dist/commentmarkup.js";
+import { commentRequest } from "../packages/zudo-team-posts/dist/inbox.js";
 import {
 	memberArticles,
 	memberLifecycle,
@@ -302,6 +303,32 @@ test("comment posting is member-only, idempotent and validated on the server", a
 		/Comments ·/,
 	);
 	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 3);
+});
+
+test("the log says why a comment could not be stored", async (t) => {
+	const { mf, db, url, ids, post: id, cookies } = await setup(t);
+	const lines = [];
+	t.mock.method(console, "error", (...args) => lines.push(args.join(" ")));
+	await db
+		.prepare("ALTER TABLE tp_comments RENAME TO tp_comments_away")
+		.run();
+	const form = new FormData();
+	for (const [name, value] of Object.entries({ id, body: "Kept words", key: key() }))
+		form.set(name, value);
+	const answer = await commentRequest(
+		new Request(new URL("/?view=post&id=" + id, url), {
+			method: "POST",
+			headers: { cookie: cookies.mina, origin: url.origin },
+		}),
+		await mf.getBindings(),
+		{ id: ids.mina, name: "Mina Sato", role: "member" },
+		form,
+	);
+	assert.equal(answer.status, 503);
+	assert.equal(answer.draft, "Kept words");
+	assert.equal(lines.length, 1);
+	assert.match(lines[0], /^Unexpected error \w{8} in POST \/ post: .*no such table/);
+	assert.doesNotMatch(lines[0], /Kept words/);
 });
 
 test("a long discussion shows its newest comments and leads to the older ones", async (t) => {
@@ -615,6 +642,26 @@ test("notification history lists, marks and follows only authorized items", asyn
 		await (await get("/?view=notifications&filter=unread", cookies.kit)).text(),
 		/You’re all caught up/,
 	);
+
+	// "Moved to draft" leads to the draft, and to the post once it is published again.
+	state = await mina.draft(id);
+	await mina.withdraw(id, { published: state.published });
+	const [withdrawn] = (await kit.notices()).items;
+	assert.equal(withdrawn.kind, "withdraw");
+	const said = async () =>
+		(await (await get("/?view=notifications&panel=1", cookies.kit)).text())
+			.match(/moved a post to draft[\s\S]*?<\/a>/)[0]
+			.includes("Post is now a draft");
+	const leads = async () =>
+		(
+			await get("/?view=notifications&open=" + withdrawn.id, cookies.kit)
+		).headers.get("location");
+	assert.equal(await said(), true);
+	assert.equal(await leads(), "/?view=write&id=" + id);
+	await mina.publish(id, { head: state.head, key: key() });
+	assert.equal(await said(), false);
+	assert.equal(await leads(), "/?view=post&id=" + id);
+	await kit.markRead("all");
 
 	// The badge caps at 99+.
 	await db.batch(

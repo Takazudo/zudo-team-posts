@@ -8,6 +8,7 @@ import {
 	parseArticle,
 	readArticle,
 } from "../packages/zudo-team-posts/dist/content.js";
+import { imageNotation } from "../packages/zudo-team-posts/dist/fields.js";
 import {
 	authoringGuide,
 	bodyNotation,
@@ -274,6 +275,19 @@ test("assets are found wherever they are nested", () => {
 		parseArticle("```\n![a](asset:no)\n```\n`![a](asset:no)`").assets,
 		[],
 	);
+});
+
+test("an image keeps working whatever its label is", () => {
+	for (const [label, text] of [
+		["Q3 [draft", "Q3 draft"],
+		["a]b", "ab"],
+		["ends\\", "ends"],
+		["<Note>", "Note"],
+		["[]", "Image"],
+	]) {
+		const { blocks } = parseArticle("Before\n" + imageNotation(label, "a1") + "\nAfter");
+		assert.deepEqual(blocks[1], { kind: "image", target: "a1", text }, label);
+	}
 });
 
 test("bodies written for the earlier line parser still read the same", () => {

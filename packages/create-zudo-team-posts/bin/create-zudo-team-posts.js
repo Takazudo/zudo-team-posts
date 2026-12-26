@@ -150,11 +150,17 @@ async function main() {
 		throw Error(
 			"Name the project directory, for example: npm create zudo-team-posts@latest my-team",
 		);
+	const git = !values["no-git"];
+	const found = onPath("git");
 	const { target, runtime } = scaffold(dest, {
 		manager,
-		git: !values["no-git"],
+		git: git && found,
 		install: false,
 	});
+	if (git && !found)
+		console.error(
+			"Git is not installed. The project needs Git 2.32 or newer, which keeps the versions of your posts. Install it, then run git init in the new directory.",
+		);
 	if (!onPath("pnpm"))
 		console.error(
 			"pnpm is not installed. The project needs it for its build, also with npm. Install it with: npm install -g pnpm",
