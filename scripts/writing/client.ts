@@ -789,11 +789,10 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	/** The next word is open already. The Save goes on after it, as if it was pressed now. */
 	function afterWord(name: string, note: string) {
-		if (later) later.note = note + later.note;
-		else {
-			later = { name, note, image: false };
-			void saveLater();
-		}
+		const first = !later;
+		// It goes on without the image that a second press of Save waits for.
+		later = { name: later?.name || name, note: note + (later?.note ?? ""), image: false };
+		if (first) void saveLater();
 	}
 	/** A Save that was asked for with an image is dropped with it. */
 	function withoutImage() {

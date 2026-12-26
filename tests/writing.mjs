@@ -1567,6 +1567,34 @@ try {
 		own += change + " on";
 		await reads("New " + version + "\n\n" + own);
 	}
+	// It doesn't wait for an image that was added after it was pressed, and isn't dropped with it.
+	const pressed = await held("sync");
+	await typed(" then");
+	await pressed.asked;
+	await typed(" more");
+	await slow.click("#save");
+	let lose;
+	const noAnswer = new Promise((resolve) => (lose = resolve));
+	await slow.route(
+		"**/?view=write&action=upload**",
+		async (route) => {
+			await noAnswer;
+			await route.abort();
+		},
+		{ times: 1 },
+	);
+	await slow.click("#assets");
+	await slow
+		.locator("#answers input")
+		.setInputFiles("scripts/studio/zudo-team-posts-slack.png");
+	await slow.keyboard.press("Control+s");
+	await word("start");
+	pressed.release();
+	await slow.waitForTimeout(500);
+	await word("end");
+	lose();
+	await message(slow, "Saved as version 6");
+	await synced(slow);
 
 	// What another tab left on this device is added to what this tab left there.
 	const tabs = slow.context();
