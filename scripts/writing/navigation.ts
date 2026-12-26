@@ -101,6 +101,10 @@ loading();
 // opened directly has no steps, and there the link leads to the team feed.
 const onPost = () =>
 	!!document.querySelector('[data-screen="article"],[data-screen="history"]');
+/** The steps from the list to the page on screen. */
+const taken = (): number | undefined =>
+	// Open search results are a page of their own, although they cover a post.
+	onPost() && !history.state?.search ? history.state?.steps : 0;
 let from: number | undefined;
 let left = "";
 function step() {
@@ -113,8 +117,7 @@ document.addEventListener(
 	"click",
 	(event) => {
 		const steps: number | undefined = history.state?.steps;
-		// Open search results are a page of their own, although they cover a post.
-		from = onPost() && !history.state?.search ? steps : 0;
+		from = taken();
 		// The router can write the new address a moment before the old page goes away.
 		left = onPost() ? location.href : "";
 		// A link within the page has added its entry by then.
@@ -132,6 +135,33 @@ document.addEventListener(
 document.addEventListener("zfb:after-swap", () => {
 	if (!traversing) step();
 });
+// A notification and a form load the next page normally, with a new run of this script.
+const parting = "team-posts:left";
+const here = () => [location.href, history.length, window.navigation?.currentEntry?.index].join();
+addEventListener("pagehide", () => {
+	try {
+		sessionStorage.setItem(
+			parting,
+			JSON.stringify({ steps: taken(), page: location.href, entry: here() }),
+		);
+	} catch {
+		/* "Back" leads to the team feed then. */
+	}
+});
+function arrive() {
+	try {
+		const last = JSON.parse(sessionStorage.getItem(parting) ?? "null");
+		sessionStorage.removeItem(parting);
+		if (last?.steps === undefined || !onPost() || history.state?.steps !== undefined) return;
+		// Pages without this script, such as the editor, leave the note of an earlier page.
+		if (document.referrer !== last.page.split("#")[0]) return;
+		// Firefox keeps the entry when a form leads to the address that it was sent from.
+		const steps = last.steps + (here() === last.entry ? 0 : 1);
+		history.replaceState({ ...history.state, steps }, "");
+	} catch {
+		/* "Back" leads to the team feed then. */
+	}
+}
 
 /**
  * Safari before 27 doesn't hold the text in place when a picture above it loads
@@ -143,6 +173,20 @@ function complete(page: Document) {
 		image.loading = "eager";
 }
 complete(document);
+
+/**
+ * A browser soon forgets the pictures of a page that was left. On the way back their
+ * height is needed at once, or the reader arrives at another line.
+ */
+const sizes = new Map<string, { width: number; height: number }>();
+function measured(page: Document) {
+	for (const { src, naturalWidth: width, naturalHeight: height } of document.images)
+		if (width) sizes.set(src, { width, height });
+	for (const image of page.querySelectorAll<HTMLImageElement>(
+		":is(.article-body, .comment-body) img",
+	))
+		Object.assign(image, sizes.get(image.src));
+}
 
 document.addEventListener("zfb:before-preparation", (event) => {
 	const preparation = event as Event & {
@@ -195,6 +239,7 @@ document.addEventListener("zfb:before-swap", (event) => {
 			next.querySelector("[data-reader]")?.classList.add(name);
 	arrange(next);
 	complete(next);
+	measured(next);
 	for (const old of Array.from(document.querySelectorAll(`[${persist}]`))) {
 		const key = old.getAttribute(persist);
 		const fresh = Array.from(next.querySelectorAll(`[${persist}]`)).find(
@@ -378,3 +423,4 @@ document.addEventListener("zfb:after-swap", () => {
 });
 
 init();
+arrive();

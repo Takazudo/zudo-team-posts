@@ -45,6 +45,8 @@ let said = [fieldOf()?.defaultValue];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let request: AbortController | undefined;
 let covered: Element[] = [];
+/** Where the panel covers the whole page, Android's Back closes it first. */
+let watcher: CloseWatcher | undefined;
 
 const text = () => fieldOf()?.value.trim() ?? "";
 const place = () => location.pathname + location.search;
@@ -120,11 +122,16 @@ function open() {
 	panel.scrollTop = 0;
 	const tools = find(".search-tools", panel);
 	if (tools) clearance.observe(tools);
+	if (narrow.matches && "CloseWatcher" in window) {
+		watcher = new CloseWatcher();
+		watcher.onclose = () => close(true);
+	}
 }
 
 function reset() {
 	stop();
 	clearance.disconnect();
+	watcher?.destroy();
 	root.classList.remove("searching");
 	root.style.removeProperty("--scrollbar");
 	for (const node of covered) node.removeAttribute("inert");
@@ -152,6 +159,8 @@ function close(focus: boolean) {
 		const field = fieldOf();
 		if (field?.offsetParent) field.focus();
 		else find("[data-search-open]:not([hidden])")?.focus();
+		// Leaving the field can end a word there, which is no new search.
+		stop();
 	}
 }
 
@@ -435,9 +444,14 @@ function tab(event: KeyboardEvent) {
 	to.focus();
 }
 
+// Some keyboards of Android compose every word, and end it only with a space. Words of
+// Chinese, Japanese and Korean wait, because their letters still change.
+const early = (text: string) =>
+	/Android/.test(navigator.userAgent) && !/[\u1100-\u11ff\u2e80-\uffef]/.test(text);
 document.addEventListener("input", (event) => {
-	if (event.target === fieldOf() && !(event as InputEvent).isComposing)
-		follow(event.target as HTMLInputElement);
+	const field = fieldOf();
+	if (!field || event.target !== field) return;
+	if (!(event as InputEvent).isComposing || early(field.value)) follow(field);
 });
 document.addEventListener("compositionend", (event) => {
 	if (event.target === fieldOf()) follow(event.target as HTMLInputElement);

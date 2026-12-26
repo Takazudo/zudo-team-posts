@@ -30,6 +30,11 @@
 - A text that the server refuses is sent again after each pause of the backups. After a minute of typing, the editor sent all of it with every key.
 - A post has the date on which your readers got it. The feed, the search and the post itself showed when its text was saved, which can be weeks before you publish it. AI apps get the same date.
 - The link to a post that was moved to draft tells its author and co-editors that it is a draft, and leads to the editor. It said that the page does not exist. Everybody else still reads that.
+- "Back" to a post with pictures leads to the line that you were reading, also after a longer visit somewhere else. The browser had forgotten the pictures by then, and you arrived much further down.
+- The "Back" link of a post returns to your notifications when you came from there. After you saved a post to a collection, it returns to the list that you opened the post from. Both led to the team feed.
+- On Android, the search finds posts while you type with any keyboard. With some, such as Samsung's, it waited for a space after each word.
+- The Back button of Android closes the search. It left the page under it.
+- In Safari before 26.2, going back and forward through a feed that you made longer leads to the place where you last were.
 
 The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 
