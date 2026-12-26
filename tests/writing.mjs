@@ -1067,6 +1067,30 @@ try {
 	await page.click("#quick");
 	await message(page, "Saved as version");
 	await shot(page, "saved-maximized");
+	// The autosave panel works there, too.
+	await page.click("#focus-sync");
+	await page.locator("#sync-delay:focus").waitFor();
+	await page.selectOption("#sync-delay", "30");
+	await page.keyboard.press("Escape");
+	await page.locator("#sync-panel").waitFor({ state: "hidden" });
+	await page.keyboard.press(docEnd);
+	await body.click();
+	await page.keyboard.insertText(" by hand");
+	await page.click("#focus-sync");
+	await shot(page, "autosave-maximized");
+	await page.click("#sync-now");
+	await synced(page);
+	await page.selectOption("#sync-delay", "1");
+	await page.keyboard.press("Escape");
+	// A reload brings the expanded editor back with the text that only this device has.
+	const cut = (route) => route.abort();
+	await page.route("**/*action=sync*", cut);
+	await body.click();
+	await page.keyboard.insertText(" reloaded");
+	await page.reload();
+	await page.waitForSelector("#desk.maximized");
+	await page.unroute("**/*action=sync*", cut);
+	await synced(page);
 	await page.click("#assets");
 	await page.keyboard.press("Escape");
 	assert.ok(await page.locator("#desk.maximized").isVisible());
@@ -1229,14 +1253,15 @@ try {
 	await late.getByRole("button", { name: "Try again" }).click();
 	await message(late, "Comment added");
 	assert.equal((await elsewhere.timeline(both)).find((entry) => entry.version === 4).comment, "Sent again");
-	// The Save button of the bar takes it as well. What was typed since is saved with the next press.
+	// The Save button of the bar takes it as well, and saves what was typed since.
 	await saves(5, " again");
 	await late.keyboard.insertText(" since");
 	await late.getByRole("button", { name: "Add comment" }).click();
 	await late.fill("#comment-form input", "From the bar");
+	await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
 	await late.click("#save");
-	await message(late, "Comment added");
-	await late.click("#save");
+	await message(late, "Couldn’t add the comment");
+	await late.getByRole("button", { name: "Try again" }).click();
 	await message(late, "Saved as version 6");
 	// Without a comment, the first press saves.
 	await late.locator("#mount .cm-content").click();
@@ -1248,10 +1273,30 @@ try {
 	const timeline = await elsewhere.timeline(both);
 	const commentOn = (version) => timeline.find((entry) => entry.version === version).comment ?? "";
 	assert.deepEqual([5, 6, 7].map(commentOn), ["From the bar", "", ""]);
+	// The keyboard saves as well, with and without a comment.
+	for (const [version, comment] of [
+		[8, ""],
+		[9, "From the keyboard"],
+	]) {
+		await late.keyboard.press(docEnd);
+		await late.locator("#mount .cm-content").click();
+		await late.keyboard.insertText(" key");
+		await late.getByRole("button", { name: "Add comment" }).click();
+		await late.fill("#comment-form input", comment);
+		await late.keyboard.press("Control+s");
+		await message(late, "Saved as version " + version);
+	}
+	const last = (await elsewhere.timeline(both)).find((entry) => entry.version === 8);
+	assert.equal(last.comment, "From the keyboard");
 	// A draft that was never saved.
 	await late.goto(endpoint);
 	await delay(late, 1);
 	await late.fill("#title", "Deleted elsewhere");
+	// Its first backup comes while the settings are open. The address follows.
+	await late.click("#editor-settings");
+	await late.waitForURL(/view=settings&section=editor&from=/);
+	await late.click("#back-to-editor");
+	await late.waitForURL(/view=write&id=/);
 	await synced(late);
 	await elsewhere.discard(idOf(late));
 	await menu(late, "discard");
@@ -1514,7 +1559,7 @@ try {
 	await reads("All shared here and there");
 	await synced(slow);
 	const named = (body) => ({ title: "Two tabs, one text", summary: "", topic: "", body });
-	const recoverText = async (base, drafted, acked, current) => {
+	const leaveText = async (base, drafted, acked, current) => {
 		const { revision } = await draftRow(idOf(slow));
 		await slow.evaluate(
 			(copy) => {
@@ -1534,6 +1579,9 @@ try {
 				at: Date.now(),
 			},
 		);
+	};
+	const recoverText = async (...copy) => {
+		await leaveText(...copy);
 		await slow.reload();
 		await slow.getByRole("button", { name: "Recover draft" }).click();
 	};
@@ -1565,6 +1613,17 @@ try {
 	await synced(slow);
 	assert.equal(await slow.inputValue("#topic"), "");
 	assert.equal((await draftRow(idOf(slow))).base, 3);
+	// "Restore" in History waits until the questions about it are answered.
+	await leaveText(3, 3, "Everything shared here and there!", "Everything shared here and there?");
+	await slow.fill("#title", "Two tabs, two titles");
+	await synced(slow);
+	await slow.goto(slow.url() + "&restore=1");
+	await slow.getByRole("button", { name: "Recover draft" }).click();
+	await message(slow, "Version 1 is in the editor");
+	await reads("Shared");
+	await slow.locator("#messages").getByRole("button", { name: "Undo" }).click();
+	await reads("Everything shared here and there?");
+	assert.equal(await slow.inputValue("#title"), "Two tabs, two titles");
 	await slow.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",

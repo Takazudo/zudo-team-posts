@@ -94,6 +94,7 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	let post =
 		state.id || (isNewDraft(requestedDraft) ? requestedDraft : newDraftId());
+	const localId = post;
 	let preferences: EditorPreferences = load(viewer);
 	let composing = false,
 		mode = "",
@@ -353,11 +354,7 @@ function writer(root: HTMLElement, viewer: string) {
 		store.forward(post, id);
 		post = id;
 		params.delete("draft");
-		history.replaceState(
-			history.state,
-			"",
-			"/?view=write&id=" + encodeURIComponent(id),
-		);
+		history.replaceState(history.state, "", panel.hidden ? editorHref() : settingsHref());
 		render();
 	}
 	const words: Record<SyncState, string> = {
@@ -920,7 +917,10 @@ function writer(root: HTMLElement, viewer: string) {
 	// The comment on a version. Without one, saves with a comment.
 	const commentForm = byId<HTMLFormElement>("comment-form");
 	const commentInput = commentForm.querySelector("input") as HTMLInputElement;
+	/** The version that the form comments on. For null, it saves one with that comment. */
+	let commentOn: number | null = null;
 	function openComment(version: number | null) {
+		commentOn = version;
 		const part = (selector: string) => commentForm.querySelector(selector) as HTMLElement;
 		part("[data-title]").textContent =
 			version === null ? "What changed?" : "Comment for version " + version;
@@ -930,19 +930,26 @@ function writer(root: HTMLElement, viewer: string) {
 		commentForm.hidden = false;
 		placeUnder(commentForm, saveButtons[view.maximized ? 1 : 0]);
 		commentInput.focus();
-		commentForm.onsubmit = (event) => {
-			event.preventDefault();
-			const name = commentInput.value.trim();
-			closeComment();
-			if (version === null) return void save(name);
-			if (name) void addComment(version, name);
-		};
 	}
-	async function addComment(version: number, name: string) {
-		const again = () => void addComment(version, name);
+	/** With `press`, for Save in the bar and Ctrl+S, also saves what was typed since that version. */
+	function sendComment(press = false) {
+		const name = commentInput.value.trim();
+		closeComment();
+		if (commentOn === null) void save(name);
+		else if (name) void addComment(commentOn, name, press);
+		else if (press) void save();
+	}
+	commentForm.onsubmit = (event) => {
+		event.preventDefault();
+		sendComment();
+	};
+	async function addComment(version: number, name: string, thenSave: boolean) {
+		const again = () => void addComment(version, name, thenSave);
 		try {
 			await request("comment", { version, name, notes: "" });
 			toast.show("Comment added", { stay: 3000 });
+			// Not before, because its message would replace the one that offers to try again.
+			if (thenSave) void save();
 		} catch (error) {
 			const heading = "Couldn’t add the comment";
 			if (autosave.away) askToSignIn(heading, again);
@@ -1293,8 +1300,7 @@ function writer(root: HTMLElement, viewer: string) {
 			history.pushState(
 				{ editorSettings: true },
 				"",
-				"/?view=settings&section=editor" +
-					(state.id ? "&from=" + encodeURIComponent(state.id) : ""),
+				settingsHref(),
 			);
 		root.hidden = true;
 		panel.hidden = false;
@@ -1342,11 +1348,16 @@ function writer(root: HTMLElement, viewer: string) {
 	addEventListener("popstate", (event) => {
 		if (event.state?.editorSettings && panel.hidden) openSettings(false);
 		else if (!event.state?.editorSettings && !panel.hidden) closeSettings();
+		// The first backup can have made the post while the settings were open.
+		if (state.id && location.search === "?view=write&draft=" + localId)
+			history.replaceState(history.state, "", editorHref());
 	});
 	const editorHref = () =>
 		state.id
 			? "/?view=write&id=" + encodeURIComponent(state.id)
 			: "/?view=write" + (params.has("draft") ? "&draft=" + post : "");
+	const settingsHref = () =>
+		"/?view=settings&section=editor" + (state.id ? "&from=" + encodeURIComponent(state.id) : "");
 	watch(viewer, (next) => {
 		preferences = next;
 		configure();
@@ -1572,7 +1583,7 @@ function writer(root: HTMLElement, viewer: string) {
 	for (const button of saveButtons)
 		button.onclick = () => {
 			// A comment that was typed isn't left behind.
-			if (!commentForm.hidden && commentInput.value.trim()) commentForm.requestSubmit();
+			if (!commentForm.hidden && commentInput.value.trim()) sendComment(true);
 			else {
 				commentForm.hidden = true;
 				void save();
@@ -1599,7 +1610,7 @@ function writer(root: HTMLElement, viewer: string) {
 			) {
 				event.preventDefault();
 				if (commentForm.hidden) void save();
-				else if (!event.isComposing) commentForm.requestSubmit();
+				else if (!event.isComposing) sendComment(true);
 			}
 		},
 		true,
@@ -1987,14 +1998,22 @@ function writer(root: HTMLElement, viewer: string) {
 	recover();
 	catchUp();
 	if (Object.keys(early).length) keepEarly();
+	/** "Restore" in History. Questions about text on this device come first. */
+	async function bring(version: number) {
+		const text = await request<Fields>("version", undefined, "&version=" + version);
+		while (dialog.open) {
+			await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
+			// "Recover draft" can ask once more.
+			await pause(0);
+		}
+		if (await answered())
+			replace(text, "Version " + version + " is in the editor", "Save to keep it.");
+	}
 	function keepEarly() {
 		if (dialog.open) dialog.addEventListener("close", keepEarly, { once: true });
 		else changed();
 	}
-	if (wanted && state.id && !dialog.open)
-		void request<Fields>("version", undefined, "&version=" + wanted)
-			.then((text) => replace(text, "Version " + wanted + " is in the editor", "Save to keep it."))
-			.catch(report);
+	if (wanted && state.id) void bring(wanted).catch(report);
 	else if (state.head && !same(withoutEarly(fields()), state.headFields) && !dialog.open)
 		toast.show("Your unsaved changes are back", {
 			tone: "info",

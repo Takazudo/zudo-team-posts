@@ -13,6 +13,11 @@
 - When you and somebody else change the same word, number or address, the editor asks which one to keep. It could mix both: 100, changed to 105 by one and to 200 by the other, became 205.
 - "Recover draft" adds the text of another tab to the text in the editor, and asks when both changed the same part. It replaced the text that the tab had just recovered itself, and nothing could bring that back.
 - A new draft that you delete while its first backup is on its way is gone. It came back in My posts.
+- The autosave panel works in the maximized editor. "Back up now" and the pause ignored clicks and keys there.
+- When you reload the page, the maximized editor stays maximized if it has text that isn't backed up yet.
+- "Restore" in History works when your device also has text from another tab. The editor asks about that text first, and then the version comes. It didn't come at all.
+- "Save" and Ctrl+S also save your text while you comment on an earlier version. They only added the comment.
+- When you open the editor settings in a new post, "Back to editor" leads to the address of the post, which you can send to a co-editor. It led to one that only your browser understood.
 
 # 0.21.0
 
