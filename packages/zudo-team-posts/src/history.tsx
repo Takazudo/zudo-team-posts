@@ -460,7 +460,7 @@ export async function historyView(
 						</span>
 					</div>
 					{diff.plus + diff.minus ? (
-						<div class="diffbox">
+						<div class={"diffbox" + (diff.lines.length > 999 ? " long" : "")}>
 							{diff.lines.map((line) => (
 								<div
 									class={

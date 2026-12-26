@@ -90,9 +90,15 @@ const tests = {
 				requests.push(new URL(request.url()).searchParams.get("q"));
 		});
 		const length = await page.evaluate(() => history.length);
+		const places = () =>
+			page
+				.locator(".tp > header :is(a, button)")
+				.evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().x));
+		const before = await places();
 		await field(page).pressSequentially("harbour", { delay: 20 });
 		await total(page, "posts");
 		assert.deepEqual(requests, ["harbour"], "one request after the pause");
+		assert.deepEqual(await places(), before, "the header's controls stay");
 		assert.equal(await covered(page), true);
 		await panel(page)
 			.getByRole("heading", { name: "Results for “harbour”" })
