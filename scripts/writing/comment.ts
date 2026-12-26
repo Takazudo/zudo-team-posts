@@ -64,9 +64,9 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		"aria-multiline": "true",
 	};
 
-	function read(): Recovery {
+	function parse(stored: string | null): Recovery {
 		try {
-			const value = JSON.parse(localStorage.getItem(slot) ?? "null");
+			const value = JSON.parse(stored ?? "null");
 			if (value && typeof value.text === "string")
 				return {
 					text: value.text,
@@ -81,6 +81,13 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			/* Recovery is optional. */
 		}
 		return { text: "" };
+	}
+	function read() {
+		try {
+			return parse(localStorage.getItem(slot));
+		} catch {
+			return parse(null);
+		}
 	}
 	const recovery = read();
 	/** The comment arrived, but its page was closed before the answer. */
@@ -120,13 +127,29 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		} catch {
 			storing = false;
 		}
+		guard();
+	}
+	function guard() {
 		// Storage may be full or disabled. The text is only here, so leaving asks first.
-		const kept = storing || !text;
+		const kept = storing || !editor.getText();
 		form.toggleAttribute("data-unsynced", !kept);
 		// Another page of the team opens in this one, and the comment is sent meanwhile.
 		if (kept && !sending) removeEventListener("beforeunload", ask);
 		else addEventListener("beforeunload", ask);
 	}
+	/** The post is open in another tab too, and both tabs keep their comment in the same place. */
+	const elsewhere = ({ key, oldValue, newValue }: StorageEvent) => {
+		const text = editor.getText();
+		if (key !== slot || !text) return;
+		if (newValue === null) {
+			// The place is free again. Only a comment that was just posted there has no need of it.
+			if (parse(oldValue).pending?.body !== text) store();
+		} else if (parse(newValue).text !== text) {
+			storing = false;
+			guard();
+		}
+	};
+	addEventListener("storage", elsewhere);
 	function schedule() {
 		clearTimeout(timer);
 		timer = window.setTimeout(store, storing ? 500 : 0);
@@ -319,6 +342,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		() => {
 			flush();
 			removeEventListener("pagehide", flush);
+			removeEventListener("storage", elsewhere);
 			removeEventListener("beforeunload", ask);
 			unthemed();
 			unwatch();
