@@ -298,7 +298,8 @@ html[data-theme-pack]
 	display: flex;
 	align-items: center;
 	gap: 20px;
-	padding: 0 36px 0 24px;
+	--header-end: 36px;
+	padding: 0 var(--header-end) 0 24px;
 	background: var(--base);
 	border-bottom: 1px solid var(--rule);
 }
@@ -767,7 +768,8 @@ html[data-theme-pack]
 		display: flex;
 	}
 	.tp header {
-		padding: 0 31px 0 14px;
+		--header-end: 31px;
+		padding-left: 14px;
 		gap: 10px;
 	}
 	.tp header a:first-of-type {
@@ -794,7 +796,8 @@ html[data-theme-pack]
 	}
 	.tp header {
 		gap: 4px;
-		padding: 0 6px;
+		--header-end: 6px;
+		padding-left: 6px;
 	}
 	.tp .primary {
 		padding: 8px;
@@ -946,7 +949,8 @@ html[data-theme-pack]
 		display: none;
 	}
 	.tp header {
-		padding: 0 15px 0 14px;
+		--header-end: 15px;
+		padding-left: 14px;
 		gap: 10px;
 	}
 	.tp .hero {
@@ -1313,7 +1317,7 @@ html[data-theme-pack]
 }
 @media (min-width: 1280px) {
 	.tp header {
-		padding-right: clamp(53px, calc(100vw - 1230px), 59px);
+		--header-end: clamp(53px, calc(100vw - 1230px), 59px);
 	}
 }
 @media (min-width: 1360px) {
@@ -1484,7 +1488,7 @@ html[data-theme-pack]
 }
 @media (max-width: 375px) {
 	.tp header {
-		padding-right: 6px;
+		--header-end: 6px;
 	}
 }
 
@@ -2835,6 +2839,7 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 .writer #title:focus,
 .writer #summary:focus {
 	box-shadow: 0 2px var(--key);
+	outline: 2px solid transparent;
 }
 .writer #summary {
 	grid-column: 1 / -1;
@@ -3054,7 +3059,8 @@ html.writing-full {
 	border-color: var(--rule);
 }
 .writer #mount .cm-focused {
-	outline: none;
+	outline: 2px solid transparent;
+	outline-offset: -2px;
 }
 .writer #mount .cm-lineNumbers .cm-gutterElement {
 	padding-inline: 8px;
@@ -3572,6 +3578,8 @@ html[data-zfb-transition] [data-arriving="2"] {
 	border: 1px solid var(--rule);
 	box-shadow: 0 12px 32px #0002;
 	padding: 14px;
+	max-height: calc(100dvh - 16px);
+	overflow: auto;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -4602,7 +4610,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 	scrollbar-width: thin;
 	scrollbar-color: var(--edge) transparent;
 }
+/* Positioned, so that hidden words inside scroll along and don't make the page longer. */
 #historyBody {
+	position: relative;
 	flex: 1;
 }
 #historyScreen :is(.fill, .outline, .quiet, .plain, .backedit) {
@@ -4898,6 +4908,7 @@ html[data-zfb-transition] [data-arriving="2"] {
 	letter-spacing: -0.015em;
 	font-weight: 610;
 	overflow-wrap: anywhere;
+	padding-right: 24px; /* The pencil stands here. */
 }
 #historyScreen .event.is-plain .event-title {
 	font-weight: 480;
@@ -5082,6 +5093,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 #historyScreen.rows .proof-page {
 	padding: 24px;
 }
+#historyScreen.rows .add-comment {
+	right: 34px;
+}
 #historyScreen.rows .event:has(+ .event)::after {
 	bottom: -32px;
 }
@@ -5160,6 +5174,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 	display: grid;
 	grid-template-columns: 28px 28px 20px 1fr;
 	padding: 2px 11px 2px 1px;
+}
+#historyScreen .diffbox.long .dline {
+	grid-template-columns: 43px 43px 20px 1fr;
 }
 #historyScreen .dline span {
 	font-size: 12px;
@@ -6985,6 +7002,9 @@ html[data-zfb-transition] [data-arriving="2"] {
 	font-weight: 600;
 	color: var(--on-fill);
 }
+.tp .collection-form button.primary:hover {
+	background: var(--key-hover);
+}
 :is(.tp.account, .tp .account) .fields > button {
 	justify-content: center;
 }
@@ -6999,7 +7019,7 @@ html.searching {
 }
 /* The hidden page scrollbar must not move the header's controls. */
 .searching .tp > header {
-	padding-right: calc(36px + var(--scrollbar, 0px));
+	padding-right: calc(var(--header-end) + var(--scrollbar, 0px));
 }
 .search-panel [hidden],
 .search-panel[hidden],
@@ -7687,8 +7707,26 @@ html.searching {
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 	}
+	.tp .table-scroll {
+		overflow: visible;
+	}
+	.tp .table-scroll :is(th, td) {
+		min-width: 0;
+	}
 	.tp :is(h1, h2, h3, h4, h5, h6, figcaption, .admonition-title) {
 		break-after: avoid;
+	}
+	#historyScreen,
+	.tp #historyScreen :is(#historyPane, #historyTimeline, #historyBody, #historyInline, .rail-scroll) {
+		display: block;
+		height: auto;
+		min-height: 0;
+		max-height: none;
+		overflow: visible;
+	}
+	#historyScreen:not(.rows, .is-list) #historyTimeline,
+	#historyScreen :is(.histbar, .comparehead, .add-comment) {
+		display: none;
 	}
 }
 

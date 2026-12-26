@@ -240,6 +240,72 @@ try {
 		await context.close();
 	}
 
+	// A long comparison scrolls in its box and not the page, numbers stay on one
+	// line, and paper shows all of it.
+	{
+		const lines = (word) =>
+			Array.from({ length: 1100 }, (_, i) => word + " " + i).join("\n");
+		const save = async (id, body, name) => {
+			const { revision } = id ? await f.kit.draft(id) : { revision: 0 };
+			const fields = { title: "Long", summary: "", topic: "", body };
+			const saved = await f.kit.sync(id, { revision, fields, key: crypto.randomUUID() });
+			const state = await f.kit.draft(saved.id);
+			await f.kit.checkpoint(saved.id, {
+				head: state.head,
+				revision: state.revision,
+				name,
+				notes: "",
+				key: crypto.randomUUID(),
+			});
+			return saved.id;
+		};
+		const id = await save(undefined, lines("one"), "");
+		await save(id, lines("one") + "\n" + lines("two"), "版の長い名前は鉛筆に隠れません。".repeat(5));
+		for (const layout of ["", "&layout=rows"]) {
+			const { page, context } = await open(f.cookies.admin);
+			await page.goto(f.url.href + "?view=history&id=" + id + "&mode=changes" + layout);
+			assert.equal(
+				await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+				0,
+			);
+			const heights = await page
+				.locator(".dline")
+				.evaluateAll((rows) => [rows[3], rows[1100], rows.at(-1)].map((row) => row.offsetHeight));
+			assert.equal(new Set(heights).size, 1, String(heights));
+			// The pencil lies neither on the name nor on the arrow.
+			const covered = await page
+				.locator(".event")
+				.first()
+				.evaluate((event) => {
+					const pencil = event.querySelector(".add-comment svg").getBoundingClientRect();
+					const name = document.createRange();
+					name.selectNodeContents(event.querySelector(".event-title"));
+					const arrows = [...event.querySelectorAll(".point > svg")];
+					return [...name.getClientRects(), ...arrows.map((svg) => svg.getBoundingClientRect())].filter(
+						(box) =>
+							box.right > pencil.left &&
+							box.left < pencil.right &&
+							box.bottom > pencil.top &&
+							box.top < pencil.bottom,
+					).length;
+				});
+			assert.equal(covered, 0);
+			await page.emulateMedia({ media: "print" });
+			const cut = await page.locator("#historyBody").evaluate((body) => {
+				const found = [];
+				for (let box = body; box; box = box.parentElement)
+					if (
+						box.scrollHeight > box.clientHeight + 1 &&
+						getComputedStyle(box).overflowY !== "visible"
+					)
+						found.push(box.id || box.className || box.tagName);
+				return found;
+			});
+			assert.deepEqual(cut, []);
+			await context.close();
+		}
+	}
+
 	// Restore puts a version in the editor. Nothing is saved, and there is a way back.
 	{
 		const before = await f.kit.draft(f.id);

@@ -359,6 +359,17 @@ try {
 	const again = mina.locator("main").getByLabel("Collection name");
 	assert.equal(await again.inputValue(), "x".repeat(81));
 	await again.fill("Shorter");
+	// The button keeps its colors under the pointer.
+	const create = mina.locator("main").getByRole("button", { name: "Create" });
+	const paint = (button) =>
+		button.evaluate((node) => {
+			const { color, backgroundColor } = getComputedStyle(node);
+			return [color, backgroundColor];
+		});
+	await mina.locator("header .new-post").hover();
+	const filled = await paint(mina.locator("header .new-post"));
+	await create.hover();
+	assert.deepEqual(await paint(create), filled);
 	await submit(
 		mina,
 		mina.locator("main").getByRole("button", { name: "Create" }),
