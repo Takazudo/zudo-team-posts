@@ -1,4 +1,6 @@
-# Unreleased
+# 0.21.1
+
+Generate a private app pinned to runtime 0.21.1. An existing app only needs a new build.
 
 - On Windows, the initializer says that the project needs WSL. It stopped with "Invalid template".
 - The template's `local.mjs` says what to do when others can read `.dev.vars`, as on a Windows drive in WSL, and `dev` asks for `setup:local` when it was forgotten. An existing app doesn't need this change.
