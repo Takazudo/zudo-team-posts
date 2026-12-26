@@ -758,6 +758,28 @@ const tests = {
 		await complete();
 		await page.waitForTimeout(200);
 		assert.ok((await page.evaluate(() => scrollY)) < 100);
+
+		// The list that is left may still be scrolling.
+		await page.evaluate((y) => scrollTo(0, y), y);
+		await settled(page);
+		await page.locator(".rail").getByRole("link", { name: "Team feed", exact: true }).click();
+		await page.waitForFunction(
+			() => document.querySelectorAll(".posts > article").length === 10,
+		);
+		const held = Promise.withResolvers();
+		const list = /topic=Long\+way$/;
+		await page.route(list, async (route) => {
+			await held.promise;
+			await route.continue();
+		});
+		await page.goBack();
+		await page.mouse.wheel(0, 300);
+		await page.waitForFunction(() => scrollY > 100);
+		await page.waitForTimeout(200);
+		held.resolve();
+		await page.waitForFunction((y) => Math.abs(scrollY - y) < 5, y);
+		await complete();
+		await page.unroute(list);
 	},
 
 	async "Back returns to the end of a post"() {

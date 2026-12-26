@@ -34,7 +34,9 @@ export function loading() {
 		owner = (event as Event & { signal: AbortSignal }).signal;
 		handed = false;
 		clearTimeout(timer);
-		if (cover.hidden) timer = window.setTimeout(show, delay);
+		// With unsynchronized work the browser asks first, and whoever stays needs the page.
+		if (cover.hidden && !document.querySelector("[data-unsynced]"))
+			timer = window.setTimeout(show, delay);
 	});
 	document.addEventListener("zfb:navigation-aborted", () => {
 		// Without an aborted signal the router is loading the page normally:
