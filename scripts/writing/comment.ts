@@ -176,16 +176,16 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		counter();
 	}
 
-	// Somebody may already write in the plain field. That goes after the comment that was kept.
-	const typing = document.activeElement === field && !!field.value;
+	// Somebody may already write in the plain field. That goes after the comment that was kept,
+	// unless it goes on with it: after a reload, Firefox has put it into the field again.
+	const typed = !!field.value && field.value !== field.defaultValue;
 	const { selectionStart, selectionEnd } = field;
-	// After a reload Firefox has filled the field with it already.
 	const restored =
-		!!recovery.text && (typing ? !field.value.includes(recovery.text) : !field.value);
-	const before = restored ? recovery.text + (typing ? "\n\n" : "") : "";
+		!!recovery.text && (typed ? !field.value.startsWith(recovery.text) : !field.value);
+	const before = restored ? recovery.text + (typed ? "\n\n" : "") : "";
 	// This puts the cursor at its end, too.
 	if (restored) field.value = before + field.value;
-	if (typing)
+	if (typed && document.activeElement === field)
 		field.setSelectionRange(before.length + selectionStart, before.length + selectionEnd);
 	let ready = false;
 	const editor = createEditor({
@@ -462,5 +462,5 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		}
 	}
 	refresh();
-	if (arrived || typing) store();
+	if (arrived || typed) store();
 }

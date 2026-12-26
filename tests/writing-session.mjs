@@ -557,9 +557,14 @@ try {
 	const unsure = message.filter({ hasText: "Not confirmed yet" });
 	await unsure.waitFor();
 	assert.doesNotMatch(await unsure.textContent(), /version/);
+	const check = unsure.getByRole("button", { name: "Check again" });
+	const refused = page.waitForResponse((response) => response.status() === 429);
+	await check.click();
+	await refused;
+	await check.waitFor();
 	await page.unroute("**/?view=write&action=publish**", unheard);
 	await page.evaluate(() => patience());
-	await unsure.getByRole("button", { name: "Check again" }).click();
+	await check.click();
 	await message.filter({ hasText: "Post updated" }).waitFor();
 
 	// The way back to the published version names "Save" only when there is something to save.

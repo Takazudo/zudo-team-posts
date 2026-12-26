@@ -739,14 +739,15 @@ try {
 	});
 	assert.equal(await text(posting), "Earlier today");
 	await kept("Earlier today");
+	// The same words elsewhere in a new one are no reason to drop it.
 	await visit(async (field) => {
 		await field.click();
-		await posting.keyboard.type("Nw");
+		await posting.keyboard.type("Not Earlier today!");
 		await posting.keyboard.press("ArrowLeft");
 	});
-	await posting.keyboard.type("e");
-	assert.equal(await text(posting), "Earlier today\n\nNew");
-	await kept("Earlier today\n\nNew");
+	await posting.keyboard.type("?");
+	assert.equal(await text(posting), "Earlier today\n\nNot Earlier today?!");
+	await kept("Earlier today\n\nNot Earlier today?!");
 	await posting.keyboard.press("ControlOrMeta+A");
 	await posting.keyboard.type("Held");
 	let release;

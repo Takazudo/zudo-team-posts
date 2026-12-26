@@ -753,17 +753,20 @@ function writer(root: HTMLElement, viewer: string) {
 				return await request<T>(action, data);
 			} catch (error) {
 				// Something in front of the site can refuse to repeat what has arrived.
-				if (tries && error instanceof Failure && /^4\d\d$/.test(error.code))
+				if (last.unclear && error instanceof Failure && /^4\d\d$/.test(error.code))
 					throw new Failure("checking", "Request failed");
-				if (!unclear(error) || tries === 3) throw error;
+				if (!unclear(error)) throw error;
+				last.unclear = true;
+				if (tries === 3) throw error;
 				await pause(1000 * 2 ** tries);
 			}
 	}
 	/** The key of a request stays the same while it asks for the same and its outcome isn't known. */
-	const last = { sent: "", key: "" };
+	const last = { sent: "", key: "", unclear: false };
 	function keyFor(...content: unknown[]) {
 		const sent = JSON.stringify(content);
-		if (sent !== last.sent) Object.assign(last, { sent, key: crypto.randomUUID() });
+		if (sent !== last.sent)
+			Object.assign(last, { sent, key: crypto.randomUUID(), unclear: false });
 		return last.key;
 	}
 	function askToSignIn(heading: string, then = back) {
