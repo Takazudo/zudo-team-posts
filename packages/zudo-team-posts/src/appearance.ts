@@ -472,12 +472,24 @@ export function mountTeam(root: HTMLElement, scope: string) {
 		},
 		{ signal },
 	);
+	// The same rule as in resources.ts, also for short sections at the end of a page.
 	function highlight() {
 		const headings = all(".reading [id]");
+		const links = all<HTMLAnchorElement>("aside a,.reading details a");
+		const top = (h: HTMLElement) => h.getBoundingClientRect().top;
+		const end =
+			scrollY > 0 &&
+			scrollY + innerHeight > document.documentElement.scrollHeight - 2;
+		const seen = headings.filter(
+			(h) => end && top(h) >= 0 && top(h) < innerHeight,
+		);
+		const named = links.find((a) => a.hash === location.hash);
 		const active =
-			headings.filter((h) => h.getBoundingClientRect().top <= 100).at(-1) ??
+			seen.find((h) => "#" + h.id === named?.getAttribute("href")) ??
+			seen.at(-1) ??
+			headings.filter((h) => top(h) <= 100).at(-1) ??
 			headings[0];
-		for (const link of all("aside a,.reading details a")) {
+		for (const link of links) {
 			if (link.getAttribute("href") === "#" + active?.id)
 				link.setAttribute("aria-current", "location");
 			else link.removeAttribute("aria-current");
@@ -485,5 +497,6 @@ export function mountTeam(root: HTMLElement, scope: string) {
 	}
 	highlight();
 	window.addEventListener("scroll", highlight, { signal, passive: true });
+	window.addEventListener("hashchange", highlight, { signal });
 	return () => controller.abort();
 }

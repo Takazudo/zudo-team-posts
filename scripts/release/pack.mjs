@@ -74,7 +74,7 @@ export const inventory = [
 export function inspect(path, bytes) {
 	const content = bytes.toString();
 	if (
-		/workspace:|(?:file|link):\.\.?\/|\/home\/runner\/work\/|\/workspace\/|-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----|(?:npm_|ghp_)[a-zA-Z0-9]{30,}|_authToken\s*=|BETTER_AUTH_SECRET=[a-zA-Z0-9]{16,}/.test(
+		/workspace:|(?:file|link):\.\.?\/|\/home\/runner\/work\/|\/workspace\/|-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|npm_[a-zA-Z0-9]{30,}|(?:gh[opsur]|github_pat)_[\w.-]{30,}|_authToken\s*=|BETTER_AUTH_SECRET=[a-zA-Z0-9]{16,}/.test(
 			content,
 		)
 	)

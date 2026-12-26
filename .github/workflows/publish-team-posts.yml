@@ -33,9 +33,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
           CANDIDATE_SHA256: ${{ steps.locate.outputs.archive }}
-        run: |
-          gh api --hostname github.com "repos/Takazudo/zudo-team-posts/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > "$RUNNER_TEMP/pair.zip"
-          python3 -I scripts/release/unpack-publish-pair.py "$RUNNER_TEMP/pair.zip" "$CANDIDATE_SHA256" "$RUNNER_TEMP/pair"
+        run: bash scripts/release/fetch-publish-pair.sh
       - name: Create once-only protected attempt marker
         id: gate
         env:
@@ -73,9 +71,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
           CANDIDATE_SHA256: ${{ steps.locate.outputs.archive }}
-        run: |
-          gh api --hostname github.com "repos/Takazudo/zudo-team-posts/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > "$RUNNER_TEMP/pair.zip"
-          python3 -I scripts/release/unpack-publish-pair.py "$RUNNER_TEMP/pair.zip" "$CANDIDATE_SHA256" "$RUNNER_TEMP/pair"
+        run: bash scripts/release/fetch-publish-pair.sh
       - run: bash scripts/release/pinned-publish-npm.sh
       - name: Recheck the original marker and registry
         id: gate
@@ -124,9 +120,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
           CANDIDATE_SHA256: ${{ steps.locate.outputs.archive }}
-        run: |
-          gh api --hostname github.com "repos/Takazudo/zudo-team-posts/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > "$RUNNER_TEMP/pair.zip"
-          python3 -I scripts/release/unpack-publish-pair.py "$RUNNER_TEMP/pair.zip" "$CANDIDATE_SHA256" "$RUNNER_TEMP/pair"
+        run: bash scripts/release/fetch-publish-pair.sh
       - run: bash scripts/release/pinned-publish-npm.sh
       - name: Verify live public bytes and signed provenance
         id: gate
@@ -142,7 +136,7 @@ jobs:
           mkdir "$RUNNER_TEMP/consumer"
           cd "$RUNNER_TEMP/consumer"
           printf '{"private":true,"type":"module"}\n' > package.json
-          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org "@takazudo/zudo-team-posts@$VERSION"
+          bash "$GITHUB_WORKSPACE/scripts/release/install-public.sh" "@takazudo/zudo-team-posts@$VERSION"
           node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" @takazudo/zudo-team-posts "$RUNNER_TEMP/verified.tgz"
           node --input-type=module -e 'await import("@takazudo/zudo-team-posts")'
   claim-initializer:
@@ -173,9 +167,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
           CANDIDATE_SHA256: ${{ steps.locate.outputs.archive }}
-        run: |
-          gh api --hostname github.com "repos/Takazudo/zudo-team-posts/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > "$RUNNER_TEMP/pair.zip"
-          python3 -I scripts/release/unpack-publish-pair.py "$RUNNER_TEMP/pair.zip" "$CANDIDATE_SHA256" "$RUNNER_TEMP/pair"
+        run: bash scripts/release/fetch-publish-pair.sh
       - name: Create once-only protected attempt marker
         id: gate
         env:
@@ -213,9 +205,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
           CANDIDATE_SHA256: ${{ steps.locate.outputs.archive }}
-        run: |
-          gh api --hostname github.com "repos/Takazudo/zudo-team-posts/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > "$RUNNER_TEMP/pair.zip"
-          python3 -I scripts/release/unpack-publish-pair.py "$RUNNER_TEMP/pair.zip" "$CANDIDATE_SHA256" "$RUNNER_TEMP/pair"
+        run: bash scripts/release/fetch-publish-pair.sh
       - run: bash scripts/release/pinned-publish-npm.sh
       - name: Recheck the original marker and registry
         id: gate
@@ -264,9 +254,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_ARTIFACT: ${{ steps.locate.outputs.artifact }}
           CANDIDATE_SHA256: ${{ steps.locate.outputs.archive }}
-        run: |
-          gh api --hostname github.com "repos/Takazudo/zudo-team-posts/actions/artifacts/$CANDIDATE_ARTIFACT/zip" > "$RUNNER_TEMP/pair.zip"
-          python3 -I scripts/release/unpack-publish-pair.py "$RUNNER_TEMP/pair.zip" "$CANDIDATE_SHA256" "$RUNNER_TEMP/pair"
+        run: bash scripts/release/fetch-publish-pair.sh
       - run: bash scripts/release/pinned-publish-npm.sh
       - name: Verify live public bytes and signed provenance
         id: gate
@@ -282,11 +270,11 @@ jobs:
           mkdir "$RUNNER_TEMP/consumer"
           cd "$RUNNER_TEMP/consumer"
           printf '{"private":true,"type":"module"}\n' > package.json
-          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org "create-zudo-team-posts@$VERSION"
+          bash "$GITHUB_WORKSPACE/scripts/release/install-public.sh" "create-zudo-team-posts@$VERSION"
           node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" create-zudo-team-posts "$RUNNER_TEMP/verified.tgz"
           node node_modules/create-zudo-team-posts/bin/create-zudo-team-posts.js generated --yes --no-git --no-install
           cd generated
           node --input-type=module -e 'import assert from "node:assert/strict"; import {readFileSync} from "node:fs"; assert.equal(JSON.parse(readFileSync("package.json")).dependencies["@takazudo/zudo-team-posts"],process.env.VERSION)'
-          node "$PINNED_NPM" install --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          bash "$GITHUB_WORKSPACE/scripts/release/install-public.sh"
           node "$GITHUB_WORKSPACE/scripts/release/check-public-install.mjs" @takazudo/zudo-team-posts "$RUNNER_TEMP/pair/takazudo-zudo-team-posts-$VERSION.tgz"
           node --input-type=module -e 'await import("@takazudo/zudo-team-posts")'
