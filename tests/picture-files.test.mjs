@@ -234,6 +234,27 @@ test("a photo is stored and shown as a JPEG", async (t) => {
 	assert.equal((await files(second.id)).length, 2);
 });
 
+test("a picture in the editor is named after its file", async (t) => {
+	const { origin, request } = await setup(t);
+	const { cookie } = Object.fromEntries(request("member").headers);
+	for (const [name, label] of [
+		["harbour.png", "harbour.png"],
+		["👨\u200d👩.png", "👨\u200d👩.png"],
+		["a".repeat(110), "a".repeat(99) + "…"],
+		["a".repeat(98) + "👩👩.png", "a".repeat(98) + "…"],
+		["\u200b", "Image"],
+	]) {
+		const form = new FormData();
+		form.set("file", new File([png()], name, { type: "image/png" }));
+		const answer = await fetch(origin + "/?view=write&action=upload", {
+			method: "POST",
+			headers: { cookie, origin },
+			body: form,
+		});
+		assert.equal((await answer.json()).label, label);
+	}
+});
+
 test("no file stays behind when a picture goes", async (t) => {
 	const { env, ids, request, files } = await setup(t);
 	const media = (bucket) =>

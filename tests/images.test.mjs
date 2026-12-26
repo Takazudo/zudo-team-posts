@@ -6,7 +6,15 @@ import {
 } from "../packages/zudo-team-posts/dist/images.js";
 import { pictureCode } from "../packages/zudo-team-posts/dist/writerbundle.js";
 import { cleanJpeg } from "../packages/zudo-team-posts/dist/jpeg.js";
-import { chunk, jpeg, palette, pixels, png, segment } from "./pictures.mjs";
+import {
+	chunk,
+	jpeg,
+	macColors,
+	palette,
+	pixels,
+	png,
+	segment,
+} from "./pictures.mjs";
 
 const picture = new Function(pictureCode + ";return picture")();
 const file = (bytes, name = "a.png", type = "image/png") =>
@@ -265,11 +273,27 @@ test("a photo stays a JPEG when its small copy comes with it", async () => {
 	}
 });
 
+/** The same data under a header with another height. */
+function claim(bytes, height) {
+	const header = Buffer.from(bytes.subarray(16, 29));
+	header.writeUInt32BE(height, 4);
+	return Buffer.concat([
+		bytes.subarray(0, 8),
+		chunk("IHDR", header),
+		bytes.subarray(33),
+	]);
+}
+
 test("the browser sends a PNG unchanged exactly when the server accepts it", async () => {
 	const cases = {
 		rgba: [png(), true],
 		rgb: [png({ color: 2 }), true],
 		"with text": [png({ extra: [chunk("tEXt", Buffer.from("a\0b"))] }), true],
+		"with the usual colors": [
+			png({ extra: [chunk("sRGB", Buffer.from([0])), chunk("gAMA", Buffer.from([0, 0, 177, 143]))] }),
+			true,
+		],
+		"with more rows than it has": [claim(png({ height: 31 }), 30), true],
 		"2 megapixels": [png({ width: 2000, height: 1000 }), true],
 		"over 2 megapixels": [png({ width: 2001, height: 1000 }), false],
 		gray: [png({ color: 0 }), false],
@@ -307,10 +331,17 @@ test("the browser sends a PNG unchanged exactly when the server accepts it", asy
 	}
 });
 
-test("a PNG with EXIF data is redrawn, because the server drops its rotation", async () => {
-	const turned = file(png({ extra: [chunk("eXIf", Buffer.alloc(8))] }));
-	await cleanImage(turned, false);
-	await assert.rejects(picture.prepare(turned));
+test("a PNG with more than its pixels is redrawn, because the server drops its rotation and its colors", async () => {
+	for (const extra of [
+		chunk("eXIf", Buffer.alloc(8)),
+		macColors,
+		chunk("cICP", Buffer.from([12, 13, 0, 1])),
+		chunk("gAMA", Buffer.from([0, 1, 134, 160])),
+	]) {
+		const chosen = file(png({ extra: [extra] }));
+		await cleanImage(chosen, false);
+		await assert.rejects(picture.prepare(chosen));
+	}
 });
 
 test("sizes keep the shape, stay within the limit and never grow", () => {

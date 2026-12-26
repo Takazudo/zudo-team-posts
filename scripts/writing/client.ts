@@ -1766,11 +1766,13 @@ function writer(root: HTMLElement, viewer: string) {
 			const picture = await prepare(file);
 			if (signal.aborted) return;
 			const form = new FormData();
-			// The name becomes the label, which the server refuses with invisible characters.
+			// The name becomes the label, in which the server refuses these characters.
 			form.set(
 				"file",
 				picture.file,
-				file.name.replace(/[\p{Cc}\p{Cf}]/gu, "").trim() || "Image",
+				file.name
+					.replace(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, "")
+					.trim() || "Image",
 			);
 			if (picture.small) form.set("small", picture.small);
 			mention("Uploading…");

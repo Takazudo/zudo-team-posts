@@ -70,11 +70,11 @@ async function readRows(
 	let y = 0,
 		filled = 0;
 	try {
-		for (;;) {
+		// Some programs write more rows than that. Browsers leave them out too.
+		while (y < height) {
 			const { done, value } = await reader.read();
 			if (done) break;
-			for (let at = 0; at < value.length; ) {
-				check(y < height, "PNG size mismatch");
+			for (let at = 0; at < value.length && y < height; ) {
 				const part = value.subarray(at, at + row.length - filled);
 				row.set(part, filled);
 				at += part.length;

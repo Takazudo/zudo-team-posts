@@ -1,4 +1,5 @@
 import { memberArticles, ArticleError, type Change } from "./domain.js";
+import { brief } from "./excerpt.js";
 import { deletePost } from "./leaving.js";
 import { memberLifecycle } from "./lifecycle.js";
 import { memberMedia } from "./media.js";
@@ -10,6 +11,7 @@ import {
 } from "./auth.js";
 import { Icon } from "./icons.js";
 import { script } from "./assets.js";
+import { readableName } from "./studio.js";
 import { paths, preferenceCode, writerCode, writerHash } from "./writerbundle.js";
 
 type Articles = ReturnType<typeof memberArticles>;
@@ -96,7 +98,8 @@ export async function writingRequest(
 				file = data.get("file"),
 				small = data.get("small");
 			if (!(file instanceof File)) throw new ArticleError("invalid");
-			const label = file.name.slice(0, 100);
+			const name = brief(file.name, 100),
+				label = readableName(name) ? name : "Image";
 			const id = await media.upload(
 				file,
 				label,

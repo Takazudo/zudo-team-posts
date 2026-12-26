@@ -55,6 +55,9 @@
 - The limit on tries of the site password also holds for a whole IPv6 network. The page for it keeps long addresses, and somebody who comes back from Google after the site password ran out is asked for it and then signed in. They saw an error text before.
 - When Google sign-in fails for a technical reason, the log says so.
 - A link to a heading in a tab that isn't selected opens that tab. It did nothing before. Alt or Command with an arrow key goes back and forward in the browser also while a tab has the focus.
+- Pictures from Macs and design programs keep their colors. A PNG file with a color profile came out duller when it was small enough to be sent as it is.
+- A PNG file with more rows of data than its size says can be added. It was refused with "This image cannot be read", although every other program opens it.
+- Labels and folders of images can have joined emoji, as for a family, and Persian words. They were refused with "Use a short label and folder", and a file name lost the invisible joiner.
 
 # 0.21.0
 
