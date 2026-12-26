@@ -943,21 +943,25 @@ function writer(root: HTMLElement, viewer: string) {
 		event.preventDefault();
 		sendComment();
 	};
-	async function addComment(version: number, name: string, thenSave: boolean) {
-		const again = () => void addComment(version, name, thenSave);
+	async function addComment(version: number, name: string, press: boolean) {
+		const { head } = state;
+		const saved = press && unsaved() ? save() : null;
 		try {
 			await request("comment", { version, name, notes: "" });
-			toast.show("Comment added", { stay: 3000 });
-			// Not before, because its message would replace the one that offers to try again.
-			if (thenSave) void save();
+			// The Save has a message of its own.
+			if (!saved) toast.show("Comment added", { stay: 3000 });
 		} catch (error) {
+			// Not before, because the message of the Save would replace this one.
+			await saved;
+			const both = !!saved && state.head === head;
+			const again = () => void addComment(version, name, both);
 			const heading = "Couldn’t add the comment";
 			if (autosave.away) askToSignIn(heading, again);
 			else
 				toast.show(heading, {
 					tone: "danger",
 					stay: 0,
-					text: explain(error),
+					text: explain(error) + (both ? " Your text isn’t saved yet, either." : ""),
 					actions: [{ label: "Try again", run: again }],
 				});
 		}
@@ -2006,8 +2010,18 @@ function writer(root: HTMLElement, viewer: string) {
 			// "Recover draft" can ask once more.
 			await pause(0);
 		}
-		if (await answered())
-			replace(text, "Version " + version + " is in the editor", "Save to keep it.");
+		if (autosave.halted !== "conflict")
+			return replace(text, "Version " + version + " is in the editor", "Save to keep it.");
+		const choose = async () => {
+			await answered();
+			await bring(version);
+		};
+		toast.show("Version " + version + " isn’t in the editor yet", {
+			tone: "info",
+			stay: 0,
+			text: "Both texts changed the same part. First choose which one to keep.",
+			actions: [{ label: "Choose", run: () => void choose().catch(report) }],
+		});
 	}
 	function keepEarly() {
 		if (dialog.open) dialog.addEventListener("close", keepEarly, { once: true });
