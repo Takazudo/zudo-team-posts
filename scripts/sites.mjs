@@ -34,7 +34,10 @@ export const sites = {
 const appRoute =
 	/^\/(?:$|\?|(?:account|assets|collections|drafts|members|personal|posts|search|settings|starred)(?:$|[/?#]))/;
 const externalLink =
-	/^https:\/\/(?:zudo-team-posts-demo\.zudolab\.dev\/|developers\.cloudflare\.com\/|mise\.jdx\.dev\/|github\.com\/zudolab\/zudo-doc\/|github\.com\/Takazudo\/zudo-team-posts\/(?!blob\/[^/]+\/ops\/))/;
+	/^https:\/\/(?:zudo-team-posts-demo\.zudolab\.dev\/|developers\.cloudflare\.com\/|mise\.jdx\.dev\/|github\.com\/zudolab\/zudo-doc\/|github\.com\/Takazudo\/zudo-team-posts\/)/;
+// Maintainers' own tools stay without a link. Restoring a backup needs one of them.
+export const operatorFile =
+	/\/zudo-team-posts\/blob\/[^/]+\/ops\/(?!split-export\.mjs$)/;
 const testMail = /@(?:[a-z0-9-]+\.)*example\.(?:test|com|org)$/i;
 
 export function filesOf(root, relative = "") {
@@ -72,6 +75,7 @@ export function check(name, root) {
 			if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url)) {
 				assert.equal(attribute, "href", where);
 				assert.match(url, externalLink, where);
+				assert.doesNotMatch(url, operatorFile, where);
 				continue;
 			}
 			const { pathname, hash } = new URL(url, "http://site.test/" + file);

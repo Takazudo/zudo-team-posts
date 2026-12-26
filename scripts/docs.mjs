@@ -1,5 +1,6 @@
 import { Marked } from "marked";
 import { siteStyle } from "./site-style.mjs";
+import { operatorFile } from "./sites.mjs";
 import { buildNavTree } from "@takazudo/zudo-doc/site-schema";
 import { authoringGuide } from "../packages/zudo-team-posts/dist/guide.js";
 import {
@@ -39,17 +40,18 @@ const intro = `<h1>zudo-team-posts</h1>
 </section>
 <h2>Documentation</h2>
 `;
+const titles = {
+	notation: "Article notation",
+	setup: "Local installation",
+	cloudflare: "Cloudflare setup",
+	"article-contract": "Article and migration contract",
+	history: "Editing history and publication",
+};
 const nav = buildNavTree(
-	[
-		{ id: "notation", data: { title: "Article notation" } },
-		{ id: "setup", data: { title: "Local installation" } },
-		{ id: "cloudflare", data: { title: "Cloudflare setup" } },
-		{
-			id: "article-contract",
-			data: { title: "Article and migration contract" },
-		},
-		{ id: "history", data: { title: "Editing history and publication" } },
-	],
+	Object.entries(titles).map(([id, title], i) => ({
+		id,
+		data: { title, sidebar_position: i + 1 },
+	})),
 	"en",
 	new Map(),
 	(slug) => slug + ".html",
@@ -132,8 +134,7 @@ function published(source) {
 // null: a page this site does not publish. The caller keeps the text only.
 function siteHref(href) {
 	if (href.startsWith("#")) return href;
-	if (/^https?:/.test(href))
-		return href.includes("/zudo-team-posts/blob/main/ops/") ? null : href;
+	if (/^https?:/.test(href)) return operatorFile.test(href) ? null : href;
 	const [file, hash] = href.replace(/^\.\//, "").split("#");
 	const target = pageURLs.get(file);
 	return target ? "/" + target + (hash ? "#" + hash : "") : null;

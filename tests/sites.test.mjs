@@ -24,7 +24,7 @@ test("public sites accept only listed files, links and synthetic addresses", () 
 	check(
 		"docs",
 		page(
-			'<a href="/#top">a</a><a href="https://mise.jdx.dev/">b</a> admin@example.test',
+			'<a href="/#top">a</a><a href="https://mise.jdx.dev/">b</a> admin@example.test<a href="https://github.com/Takazudo/zudo-team-posts/blob/main/ops/split-export.mjs">c</a>',
 		),
 	);
 	for (const files of [
