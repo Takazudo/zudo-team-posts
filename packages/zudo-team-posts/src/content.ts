@@ -605,12 +605,17 @@ md.block.ruler.at(
 );
 
 const indentOf = (line: string) => line.length - line.trimStart().length;
-const before = (line: string) => line.slice(0, indentOf(line));
 /** The same in columns. A tab reaches to the next multiple of four. */
 function columnOf(line: string) {
 	let at = 0;
 	for (const space of line.slice(0, indentOf(line))) at += space === "\t" ? 4 - (at % 4) : 1;
 	return at;
+}
+/** The spaces and tabs before a column. A tab that reaches past it stays with the text. */
+function blanksOf(line: string, column: number) {
+	let count = 0;
+	while (/[ \t]/.test(line[count] ?? "") && columnOf(line.slice(0, count + 1) + ".") <= column) count++;
+	return count;
 }
 
 /**
@@ -620,27 +625,39 @@ function columnOf(line: string) {
 export function closings(lines: string[]) {
 	const close = new Map<number, number>();
 	const missing = { "`": Infinity, "~": Infinity };
-	/** Moves a block into the column of its first line, which is as far right as `pad`. */
-	const align = (pad: string, from: number, to: number, code: boolean) => {
-		const indent = columnOf(pad + ".");
+	const align = (from: number, to: number) => {
+		const indent = indentOf(lines[from]);
 		// Padding multiplies the text, so only plausible list indents are moved.
 		if (!indent || indent > 40) return;
-		const left = (line: string) => !!line.trim() && columnOf(line) < indent;
-		const inner = lines.slice(from + 1, to).filter((line) => line.trim());
-		const moves = inner.some(left);
-		if (moves) {
-			// Only what all lines begin with goes away, so code keeps its own spaces and tabs.
-			let shared = indentOf(inner[0]);
-			for (const line of inner) {
-				let same = 0;
-				while (same < shared && line[same] === inner[0][same]) same++;
-				shared = same;
-			}
-			for (let i = from + 1; i < to; i++)
-				if (lines[i].trim()) lines[i] = pad + lines[i].slice(shared);
+		let least = indent;
+		for (let i = from + 1; i <= to && least >= indent; i++)
+			if (lines[i].trim()) least = Math.min(least, indentOf(lines[i]));
+		if (least >= indent) return;
+		const pad = lines[from].slice(0, indent);
+		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
+		lines[to] = pad + lines[to].trim();
+	};
+	/** Moves code into the column of its fence, which can stand after a list mark. */
+	const follow = (from: number, to: number) => {
+		const mark = lines[from].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+/)?.[0];
+		const indent = columnOf(mark ? mark.replace(/\S/g, " ") + "." : lines[from]);
+		if (!indent || indent > 40) return;
+		const pad = mark ? " ".repeat(indent) : lines[from].slice(0, indentOf(lines[from]));
+		const code = lines.slice(from + 1, to).filter((line) => line.trim());
+		const moves = code.some((line) => columnOf(line) < indent);
+		// Only what all lines begin with goes away, so the code keeps its own spaces and tabs.
+		let shared = /^[ \t]*/.exec(code[0] ?? "")?.[0].length ?? 0;
+		for (const line of code) {
+			let same = 0;
+			while (same < shared && line[same] === code[0][same]) same++;
+			shared = same;
 		}
-		// The end found for a component can belong to one inside it.
-		if (moves || code || left(lines[to])) lines[to] = pad + lines[to].trim();
+		for (let i = from + 1; i < to; i++)
+			if (lines[i].trim())
+				lines[i] = pad + lines[i].slice(moves ? shared : blanksOf(lines[i], indent));
+		// One tab is enough for an end that spaces would put there.
+		const short = (line: string) => columnOf(line) < indent || indentOf(line) < pad.length;
+		if (mark || [...code, lines[to]].some(short)) lines[to] = pad + lines[to].trim();
 	};
 	const ends = new Map<string, number[]>();
 	let aligned = -1;
@@ -663,15 +680,7 @@ export function closings(lines: string[]) {
 				missing[char] = mark.length;
 				continue;
 			}
-			const listed = lines[i].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+/);
-			align(
-				listed
-					? " ".repeat(columnOf(listed[0].replace(/\S/g, " ") + "."))
-					: before(lines[i]),
-				i,
-				end,
-				true,
-			);
+			follow(i, end);
 			close.set(i, end);
 			i = end;
 			continue;
@@ -680,7 +689,7 @@ export function closings(lines: string[]) {
 		if (!name || !components.has(name) || i <= aligned) continue;
 		const end = ends.get(name)?.find((line) => line > i);
 		if (!end) continue;
-		align(before(lines[i]), i, end, false);
+		align(i, end);
 		aligned = end;
 	}
 	return close;
@@ -697,7 +706,7 @@ function normalize(source: string) {
 	let inList = false,
 		inTable = false,
 		fenced = "",
-		strip = 0;
+		strip = "";
 	const input = source.replace(/\r\n?/g, "\n").split("\n");
 	const close = closings(input);
 	const push = (text: string, line: number) => {
@@ -713,8 +722,7 @@ function normalize(source: string) {
 			else if (ends) push(text, index);
 			else {
 				let cut = 0;
-				for (let at = 0; at < strip && /[ \t]/.test(line[cut] ?? ""); cut++)
-					at += line[cut] === "\t" ? 4 - (at % 4) : 1;
+				while (cut < strip.length && (line[cut] === strip[cut] || /[ \t]/.test(line[cut] ?? ""))) cut++;
 				push(line.slice(cut), index);
 			}
 			continue;
@@ -731,7 +739,7 @@ function normalize(source: string) {
 		const open = text.match(fenceStart);
 		if (open && (open[1] || close.has(index))) {
 			fenced = open[1] ?? open[2];
-			strip = columnOf(line);
+			strip = line.slice(0, indent);
 		}
 		if (inTable && !text.startsWith("|") && !inList) {
 			push("", index);

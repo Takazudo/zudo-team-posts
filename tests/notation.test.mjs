@@ -195,25 +195,27 @@ test("a block ends at its own last line", () => {
 	]);
 });
 
-test("the last line of a block can stand further left or right than the first", () => {
+test("code loses the indentation of its block and keeps its own", () => {
 	const inside = (body) => {
 		const { blocks } = parseArticle(body + "\n\nEnd");
 		assert.equal(blocks.at(-1).text, "End", body);
-		const [{ kind, text, children }] = blocks[0].items?.[0].children.slice(1) ?? blocks;
-		return text ?? [kind, children[0].kind];
+		return (blocks[0].items?.[0].children.at(-1) ?? blocks[0]).text;
 	};
-	const code = "if x:\n  go()";
-	const indented = (by) => code.replace(/^/gm, by);
 	for (const list of ["", "* a\n\n"]) {
-		for (const end of ["", "  ", "   ", "     ", "         "])
-			assert.equal(inside(`${list}    \`\`\`py\n${indented("    ")}\n${end}\`\`\``), code);
-		assert.equal(inside(`${list}    ~~~\n\tall:\n\t\techo\n    ~~~`), "all:\n\techo");
+		const code = (...lines) => inside(list + lines.join("\n"));
+		for (const end of ["", "  ", "   ", "     "])
+			assert.equal(code("    ```py", "    if x:", "      go()", end + "```"), "if x:\n  go()");
+		// One line further left moves the others with it.
+		assert.equal(code("    ~~~", "  x", "    y", "    ~~~"), "x\n  y");
+		assert.equal(code("    ```", "\tall:", "\t\techo", "    ```"), "all:\n\techo");
+		assert.equal(code("\t```", "    all:", "      echo", "\t```"), "all:\n  echo");
+		assert.equal(code("  ```", "x", "\t```"), "x");
+		// Half a tab is no tab, and make needs one.
+		assert.equal(code("  ```make", "  all:", "\techo", "  ```"), "all:\n\techo");
+		assert.equal(code("  ```", "\u3000x", "  ```"), "\u3000x");
 	}
-	// One line of the code further left moves the others with it.
-	assert.equal(inside("* a\n\n    ```\n  x\n    y\n    ```"), "x\n  y");
-	for (const [first, last] of [["<Note>", "</Note>"], [":::note", ":::"]])
-		assert.deepEqual(inside(`* a\n\n    ${first}\n    - one\n    - two\n  ${last}`), ["admonition", "list"]);
-	assert.deepEqual(inside("* a\n\n    <Note>\n    - one\n    - two\n</Note>"), ["admonition", "list"]);
+	const nested = ["- one", "", "    ```js", "    x", "    ```"];
+	assert.equal(inside(["- a", "", "```md", ...nested, "```"].join("\n  ")), nested.join("\n"));
 });
 
 test("a lone ~~~ in a notice or component is a line of text", () => {

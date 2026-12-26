@@ -6,7 +6,7 @@
 - An address in bold or struck words ends before their marks, also when Japanese follows, as in `**https://example.com/a**です`. After an address that Japanese follows at once, bold words and a second address work.
 - History counts a section whose heading changed once, and names it by the new heading. It said "and 1 more section", under the old name.
 - In a list, code after "-" and a tab, and a box whose title holds ">", can be written further left than their first line, like the other blocks. The article was refused.
-- The last line of a code block or a box can stand further left than its first one. The code came out with extra spaces at its left, and a list in the box as plain text. In a list, the end of the code can also stand further right.
+- Code no longer has extra spaces at its left when its last line stands further left than its first one, or when spaces indent the block and tabs the code. A tab in the code of a list stays a tab.
 - JavaScript code with `[name=${value}]` in a `css` template is shown as written. It had an extra line break.
 - Long HTML or JavaScript code with many open `<script>` or `<style>` tags is shown without colors. Each visit of the post kept the server busy for up to 11 seconds.
 - "Back" to an article opens the tab that was open, and leads to the same line in it. The first tab was open again. After a link to a heading in a tab, "Back" led to the heading. Within an article, "Back" after such a link opens the tab from before again.
