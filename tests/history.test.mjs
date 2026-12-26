@@ -87,7 +87,10 @@ test("a version without a comment names the parts that it changed", () => {
 	const parts = (...names) => names.map((name) => `## ${name}\n\nAbout ${name.at(-1)}`).join("\n\n");
 	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "New B", "C"))), "Edited “New B”");
 	assert.equal(
-		said(article(parts("A", "B", "C").replace("About B", "One\n\nTwo")), article(parts("A", "N", "M", "C"))),
+		said(
+			article(parts("A", "B", "C").replace("About B", "One\n\nTwo")),
+			article(parts("A", "N", "M", "C").replace("About N", "One").replace("About M", "Two")),
+		),
 		"Edited “N” and 1 more section",
 	);
 	assert.equal(
@@ -95,6 +98,15 @@ test("a version without a comment names the parts that it changed", () => {
 		"Edited “New A” and 1 more section",
 	);
 	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "C"))), "Edited “B”");
+	// A deleted section next to one with a new heading, and one that joined the section above.
+	assert.equal(
+		said(article(parts("A", "B", "C") + "\n\nMore"), article(parts("A", "D").replace("About D", "About C\n\nMore"))),
+		"Edited “B” and 1 more section",
+	);
+	assert.equal(
+		said(article(parts("A", "B", "C")), article("## A\n\nAbout A\n\n## D\n\nAbout B\n\nAbout C")),
+		"Edited “D” and 1 more section",
+	);
 	assert.equal(
 		said(article("## A\n\nx\n\n## B\n\nb\n\n## C"), article("## A\n\ny\n\nz\n\n## C")),
 		"Edited “A” and 1 more section",

@@ -11,24 +11,34 @@ const literal = new RegExp(
 const link = String.raw`\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*(?:<[^<>\n]*>|(?:[^\s()<>]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)`;
 const images = new RegExp("!" + link, "g"),
 	links = new RegExp(link, "g");
-/** The first line of a block of code. It can begin with a list mark. */
-const opening = /^[ \t]*(?:(?:(?:[-*+]|\d+[.)])[ \t]+)+(?=`))?(```+|~~~+(?!~))[^`\n]*\n/gm;
+/** The first line of a block of code, also in a quotation or after a list mark. */
+const opening =
+	/^([ \t]*(?:(?:(?:[-*+]|\d+[.)])[ \t]+)*>[ \t]*){0,9})(?:(?:(?:[-*+]|\d+[.)])[ \t]+)+(?=`))?(```+|~~~+(?!~))[^`\n]*\n/gm;
 /** Finds the blocks of code in a text. The last one can end with the text. */
-export function codeBlocks(text: string) {
-	const blocks: { from: number; to: number; mark: string; code: string; closed: boolean }[] = [];
-	let to = 0,
-		lone = Infinity;
-	for (const { 0: line, 1: mark, index: from } of text.matchAll(opening)) {
-		if (from < to || (mark[0] === "~" && mark.length >= lone)) continue;
+function codeBlocks(text: string) {
+	const blocks: { from: number; start: number; end: number; to: number; quote: string }[] = [];
+	const lone: { size: number; until: number }[] = [];
+	let to = 0;
+	for (const { 0: line, 1: marks, 2: mark, index: from } of text.matchAll(opening)) {
+		const depth = marks.split(">").length - 1;
+		const before = lone[depth];
+		if (from < to || (mark[0] === "~" && from < before?.until && mark.length >= before.size))
+			continue;
 		const start = from + line.length;
-		const last = new RegExp(`^[ \\t]*${mark[0]}{${mark.length},}[ \\t]*$`, "gm");
+		const quote = `(?:[ \\t]*>){${depth}}`;
+		// The code in a quotation ends with it.
+		const last = new RegExp(
+			`^(?!${quote})|^${quote}[ \\t]*${mark[0]}{${mark.length},}[ \\t]*$`,
+			"gm",
+		);
 		last.lastIndex = start;
-		const end = last.exec(text);
+		const found = last.exec(text);
+		const end = found?.index ?? text.length;
 		// A "~~~" without an end is a line of text.
-		if (!end && mark[0] === "~") lone = mark.length;
+		if (!found?.[0] && mark[0] === "~") lone[depth] = { size: mark.length, until: end };
 		else {
-			to = end ? last.lastIndex : text.length;
-			blocks.push({ from, to, mark, code: text.slice(start, end?.index), closed: !!end });
+			to = end + (found?.[0].length ?? 0);
+			blocks.push({ from, start, end, to, quote });
 		}
 	}
 	return blocks;
@@ -39,33 +49,35 @@ const source =
 const sourceName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
 /**
  * The words of a piece of Markdown on one line, without its notation. Code stays as written.
- * The sources of its links can stand elsewhere in the whole text.
+ * The piece can begin or end in a block of code, and the sources of its links can stand elsewhere.
  */
-export function plainText(text: string, whole = text) {
+export function plainText(text: string, from = 0, to = text.length) {
 	const kept: string[] = [];
 	const keep = (words: string) => "\ue000" + (kept.push(words) - 1) + "\ue000";
 	const sources = new Set(
-		Array.from(whole.matchAll(source), ([, name = ""]) => sourceName(name)),
+		Array.from(text.matchAll(source), ([, name = ""]) => sourceName(name)),
 	);
-	const withoutCode = (part: string, blocks: ReturnType<typeof codeBlocks>) => {
-		let rest = "",
-			at = 0;
-		for (const block of blocks) {
-			rest += part.slice(at, block.from) + keep(block.code);
-			at = block.to;
-		}
-		return rest + part.slice(at);
-	};
-	return withoutCode(text, codeBlocks(text))
-		.replace(/^(?:[ \t]*>.*\n?)+/gm, (quote) => {
-			const words = quote.replace(/^(?:[ \t]*>)+[ \t]?/gm, "");
-			// In a piece of a post, a mark without an end can be the end of code that began before it.
-			return withoutCode(words, codeBlocks(words).filter(({ closed }) => closed));
-		})
+	let words = "",
+		at = from;
+	for (const block of codeBlocks(text)) {
+		if (block.to <= from || block.from >= to) continue;
+		const code = text.slice(Math.max(block.start, from), Math.min(block.end, to));
+		words +=
+			text.slice(at, block.from) +
+			keep(code.replace(new RegExp(`^${block.quote}[ \\t]?`, "gm"), "")) +
+			"\n";
+		at = block.to;
+	}
+	return (words + text.slice(at, to))
+		.replace(/^(?:[ \t]*>)+[ \t]?/gm, "")
 		.replace(literal, (all, _marks, code, sign) =>
 			all.startsWith("<") ? " " : keep(code ?? sign ?? entity(all)),
 		)
-		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|*_-]+)$/gm, "")
+		// A fence, a line across the page, an empty item, and the second line of a table.
+		.replace(
+			/^(?:[ \t]*(?:(?:```|~~~|:::).*|([-*_])(?:[ \t]*\1){2,}[ \t]*|-[ \t]*)|(?<=\|.*\n)[ \t:|-]+)$/gm,
+			"",
+		)
 		// The empty line keeps the marks of an item, a heading or a cell apart from those of the next one.
 		.replace(
 			/^[ \t]*(?:(?:>[ \t]?|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)+(?:#{1,6}[ \t]+)?|#{1,6}[ \t]+)/gm,
@@ -89,7 +101,6 @@ export function plainText(text: string, whole = text) {
 			"$1",
 		)
 		.replace(/`+/g, "")
-		.replace(/[\s|]+/g, " ")
 		.replace(/\ue000(\d+)\ue000/g, (_all, index) => kept[index] ?? "")
 		.replace(/\s+/g, " ")
 		.trim();

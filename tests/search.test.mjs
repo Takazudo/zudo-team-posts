@@ -43,6 +43,8 @@ test("quotes from long articles stay quick and start at a match in the text", ()
 		"[".repeat(40000) + "a",
 		"[a\n".repeat(30000),
 		"_a ".repeat(30000),
+		"~~~a\n".repeat(20000),
+		"> ~~~a\n".repeat(14000),
 	])
 		quote(body, "a");
 	assert.ok(performance.now() - start < 500);
@@ -81,12 +83,17 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["[![A boat](asset:b1)](https://example.test/(c)) left", "A boat left"],
 		['[a](https://example.test "see (b") c (d) e) f', "a c (d) e) f"],
 		["[a](<https://example.test/(b>) c (d) e) f", "a c (d) e) f"],
-		["**Yes | No** and *a | b*", "Yes No and a b"],
+		["**Yes | No** and *a | b*", "Yes | No and a | b"],
+		["-_-", "-_-"],
+		[":-|", ":-|"],
+		["a | b\n:- | -:\n1 | 2\n\n- one\n-\n- - -\n--", "a | b 1 | 2 one --"],
 		["| 2**8 | 3**8 |\n| - | - |\n| *a | b* |", "2**8 3**8 *a b*"],
 		["# 1. One\n- ## 2) Two", "1. One 2) Two"],
 		["2 ** 3 ** 4, **2 * 3** and *2 * 3*", "2 ** 3 ** 4, 2 * 3 and 2 * 3"],
 		["2**8 is **big**, 3*4 not\n\n- 2**8\n- 2**8\n- [x] **over\ntwo lines**", "2**8 is big, 3*4 not 2**8 2**8 over two lines"],
 		["> ```sh\n> ls *a* _b_\n> ```\n> - one\n>> ## Two\n\n1) three\n- - four", "ls *a* _b_ one Two three four"],
+		["> ~~~\n> *a*\n\n> ~~~\n> *b*\n> ~~~", "a *b*"],
+		["- > ```\n  > > *a*\n  > ```\n  > *b*\n\n> > ```\n> > *c*\n> - *d*", "> *a* b *c* d"],
 		['\\"R&amp;D&#8221; &lt;3&nbsp;&#42;x&#42;, \\&lt; and `&lt;`', '"R&D” <3 *x*, &lt; and &lt;'],
 		["One\n***\nTwo\n* * *\nThree\n___", "One Two Three"],
 	])
@@ -113,6 +120,10 @@ test("short texts from a post or comment leave out the notation, and nothing els
 	// The piece begins inside the code of a quotation.
 	const said = "> ```sh\n" + "> npm ci\n".repeat(200) + "> ```\n> **A bold needle**";
 	assert.match(excerpt({ title: "", summary: "", body: said }, ["needle"]), /npm ci A bold needle$/);
+	const more = said + " and [x](https://example.test/a)\n> ```\n> ls\n> ```";
+	assert.match(excerpt({ title: "", summary: "", body: more }, ["needle"]), /npm ci A bold needle and x ls$/);
+	const below = "**A bold needle**\n\n> ```md\n" + "> **x**\n".repeat(300) + "> ```";
+	assert.match(excerpt({ title: "", summary: "", body: below }, ["needle"]), /^A bold needle \*\*x\*\* /);
 	const rows = "~~~\n" + "- row\n".repeat(300) + "- needle\n" + "- row\n".repeat(300) + "~~~";
 	assert.match(excerpt({ title: "", summary: "", body: rows }, ["needle"]), /- row - needle - row/);
 });

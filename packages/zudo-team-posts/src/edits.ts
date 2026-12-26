@@ -74,6 +74,7 @@ export function describeEdits(before: Fields | null, after: Fields): string {
 	const known = new Set(oldPlaces),
 		kept = new Set(newPlaces);
 	const renamed = new Map<string, string>();
+	const taken = new Set<string>();
 	const changed: string[] = [];
 	let plus = 0,
 		minus = 0,
@@ -84,16 +85,18 @@ export function describeEdits(before: Fields | null, after: Fields): string {
 			if (part.added) plus++;
 			if (part.removed) minus++;
 			const [was, is] = [oldPlaces[oldLine], newPlaces[newLine]];
-			if (part.added || part.removed) {
-				if (line.trim()) changed.push(part.added ? is : was);
-			} else if (!known.has(is) && !renamed.has(was)) renamed.set(was, is);
+			if (line.trim()) {
+				if (part.added || part.removed) changed.push(part.added ? is : was);
+				// One of the old sections that are gone can go on under a new heading.
+				else if (!known.has(is) && !kept.has(was) && !renamed.has(was) && !taken.has(is)) {
+					renamed.set(was, is);
+					taken.add(is);
+				}
+			}
 			if (!part.added) oldLine++;
 			if (!part.removed) newLine++;
 		}
-	// Under a changed heading, the lines that stayed are in a section that is new.
-	const touched = new Set(
-		changed.map((place) => (kept.has(place) ? place : (renamed.get(place) ?? place))),
-	);
+	const touched = new Set(changed.map((place) => renamed.get(place) ?? place));
 	const [first = "none"] = touched;
 	const [part, section = ""] = first.split(/:(.*)/s);
 	const edits: Edits = {

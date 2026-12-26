@@ -599,5 +599,14 @@ test("hostile input of the full length ends quickly", () => {
 			const time = performance.now() - start;
 			if (time > 800) slow.push(language + " " + unit + " " + Math.round(time));
 		}
+	// JSX and html`…` in JavaScript are colored as HTML.
+	const scripts = (count) => "<script>\n".repeat(count);
+	for (const code of ["html`" + scripts(2000), "x = " + scripts(990) + "</script>\n".repeat(990)])
+		for (const language of ["js", "ts"]) {
+			const start = performance.now();
+			highlight(code, language);
+			const time = performance.now() - start;
+			if (time > 800) slow.push(language + " " + code.slice(0, 5) + " " + Math.round(time));
+		}
 	assert.deepEqual(slow, []);
 });
