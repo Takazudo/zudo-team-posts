@@ -33,7 +33,7 @@
 - An image whose label has a bracket or a backslash in it, such as "Q3 [draft]", can be copied from Images into a post. Its Markdown was broken.
 - Somebody whose access was revoked has no profile, so the name on their posts no longer leads to "Not available".
 - A notification that a post was moved to draft leads to the post again when it has been published since. It said that the post is a draft.
-- When you open the bell on a page that was open while the team was deleted, you get to the page that says so.
+- After you deleted the team, the bell in another tab leads to the page that says so. It showed that page in its menu.
 - When the account of an administrator couldn't be deleted because Git didn't answer, "Your account" still shows the members and says whether somebody else has to become an administrator first.
 - The time after "Can resend at" on Invitations is no longer up to a minute too early, and the sign-in of an AI app says what to do when you forgot your password and the site also offers Google.
 - When a comment can't be stored because of a fault, the log of the Worker says why.

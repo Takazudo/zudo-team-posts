@@ -616,6 +616,19 @@ const tests = {
 		}
 	},
 
+	async "the bell of a team that was closed in another tab leads to the page about it"() {
+		const page = await open("admin", paths.feed);
+		const act = (fields) => post(mf, fields, fixture.cookies.admin);
+		assert.equal((await act({ action: "close", site: "127.0.0.1" })).status, 303);
+		try {
+			await page.getByRole("link", { name: /^Notifications/ }).click();
+			await page.getByRole("heading", { name: "This team is closed" }).waitFor();
+			assert.equal(await page.locator("dialog[open]").count(), 0);
+		} finally {
+			assert.equal((await act({ action: "reopen" })).status, 303);
+		}
+	},
+
 	async "the number on the bell leaves the next icon free"() {
 		for (const width of [1280, 768, 390, 320]) {
 			const page = await open("member", paths.account, { viewport: { width, height: 800 } });
