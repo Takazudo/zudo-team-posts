@@ -390,6 +390,43 @@ async function exerciseTabLinks(page, articles, url) {
 	await reached("fourth");
 }
 
+/** The last sections of a post can be too short to reach the top of the window. */
+async function exerciseShortEnd(page, articles, url) {
+	const { id } = await articles.save(
+		{
+			title: "Short last sections",
+			topic: "Read",
+			body: [
+				"## Plan",
+				...Array(40).fill("Synthetic reading paragraph.\n"),
+				"## Risks",
+				"One line.",
+				"## Next steps",
+				"One line.",
+			].join("\n"),
+		},
+		{ expected: 0, key: "short-end", publish: true },
+	);
+	const marked = (name) =>
+		page
+			.locator('aside a[aria-current="location"]')
+			.getByText(name, { exact: true })
+			.waitFor();
+	await page.setViewportSize({ width: 1440, height: 1600 });
+	await page.goto(url.href + "?view=post&id=" + id);
+	await marked("Plan");
+	await page.keyboard.press("End");
+	await marked("Next steps");
+	await page.locator('aside a[href="#risks"]').click();
+	await marked("Risks");
+	await page.locator('aside a[href="#next-steps"]').click();
+	await marked("Next steps");
+	await page.goBack();
+	await marked("Risks");
+	await page.keyboard.press("Home");
+	await marked("Plan");
+}
+
 async function exercisePanels(page, articles, url) {
 	const item = await articles.save(
 		{
@@ -482,6 +519,7 @@ async function exercisePanels(page, articles, url) {
 		.locator('aside a[href="#beta"][aria-current="location"]')
 		.waitFor();
 	await exerciseTabLinks(page, articles, url);
+	await exerciseShortEnd(page, articles, url);
 	await page.goto(url.href + "?view=feed");
 	assert.equal(await page.getByLabel("Sort posts").inputValue(), "latest");
 	await page.getByLabel("Sort posts").selectOption("stars");
