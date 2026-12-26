@@ -27,12 +27,9 @@ export function codeBlocks(text: string) {
 const source =
 	/^ {0,3}\[([^[\]]+)\]:[ \t]*<?https:\/\/\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$/gim;
 const sourceName = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
-/** Code and addresses stay as written, and so does a mark after a backslash. */
-const literal =
-	/(`+)(.+?)\1|<?(https:\/\/[^\s<>()[\]|`"]*[^\s<>()[\]|`"*])>?|\\([!#-/:-@[-`{-~]|$)/gim;
 /**
- * The words of a piece of Markdown on one line, without its notation.
- * Its sources can stand elsewhere in the whole text.
+ * The words of a piece of Markdown on one line, without its notation. Code stays as written.
+ * The sources of its links can stand elsewhere in the whole text.
  */
 export function plainText(text: string, whole = text) {
 	const kept: string[] = [];
@@ -47,19 +44,20 @@ export function plainText(text: string, whole = text) {
 		at = block.to;
 	}
 	return (rest + text.slice(at))
-		.replace(literal, (_all, _marks, code, address, mark) =>
-			keep(code ?? address ?? mark),
+		.replace(/(`+)(.+?)\1|\\([!#-/:-@[-`{-~]|$)/gm, (_all, _marks, code, mark) =>
+			keep(code ?? mark),
 		)
 		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|-]+)$/gm, "")
 		.replace(tags, " ")
+		.replace(/<(https:\/\/[^\s<>]+)>/gi, "$1")
 		.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+\.[ \t]+)/gm, "")
 		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/!?\[([^[\]]*)\](?:\[([^[\]]*)\]|(?!:))/g, (all, words, name) =>
 			sources.has(sourceName(name || words)) ? words : all,
 		)
-		// Inside a word, as in "file_name", it is no mark.
+		// It is no mark in a word, as in "file_name", or in an address.
 		.replace(
-			/(?<![\p{L}\p{N}_])(_{1,3})([^\s_|](?:[^_|\n]*[^\s_|])?)\1(?![\p{L}\p{N}_])/gu,
+			/(?<![\p{L}\p{N}_/.=&?#%+:~-])(_{1,3})([^\s_|](?:[^_|\n]*[^\s_|])?)\1(?![\p{L}\p{N}_/])/gu,
 			"$2",
 		)
 		.replace(/`+/g, "")

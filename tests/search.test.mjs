@@ -55,7 +55,8 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["_Really_ __good__, __**both**__ and file_name_a", "Really good, both and file_name_a"],
 		["- _foo is internal\n- bar_ is reserved", "_foo is internal bar_ is reserved"],
 		["2 \\* 3 \\* 4, \\_x\\_ and `a\\*b`\\\nnext", "2 * 3 * 4, _x_ and a\\*b next"],
-		["<https://example.test/_a_/b> **https://example.test/*c*/**", "https://example.test/_a_/b https://example.test/*c*/"],
+		["<https://example.test/_a_/b?_c_=_d_> \\<_e_>", "https://example.test/_a_/b?_c_=_d_ <e>"],
+		["**See https://example.test/x**, then https://example.test/aを見て、**重要**です", "See https://example.test/x, then https://example.test/aを見て、重要です"],
 		[
 			"[The guide][1], [Map][], [shop] and x[0][2]\n\n[1]: https://example.test/1 'One'\n[map]: <https://example.test/2>\n[Shop]: https://example.test/3",
 			"The guide, Map, shop and x[0][2] [1]: https://example.test/1 'One' [map]: https://example.test/2 [Shop]: https://example.test/3",
