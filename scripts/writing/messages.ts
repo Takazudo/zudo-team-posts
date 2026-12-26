@@ -36,16 +36,25 @@ export function messages(region: HTMLElement) {
 			node.querySelector(".toast-actions")?.append(button);
 		}
 		(node.querySelector("[data-close]") as HTMLElement).onclick = close;
+		// Nobody has to hurry while reading or reaching for a button.
+		const held = new Set<string>();
 		const wait = () => {
 			clearTimeout(timer);
-			if (stay) timer = setTimeout(close, stay);
+			if (stay && !held.size) timer = setTimeout(close, stay);
 		};
-		// Nobody has to hurry while reading or reaching for a button.
-		const hold = () => clearTimeout(timer);
-		node.onpointerenter = hold;
-		node.addEventListener("focusin", hold);
-		node.onpointerleave = wait;
-		node.addEventListener("focusout", wait);
+		for (const [begins, ends] of [
+			["pointerenter", "pointerleave"],
+			["focusin", "focusout"],
+		]) {
+			node.addEventListener(begins, () => {
+				held.add(begins);
+				wait();
+			});
+			node.addEventListener(ends, () => {
+				held.delete(begins);
+				wait();
+			});
+		}
 		region.append(node);
 		shown = node;
 		wait();

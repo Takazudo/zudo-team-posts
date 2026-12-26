@@ -1071,6 +1071,18 @@ try {
 	await page.getByRole("button", { name: "Undo" }).click();
 	assert.equal(await page.inputValue("#pref-size"), "18");
 	assert.equal(await page.inputValue("#pref-layout"), "tabs");
+	// "Undo" doesn't take back what was changed after the reset, here next to the text.
+	page.once("dialog", (d) => d.accept());
+	await page.getByRole("button", { name: "Reset editor settings" }).click();
+	const offered = page.locator("[data-pref-undo]");
+	assert.ok(await offered.isVisible());
+	await page.click("#back-to-editor");
+	await page.click("#focus-sync");
+	await page.selectOption("#sync-delay", "30");
+	await page.goForward();
+	await page.waitForSelector("#editor-settings-panel:not([hidden])");
+	assert.equal(await page.inputValue("#pref-delay"), "30");
+	assert.ok(await offered.isHidden());
 	// "Back" leads to the text also after a reload of the settings.
 	await page.reload();
 	await page.waitForSelector("#editor-settings-page");

@@ -58,6 +58,8 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["- ~~~gone~~~ **bold**\n- **two**", "~gone~ bold two"],
 		["From List<String> to Map<A, B>\n<Details title=\"More\">\nText\n</Details>", "From List<String> to Map<A, B> Text"],
 		["An open block\n```\n<Tab> *", "An open block <Tab> *"],
+		["A line\n~~~\nand **bold**", "A line and bold"],
+		['<Details title="Settings > Privacy">\nText\n</Details>', "Text"],
 	])
 		assert.equal(plainText(text), words);
 	// A long block of code around the match, whose start is far away.
@@ -67,6 +69,18 @@ test("short texts from a post or comment leave out the notation, and nothing els
 	const list =
 		"- ```sh\n  npm ci\n  ```\n- ```npm test``` too\n" + "\nWords".repeat(200) + "\n\n**A bold needle**";
 	assert.match(excerpt({ title: "", summary: "", body: list }, ["needle"]), /Words A bold needle$/);
+	// A fence inside other code neither opens nor closes anything.
+	const quoted = "````md\n```js\n" + "- row\n".repeat(300) + "- needle\n```\n````";
+	assert.match(excerpt({ title: "", summary: "", body: quoted }, ["needle"]), /- row - needle ```$/);
+	// A "~~~" in code, or without an end, is no fence. One with an end is.
+	const words = "Words\n".repeat(300);
+	for (const above of ["```\n~~~\n```\n" + words, "~~~ News ~~~\n\n~~~ More ~~~\n" + words, words + "~~~\n"])
+		assert.match(
+			excerpt({ title: "", summary: "", body: above + "**A bold needle**" }, ["needle"]),
+			/Words A bold needle$/,
+		);
+	const rows = "~~~\n" + "- row\n".repeat(300) + "- needle\n" + "- row\n".repeat(300) + "~~~";
+	assert.match(excerpt({ title: "", summary: "", body: rows }, ["needle"]), /- row - needle - row/);
 });
 
 test("the search panel finds published posts by every word, for members and guests", async (t) => {

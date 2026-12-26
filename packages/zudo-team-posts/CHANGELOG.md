@@ -18,6 +18,14 @@
 - When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
 - A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
 - A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
+- When lines of a notice or component in a list start too far left, as after pasting them there, the message names the first of them and says how far to indent. It only said that the block is "not closed". A code block without an end inside a notice is reported at its own line.
+- A line of `~~~` as a decoration also works inside a notice or a component. The article was refused there.
+- Long code without colors, such as a log, no longer takes the colors from the code blocks below it.
+- The words around a match in the search results are shown without Markdown marks also below a decorative line of `~~~`, and below a code block that shows other code blocks.
+- In the preview of the editor, a link to a heading leads there, and a "Details" block that you opened stays open while you change its text.
+- A message in the corner stays for as long as the pointer or the keyboard is on it. It closed as soon as one of the two went away, in the middle of reading or right before you pressed its button.
+- "Undo" after "Reset editor settings" goes away when you change a setting in the editor or in another tab. It took that change back too.
+- When somebody else replaces most of a text while your image is uploading, what you type next still comes after the image.
 - Search results and notifications quote words such as `List<String>` as they are. They left out the part in angle brackets.
 - When you and somebody else change the same word, number or address, the editor asks which one to keep. It could mix both: 100, changed to 105 by one and to 200 by the other, became 205.
 - "Recover draft" adds the text of another tab to the text in the editor, and asks when both changed the same part. It replaced the text that the tab had just recovered itself, and nothing could bring that back.
@@ -64,7 +72,7 @@
 - "Restore" in History waits for the end of the word that you are typing on an Android phone. It did nothing then.
 - When a picture can't be uploaded and "Save" was waiting for it, the editor says that it couldn't save, and offers to save without the picture. It stopped without a word, and the comment of that Save was lost.
 - "Publish" after "Move to draft" always publishes. It could say "Post published" for a post that stayed a draft, when the connection was bad before.
-- A picture stays behind the words that you had typed when you added it, also when another device replaced most of the text meanwhile. A picture whose file name has a backtick is shown when code follows it.
+- A picture whose file name has a backtick is shown when code follows it.
 
 # 0.21.0
 
