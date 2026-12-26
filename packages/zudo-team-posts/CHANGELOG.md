@@ -23,6 +23,7 @@
 - A line of `~~~` as a decoration also works inside a notice or a component. The article was refused there.
 - Long code without colors, such as a log, no longer takes the colors from the code blocks below it.
 - The words around a match in the search results are shown without Markdown marks also below a decorative line of `~~~`, and below a code block that shows other code blocks.
+- Search results and notifications also leave out the marks of `_words_`, `[words][1]`, `<https://…>` and `\*`.
 - In the preview of the editor, a link to a heading leads there, and a "Details" block that you opened stays open while you change its text.
 - A message in the corner stays for as long as the pointer or the keyboard is on it. It closed as soon as one of the two went away, in the middle of reading or right before you pressed its button.
 - "Undo" after "Reset editor settings" goes away when you change a setting in the editor or in another tab. It took that change back too.
