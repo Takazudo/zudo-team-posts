@@ -2,7 +2,6 @@
 import { languageNames } from "./highlight.js";
 import {
 	componentNames,
-	directiveNames,
 	limits,
 	type Notation,
 	notation,
@@ -12,6 +11,9 @@ const notices = notation
 	.filter((n) => n.kind === "admonition")
 	.map((n) => n.directive)
 	.join(", ");
+const titled = notation.flatMap((n) =>
+	n.attributes.some((a) => a.name === "title") ? (n.directive ?? []) : [],
+);
 const number = (value: number) => value.toLocaleString("en-US");
 const block = (source: string) => "````markdown\n" + source + "\n````";
 
@@ -150,7 +152,7 @@ export const authoringGuide =
 		"Links go to `https://` addresses or to a heading of the same article. A heading id is lowercase with hyphens for spaces, and follows the id of the heading above it: `### Install steps` under `## Setup` is `#setup-install-steps`.",
 		`Give every code fence a language. These have colours: ${languageNames.join(", ")}. Other names and code over ${number(limits.highlight)} characters are shown plain. \`title="…"\` after the language adds a caption.`,
 		"## Notices and components",
-		`Notices start with \`:::name[Optional title]\` and end with \`:::\`, both alone on their line. The names are ${directiveNames.join(", ")}. When a notice holds another \`:::\` block, close the inner one first. The tag spelling is \`<Name title="…">\` and \`</Name>\`, each alone on its line. Attribute values are quoted text. Expressions in \`{ }\` are not supported. Content is Markdown again, so code, lists and other notices work inside.`,
+		`Notices start with \`:::name[Optional title]\` and end with \`:::\`, both alone on their line. The names are ${titled.join(", ")}. \`:::code-group\` takes no title. When a notice holds another \`:::\` block, close the inner one first. The tag spelling is \`<Name title="…">\` and \`</Name>\`, each alone on its line. Attribute values are quoted text. Expressions in \`{ }\` are not supported. Content is Markdown again, so code, lists and other notices work inside.`,
 		...notation.map(entry),
 		"## What is rejected",
 		"A rejected write saves nothing. The message names the line and the fix. Correct it and send it again with a new key.",

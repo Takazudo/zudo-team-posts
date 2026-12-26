@@ -305,6 +305,33 @@ test("comment posting is member-only, idempotent and validated on the server", a
 	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 3);
 });
 
+test("a comment that is sent again after a failure is posted once", async (t) => {
+	const { db, post: id, cookies, send, count } = await setup(t);
+	const comment = async (body, requestKey) => {
+		const answer = await send(
+			"/?view=post&id=" + id,
+			{ action: "comment", id, body, key: requestKey },
+			cookies.ren,
+		);
+		return { status: answer.status, form: await answer.text() };
+	};
+	const sent = key();
+	const kept = `name="key" value="${sent}"`;
+	assert.ok(!(await comment("x".repeat(3001), sent)).form.includes(kept));
+	await db
+		.prepare(
+			"CREATE TRIGGER refuse BEFORE INSERT ON tp_comments BEGIN SELECT RAISE(ABORT,'synthetic'); END",
+		)
+		.run();
+	const failed = await comment("Once", sent);
+	assert.equal(failed.status, 503);
+	assert.ok(failed.form.includes(kept));
+	await db.prepare("DROP TRIGGER refuse").run();
+	for (let i = 0; i < 2; i++)
+		assert.equal((await comment("Once", sent)).status, 303);
+	assert.equal(await count("SELECT count(*) n FROM tp_comments"), 1);
+});
+
 test("the log says why a comment could not be stored", async (t) => {
 	const { mf, db, url, ids, post: id, cookies } = await setup(t);
 	const lines = [];

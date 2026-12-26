@@ -575,7 +575,7 @@ function service(
 		if (topic) add("+v.topic=?", topic);
 		if (kind) add(kind === "agent" ? "p.client!=''" : "p.client=''");
 		if (q) {
-			check(q.length <= 200, "Shorten search");
+			check(q.length <= 200, "Shorten the search to 200 characters");
 			for (const forms of searchWords(q)) add(searchTerm(forms), ...forms);
 		}
 		check(!(oldest && mostStars), "Choose one sort order");

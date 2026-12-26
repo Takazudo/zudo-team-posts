@@ -4,6 +4,7 @@ import test, { after, before } from "node:test";
 import {
 	agentArticles,
 	ArticleError,
+	memberArticles,
 	memberLifecycle,
 	memberMedia,
 } from "../packages/zudo-team-posts/dist/server.js";
@@ -25,6 +26,8 @@ before(async () => {
 	});
 	const lifecycle = (who) =>
 		memberLifecycle(env, new Request(url, { method: "POST", headers: headers(who) }));
+	const articles = (who) =>
+		memberArticles(env, new Request(url, { method: "POST", headers: headers(who) }));
 	const library = (who) =>
 		memberMedia(env, new Request(url, { method: "POST", headers: headers(who) }));
 	const page = async (path, who) => {
@@ -54,7 +57,7 @@ before(async () => {
 		(await db.prepare(sql).bind(...values).all()).results;
 	const exists = async (id) =>
 		(await all("SELECT 1 FROM tp_posts WHERE id=?", id)).length > 0;
-	s = { mf, ids, posts, image, db, env, all, exists, lifecycle, library, page, send, ask };
+	s = { mf, ids, posts, image, db, env, all, exists, lifecycle, articles, library, page, send, ask };
 });
 /** How many rows of each table belong to a post. */
 async function rows(id) {
@@ -203,4 +206,26 @@ test("deleting the only post of an older page shows the newest ones", async () =
 	const after = (await s.page(path, "member")).text;
 	assert.equal(after.split("<dialog id=\"delete-").length, 21);
 	assert.doesNotMatch(after, /No drafts yet/);
+});
+
+test("visitors read on after the last post on their page was deleted", async () => {
+	const saved = [];
+	for (let i = 0; i < 12; i++)
+		saved.push(
+			await s.articles("member").save(
+				{ title: "Harvest " + i, summary: "", topic: "", body: "Text" },
+				{ expected: 0, publish: true, key: key() },
+			),
+		);
+	const { text } = await s.page("/public?q=Harvest");
+	const [, older] = text.match(/data-more="" href="([^"]+)"/);
+	const last = saved[2].id;
+	assert.ok(text.includes("/public/articles/" + last));
+	assert.equal((await s.send("member", last)).status, 303);
+	const next = (await s.page(older.replaceAll("&amp;", "&"))).text;
+	for (const { id } of saved.slice(0, 2)) assert.ok(next.includes("/public/articles/" + id));
+	// A link from before the update names the post.
+	const old = (await s.page("/public?q=Harvest&cursor=" + saved[1].id)).text;
+	assert.ok(old.includes("/public/articles/" + saved[0].id));
+	assert.ok(!old.includes("/public/articles/" + saved[1].id));
 });

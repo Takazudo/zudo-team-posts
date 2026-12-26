@@ -5,7 +5,7 @@ export const descriptions = {
 	read: "Read published team articles",
 	draft: "Create drafts, and read and edit the ones it created",
 	publish:
-		"Publish articles to the team, including first-publication notifications",
+		"Publish articles to the team, and to visitors if the team is public, including first-publication notifications",
 };
 /** `list` is the text of AGENT_CLIENTS, or the list that a host passes itself. */
 type Registered = readonly Client[] | string | undefined;
