@@ -301,9 +301,9 @@ test("a database that went back in time gets a new repository", async (t) => {
 	await complete(s, id, ["One", "Two"]);
 });
 
-for (const [kind, problem] of [
-	["capacity-repository", "repository-capacity"],
-	["capacity-account", "account-capacity"],
+for (const [kind, problem, repositories] of [
+	["capacity-repository", "repository-capacity", 2],
+	["capacity-account", "account-capacity", 1],
 ])
 	test(`without room (${kind}) saving goes on and the copy waits`, async (t) => {
 		const s = await setup(t);
@@ -318,6 +318,17 @@ for (const [kind, problem] of [
 		await s.copy();
 		await complete(s, id, ["Full", "Still saving"]);
 		assert.deepEqual((await copies(s.env)).problems, []);
+
+		// A new repository may help when the old one is full, but not when the account is.
+		await s.save(id, "Much later", "Much later");
+		for (let i = 0; i < 3; i++) {
+			s.remote.inject({ kind });
+			await s.copy(HOUR * 7);
+		}
+		await copyAgain(s.env);
+		assert.equal((await s.state(id)).generation, repositories);
+		await s.copy();
+		await complete(s, id, ["Full", "Still saving", "Much later"]);
 	});
 
 test("a copy that differs from the saved text is reported, and made again on request", async (t) => {

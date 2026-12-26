@@ -1,6 +1,8 @@
+import { createBindingObjectReader, readHead } from "@takazudo/zudo-artifacts-store";
 import type { Bindings } from "./auth.js";
+import { repositoryOf } from "./commits.js";
 import { startAgain } from "./githistory.js";
-import { recoverVersions } from "./saving.js";
+import { recoverVersions, requireArtifacts } from "./saving.js";
 import { bringTextsBack } from "./texts.js";
 import { report } from "./report.js";
 
@@ -30,13 +32,14 @@ export async function copies({ DB: db }: Bindings): Promise<Copies> {
 const some = "ORDER BY random() LIMIT 5";
 /**
  * Tries posts with a problem again now. A post gets a new repository when its copies aren't what was
- * saved, or when several tries in a row could not finish. The old repository stays as it is.
+ * saved, or when several tries in a row could not finish. The old repository stays as it is. An account
+ * without room has none for a new one either.
  */
 export async function copyAgain(env: Bindings) {
 	const { DB: db } = env;
 	await bringBack(env);
 	const broken = `SELECT post FROM tp_repositories WHERE coalesce(leased,0)<=?1 AND (problem='mismatch'
- OR (problem IS NOT NULL AND attempts>=3 AND (target IS NOT NULL OR checked<copied)))`;
+ OR (problem!='account-capacity' AND attempts>=3 AND (target IS NOT NULL OR checked<copied)))`;
 	const now = Date.now();
 	// A new repository is made from the texts in the database, so all of them have to be there first.
 	const { results } = await db
@@ -62,9 +65,25 @@ export async function copyAgain(env: Bindings) {
 async function bringBack(env: Bindings) {
 	const { DB: db } = env;
 	const { results } = await db
-		.prepare(`SELECT post FROM tp_repositories WHERE problem='diverged' ${some}`)
-		.all<{ post: string }>();
-	for (const { post } of results)
+		.prepare(
+			"SELECT post,repository_key,generation,head FROM tp_repositories WHERE problem='diverged' ORDER BY random() LIMIT 100",
+		)
+		.all<{ post: string; repository_key: string; generation: number; head: string | null }>();
+	if (!results.length) return;
+	// After restoring the database, an operator marks all posts (docs/setup.md). Most of them lack nothing.
+	const { binding, namespace } = requireArtifacts(env);
+	const remote = createBindingObjectReader(binding);
+	const heads = await Promise.all(
+		results.map((row) => readHead(remote, repositoryOf(namespace, row)).catch(() => undefined)),
+	);
+	const complete = results.filter((row, index) => row.head === heads[index]);
+	await db
+		.prepare(
+			"UPDATE tp_repositories SET problem=NULL WHERE problem='diverged' AND post IN (SELECT value FROM json_each(?))",
+		)
+		.bind(JSON.stringify(complete.map(({ post }) => post)))
+		.run();
+	for (const { post } of results.filter((row) => !complete.includes(row)).slice(0, 5))
 		try {
 			if ((await recoverVersions(env, post)) !== null) continue;
 			if (!(await bringTextsBack(env, post))) continue;

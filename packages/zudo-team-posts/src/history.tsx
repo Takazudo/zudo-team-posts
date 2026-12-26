@@ -231,24 +231,23 @@ export async function historyRequest(
 			},
 		});
 	const number = (value: string) => (/^\d{1,15}$/.test(value) ? +value : -1);
+	const layout = url.searchParams.get("layout") === "rows" ? "&layout=rows" : "";
 	try {
 		switch (get("action")) {
-			case "comment": {
-				const at = "v" + number(get("version"));
+			case "comment":
 				await lifecycle.annotate(id, {
 					version: number(get("version")),
 					name: get("name"),
 					notes: get("notes"),
 				});
-				return back("comment", "&at=" + at);
-			}
+				return back("comment", layout + "&at=v" + number(get("version")));
 			case "checkpoint":
 				await lifecycle.checkpoint(id, {
 					head: number(get("head")),
 					revision: number(get("revision")),
 					key: get("key"),
 				});
-				return back("saved");
+				return back("saved", layout);
 			default:
 				return new Response(null, { status: 400 });
 		}
@@ -258,6 +257,7 @@ export async function historyRequest(
 		const { code } = error;
 		return back(
 			code === "setup" ? "unsaved" : code in notices ? (code as keyof typeof notices) : "stale",
+			layout,
 		);
 	}
 }
@@ -317,21 +317,21 @@ export async function historyView(
 	const times = readerTimes(request);
 	const stamp = (at: number | null) =>
 		at === null ? "Not saved yet" : times.stamp(at);
-	const published = state.published;
-	const toPublished =
-		params.get("compare") === "published" && published !== null;
-	const atRef = toPublished ? "v" + state.head : parseRef(params.get("at"));
+	// Before release 0.18 every change of the co-editors made a version, which isn't listed. Its text is the
+	// one of the version before it.
+	const listed = (version: number | null) =>
+		points.find((p) => p.version !== null && version !== null && p.version <= version);
+	const live = listed(state.published);
+	const toPublished = params.get("compare") === "published" && !!live;
+	const atRef = toPublished ? listed(state.head)?.ref : parseRef(params.get("at"));
 	const selected = points.find((p) => p.ref === atRef) ?? points[0];
 	const isDraft = selected.kind === "draft";
 	const rows = params.get("layout") === "rows";
 	const list = params.get("list") === "1" && !rows;
 	const commenting = params.get("comment") === "1" && !isDraft;
 	const options = points.filter((p) => p !== selected);
-	const previous = isDraft
-		? options.find((p) => p.version === state.base)
-		: options.find((p) => (p.version ?? 0) < (selected.version ?? 0));
-	const fallback =
-		(toPublished ? options.find((p) => p.version === published) : undefined) ?? previous;
+	const previous = listed(isDraft ? state.base : (selected.version ?? 0) - 1);
+	const fallback = (toPublished && live !== selected ? live : undefined) ?? previous;
 	const withRef = parseRef(params.get("with"));
 	const pair =
 		(params.has("with") ? options.find((p) => p.ref === withRef) : undefined) ??
@@ -428,7 +428,7 @@ export async function historyView(
 						<select id="historyCompare" name="with">
 							{options.map((p) => (
 								<option value={p.ref} selected={p === pair}>
-									{p.version === published
+									{p === live
 										? "Published version"
 										: p === previous
 											? "Previous version"
@@ -503,7 +503,7 @@ export async function historyView(
 			<Snapshot
 				fields={selectedFields}
 				audience={
-					selected.version !== published || published === null ? (
+					selected !== live ? (
 						<>
 							<Icon name="lock" /> Only you{isDraft ? "" : " and co-editors"}
 						</>
@@ -527,6 +527,8 @@ export async function historyView(
 			<span>Back to editor</span>
 		</a>
 	);
+	const postHref =
+		"/?view=history&id=" + encodeURIComponent(id) + (rows ? "&layout=rows" : "");
 	const behind = state.base !== state.head;
 	const action = isDraft ? (
 		behind ? (
@@ -538,7 +540,7 @@ export async function historyView(
 				Combine in the editor
 			</a>
 		) : (
-			<form class="hist-cta" method="post" action={"/?view=history&id=" + encodeURIComponent(id)}>
+			<form class="hist-cta" method="post" action={postHref}>
 				<input type="hidden" name="action" value="checkpoint" />
 				<input type="hidden" name="head" value={String(state.head)} />
 				<input type="hidden" name="revision" value={String(state.revision)} />
@@ -706,9 +708,7 @@ export async function historyView(
 												<span>Only you can see this</span>
 											)}
 											{numbers(p)}
-											{p.version !== null && p.version === published && (
-												<span class="live">Published</span>
-											)}
+											{p === live && <span class="live">Published</span>}
 										</span>
 										{p.notes && rows && (
 											<span class="event-note">{p.notes}</span>
@@ -725,7 +725,7 @@ export async function historyView(
 										<form
 											class="edit-comment"
 											method="post"
-											action={"/?view=history&id=" + encodeURIComponent(id)}
+											action={postHref}
 										>
 											<input type="hidden" name="action" value="comment" />
 											<input type="hidden" name="version" value={String(p.version)} />
@@ -768,9 +768,11 @@ export async function historyView(
 		</>
 	);
 	const notice = params.get("notice") ?? "";
-	const message = Object.hasOwn(notices, notice)
-		? notices[notice as keyof typeof notices]
-		: null;
+	// The notice stays in the address. This one asks for a reload, so it has to end once the Save has ended.
+	const message =
+		Object.hasOwn(notices, notice) && (notice !== "checking" || state.pending)
+			? notices[notice as keyof typeof notices]
+			: null;
 	const warn = warnings.includes(notice);
 	return shell(
 		<div

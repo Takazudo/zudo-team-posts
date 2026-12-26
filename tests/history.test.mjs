@@ -278,3 +278,85 @@ test("a version says who can read it now, and only known notices show", async (t
 	for (const notice of ["toString", "constructor", "__proto__", "none"])
 		assert.doesNotMatch(await read("&notice=" + notice), /history-notice/);
 });
+
+test("versions that only came from a new co-editor don't hide what is published or compared", async (t) => {
+	const f = await historyFixture();
+	t.after(() => f.mf.dispose());
+	const run = (sql, ...values) => f.db.prepare(sql).bind(...values).run();
+	const read = async (query = "") =>
+		(
+			await fetch(f.url.href + "?view=history&id=" + f.id + query, {
+				headers: { cookie: f.cookies.admin },
+			})
+		).text();
+	const names = (html) =>
+		[...html.match(/id="historyCompare".*?<\/select>/s)[0].matchAll(/<option[^>]*>([^<]*)/g)].map(
+			([, name]) => name.trim(),
+		);
+	const live = (html) => html.match(/Version (\d)<\/span>(?:(?!Version).)*?<span class="live">/s)?.[1];
+	assert.equal(live(await read()), "3");
+	// The version before it, and not what is unsaved, says what a version changed.
+	const compared = await read("&at=v5&mode=changes");
+	assert.deepEqual(names(compared), [
+		"Unsaved changes · not saved yet",
+		"Previous version · version 4",
+		"Published version · version 3",
+		"Test the second proof · version 2",
+		"Add the first map proof · version 1",
+	]);
+	assert.match(compared, /<option value="v4" selected/);
+
+	// Before release 0.18 a new co-editor made a version with the same text, which can be the published one.
+	await run("UPDATE tp_repositories SET switched=0");
+	await run("INSERT INTO tp_sharing VALUES(?,5,?,?,1)", f.id, f.ids.owner, f.ids.reader);
+	await run("UPDATE tp_posts SET published=6");
+	const unsaved = await read();
+	assert.equal(live(unsaved), "5");
+	assert.match(unsaved, /mode=changes[^>]*>.*?Changes/s);
+	assert.match(await read("&mode=changes"), /Previous version|Published version · version 5/);
+	assert.match(await read("&at=v5"), /Team only/);
+	assert.match(await read("&compare=published"), /aria-current="true"[^>]*>(?:(?!<\/a>).)*Changes/s);
+
+	// Unsaved changes of a post that isn't published are not its published version.
+	await run("UPDATE tp_posts SET published=NULL");
+	assert.deepEqual(
+		names(await read("&at=v5&mode=changes")).filter((name) => /Published|not saved/.test(name)),
+		["Unsaved changes · not saved yet"],
+	);
+});
+
+test("the full timeline stays open after a comment, and a Save that is still checked says so until it ends", async (t) => {
+	const f = await historyFixture();
+	t.after(() => f.mf.dispose());
+	const headers = { cookie: f.cookies.admin, origin: f.url.origin };
+	const read = async (query) =>
+		(await fetch(f.url.href + "?view=history&id=" + f.id + query, { headers })).text();
+	for (const [query, layout] of [
+		["&at=v4&comment=1", null],
+		["&at=v4&comment=1&layout=rows", "rows"],
+	]) {
+		const [, action] = (await read(query)).match(/<form class="edit-comment"[^>]*action="([^"]*)"/);
+		const answer = await fetch(new URL(action.replaceAll("&amp;", "&"), f.url), {
+			method: "POST",
+			headers,
+			body: new URLSearchParams({ action: "comment", version: "4", name: "Keep the pier", notes: "" }),
+			redirect: "manual",
+		});
+		const { searchParams } = new URL(answer.headers.get("location"), f.url);
+		assert.deepEqual(
+			["layout", "at", "notice"].map((name) => searchParams.get(name)),
+			[layout, "v4", "comment"],
+		);
+	}
+
+	await f.db
+		.prepare(
+			`INSERT INTO tp_pending(post,operation,kind,member,client,request_key,digest,version,live,recorded,
+ title,summary,topic,body,assets,name,notes,lease,leased) VALUES(?,'o','import',?,'','k','',6,0,0,'T','','','B','[]','','','l',9e15)`,
+		)
+		.bind(f.id, f.ids.owner)
+		.run();
+	assert.match(await read("&notice=checking"), /Checking whether this was saved/);
+	await f.db.prepare("DELETE FROM tp_pending").run();
+	assert.doesNotMatch(await read("&notice=checking"), /history-notice/);
+});
