@@ -20,7 +20,6 @@ import {
 	type PushOptions,
 	push,
 	pushCredential,
-	repositoryOf,
 	versionCommit,
 } from "./commits.js";
 import { ArticleError, parseArticle } from "./content.js";
@@ -416,7 +415,8 @@ class Saver {
 		}>();
 		if (!row) return null;
 		const remote = createBindingObjectReader(this.binding);
-		const repository = repositoryOf(this.namespace, row);
+		// Somebody may have deleted it. An empty one has nothing in common with the database.
+		const repository = await openRepository(this.binding, this.namespace, row);
 		const head = await readHead(remote, repository);
 		if (!head) return null;
 		const { commits, complete } = await walkCommits({

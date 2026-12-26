@@ -33,7 +33,14 @@ import {
 	versionCommit,
 } from "./commits.js";
 import { type Fields, sameFields } from "./fields.js";
-import { bringTextsBack, committedFields, fillTexts, type StoredText } from "./texts.js";
+import {
+	bringAllBack,
+	bringTextsBack,
+	committedFields,
+	fillTexts,
+	type StoredText,
+	textsPaused,
+} from "./texts.js";
 import {
 	type AssetHash,
 	renderArticle,
@@ -448,8 +455,8 @@ export async function deliverGitHistory(
 		report("deleted Git repositories", error),
 	);
 	await settleAll(env, options);
-	await bringTextsBack(env);
 	const now = options.now ?? (() => Date.now());
+	await bringAllBack(env, now());
 	const started = Date.now();
 	const over = () =>
 		options.signal?.aborted || Date.now() - started >= (options.maxMs ?? 20_000);
@@ -596,10 +603,9 @@ interface WaitUntil {
 async function outstanding(env: GitHistoryBindings, now: number, posts: string) {
 	return !!(await env.DB.prepare(
 		`SELECT 1 WHERE EXISTS(SELECT 1 FROM ${trashed}) OR EXISTS(SELECT 1 ${due(posts)})
- OR EXISTS(${abandoned})
- OR EXISTS(SELECT 1 FROM tp_text_return CROSS JOIN tp_versions WHERE in_git=1)`,
+ OR EXISTS(${abandoned}) OR (?2 AND EXISTS(SELECT 1 FROM tp_text_return))`,
 	)
-		.bind(now)
+		.bind(now, Number(!textsPaused(env, now)))
 		.first());
 }
 async function deliverOutstanding(env: GitHistoryBindings, options: DeliveryOptions, posts: string) {

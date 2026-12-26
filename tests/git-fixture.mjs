@@ -176,6 +176,7 @@ export async function setup(t, { until } = {}) {
 		press,
 		commit,
 		share,
+		now: () => clock,
 		wait: (ms) => (clock += ms),
 	};
 }
