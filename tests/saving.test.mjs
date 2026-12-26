@@ -545,6 +545,48 @@ test("a database that went back in time gets its versions from Git", async (t) =
 	await same(s, id);
 });
 
+test("Try again twice at once copies a post once", async (t) => {
+	const s = await setup(t);
+	const id = await s.commit(undefined, "One");
+	await s.commit(id, "Two");
+	await s.run("UPDATE tp_repositories SET head=?,problem='diverged' WHERE post=?", "0".repeat(40), id);
+	const binding = s.env.ARTIFACTS;
+	let go, ask;
+	const asked = new Promise((resolve) => (ask = resolve));
+	const gate = new Promise((resolve) => (go = resolve));
+	const slow = copyAgain({
+		...s.env,
+		ARTIFACTS: {
+			...binding,
+			get: async (...input) => {
+				ask();
+				await gate;
+				return binding.get(...input);
+			},
+		},
+	});
+	await asked;
+	await copyAgain(s.env);
+	await s.copy();
+	go();
+	await slow;
+	assert.equal((await s.state(id)).generation, 2);
+	assert.equal((await s.stored(id)).length, 2);
+	await same(s, id);
+});
+
+test("a post whose repository somebody deleted gets a new one", async (t) => {
+	const s = await setup(t);
+	const id = await s.commit(undefined, "One");
+	await s.run("UPDATE tp_repositories SET head=?,problem='diverged' WHERE post=?", "0".repeat(40), id);
+	await s.env.ARTIFACTS.delete(await s.repository(id));
+	await copyAgain(s.env);
+	await s.copy();
+	await s.commit(id, "Two");
+	assert.equal(s.commits(await s.repository(id, 2)).length, 2);
+	await same(s, id);
+});
+
 test("migration 0018 gives a shared draft to its last editor, and back", async (t) => {
 	const s = await setup(t, { until: "0017" });
 	const insert = async (id, member, body, head = 1) => {

@@ -307,7 +307,7 @@ On a large installation, add `LIMIT 1000` inside the brackets and repeat the com
 
 Afterwards History reads those texts from Git, which takes a moment longer. When Git doesn't answer, History says so, and everything else goes on. From then on the repositories are the only place with those texts, so back them up. Deleting an account first brings back the texts of posts that stay, and is refused while Git doesn't answer.
 
-**To bring the texts back**, run `INSERT OR IGNORE INTO tp_text_return VALUES(1)`. The app copies them from Git after its responses, or in `scheduledGitDelivery`. It is done when `SELECT count(*) FROM tp_versions WHERE in_git=1` answers 0. No text can be removed until you run `DELETE FROM tp_text_return`.
+**To bring the texts back**, run `INSERT OR IGNORE INTO tp_text_return VALUES(1)`. The app copies them from Git after its responses, or in `scheduledGitDelivery`. It is done when `SELECT count(*) FROM tp_versions WHERE in_git=1` answers 0. Then the app takes that row out of `tp_text_return` again, and until then no text can be removed. When Git gives nothing back, the app tries again after 15 minutes. To stop earlier, run `DELETE FROM tp_text_return`.
 
 ### Upgrade from 0.20
 
