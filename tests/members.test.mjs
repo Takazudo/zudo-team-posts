@@ -163,4 +163,13 @@ test("a name shows something and leaves the text around it alone", async (t) => 
 		.run();
 	assert.equal((await rename("\u202eatoS", "New here")).status, 303);
 	assert.equal((await rename("\u202eother")).status, 400);
+	// The field counts a line break as one character, a form sends two.
+	const introduction = "Maps.\n".repeat(66) + "Ink.";
+	assert.equal(introduction.length, 400);
+	assert.equal((await rename("Mina Sato", introduction.replaceAll("\n", "\r\n"))).status, 303);
+	assert.equal(
+		await db.prepare("SELECT introduction FROM tp_members WHERE id=?").bind(ids.member).first("introduction"),
+		introduction,
+	);
+	assert.equal((await rename("Mina Sato", introduction + "!")).status, 400);
 });

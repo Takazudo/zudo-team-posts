@@ -10,6 +10,15 @@
 - A sign-in page that stayed open while you signed in in another tab leads to its page when you load it again. It showed "Your account". Its buttons say who is signed in already, instead of "Google sign-in was not completed" or that the code is invalid.
 - AI apps that follow the sign-in standard strictly can connect. They refused the site's answer, which names the site without announcing it.
 - The number next to a star follows your click when the browser translates the page, for example into Japanese in Chrome. It kept the old number, and the next click counted on from there.
+- The History list on the page of a post says "Published" for each version that readers could see. It said "Draft" when a person had published it.
+- When you comment on a co-editor's version in History, you no longer get a notification about it yourself.
+- Co-editors get a notification when an AI app publishes a new version of a post.
+- History names the right part of a version without a comment. After a large rewrite it said that the title had changed too, and it took a line like `## step` in a code block for a heading.
+- An introduction with line breaks can use all 400 characters. It was refused as too long, and the typed text was lost.
+- When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
+- A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
+- A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
+- Search results and notifications quote words such as `List<String>` as they are. They left out the part in angle brackets.
 - When you and somebody else change the same word, number or address, the editor asks which one to keep. It could mix both: 100, changed to 105 by one and to 200 by the other, became 205.
 - "Recover draft" adds the text of another tab to the text in the editor, and asks when both changed the same part. It replaced the text that the tab had just recovered itself, and nothing could bring that back.
 - A new draft that you delete while its first backup is on its way is gone. It came back in My posts.

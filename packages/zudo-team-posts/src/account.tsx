@@ -216,7 +216,7 @@ export interface AccountProps {
 		code: AccountError;
 		message: string;
 		target: "#code" | "#email" | "#new-password"
-			| "#delete-account" | "#profile" | "#members";
+			| "#delete-account" | "#profile" | "#members" | "/?view=team#delete-team";
 	} | null;
 }
 /** What the built-in page gets besides. */

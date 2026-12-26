@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { describeEdits, editsText } from "../packages/zudo-team-posts/dist/edits.js";
 import { compareFields } from "../packages/zudo-team-posts/dist/history.js";
-import { memberArticles } from "../packages/zudo-team-posts/dist/server.js";
+import { memberArticles, memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
 import { bodies, historyFixture } from "./history-fixture.mjs";
 
 const article = (body, title = "Harbour notes") => ({
@@ -71,6 +72,41 @@ test("history diff skips word marks when a long rewrite exceeds the edit limit",
 	assert.ok(Date.now() - started < 2000);
 	assert.ok(diff.plus >= 1200 && diff.minus >= 1200);
 	assert.ok(diff.lines.every((l) => l.parts.every((p) => !p.mark)));
+});
+
+test("a version without a comment names the parts that it changed", () => {
+	const said = (before, after) => editsText(JSON.parse(describeEdits(before, after)), 2);
+	const code = (word) =>
+		`## Setup\n\n\`\`\`sh\n## ${word}\n\`\`\`\n\n~~~~\n~~~\n## ${word}\n~~~~\n\nDone`;
+	assert.equal(said(article(code("install")), article(code("prepare"))), "Edited “Setup”");
+	assert.equal(
+		said(article("## Setup\n\nOne\n\n## Use\n\nTwo"), article("## Setup\n\nEins\n\n## Use\n\nZwei")),
+		"Edited “Setup” and 1 more section",
+	);
+	// Code can start on the line of a list mark, and a "~~~" without an end is only a decoration.
+	for (const start of ["- ```sh\n  ls\n  ```", "1. ```sh\n   ls\n   ```\n2. ```sh\n   cd\n   ```", "~~~"])
+		assert.equal(
+			said(
+				article(`## One\n\n${start}\n\n## Two\n\na\n\n##　三\n\nb`),
+				article(`## One\n\n${start}\n\n## Two\n\nb\n\n##　三\n\nc`),
+			),
+			"Edited “Two” and 1 more section",
+			start,
+		);
+	const summary = (line) => ({ ...article("Body"), summary: "One\nTwo\n" + line });
+	assert.equal(said(summary("Three"), summary("Drei")), "Edited the title or summary");
+	// Too many changes for an exact comparison. What begins and ends the same still counts as the same.
+	const rewrite = (word) =>
+		article(
+			Array.from({ length: 1200 }, (_, i) => word + " line " + i).join("\n") + "\n\n## End\n\nSame",
+		);
+	assert.equal(said(rewrite("old"), rewrite("new")), "Edited the text");
+	const { lines, plus, minus } = compareFields(rewrite("old"), rewrite("new"));
+	assert.deepEqual([plus, minus], [1200, 1200]);
+	assert.deepEqual(
+		lines.filter((line) => line.sign === " ").map(text),
+		["Harbour notes", "Design", "Fold test", "", "", "## End", "", "Same"],
+	);
 });
 
 test("history diff marks words until a fixed amount of work is done, whatever the clock says", (t) => {
@@ -147,8 +183,17 @@ test("History lists the versions, and only a member with access changes them", a
 	assert.deepEqual(await send(f.cookies.reader, comment), [404, null]);
 	assert.equal((await send(f.cookies.admin, comment, { Origin: "https://evil.example.test" }))[0], 403);
 	assert.equal((await send(f.cookies.admin, comment, { "Content-Type": "text/plain" }))[0], 415);
+	const told = async (who) => (await who.notices()).items.map((n) => n.kind);
+	const before = [await told(f.kit), await told(f.mina)];
 	assert.deepEqual(await send(f.cookies.coeditor, comment), [303, "comment"]);
 	assert.match((await page()).html, /Keep the pier/);
+	// Version 3 is Kit's. Mina doesn't hear about her own comment on it, and keeps what she heard before.
+	assert.deepEqual([await told(f.kit), await told(f.mina)], before);
+	await f.kit.annotate(f.id, { version: 3, name: "" });
+	await f.kit.annotate(f.id, { version: 3, name: "Kept the pier" });
+	assert.deepEqual(await told(f.mina), ["checkpoint", ...before[1]]);
+	assert.deepEqual(await send(f.cookies.coeditor, comment), [303, "comment"]);
+	assert.deepEqual(await told(f.mina), ["checkpoint", ...before[1]]);
 	assert.deepEqual(await send(f.cookies.admin, { ...comment, name: "x".repeat(101) }), [303, "invalid"]);
 
 	const { head, revision } = await f.kit.draft(f.id);
@@ -160,6 +205,26 @@ test("History lists the versions, and only a member with access changes them", a
 	assert.deepEqual([after.head, after.headFields.body], [head + 1, bodies.working]);
 	({ html } = await page());
 	assert.doesNotMatch(html, /Unsaved changes/);
+
+	// Both comment on it at the same moment. Mina still hears about Kit's words, which come first.
+	const heard = await told(f.mina);
+	let first = () => f.kit.annotate(f.id, { version: after.head, name: "Kit's words" });
+	const slow = new Proxy(f.env.DB, {
+		get(db, name) {
+			if (name !== "batch") return db[name].bind(db);
+			return async (statements) => {
+				await first?.();
+				first = undefined;
+				return db.batch(statements);
+			};
+		},
+	});
+	const headers = { cookie: f.cookies.coeditor, origin: f.url.origin };
+	await memberLifecycle({ ...f.env, DB: slow }, new Request(f.url, { method: "POST", headers })).annotate(
+		f.id,
+		{ version: after.head, name: "Mina's words" },
+	);
+	assert.deepEqual(await told(f.mina), ["checkpoint", ...heard]);
 
 	// Somebody else saved since: the two texts are combined in the editor.
 	await f.edit(f.kit, "Kit's");
@@ -175,6 +240,13 @@ test("History lists the versions, and only a member with access changes them", a
 test("a version says who can read it now, and only known notices show", async (t) => {
 	const f = await historyFixture();
 	t.after(() => f.mf.dispose());
+	const article = await fetch(f.url.href + "?view=post&id=" + f.id, {
+		headers: { cookie: f.cookies.admin },
+	});
+	assert.deepEqual(
+		[...(await article.text()).matchAll(/>\s*(v\d) · [^<]* · (Published|Draft)\s*</g)].map(([, ...words]) => words.join(" ")),
+		["v5 Draft", "v4 Draft", "v3 Published", "v2 Draft", "v1 Draft"],
+	);
 	const read = async (query) => {
 		const response = await fetch(f.url.href + "?view=history&id=" + f.id + query, {
 			headers: { cookie: f.cookies.admin, accept: "text/html" },

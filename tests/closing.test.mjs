@@ -145,10 +145,13 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 	assert.equal((await ask("/api/v1/search", search)).status, 200);
 
 	assert.equal((await s.close(cookies.member)).status, 403);
-	assert.equal((await s.close(cookies.admin, "example.test")).status, 400);
+	const mistyped = await s.close(cookies.admin, "example.test");
+	assert.equal(mistyped.status, 400);
+	assert.match(await mistyped.text(), /href="\/\?view=team#delete-team"[^>]*>\s*Review form/);
 	assert.equal(await s.value("SELECT count(*) n FROM tp_closure"), 0);
-	const members = await ask("/?view=team", { cookie: cookies.admin });
-	assert.match(await members.text(), /3 members, 6 posts and drafts, 1 image and 1 connected app\./);
+	const members = await (await ask("/?view=team", { cookie: cookies.admin })).text();
+	assert.match(members, /3 members, 6 posts and drafts, 1 image and 1 connected app\./);
+	assert.match(members, /id="delete-team"/);
 	const pending = s.mf.messages.find(({ email }) => email === "aki@example.test");
 
 	const clicks = await Promise.all([s.close(), s.close()]);

@@ -449,7 +449,17 @@ export function memberLifecycle(
 	) {
 		const target = `FROM tp_versions v JOIN tp_posts p ON p.id=v.post
  WHERE v.post=?2 AND v.version=?3 AND ${editor} AND EXISTS(${active})`;
-		const [, changed] = await db.batch([
+		const [changed] = await db.batch([
+			sql(`SELECT 1 ${target}`, member, id, version),
+			// A trigger tells every editor but the author of the version, so also a co-editor who comments
+			// on it. This row keeps the place of that notice while the comment is stored.
+			sql(
+				`INSERT OR IGNORE INTO tp_inbox(member,kind,post,actor,subject)
+ SELECT ?1,'checkpoint',p.id,?1,CAST(v.seq AS TEXT) ${target}`,
+				member,
+				id,
+				version,
+			),
 			text.name
 				? sql(
 						`INSERT INTO tp_checkpoints(revision,name,notes,kind) SELECT v.seq,?4,?5,'named' ${target}
@@ -466,7 +476,13 @@ export function memberLifecycle(
 						id,
 						version,
 					),
-			sql(`SELECT 1 ${target}`, member, id, version),
+			sql(
+				`DELETE FROM tp_inbox WHERE member=?1 AND actor=?1 AND kind='checkpoint'
+ AND subject=(SELECT CAST(seq AS TEXT) FROM tp_versions WHERE post=?2 AND version=?3)`,
+				member,
+				id,
+				version,
+			),
 		]);
 		if (!changed.results.length) deny();
 	}
