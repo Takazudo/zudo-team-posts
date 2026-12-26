@@ -25,16 +25,21 @@ export function edits(base: string, next: string) {
 	return changes;
 }
 const plain = String.raw`[^\s\p{P}\p{S}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]+`;
+const sign = String.raw`[\p{Sc}+±−-]*`;
+const digits = String.raw`\p{Nd}+(?:[-.,:/–〜～．，：／]\p{Nd}+)*`;
+const unit = String.raw`[年月日時分秒十百千万億兆円元半\p{Sc}%‰％]`;
+const katakana = String.raw`[\p{sc=Katakana}ー]`;
 /**
- * Words with what joins them, such as 10:30, 12月25日 or example.com/a. Japanese has no spaces,
- * so its scripts separate.
+ * Words with what joins them, such as 10:30, example.com/a, and numbers with their units:
+ * 12月25日, 3万5千円, 100€. Japanese has no spaces, so its scripts separate.
  */
 const words = new RegExp(
 	[
 		String.raw`https?://[!-~]+`,
-		String.raw`\p{Nd}+(?:[年月日時分秒]\p{Nd}+)+[年月日時分秒]?`,
-		String.raw`\p{sc=Han}+|[\p{sc=Hiragana}ー]+|[\p{sc=Katakana}ー]+`,
-		String.raw`${plain}(?:[-_.,:/@+–〜～'’&=?%#~]+${plain})*`,
+		sign + digits + `(?:(?:${unit}+|分の)${digits})+${unit}*${katakana}*`,
+		sign + digits + `(?:${unit}+${katakana}*|${katakana}+)`,
+		String.raw`\p{sc=Han}+|[\p{sc=Hiragana}ー]+|${katakana}+`,
+		sign + plain + String.raw`(?:[-_.,:/@+–〜～'’&=?%#~．，：／\p{Sc}]+${plain})*`,
 	].join("|"),
 	"gu",
 );

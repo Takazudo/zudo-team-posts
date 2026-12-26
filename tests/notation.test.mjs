@@ -298,8 +298,9 @@ test("an image keeps working whatever its label is", () => {
 		["ends\\", "ends"],
 		["<Note>", "Note"],
 		["[]", "Image"],
+		["a `b", "a b"],
 	]) {
-		const { blocks } = parseArticle("Before\n" + imageNotation(label, "a1") + "\nAfter");
+		const { blocks } = parseArticle("Before\n" + imageNotation(label, "a1") + "\nAfter `it`");
 		assert.deepEqual(blocks[1], { kind: "image", target: "a1", text }, label);
 	}
 });

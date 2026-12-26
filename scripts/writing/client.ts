@@ -54,8 +54,13 @@ const member =
 const root = document.querySelector<HTMLElement>(".writer[data-initial]");
 const standalone = document.getElementById("editor-settings-page");
 if (!member) throw Error("Missing member session");
-if (standalone) editorSettings(standalone, member).show();
-else if (root) writer(root, member);
+if (standalone) {
+	editorSettings(standalone, member).show();
+	// Opened in the editor and then reloaded: "Back" only changes the address of such a page.
+	addEventListener("popstate", () => {
+		if (new URLSearchParams(location.search).get("view") !== "settings") location.reload();
+	});
+} else if (root) writer(root, member);
 
 function writer(root: HTMLElement, viewer: string) {
 	const same = (a: Fields | null, b: Fields | null) =>
@@ -795,9 +800,19 @@ function writer(root: HTMLElement, viewer: string) {
 		later = { name: later?.name || name, note: note + (later?.note ?? ""), image: false };
 		if (first) void saveLater();
 	}
-	/** A Save that was asked for with an image is dropped with it. */
+	/** A Save that was asked for with an image ends with it. */
 	function withoutImage() {
-		if (later?.image) later = null;
+		if (!later?.image) return;
+		const { name, note } = later;
+		later = null;
+		if (autosave.away) askToSignIn("Couldn’t save");
+		else if (unsaved())
+			toast.show("Couldn’t save", {
+				tone: "danger",
+				stay: 0,
+				text: "It waited for an image that wasn’t added.",
+				actions: [{ label: "Save without it", run: () => void save(name, note) }],
+			});
 	}
 	/** After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost. */
 	function finished(comment = "") {
@@ -1214,6 +1229,8 @@ function writer(root: HTMLElement, viewer: string) {
 						// Somebody else, or a try whose answer got lost, did it already.
 						if (state.published !== null) throw failure;
 					});
+					// A Publish that got no answer isn't repeated, because the next one is a new request.
+					last.sent = "";
 					dialog.close();
 					await refresh(false);
 					notify("Moved to draft. The post is no longer in the team feed.");
@@ -2018,10 +2035,11 @@ function writer(root: HTMLElement, viewer: string) {
 	async function bring(version: number) {
 		const text = await request<Fields>("version", undefined, "&version=" + version);
 		const come = async () => {
-			while (dialog.open) {
-				await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
+			while (busy || dialog.open || wordOpen()) {
+				if (dialog.open)
+					await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
 				// "Recover draft" can ask once more.
-				await pause(0);
+				await pause(50);
 			}
 			if (autosave.halted !== "conflict")
 				return replace(text, "Version " + version + " is in the editor", "Save to keep it.");

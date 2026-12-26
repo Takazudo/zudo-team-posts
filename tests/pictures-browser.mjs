@@ -498,13 +498,13 @@ try {
 
 	// A picture that arrives while the title is written leaves the cursor there,
 	// and a Save that was asked for meanwhile contains it, with its comment.
-	const late = async (files) => {
+	const late = async (files, end = "continue") => {
 		const arrives = Promise.withResolvers();
 		await steps.route(
 			upload,
 			async (route) => {
 				await arrives.promise;
-				await route.continue();
+				await route[end]();
 			},
 			{ times: 1 },
 		);
@@ -555,13 +555,23 @@ try {
 	await saved(2).waitFor();
 	assert.match((await versions.all()).results[1].body, /last\.png/);
 
-	// Without its picture, nothing is saved by itself.
-	await steps.route(upload, (route) => route.abort(), { times: 1 });
-	await paste(as("lost.png", png()), steps);
-	await steps.keyboard.press("ControlOrMeta+s");
+	// Without its picture, nothing is saved by itself. The rest can be, with its comment.
+	await steps.fill("#summary", "In a few pictures");
+	const lose = await late(as("lost.png", png()), "abort");
+	await steps.click("#more");
+	await steps.click('#more-menu [data-command="comment"]');
+	await steps.fill("#comment-form input", "Without it");
+	await steps.keyboard.press("Enter");
+	assert.equal(await busy(), "true");
+	lose();
 	await steps.locator("#notice", { hasText: "Connection interrupted" }).waitFor();
+	const ended = steps.locator("#messages .toast", { hasText: "Couldn’t save" });
+	await ended.filter({ hasText: "It waited for an image that wasn’t added." }).waitFor();
 	assert.equal(await busy(), "false");
 	assert.equal((await versions.all()).results.length, 2);
+	await ended.getByRole("button", { name: "Save without it" }).click();
+	await saved(3).waitFor();
+	assert.equal((await versions.all()).results[2].name, "Without it");
 
 	// A Save that waits for another one doesn't depend on a picture that came later.
 	const passes = Promise.withResolvers();
@@ -583,10 +593,10 @@ try {
 	const missing = steps.locator("#notice", { hasText: "Connection interrupted" });
 	await missing.waitFor();
 	passes.resolve();
-	await saved(4).waitFor();
+	await saved(5).waitFor();
 	assert.ok(await missing.isVisible(), "the picture is still missing");
 	assert.deepEqual(
-		(await versions.all()).results.slice(2).map((v) => v.body.match(/Once.*/)?.[0]),
+		(await versions.all()).results.slice(3).map((v) => v.body.match(/Once.*/)?.[0]),
 		["Once.", "Once. Twice."],
 	);
 
@@ -602,12 +612,12 @@ try {
 	arrive();
 	await steps.getByRole("img", { name: "typed.png" }).first().waitFor();
 	await steps.waitForTimeout(500);
-	assert.equal((await versions.all()).results.length, 4);
+	assert.equal((await versions.all()).results.length, 5);
 	await steps.keyboard.type("shows");
 	// It is shown as busy, which Playwright takes for disabled.
 	await steps.click("#save", { force: true });
-	await saved(5).waitFor();
-	assert.equal((await versions.all()).results[4].name, "What it shows");
+	await saved(6).waitFor();
+	assert.equal((await versions.all()).results[5].name, "What it shows");
 	await steps.context().close();
 
 	// Whoever writes on in the same place, or adds the next picture there, loses none.

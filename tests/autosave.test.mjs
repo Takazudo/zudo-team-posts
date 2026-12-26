@@ -369,6 +369,60 @@ test("a backup is tried again when the newer text couldn't be fetched", async (t
 	assert.equal(h.autosave.status, "synced");
 });
 
+test("a late answer doesn't put the text back to an older draft", async () => {
+	const h = harness();
+	const answer = Promise.withResolvers();
+	h.responses.push(() => answer.promise);
+	h.edit("a");
+	const flushed = h.autosave.flush();
+	await settle();
+	// Meanwhile another tab has merged that backup, and the text has its draft.
+	h.edit("a and b");
+	h.autosave.adopt({ revision: 5, fields: { ...blank, title: "Start", body: "a and b" }, base: 0, head: 0 });
+	answer.resolve({ ok: true, id: "post", revision: 4 });
+	assert.equal(await flushed, true);
+	assert.equal(h.autosave.revision, 5);
+	assert.equal(h.autosave.pending, false);
+	h.edit("a");
+	await h.autosave.flush();
+	assert.deepEqual(h.sends().at(-1), ["send", "k1", 5, "a", undefined]);
+	// The server had this text on that version already, so the revision is the same.
+	const same = harness({ base: 4 });
+	same.autosave.rebased(5);
+	same.responses.push({ ok: true, id: "post", revision: 3 });
+	assert.equal(await same.autosave.flush(), true);
+	assert.equal(same.sends().length, 1);
+	assert.deepEqual([same.autosave.base, same.autosave.pending], [5, false]);
+});
+
+test("a backup that couldn't be merged now is tried again after each pause", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1 });
+	const tries = [...Array(8).fill(false), true];
+	const h = harness({
+		stale: (autosave) => {
+			const merged = tries.shift();
+			if (merged) autosave.adopt({ revision: 9, fields: { ...blank, title: "Theirs" }, base: 0, head: 0 });
+			return merged;
+		},
+	});
+	h.responses.push(...tries.map(() => ({ ok: false, reason: "stale" })));
+	h.edit("a");
+	t.mock.timers.tick(10000);
+	await settle();
+	// Also when the text has waited for more than a minute by then.
+	for (let n = 1; n <= 8; n++) {
+		assert.equal(h.sends().length, n);
+		assert.equal(h.autosave.halted, "");
+		t.mock.timers.tick(9999);
+		await settle();
+		assert.equal(h.sends().length, n);
+		t.mock.timers.tick(1);
+		await settle();
+	}
+	assert.equal(h.sends().length, 10);
+	assert.equal(h.autosave.status, "synced");
+});
+
 test("without a draft, the text belongs to a version", async () => {
 	const h = harness({ revision: 0, base: 4 });
 	assert.ok(h.autosave.knows({ revision: 0, base: 4 }));

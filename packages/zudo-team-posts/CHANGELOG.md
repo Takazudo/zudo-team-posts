@@ -66,6 +66,13 @@
 - Pictures from Macs and design programs keep their colors. A PNG file with a color profile came out duller when it was small enough to be sent as it is.
 - A PNG file with more rows of data than its size says can be added. It was refused with "This image cannot be read", although every other program opens it.
 - Labels and folders of images can have joined emoji, as for a family, and Persian words. They were refused with "Use a short label and folder", and a file name lost the invisible joiner.
+- When you and somebody else change the same amount, such as 3万5千円 or $100, the editor asks which one to keep. It could mix both into an amount that nobody wrote.
+- A text that you deleted no longer comes back when an answer from the server was late and another device had changed the post meanwhile. On Android phones, backups go on by themselves after such a change.
+- "Back" from the editor settings leads to your text also after you loaded the settings again. Only the address changed.
+- "Restore" in History waits for the end of the word that you are typing on an Android phone. It did nothing then.
+- When a picture can't be uploaded and "Save" was waiting for it, the editor says that it couldn't save, and offers to save without the picture. It stopped without a word, and the comment of that Save was lost.
+- "Publish" after "Move to draft" always publishes. It could say "Post published" for a post that stayed a draft, when the connection was bad before.
+- A picture whose file name has a backtick is shown when code follows it.
 
 # 0.21.0
 
