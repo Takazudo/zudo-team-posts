@@ -591,8 +591,25 @@ function writer(root: HTMLElement, viewer: string) {
 		merged: Fields,
 		conflicts: (keyof Fields)[],
 		rebaseTo: number | null = null,
+		recovered?: () => void,
 	) {
-		autosave.halt("conflict");
+		// What another tab left on this device doesn't stop the backups of this one.
+		if (!recovered) autosave.halt("conflict");
+		const [why, theirs, use, done, changedMeanwhile] = recovered
+			? [
+					"The text from this device doesn’t fit the one in the editor.",
+					"From this device",
+					"Use the one from this device",
+					"Recovered.",
+					"The text changed meanwhile. Load the page again to compare.",
+				]
+			: [
+					"There is a newer version than the one you started from.",
+					"Newer version",
+					"Use the newer one",
+					"Combined with the newer version.",
+					"The text changed meanwhile. Save again to compare.",
+				];
 		show(
 			conflicts.length ? "Both texts changed the same part" : "Review newer version",
 		);
@@ -605,7 +622,7 @@ function writer(root: HTMLElement, viewer: string) {
 		answers.append(
 			element(
 				"p",
-				"There is a newer version than the one you started from. Choose which text to keep. Your other changes stay as they are.",
+				why + " Choose which text to keep. Your other changes stay as they are.",
 			),
 		);
 		const selected = new Set<string>();
@@ -615,7 +632,7 @@ function writer(root: HTMLElement, viewer: string) {
 			answers.append(element("h3", key));
 			for (const [name, value] of [
 				["Before", known[key]],
-				["Newer version", remote.fields[key]],
+				[theirs, remote.fields[key]],
 				["Yours", local[key]],
 			])
 				answers.append(element("strong", name), element("pre", value));
@@ -625,7 +642,7 @@ function writer(root: HTMLElement, viewer: string) {
 				for (const [value, label] of [
 					["", "Choose a text"],
 					["mine", "Keep mine"],
-					["remote", "Use the newer one"],
+					["remote", use],
 				])
 					select.add(new Option(label, value));
 				select.onchange = () => {
@@ -652,14 +669,15 @@ function writer(root: HTMLElement, viewer: string) {
 				const next = afterReview;
 				dialog.close();
 				if (!same(local, fields()) || !apply(merged)) {
-					notify("The text changed meanwhile. Save again to compare.");
+					notify(changedMeanwhile);
 					autosave.resume();
 					return;
 				}
-				if (rebaseTo === null) autosave.adopt(remote);
+				if (recovered) recovered();
+				else if (rebaseTo === null) autosave.adopt(remote);
 				else autosave.rebased(rebaseTo);
 				autosave.resume();
-				notify("Combined with the newer version.");
+				notify(done);
 				if (next) void save(next.name, next.note);
 				else catchUp();
 			},
@@ -1012,6 +1030,10 @@ function writer(root: HTMLElement, viewer: string) {
 	async function drop(action: "discard" | "delete") {
 		autosave.dispose();
 		try {
+			// The first backup makes the post, also when its answer is late or got lost.
+			const unknown = () => !state.id && autosave.unsent && !autosave.away;
+			if (unknown()) await autosave.flush();
+			if (unknown()) throw new Error("no answer");
 			if (state.id) await request(action, {});
 		} catch (error) {
 			// Only its owner can open a draft that was never saved, so it is gone already.
@@ -1866,6 +1888,30 @@ function writer(root: HTMLElement, viewer: string) {
 		catchUp();
 		return true;
 	}
+	/** Adds what another tab left on this device to the text in the editor. */
+	function combine(copy: ReturnType<typeof store.list>[number]) {
+		const known = arrived(copy.unsent, state) ? state.fields : copy.acked;
+		const local = fields();
+		const { merged, conflicts } = reconcile(known, local, copy.current);
+		const taken = () => {
+			store.removeKey(copy.key);
+			// Its text can build on another version than its draft: on an older one after "Undo",
+			// or on a newer one when the backup didn't arrive.
+			const { base: own, drafted = state.base } = copy;
+			if (own === null || own === drafted || same(merged, local)) return;
+			if (own < drafted) autosave.rebased(Math.min(autosave.basis, own));
+			else if (conflicts.every((key) => merged[key] === copy.current[key]))
+				autosave.rebased(Math.min(Math.max(autosave.basis, own), state.head));
+		};
+		if (conflicts.length || !apply(merged)) {
+			const other = { ...state, fields: copy.current };
+			return review(known, local, other, merged, conflicts, null, taken);
+		}
+		taken();
+		changed();
+		catchUp();
+		notify("Recovered.");
+	}
 	function recover() {
 		const copies = store
 			.list(post)
@@ -1903,13 +1949,14 @@ function writer(root: HTMLElement, viewer: string) {
 			);
 			answers.append(item);
 			const recoverButton = choice("Recover draft", () => {
-				dialog.close();
 				if (isNewDraft(copy.post) && copy.post !== post) {
+					dialog.close();
 					location.assign("/?view=write&draft=" + copy.post);
 					return;
 				}
-				store.removeKey(copy.key);
-				if (restoreCopy(copy)) notify("Recovered.");
+				// Afterwards, because it may ask a question of its own.
+				dialog.addEventListener("close", () => combine(copy), { once: true });
+				dialog.close();
 			});
 			recoverButton.className = "primary";
 			choice("Discard", () => {

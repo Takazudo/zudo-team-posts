@@ -19,6 +19,9 @@
 - A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
 - A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
 - Search results and notifications quote words such as `List<String>` as they are. They left out the part in angle brackets.
+- When you and somebody else change the same word, number or address, the editor asks which one to keep. It could mix both: 100, changed to 105 by one and to 200 by the other, became 205.
+- "Recover draft" adds the text of another tab to the text in the editor, and asks when both changed the same part. It replaced the text that the tab had just recovered itself, and nothing could bring that back.
+- A new draft that you delete while its first backup is on its way is gone. It came back in My posts.
 - A click into the search field while the notifications are open leaves the field ready for typing. Only the first letter arrived there.
 - After "Back" to an earlier search, the search field says what that page searched for. It kept the later words.
 - In the search panel, "Show more" no longer mixes two orders when you have just chosen another one, and the heading fits the results when you go back to the words before. If you had to sign in first, "Back" repeats the search instead of showing an empty page.

@@ -1420,6 +1420,151 @@ try {
 	await slow.keyboard.press("Escape");
 	await slow.waitForTimeout(300);
 	assert.equal(await slow.locator("dialog[open]").count(), 0);
+
+	// The first backup makes the post, and its answer can be late or get lost. A deleted draft stays away.
+	for (const lost of [false, true]) {
+		await slow.goto(endpoint);
+		await slow.fill("#title", "Never mind");
+		let ask, answer;
+		const asked = new Promise((resolve) => (ask = resolve));
+		const answered = new Promise((resolve) => (answer = resolve));
+		await slow.route(
+			"**/*action=sync*",
+			async (route) => {
+				const response = await route.fetch();
+				ask();
+				await answered;
+				await (lost ? route.abort() : route.fulfill({ response }));
+			},
+			{ times: 1 },
+		);
+		await slow.click("#backup");
+		await slow.click("#sync-now");
+		await asked;
+		await slow.keyboard.press("Escape");
+		await menu(slow, "discard");
+		await slow.getByRole("button", { name: "Delete draft" }).click();
+		answer();
+		await slow.waitForURL("**/?view=drafts");
+		const rest = db.prepare("SELECT 1 FROM tp_drafts WHERE title='Never mind'");
+		assert.equal(await rest.first(), null);
+	}
+
+	// What another tab left on this device is added to what this tab left there.
+	const tabs = slow.context();
+	const nothing = (route) => route.abort();
+	const left = (count) =>
+		slow.waitForFunction(
+			([id, count]) => Object.keys(localStorage).filter((key) => key.includes(id)).length === count,
+			[idOf(slow), count],
+		);
+	await slow.goto(endpoint);
+	await slow.fill("#title", "Two tabs");
+	await typed("Shared");
+	await slow.click("#save");
+	await message(slow, "Saved as version 1");
+	const beside = await tabs.newPage();
+	await beside.goto(slow.url());
+	await beside.waitForSelector(".cm-content");
+	await tabs.route("**/*action=sync*", nothing);
+	await beside.fill("#title", "Two tabs, one text");
+	// A page behind another one gets one frame a second.
+	await slow.bringToFront();
+	await typed(" here");
+	await left(2);
+	await slow.reload();
+	await slow.getByRole("button", { name: "Recover draft" }).click();
+	await notice(slow, "Recovered.");
+	await reads("Shared here");
+	assert.equal(await slow.inputValue("#title"), "Two tabs, one text");
+	await tabs.unroute("**/*action=sync*", nothing);
+	await synced(slow);
+	await left(0);
+	// Without an answer the copy stays, and the text of this tab is backed up.
+	await beside.reload();
+	await beside.waitForSelector(".cm-content");
+	await tabs.route("**/*action=sync*", nothing);
+	await beside.locator("#mount .cm-content").click();
+	await beside.keyboard.press(docEnd);
+	await beside.keyboard.insertText(" and there");
+	await slow.bringToFront();
+	await typed(" and now");
+	await left(2);
+	await beside.goto("about:blank");
+	await slow.reload();
+	await slow.getByRole("button", { name: "Recover draft" }).click();
+	await slow.getByLabel("Resolve body").waitFor();
+	await tabs.unroute("**/*action=sync*", nothing);
+	await slow.keyboard.press("Escape");
+	await synced(slow);
+	await reads("Shared here and now");
+	await slow.reload();
+	await slow.getByRole("button", { name: "Recover draft" }).click();
+	await slow.getByLabel("Resolve body").selectOption("remote");
+	await slow.getByRole("button", { name: "Use this text" }).click();
+	await reads("Shared here and there");
+	await synced(slow);
+	await left(0);
+	// The other tab had put an older text back when a newer version was there already.
+	await api.save(
+		{ title: "Two tabs", body: "All shared" },
+		{ id: idOf(slow), key: "all-shared", expected: 1, publish: false },
+	);
+	await slow.reload();
+	await reads("All shared here and there");
+	await synced(slow);
+	const named = (body) => ({ title: "Two tabs, one text", summary: "", topic: "", body });
+	const recoverText = async (base, drafted, acked, current) => {
+		const { revision } = await draftRow(idOf(slow));
+		await slow.evaluate(
+			(copy) => {
+				const member = document.querySelector("[data-reader]").dataset.reader;
+				const names = ["team-posts:recovery", encodeURIComponent(location.origin), member];
+				const key = [...names, copy.post, "article", copy.tab].join(":");
+				localStorage.setItem(key, JSON.stringify(copy));
+			},
+			{
+				tab: "another",
+				post: idOf(slow),
+				revision,
+				base,
+				drafted,
+				acked: named(acked),
+				current: named(current),
+				at: Date.now(),
+			},
+		);
+		await slow.reload();
+		await slow.getByRole("button", { name: "Recover draft" }).click();
+	};
+	await recoverText(1, 2, "All shared here and there", "Shared here and there, too");
+	await reads("All shared here and there, too");
+	await synced(slow);
+	await left(0);
+	// "Keep mine" takes nothing of it, so the newer version is no question again.
+	await slow.locator("#mount .cm-content").click();
+	await slow.keyboard.press(selectAll);
+	await slow.keyboard.insertText("Everything shared here and there");
+	await synced(slow);
+	await recoverText(1, 2, "All shared here and there, too", "Shared here and there, too");
+	await slow.getByLabel("Resolve body").selectOption("mine");
+	await slow.getByRole("button", { name: "Use this text" }).click();
+	await notice(slow, "Recovered.");
+	await left(0);
+	await slow.waitForTimeout(300);
+	assert.equal(await slow.locator("dialog[open]").count(), 0);
+	await reads("Everything shared here and there");
+	await synced(slow);
+	// The other tab had version 3 already, and its topic was removed there.
+	await api.save(
+		{ title: "Two tabs", topic: "News", body: "All shared" },
+		{ id: idOf(slow), key: "with-a-topic", expected: 2, publish: false },
+	);
+	await recoverText(3, 2, "Everything shared here and there", "Everything shared here and there!");
+	await reads("Everything shared here and there!");
+	await synced(slow);
+	assert.equal(await slow.inputValue("#topic"), "");
+	assert.equal((await draftRow(idOf(slow))).base, 3);
 	await slow.context().close();
 	console.log(
 		"Passed autosave states, recovery, saving, publication lifecycle, My posts, offline and lost acknowledgements, IME, two tabs, external versions, revocation, preferences and expanded mode.",

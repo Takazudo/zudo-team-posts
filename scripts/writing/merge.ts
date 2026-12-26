@@ -24,6 +24,38 @@ export function edits(base: string, next: string) {
 	}
 	return changes;
 }
+const plain = String.raw`[^\s\p{P}\p{S}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]+`;
+/**
+ * Words with what joins them, such as 10:30, 12月25日 or example.com/a. Japanese has no spaces,
+ * so its scripts separate.
+ */
+const words = new RegExp(
+	[
+		String.raw`https?://[!-~]+`,
+		String.raw`\p{Nd}+(?:[年月日時分秒]\p{Nd}+)+[年月日時分秒]?`,
+		String.raw`\p{sc=Han}+|[\p{sc=Hiragana}ー]+|[\p{sc=Katakana}ー]+`,
+		String.raw`${plain}(?:[-_.,:/@+–〜～'’&=?%#~]+${plain})*`,
+	].join("|"),
+	"gu",
+);
+/** False when both changed one word. 100, changed to 105 and to 200, would become 205, which nobody wrote. */
+function apart(base: string, local: string, remote: string, merged: string) {
+	const counts = new Map<string, number>();
+	const count = (text: string, by: number) => {
+		for (const [word] of text.matchAll(words)) counts.set(word, (counts.get(word) ?? 0) + by);
+	};
+	count(base, 1);
+	count(merged, 1);
+	count(local, -1);
+	count(remote, -1);
+	return [...counts.values()].every((left) => !left);
+}
+const splice = (text: string, changes: Edit[]) =>
+	changes.reduceRight((t, { from, to, insert }) => t.slice(0, from) + insert + t.slice(to), text);
+const without = (changes: Edit[], others: Edit[]) =>
+	changes.filter(
+		(a) => !others.some((b) => a.from === b.from && a.to === b.to && a.insert === b.insert),
+	);
 // Both diffs use the original LF document. Map only strictly separated splices.
 export function mergeBody(base: string, local: string, remote: string) {
 	if (local === remote || base === remote) return local;
@@ -31,8 +63,10 @@ export function mergeBody(base: string, local: string, remote: string) {
 	const mine = edits(base, local),
 		theirs = edits(base, remote);
 	if (!mine || !theirs) return null;
+	// What both changed in the same way counts once.
+	const others = without(theirs, mine);
 	let result = local;
-	for (const change of theirs.reverse()) {
+	for (const change of [...others].reverse()) {
 		let delta = 0;
 		for (const m of mine) {
 			if (m.to < change.from) delta += m.insert.length - (m.to - m.from);
@@ -43,7 +77,14 @@ export function mergeBody(base: string, local: string, remote: string) {
 			change.insert +
 			result.slice(change.to + delta);
 	}
-	return result;
+	const shared = splice(base, without(theirs, others));
+	const fits =
+		apart(shared, local, remote, result) &&
+		// Whole words of it: 100, changed to 205 and to 200, has only a digit in common.
+		(shared === base ||
+			(apart(base, shared, splice(base, without(mine, theirs)), local) &&
+				apart(base, shared, splice(base, others), remote)));
+	return fits ? result : null;
 }
 export function reconcile(base: Fields, local: Fields, remote: Fields) {
 	const merged = { ...local },
