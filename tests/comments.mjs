@@ -365,15 +365,23 @@ try {
 	await inbox.screenshot({
 		path: "dist/evidence/notifications-light-1280.png",
 	});
-	// A count from before the change comes after it.
-	const { promise: late, resolve: arrive } = Promise.withResolvers();
-	const counts = /[?&]count=1/;
-	await inbox.route(counts, async (route) => {
-		const response = await route.fetch();
-		await late;
-		await route.fulfill({ response });
-	});
-	const counted = inbox.waitForResponse(counts);
+	// An answer from before a change that comes after it.
+	const late = async (page, url) => {
+		const { promise, resolve } = Promise.withResolvers();
+		await page.route(url, async (route) => {
+			const response = await route.fetch();
+			await promise;
+			await route.fulfill({ response });
+		});
+		const answered = page.waitForResponse(url);
+		return async () => {
+			resolve();
+			await (await answered).finished();
+			await page.unroute(url);
+			await page.waitForTimeout(100);
+		};
+	};
+	const count = await late(inbox, /[?&]count=1/);
 	await inbox.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 	await menu
 		.getByRole("button", { name: /Mark as read/ })
@@ -385,10 +393,7 @@ try {
 			.getAttribute("aria-label")
 			.includes("2 unread"),
 	);
-	arrive();
-	await (await counted).finished();
-	await inbox.unroute(counts);
-	await inbox.waitForTimeout(100);
+	await count();
 	assert.equal(await bell.getAttribute("aria-label"), "Notifications, 2 unread");
 	const [tab] = await Promise.all([
 		owner.waitForEvent("page"),
@@ -403,10 +408,18 @@ try {
 	const mark = tab.getByRole("button", { name: /Mark as read/ }).first();
 	await mark.click();
 	await tab.waitForFunction(() => document.activeElement.validationMessage);
+	const list = await late(tab, /[?&]panel=1/);
+	await tab.locator("[data-bell]").click();
+	await tab.keyboard.press("Escape");
 	answer = (route) => route.fulfill({ json: { unread: 1 } });
 	await mark.click();
 	await tab.getByRole("button", { name: /^Read/ }).waitFor();
 	assert.equal(await tab.locator(".inbox-page .noti.unread").count(), 1);
+	await list();
+	assert.equal(
+		await tab.locator("[data-bell]").getAttribute("aria-label"),
+		"Notifications, 1 unread",
+	);
 	await tab.close();
 	assert.equal(await menu.locator(".noti").count(), 3);
 	await menu.getByRole("link", { name: "Unread 2" }).click();
@@ -703,21 +716,37 @@ try {
 	await posting.keyboard.press("ControlOrMeta+A");
 	await posting.keyboard.type("Earlier");
 	await kept("Earlier");
-	const { promise: again, resolve: follow } = Promise.withResolvers();
-	await posting.route("**/*asset=comment*", async (route) => {
-		await again;
-		await route.continue();
+	const visit = async (write) => {
+		const { promise, resolve } = Promise.withResolvers();
+		await posting.route(
+			"**/*asset=comment*",
+			async (route) => {
+				await promise;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await posting.goto("about:blank");
+		await posting.goto(article, { waitUntil: "commit" });
+		await write(posting.locator("#newComment textarea"));
+		resolve();
+		await editor(posting).waitFor();
+	};
+	// After a reload Firefox has put it back into the field by itself.
+	await visit(async (field) => {
+		await field.fill("Earlier");
+		await posting.keyboard.type(" today");
 	});
-	await posting.goto("about:blank");
-	await posting.goto(article, { waitUntil: "commit" });
-	await posting.locator("#newComment textarea").click();
-	await posting.keyboard.type("Nw");
-	await posting.keyboard.press("ArrowLeft");
-	follow();
-	await editor(posting).waitFor();
+	assert.equal(await text(posting), "Earlier today");
+	await kept("Earlier today");
+	await visit(async (field) => {
+		await field.click();
+		await posting.keyboard.type("Nw");
+		await posting.keyboard.press("ArrowLeft");
+	});
 	await posting.keyboard.type("e");
-	assert.equal(await text(posting), "Earlier\n\nNew");
-	await kept("Earlier\n\nNew");
+	assert.equal(await text(posting), "Earlier today\n\nNew");
+	await kept("Earlier today\n\nNew");
 	await posting.keyboard.press("ControlOrMeta+A");
 	await posting.keyboard.type("Held");
 	let release;

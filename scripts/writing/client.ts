@@ -752,6 +752,9 @@ function writer(root: HTMLElement, viewer: string) {
 			try {
 				return await request<T>(action, data);
 			} catch (error) {
+				// Something in front of the site can refuse to repeat what has arrived.
+				if (tries && error instanceof Failure && /^4\d\d$/.test(error.code))
+					throw new Failure("checking", "Request failed");
 				if (!unclear(error) || tries === 3) throw error;
 				await pause(1000 * 2 ** tries);
 			}

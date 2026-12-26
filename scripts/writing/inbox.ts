@@ -88,6 +88,7 @@ if (bellOf()) {
 	async function load(url: URL) {
 		current = new URL(url);
 		const ticket = ++loading;
+		const before = news;
 		const request = new URL(url);
 		request.searchParams.set("panel", "1");
 		if (!menu.querySelector(".inbox")) message("Loading notifications…");
@@ -109,6 +110,8 @@ if (bellOf()) {
 			// Another page answers when the team was closed meanwhile.
 			if (!panel) return location.assign(current);
 			fill(() => menu.replaceChildren(panel), ".switch [aria-current=page]");
+			if (before !== news) return;
+			news++;
 			badge(Number(panel.dataset.unread ?? 0));
 		} catch {
 			if (ticket === loading) failed("Couldn’t load notifications.", status);

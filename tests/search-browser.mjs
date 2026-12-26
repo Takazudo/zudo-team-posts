@@ -588,6 +588,31 @@ const tests = {
 		await page.context().close();
 	},
 
+	async "Back while the keyboard is in the field"() {
+		const page = await open("member", "/?view=feed");
+		await field(page).fill("paging");
+		await total(page, "60 posts");
+		await panel(page).getByRole("link", { name: "Paging 59", exact: true }).click();
+		await page.locator("main").getByRole("heading", { level: 1, name: "Paging 59" }).waitFor();
+		await field(page).fill("harbour");
+		await total(page, "posts");
+		await page.goBack();
+		await total(page, "60 posts");
+		assert.equal(await field(page).inputValue(), "paging");
+		// The page puts its own words into the field. Nobody typed them.
+		for (const words of ["paging", "harbour"]) {
+			await field(page).fill(words);
+			await field(page).press("Enter");
+			await page.locator("main").getByRole("heading", { name: `Results for “${words}”` }).waitFor();
+		}
+		await page.goBack();
+		await page.locator("main").getByRole("heading", { name: "Results for “paging”" }).waitFor();
+		assert.equal(await field(page).inputValue(), "paging");
+		await page.waitForTimeout(400);
+		assert.equal(await panel(page).isVisible(), false);
+		await page.context().close();
+	},
+
 	async "typing before the script is there"() {
 		const page = await open("member", "/?view=feed");
 		let go;

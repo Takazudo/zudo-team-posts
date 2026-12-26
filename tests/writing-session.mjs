@@ -545,7 +545,10 @@ try {
 		window.patience = () => Object.assign(window, { setTimeout });
 		window.setTimeout = (run, wait) => setTimeout(run, wait / 100);
 	});
+	// Nor when a firewall refuses the second try.
+	let tries = 0;
 	const unheard = async (route) => {
+		if (tries++) return route.fulfill({ status: 429 });
 		await route.fetch();
 		await route.abort();
 	};

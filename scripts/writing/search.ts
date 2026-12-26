@@ -18,7 +18,8 @@ const root = document.documentElement;
 const narrow = matchMedia("(max-width: 740px)");
 const find = <T extends HTMLElement>(selector: string, from: ParentNode = document) =>
 	from.querySelector<T>(selector);
-const fieldOf = () => find<HTMLInputElement>("[data-search] input[name=q]");
+const fieldOf = (page: ParentNode = document) =>
+	find<HTMLInputElement>("[data-search] input[name=q]", page);
 const panelOf = () => find<HTMLElement>("[data-search-panel]");
 const part = <T extends HTMLElement>(name: string) =>
 	find<T>("[" + name + "]", panelOf() ?? document) as T;
@@ -39,8 +40,8 @@ let turn = 0;
 /** From leaving a page until the next one is there, its entry is not ours. */
 let leaving = false;
 let here = "";
-/** What the field said before the page, or this script, began to load. */
-let said = fieldOf()?.defaultValue ?? "";
+/** What the field says without being typed into: as before the page change, or as on the new page. */
+let said = [fieldOf()?.defaultValue];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let request: AbortController | undefined;
 let covered: Element[] = [];
@@ -597,14 +598,17 @@ function ready() {
 	here = place();
 	leaving = false;
 	const field = fieldOf();
-	if (field && field === document.activeElement && field.value !== said) {
+	if (field && field === document.activeElement && !said.includes(field.value)) {
 		reset();
 		follow(field);
 	} else void restore();
 }
 document.addEventListener("zfb:after-swap", ready);
 document.addEventListener("zfb:before-preparation", () => {
-	said = fieldOf()?.value ?? "";
+	said = [fieldOf()?.value];
+});
+document.addEventListener("zfb:before-swap", (event) => {
+	said.push(fieldOf((event as Event & { newDocument: Document }).newDocument)?.value);
 });
 for (const step of ["zfb:before-preparation", "zfb:before-swap"])
 	document.addEventListener(step, () => {

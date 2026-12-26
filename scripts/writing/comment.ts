@@ -179,7 +179,9 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	// Somebody may already write in the plain field. That goes after the comment that was kept.
 	const typing = document.activeElement === field && !!field.value;
 	const { selectionStart, selectionEnd } = field;
-	const restored = !!recovery.text && (typing ? field.value !== recovery.text : !field.value);
+	// After a reload Firefox has filled the field with it already.
+	const restored =
+		!!recovery.text && (typing ? !field.value.includes(recovery.text) : !field.value);
 	const before = restored ? recovery.text + (typing ? "\n\n" : "") : "";
 	// This puts the cursor at its end, too.
 	if (restored) field.value = before + field.value;
