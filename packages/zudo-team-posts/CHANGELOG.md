@@ -108,6 +108,15 @@
 - History marks the published version, and shows what your unsaved text changes, also when adding a co-editor made the last version, as before 0.18.
 - After a comment or a Save in the wide list of History, the list stays. And "Checking whether this was saved" goes away when you load the page again after the check.
 - A comment on a post can begin with an invisible zero character, as after pasting it. It ended on an error page.
+- Enter in the search field takes the author, the topic and the order that you chose along to the page of results. It showed all posts again.
+- What you type into the search field while a page is still loading is searched. Nothing happened until the next key.
+- After "Back" to a list of search results, the keyboard stays on the result that you had opened, also when you load the page again.
+- When the server can't be reached, a star or "Mark as read" leaves the page as it is and says so. The browser's error page took its place.
+- Ctrl or Command with a click on "Unread" in the notifications menu opens a tab, as for other links. The number on the bell no longer goes up again when an older count arrives late.
+- A comment that you haven't sent yet is no longer lost when you come back and start to type before the page has loaded completely. The new words come after it, and are kept from then on.
+- A large PNG file can be added when the browser has too little memory to open it. It was refused with "This image cannot be read". Spaces around the name of an image folder no longer make a second folder.
+- When the connection breaks while you publish or update, the editor says that the outcome isn't clear, and "Check again" finds out. It said that your readers still see the old version, which could be wrong.
+- "Go back to the published version" asks you to save only when there is something to save. On the line between editor and preview, Alt with an arrow key goes back and forward in the browser, and a double click no longer selects a word.
 
 # 0.21.0
 

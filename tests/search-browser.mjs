@@ -523,6 +523,13 @@ const tests = {
 				) < 2,
 				path,
 			);
+			// The place is kept longer than the pause after which a scroll is remembered.
+			await page.waitForTimeout(300);
+			await page.reload();
+			await page.waitForFunction(
+				() => document.activeElement?.textContent === "Paging 4",
+			);
+			await calm(page);
 			// Closed for good: going away and back does not open it again.
 			await page.keyboard.press("Escape");
 			await page.reload();
@@ -530,6 +537,72 @@ const tests = {
 			assert.equal(await panel(page).isVisible(), false);
 			await page.context().close();
 		}
+	},
+
+	async "Enter takes the filters along"() {
+		for (const [who, path] of [
+			["member", "/?view=feed"],
+			["", "/public"],
+		]) {
+			const page = await open(who, path);
+			await field(page).fill("paging");
+			await total(page, "60 posts");
+			await panel(page).getByRole("button", { name: "Even" }).click();
+			await total(page, "30 posts");
+			await panel(page).getByLabel("Sort results").selectOption("oldest");
+			await panel(page).locator("[data-hits] h3").first().getByText("Paging 0").waitFor();
+			await field(page).press("Enter");
+			await page.locator("main").getByRole("link", { name: "Paging 0", exact: true }).waitFor();
+			const { searchParams } = new URL(page.url());
+			assert.deepEqual(
+				["q", "kind", "topic", "sort"].map((name) => searchParams.get(name)),
+				["paging", null, "Even", "oldest"],
+				path,
+			);
+			// They belonged to that search only.
+			await field(page).fill("harbour");
+			await field(page).press("Enter");
+			await page.waitForURL(/q=harbour/);
+			assert.doesNotMatch(page.url(), /topic|sort/);
+			await page.context().close();
+		}
+	},
+
+	async "typing while the next page loads"() {
+		const page = await open("member", "/?view=feed");
+		let go;
+		const held = new Promise((resolve) => {
+			go = resolve;
+		});
+		await page.route(/view=starred/, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await page.locator(".rail").getByRole("link", { name: "Starred" }).click();
+		await page.keyboard.press("/");
+		await page.keyboard.type("harbour");
+		go();
+		await page.locator("main").getByRole("heading", { level: 1, name: "Starred" }).waitFor();
+		assert.equal(await field(page).inputValue(), "harbour");
+		await total(page, "posts");
+		await page.context().close();
+	},
+
+	async "typing before the script is there"() {
+		const page = await open("member", "/?view=feed");
+		let go;
+		const held = new Promise((resolve) => {
+			go = resolve;
+		});
+		await page.route(/asset=search/, async (route) => {
+			await held;
+			await route.continue();
+		});
+		await page.reload({ waitUntil: "commit" });
+		await field(page).pressSequentially("harbour");
+		go();
+		await total(page, "posts");
+		await page.context().close();
 	},
 
 	async "phones"() {

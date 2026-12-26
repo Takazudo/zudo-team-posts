@@ -365,6 +365,16 @@ try {
 	await inbox.screenshot({
 		path: "dist/evidence/notifications-light-1280.png",
 	});
+	// A count from before the change comes after it.
+	const { promise: late, resolve: arrive } = Promise.withResolvers();
+	const counts = /[?&]count=1/;
+	await inbox.route(counts, async (route) => {
+		const response = await route.fetch();
+		await late;
+		await route.fulfill({ response });
+	});
+	const counted = inbox.waitForResponse(counts);
+	await inbox.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 	await menu
 		.getByRole("button", { name: /Mark as read/ })
 		.first()
@@ -375,6 +385,30 @@ try {
 			.getAttribute("aria-label")
 			.includes("2 unread"),
 	);
+	arrive();
+	await (await counted).finished();
+	await inbox.unroute(counts);
+	await inbox.waitForTimeout(100);
+	assert.equal(await bell.getAttribute("aria-label"), "Notifications, 2 unread");
+	const [tab] = await Promise.all([
+		owner.waitForEvent("page"),
+		menu.getByRole("link", { name: "Unread 2" }).click({ modifiers: ["ControlOrMeta"] }),
+	]);
+	await tab.waitForURL(/filter=unread/);
+	// Without a connection the page stays, and the next press counts.
+	let answer = (route) => route.abort();
+	await tab.route("**/*", (route) =>
+		route.request().method() === "POST" ? answer(route) : route.continue(),
+	);
+	const mark = tab.getByRole("button", { name: /Mark as read/ }).first();
+	await mark.click();
+	await tab.waitForFunction(() => document.activeElement.validationMessage);
+	answer = (route) => route.fulfill({ json: { unread: 1 } });
+	await mark.click();
+	await tab.getByRole("button", { name: /^Read/ }).waitFor();
+	assert.equal(await tab.locator(".inbox-page .noti.unread").count(), 1);
+	await tab.close();
+	assert.equal(await menu.locator(".noti").count(), 3);
 	await menu.getByRole("link", { name: "Unread 2" }).click();
 	await inbox.waitForFunction(
 		() => document.querySelectorAll("dialog.inbox-pop .noti").length === 2,
@@ -659,8 +693,33 @@ try {
 	await posting.keyboard.type("He");
 	come();
 	await editor(posting).waitFor();
-	await posting.keyboard.type("ld");
-	assert.equal(await text(posting), "Held");
+	const kept = (body) =>
+		posting.waitForFunction(
+			(body) => Object.values(localStorage).some((value) => value.includes(JSON.stringify(body))),
+			body,
+		);
+	await kept("He");
+	// The comment of an earlier visit comes before it.
+	await posting.keyboard.press("ControlOrMeta+A");
+	await posting.keyboard.type("Earlier");
+	await kept("Earlier");
+	const { promise: again, resolve: follow } = Promise.withResolvers();
+	await posting.route("**/*asset=comment*", async (route) => {
+		await again;
+		await route.continue();
+	});
+	await posting.goto("about:blank");
+	await posting.goto(article, { waitUntil: "commit" });
+	await posting.locator("#newComment textarea").click();
+	await posting.keyboard.type("Nw");
+	await posting.keyboard.press("ArrowLeft");
+	follow();
+	await editor(posting).waitFor();
+	await posting.keyboard.type("e");
+	assert.equal(await text(posting), "Earlier\n\nNew");
+	await kept("Earlier\n\nNew");
+	await posting.keyboard.press("ControlOrMeta+A");
+	await posting.keyboard.type("Held");
 	let release;
 	const held = new Promise((resolve) => (release = resolve));
 	await posting.route(posts, async (route) => {

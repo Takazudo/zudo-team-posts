@@ -743,15 +743,16 @@ function writer(root: HTMLElement, viewer: string) {
 	const audience = (adverb = "") => readers[0] + " " + (adverb && adverb + " ") + readers[1];
 	const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+	/** The server may have done it all the same. */
+	const unclear = (error: unknown) =>
+		!(error instanceof Failure) || error.code === "checking" || /^5\d\d$/.test(error.code);
 	/** Sends the same request until its outcome is known, a few times. */
 	async function confirmed<T>(action: string, data: object): Promise<T> {
 		for (let tries = 0; ; tries++)
 			try {
 				return await request<T>(action, data);
 			} catch (error) {
-				const unknown =
-					!(error instanceof Failure) || error.code === "checking" || /^5\d\d$/.test(error.code);
-				if (!unknown || tries === 3) throw error;
+				if (!unclear(error) || tries === 3) throw error;
 				await pause(1000 * 2 ** tries);
 			}
 	}
@@ -1134,18 +1135,22 @@ function writer(root: HTMLElement, viewer: string) {
 		notify("");
 		render();
 		const heading = live ? "Couldn’t update" : "Couldn’t publish";
-		const failed = (text: string, again = true) => {
+		const failed = (text: string, again = true, open = false) => {
+			const headline = open ? "Not confirmed yet" : heading;
 			// The message of a Save that waits replaces this one, so it says the same.
-			if (later) later.note += heading + ". " + text + " ";
-			toast.show(heading, {
-				tone: "danger",
+			if (later) later.note += headline + ". " + text + " ";
+			toast.show(headline, {
+				tone: open ? "info" : "danger",
 				stay: 0,
 				text:
-					text + (state.published === null ? "" : " " + audience("still") + " version " + state.published + "."),
+					text +
+					(open || state.published === null
+						? ""
+						: " " + audience("still") + " version " + state.published + "."),
 				actions: again
 					? [
 							{
-								label: "Try again",
+								label: open ? "Check again" : "Try again",
 								// After more typing the button is off, and its title says what comes first.
 								run: () =>
 									publishButton.getAttribute("aria-disabled") === "true"
@@ -1189,7 +1194,9 @@ function writer(root: HTMLElement, viewer: string) {
 				else if (dialog.open) return;
 				else if (withdrawn()) failed(draft, false);
 				else failed("There is a newer version. Look at it first.");
-			} else failed(explain(error));
+			} else if (unclear(error))
+				failed(`It isn’t clear whether this was ${live ? "updated" : "published"}.`, true, true);
+			else failed(explain(error));
 		} finally {
 			finished();
 		}
@@ -1268,7 +1275,8 @@ function writer(root: HTMLElement, viewer: string) {
 			replace(
 				state.publishedFields,
 				"Back to version " + state.published + ", the published one",
-				"Nothing changes for your team. Save to keep it.",
+				"Nothing changes for your team." +
+					(same(state.publishedFields, state.headFields) ? "" : " Save to keep it."),
 			);
 	});
 	const opened = () => backups[view.maximized ? 1 : 0];

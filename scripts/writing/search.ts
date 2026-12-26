@@ -39,6 +39,8 @@ let turn = 0;
 /** From leaving a page until the next one is there, its entry is not ours. */
 let leaving = false;
 let here = "";
+/** What the field said before the page, or this script, began to load. */
+let said = fieldOf()?.defaultValue ?? "";
 let timer: ReturnType<typeof setTimeout> | undefined;
 let request: AbortController | undefined;
 let covered: Element[] = [];
@@ -545,17 +547,26 @@ document.addEventListener(
 	},
 	true,
 );
+/** The filters that Enter takes along, by their names in the address. */
+let chosen: Record<string, string> = {};
 // Enter leaves for the page of results, so this page keeps no panel.
 document.addEventListener(
 	"submit",
 	(event) => {
 		if ((event.target as Element).matches("[data-search]")) {
 			clearTimeout(timer);
+			const { q: _, ...filters } = query;
+			chosen = filters;
 			close(false);
 		}
 	},
 	true,
 );
+document.addEventListener("formdata", (event) => {
+	if (!(event.target as Element).matches("[data-search]")) return;
+	for (const [name, value] of Object.entries(chosen))
+		if (value) event.formData.set(name, value);
+});
 document.addEventListener("change", (event) => {
 	const select = event.target as HTMLSelectElement;
 	if (!select.matches?.("[data-order-hits]")) return;
@@ -569,7 +580,9 @@ document.addEventListener(
 		if (event.target !== panelOf()) return;
 		clearTimeout(settle);
 		settle = setTimeout(() => {
-			if (pages && isOpen()) remember();
+			// Also the scroll that brings back a list keeps the result that was opened.
+			if (pages && isOpen())
+				remember(hits().indexOf(document.activeElement as HTMLAnchorElement));
 		}, 150);
 	},
 	{ capture: true, passive: true },
@@ -583,9 +596,16 @@ function ready() {
 		icon.hidden = false;
 	here = place();
 	leaving = false;
-	void restore();
+	const field = fieldOf();
+	if (field && field === document.activeElement && field.value !== said) {
+		reset();
+		follow(field);
+	} else void restore();
 }
 document.addEventListener("zfb:after-swap", ready);
+document.addEventListener("zfb:before-preparation", () => {
+	said = fieldOf()?.value ?? "";
+});
 for (const step of ["zfb:before-preparation", "zfb:before-swap"])
 	document.addEventListener(step, () => {
 		leaving = true;

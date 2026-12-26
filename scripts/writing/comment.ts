@@ -176,9 +176,15 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		counter();
 	}
 
-	const restored = !field.value && !!recovery.text;
+	// Somebody may already write in the plain field. That goes after the comment that was kept.
+	const typing = document.activeElement === field && !!field.value;
+	const { selectionStart, selectionEnd } = field;
+	const restored = !!recovery.text && (typing ? field.value !== recovery.text : !field.value);
+	const before = restored ? recovery.text + (typing ? "\n\n" : "") : "";
 	// This puts the cursor at its end, too.
-	if (restored) field.value = recovery.text;
+	if (restored) field.value = before + field.value;
+	if (typing)
+		field.setSelectionRange(before.length + selectionStart, before.length + selectionEnd);
 	let ready = false;
 	const editor = createEditor({
 		parent: mount,
@@ -219,7 +225,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	});
 	ready = true;
 	mount.hidden = false;
-	// Somebody may already write in the plain field. In Vim mode the next keys would be commands.
+	// In Vim mode the next keys would be commands.
 	if (document.activeElement === field && !preferences.vim) {
 		editor.setSelection({
 			anchor: field.selectionStart,
@@ -454,5 +460,5 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		}
 	}
 	refresh();
-	if (arrived) store();
+	if (arrived || typing) store();
 }

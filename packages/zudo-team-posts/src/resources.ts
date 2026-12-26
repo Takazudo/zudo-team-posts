@@ -231,18 +231,26 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			const button = event.submitter ?? form.querySelector("button");
 			const body = new URLSearchParams(new FormData(form));
 			body.set(button.name, button.value);
-			const saved = await fetch(location.href, {
+			const status = await fetch(location.href, {
 				method: "POST",
 				headers: { Accept: "application/json" },
 				body,
 				keepalive: true,
 			}).then(
-				(response) => response.status === 204,
-				() => false,
+				(response) => response.status,
+				() => 0,
 			);
 			if (signal.aborted) return;
 			form.removeAttribute("aria-busy");
-			if (!saved) {
+			if (!status) {
+				// Sent the normal way, the browser's own page would take the place of this one.
+				button.setCustomValidity("Could not reach the server. Try again.");
+				button.reportValidity();
+				// Else the browser refuses the next press.
+				button.addEventListener("click", () => button.setCustomValidity(""), { once: true });
+				return;
+			}
+			if (status !== 204) {
 				// Sent the normal way, the answer says what is wrong.
 				form.removeAttribute("data-stay");
 				form.requestSubmit(button);

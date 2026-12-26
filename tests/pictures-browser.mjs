@@ -454,6 +454,16 @@ try {
 	});
 	const whole = await stored("whole.png", () => pick(as("whole.png", grainy)));
 	assert.ok(whole.sent.bytes.equals(grainy));
+	// Or even to open it.
+	await page.evaluate(() => {
+		const { createImageBitmap } = window;
+		window.createImageBitmap = () => {
+			window.createImageBitmap = createImageBitmap;
+			return Promise.reject(new DOMException("Too large", "InvalidStateError"));
+		};
+	});
+	const closed = await stored("closed.png", () => pick(as("closed.png", grainy)));
+	assert.ok(closed.sent.bytes.equals(grainy));
 
 	// Refusals say what to do, send nothing and leave the text alone.
 	const count = uploads.length;

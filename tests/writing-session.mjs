@@ -538,6 +538,41 @@ try {
 	await page.getByRole("button", { name: "Use this text" }).click();
 	await saved(9);
 	assert.deepEqual((await versions()).slice(-2), ["Something else.", "Eight."]);
+
+	// An Update whose answers got lost can have arrived, so nothing is said about the readers.
+	await page.evaluate(() => {
+		const { setTimeout } = window;
+		window.patience = () => Object.assign(window, { setTimeout });
+		window.setTimeout = (run, wait) => setTimeout(run, wait / 100);
+	});
+	const unheard = async (route) => {
+		await route.fetch();
+		await route.abort();
+	};
+	await page.route("**/?view=write&action=publish**", unheard);
+	await update();
+	const unsure = message.filter({ hasText: "Not confirmed yet" });
+	await unsure.waitFor();
+	assert.doesNotMatch(await unsure.textContent(), /version/);
+	await page.unroute("**/?view=write&action=publish**", unheard);
+	await page.evaluate(() => patience());
+	await unsure.getByRole("button", { name: "Check again" }).click();
+	await message.filter({ hasText: "Post updated" }).waitFor();
+
+	// The way back to the published version names "Save" only when there is something to save.
+	const goBack = async () => {
+		await page.click("#more");
+		await page.click("#more-menu [data-command=live]");
+		return message.filter({ hasText: "the published one" }).locator("p").textContent();
+	};
+	await add(" Nine.");
+	assert.equal(await goBack(), "Nothing changes for your team.");
+	assert.equal(await saveButton.getAttribute("aria-disabled"), "true");
+	await add(" Nine.");
+	await saveKey();
+	await saved(10);
+	assert.equal(await goBack(), "Nothing changes for your team. Save to keep it.");
+	assert.equal(await saveButton.getAttribute("aria-disabled"), "false");
 	await context.close();
 
 	// The autosave panel stays inside the window on phones.

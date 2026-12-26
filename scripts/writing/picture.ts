@@ -212,7 +212,7 @@ async function convert(file: File, photos: boolean): Promise<Picture> {
 	if (ready && (!photos || file.size <= enough || !honest()))
 		return { file: ready };
 	if (!honest()) throw new PictureError(hidden);
-	const bitmap = await createImageBitmap(file.slice(0, file.size, type));
+	let bitmap: ImageBitmap | undefined;
 	/** A JPEG stays one. Others become one if they are opaque and much smaller so. */
 	const encode = async (
 		canvas: HTMLCanvasElement,
@@ -231,6 +231,7 @@ async function convert(file: File, photos: boolean): Promise<Picture> {
 		return { data: jpeg, small: await smallCopy(canvas) };
 	};
 	try {
+		bitmap = await createImageBitmap(file.slice(0, file.size, type));
 		let size = fit(bitmap.width, bitmap.height, maxPixels);
 		for (let attempt = 0; attempt < 5; attempt++) {
 			const { data, small } = await drawn(
@@ -259,7 +260,7 @@ async function convert(file: File, photos: boolean): Promise<Picture> {
 		if (ready) return { file: ready };
 		throw error;
 	} finally {
-		bitmap.close();
+		bitmap?.close();
 	}
 	throw new PictureError("This image is too detailed. Choose a smaller one.");
 }
