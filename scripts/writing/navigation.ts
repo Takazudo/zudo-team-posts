@@ -169,6 +169,12 @@ document.addEventListener("zfb:before-preparation", (event) => {
 	};
 });
 
+/** What the fields that stay said when the page change began. */
+const said = new WeakMap<HTMLInputElement, string>();
+document.addEventListener("zfb:before-preparation", () => {
+	for (const field of document.querySelectorAll<HTMLInputElement>(`[${persist}] input`))
+		said.set(field, field.value);
+});
 document.addEventListener("zfb:before-swap", (event) => {
 	const next = (event as Event & { newDocument: Document }).newDocument;
 	// The swap replaces the root's attributes; the theme on screen stays.
@@ -209,7 +215,9 @@ document.addEventListener("zfb:before-swap", (event) => {
 		const fields = old.querySelectorAll("input");
 		fresh.querySelectorAll("input").forEach((input, index) => {
 			const field = fields[index];
-			if (field && field !== document.activeElement) field.value = input.value;
+			// What is being typed while the page loads stays.
+			if (field && (field !== document.activeElement || field.value === said.get(field)))
+				field.value = input.value;
 		});
 	}
 });

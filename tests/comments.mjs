@@ -382,6 +382,15 @@ try {
 	await inbox.keyboard.press("Escape");
 	assert.equal(await menu.isVisible(), false);
 	assert.equal(await inbox.evaluate(() => document.activeElement.id), "notificationsBell");
+	// A click into the search field closes it too, and the field keeps the focus.
+	await bell.click();
+	await menu.locator(".noti").first().waitFor();
+	const searching = inbox.locator("header input[name=q]");
+	await searching.click();
+	await inbox.keyboard.type("fold", { delay: 30 });
+	assert.equal(await menu.isVisible(), false);
+	assert.equal(await searching.inputValue(), "fold");
+	await searching.fill("");
 	await bell.click();
 	await menu.locator(".noti-link").first().click();
 	await inbox.waitForURL(/view=post/);
@@ -496,6 +505,28 @@ try {
 	await status.filter({ hasText: "Comment posted." }).waitFor();
 	assert.equal(await all(), already + 1);
 	assert.ok((await comments()).includes("Written by Ren"));
+	// Neither does a page that was sent before its script came: it keeps the refused comment.
+	const early = await shared.newPage();
+	early.setDefaultTimeout(5000);
+	await early.route("**/*asset=comment*", (route) => route.abort());
+	await early.goto(article);
+	await early.locator("#newComment textarea").fill("Sent early by Ren");
+	await early.unroute("**/*asset=comment*");
+	await shared.addCookies([jar(kit)]);
+	const refused = early.locator("[data-comment-status]");
+	const submit = early.getByRole("button", { name: "Post comment" });
+	await submit.click();
+	await refused.filter({ hasText: "Someone else is signed in now" }).waitFor();
+	await editor(early).waitFor();
+	assert.equal(await text(early), "Sent early by Ren");
+	await submit.click();
+	await refused.getByRole("link", { name: "Switch account (new tab)" }).waitFor();
+	assert.equal(await all(), already + 1);
+	await shared.addCookies([jar(ren)]);
+	await submit.click();
+	await refused.filter({ hasText: "Comment posted." }).waitFor();
+	assert.ok((await comments()).includes("Sent early by Ren"));
+	await early.close();
 	// Deleting a comment keeps the place, the keyboard focus and an unsent comment.
 	const talk = await memberArticles(env, request(kit)).save(
 		{ title: "Deleting comments", summary: "", topic: "", body: "Say something." },

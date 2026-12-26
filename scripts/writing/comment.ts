@@ -27,8 +27,9 @@ start();
 function start() {
 	// In-place navigation can run this after the composer has already left the page.
 	const found = document.querySelector<HTMLFormElement>("[data-comment-form]");
-	if (found?.dataset.member && found.dataset.post)
-		enhance(found, found.dataset.member, found.dataset.post);
+	// Whose comment it is. After it was refused, somebody else can be signed in.
+	const author = found?.querySelector<HTMLInputElement>("input[name=as]")?.value;
+	if (author && found?.dataset.post) enhance(found, author, found.dataset.post);
 }
 function enhance(form: HTMLFormElement, member: string, post: string) {
 	function part<T extends Element = HTMLElement>(

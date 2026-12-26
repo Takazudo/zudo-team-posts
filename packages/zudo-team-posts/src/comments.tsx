@@ -172,7 +172,6 @@ export function CommentSection({
 						method="post"
 						action={"/?view=post&id=" + encodeURIComponent(post) + "#newComment"}
 						data-comment-form=""
-						data-member={me.id}
 						data-post={post}
 					>
 						<Portrait

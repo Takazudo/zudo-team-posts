@@ -71,8 +71,8 @@ A Save first backs up the text, then asks for the version. If the answer is late
 the same request is sent up to three more times. After that the message says that
 it isn't clear whether it was saved, and "Check again" finds out.
 
-While a Save, Publish, Update or comment is on its way, the browser asks before
-the page closes. What was already sent is finished even then.
+While a Save, Publish or Update is on its way, the browser asks before the page
+closes. What was already sent, also a comment, is finished even then.
 
 When somebody else saved a newer version, Save combines both texts and goes on.
 Overlapping edits open a dialog, and Save goes on after "Use this text". Two

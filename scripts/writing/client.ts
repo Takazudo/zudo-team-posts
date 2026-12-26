@@ -954,21 +954,25 @@ function writer(root: HTMLElement, viewer: string) {
 		event.preventDefault();
 		sendComment();
 	};
-	async function addComment(version: number, name: string, thenSave: boolean) {
-		const again = () => void addComment(version, name, thenSave);
+	async function addComment(version: number, name: string, press: boolean) {
+		const saves = press && unsaved();
+		if (saves) void save();
 		try {
 			await request("comment", { version, name, notes: "" });
-			toast.show("Comment added", { stay: 3000 });
-			// Not before, because its message would replace the one that offers to try again.
-			if (thenSave) void save();
+			// The Save has a message of its own.
+			if (!saves) toast.show("Comment added", { stay: 3000 });
 		} catch (error) {
+			// Not before, because the message of the Save would replace this one.
+			while (busy || later || afterReview) await pause(200);
+			const both = saves && unsaved();
+			const again = () => void addComment(version, name, both);
 			const heading = "Couldn’t add the comment";
 			if (autosave.away) askToSignIn(heading, again);
 			else
 				toast.show(heading, {
 					tone: "danger",
 					stay: 0,
-					text: explain(error),
+					text: explain(error) + (both ? " Your text isn’t saved yet, either." : ""),
 					actions: [{ label: "Try again", run: again }],
 				});
 		}
@@ -2012,13 +2016,22 @@ function writer(root: HTMLElement, viewer: string) {
 	/** "Restore" in History. Questions about text on this device come first. */
 	async function bring(version: number) {
 		const text = await request<Fields>("version", undefined, "&version=" + version);
-		while (dialog.open) {
-			await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
-			// "Recover draft" can ask once more.
-			await pause(0);
-		}
-		if (await answered())
-			replace(text, "Version " + version + " is in the editor", "Save to keep it.");
+		const come = async () => {
+			while (dialog.open) {
+				await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
+				// "Recover draft" can ask once more.
+				await pause(0);
+			}
+			if (autosave.halted !== "conflict")
+				return replace(text, "Version " + version + " is in the editor", "Save to keep it.");
+			toast.show("Version " + version + " isn’t in the editor yet", {
+				tone: "info",
+				stay: 0,
+				text: "Both texts changed the same part. First choose which one to keep.",
+				actions: [{ label: "Choose", run: () => void answered().then(come) }],
+			});
+		};
+		await come();
 	}
 	function keepEarly() {
 		if (dialog.open) dialog.addEventListener("close", keepEarly, { once: true });
