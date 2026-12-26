@@ -8,7 +8,6 @@ import { asked } from "./assets.js";
 import { ArticleError, check, identifier } from "./content.js";
 import { sha256Hex } from "@takazudo/zudo-artifacts-store";
 import { cleanImage, type ImageDecoder, smallCopy } from "./images.js";
-import { credited } from "./publication.js";
 import { report } from "./report.js";
 import { readableName } from "./studio.js";
 interface Bucket {
@@ -66,7 +65,8 @@ async function small(env: Bindings, { id, mime }: Picture) {
 		if (!part) throw Error("The file is gone");
 		return part.body;
 	});
-	await bucket.put(copy, data);
+	// The storage refuses a second writer within a second, for example when two people open a page.
+	await bucket.put(copy, data).catch((error) => report("a small picture", error));
 	// Somebody may have deleted the picture in the meantime.
 	const known = await env.DB.prepare("SELECT 1 FROM tp_assets WHERE id=?")
 		.bind(id)
@@ -106,6 +106,9 @@ export async function pictureResponse(
 		(reduced &&
 			(await small(env, picture).catch((error) => {
 				report("a small picture", error);
+				// The large file takes its place only this time.
+				headers.delete("ETag");
+				headers.set("Cache-Control", "private, no-store");
 			}))) ||
 		(await (env.MEDIA as unknown as Bucket).get("articles/" + id))?.body;
 	return body ? new Response(body, { headers }) : null;
@@ -134,9 +137,9 @@ export function memberMedia(
 		const member = await owner();
 		const assets = (
 			await db
-				.prepare(`WITH mine AS (SELECT id,label,folder,bytes FROM tp_assets WHERE owner=? AND purpose='article'),
+				.prepare(`WITH mine AS (SELECT id,label,folder,bytes FROM tp_assets WHERE owner=?1 AND purpose='article'),
  used AS (SELECT r.asset,v.post FROM mine JOIN tp_references r ON r.asset=mine.id JOIN tp_versions v ON v.seq=r.revision
- UNION SELECT a.value,d.post FROM tp_drafts d,json_each(d.assets) a)
+ UNION SELECT a.value,d.post FROM tp_drafts d,json_each(d.assets) a WHERE d.member=?1)
  SELECT *,(SELECT count(*) FROM used WHERE asset=mine.id) uses FROM mine ORDER BY folder,label`)
 				.bind(member)
 				.all<{
@@ -159,38 +162,54 @@ export function memberMedia(
 	}
 	async function get(id: string, size?: string | null) {
 		const member = await owner();
+		const edits =
+			"(p.owner=?2 OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?2))";
+		// CROSS JOIN makes SQLite start with the companions, which are fewer than the posts.
 		const picture = await db
-			.prepare(`SELECT a.id,a.mime FROM tp_assets a WHERE a.id=? AND EXISTS(
- SELECT 1 FROM tp_members WHERE id=? AND role!='revoked') AND (
- a.owner=? OR EXISTS(SELECT 1 FROM tp_companions c WHERE c.image=a.id AND ${credited})
+			.prepare(`SELECT a.id,a.mime FROM tp_assets a WHERE a.id=?1 AND EXISTS(
+ SELECT 1 FROM tp_members WHERE id=?2 AND role!='revoked') AND (a.owner=?2
+ OR EXISTS(SELECT 1 FROM tp_companions c CROSS JOIN tp_posts p ON p.companion=c.id
+ WHERE c.image=a.id AND (p.published IS NOT NULL OR ${edits}))
  OR EXISTS(SELECT 1 FROM tp_references r JOIN tp_versions v ON v.seq=r.revision JOIN tp_posts p ON p.id=v.post
- WHERE r.asset=a.id AND (v.version=p.published OR p.owner=? OR EXISTS(
- SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?))))`)
-			.bind(id, member, member, member, member)
+ WHERE r.asset=a.id AND (v.version=p.published OR ${edits})))`)
+			.bind(id, member)
 			.first<Picture>();
 		const response = picture && (await pictureResponse(request, env, picture, size));
 		if (!response) throw new ArticleError("unavailable");
 		return response;
 	}
-	async function remove(id: string) {
-		const member = await owner(true);
-		const [, , left] = await db.batch(
-			[
-				`INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'picture',id FROM tp_assets WHERE id=?1 AND owner=?2
+	/** Deletes an image that nothing uses. The draft of somebody else can only name it, not save it. */
+	const deletion = (id: string, member: string) =>
+		[
+			`INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'picture',id FROM tp_assets WHERE id=?1 AND owner=?2
  AND EXISTS(SELECT 1 FROM tp_members WHERE id=?2 AND role!='revoked')
  AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=?1) AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=?1)
- AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE instr(body,'asset:'||?1))
+ AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE member=?2 AND instr(body,'asset:'||?1))
  AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE instr(body,'asset:'||?1))`,
-				"DELETE FROM tp_assets WHERE owner=?2 AND id=?1 AND id IN (SELECT name FROM tp_trash WHERE kind='picture')",
-				"SELECT 1 FROM tp_assets WHERE owner=?2 AND id=?1",
-			].map((step) => db.prepare(step).bind(id, member)),
-		);
+			"DELETE FROM tp_assets WHERE owner=?2 AND id=?1 AND id IN (SELECT name FROM tp_trash WHERE kind='picture')",
+		].map((step) => db.prepare(step).bind(id, member));
+	async function remove(id: string) {
+		const member = await owner(true);
+		const results = await db.batch([
+			...deletion(id, member),
+			db.prepare("SELECT 1 FROM tp_assets WHERE owner=? AND id=?").bind(member, id),
+		]);
 		// A second click finds the image gone.
-		if (left.results.length)
+		if (results[2].results.length)
 			throw new ArticleError(
 				"in-use",
 				"This image is used in a post or draft, so it can’t be deleted",
 			);
+		await emptyTrash(env);
+	}
+	/** Deletes the files of an upload that failed. They would stay for good, because nothing names them. */
+	async function discard(id: string) {
+		await db
+			.prepare(
+				"INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'picture',?1 WHERE NOT EXISTS(SELECT 1 FROM tp_assets WHERE id=?1)",
+			)
+			.bind(id)
+			.run();
 		await emptyTrash(env);
 	}
 	async function upload(
@@ -219,28 +238,26 @@ export function memberMedia(
 		);
 		const id = crypto.randomUUID();
 		const files = pictureFiles(id);
-		await bucket.put(files[0], data);
-		if (small)
-			await bucket.put(files[1], small).catch(async (error) => {
-				// The one of a PNG is made when it is first asked for.
-				if (mime === "image/png") return report("a small picture", error);
-				await bucket.delete(files);
-				throw error;
-			});
-		const insert = db
-			.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,?,?,? WHERE EXISTS(
+		const operations = [
+			db
+				.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,?,?,? WHERE EXISTS(
  SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')`)
-			.bind(
-				id,
-				member,
-				folder,
-				label.trim(),
-				mime,
-				data.byteLength,
-				companion ? "portrait" : "article",
-				member,
-			);
-		const operations = [insert];
+				.bind(
+					id,
+					member,
+					folder,
+					label.trim(),
+					mime,
+					data.byteLength,
+					companion ? "portrait" : "article",
+					member,
+				),
+			db
+				.prepare(
+					"INSERT INTO tp_asset_hashes(asset,sha256) SELECT id,? FROM tp_assets WHERE id=?",
+				)
+				.bind(await sha256Hex(new Uint8Array(data)), id),
+		];
 		if (companion)
 			operations.push(
 				db
@@ -248,24 +265,32 @@ export function memberMedia(
 						"UPDATE tp_companions SET image=? WHERE id=? AND owner=? AND image IS ? AND EXISTS(SELECT 1 FROM tp_assets WHERE id=?)",
 					)
 					.bind(id, companion, member, old?.image, id),
+				// The one that the companion doesn't show now: the old one, or this one if another was faster.
+				...deletion(id, member),
+				...(old?.image ? deletion(old.image, member) : []),
 			);
-		operations.push(
-			db
-				.prepare(
-					"INSERT INTO tp_asset_hashes(asset,sha256) SELECT id,? FROM tp_assets WHERE id=?",
-				)
-				.bind(await sha256Hex(new Uint8Array(data)), id),
-		);
-		const results = await db.batch(operations);
+		const store = async () => {
+			await bucket.put(files[0], data);
+			if (small)
+				await bucket.put(files[1], small).catch((error) => {
+					// The one of a PNG is made when it is first asked for.
+					if (mime !== "image/png") throw error;
+					report("a small picture", error);
+				});
+			return db.batch(operations);
+		};
+		const results = await store().catch(async (error) => {
+			await discard(id).catch((e) => report("deleted pictures", e));
+			throw error;
+		});
 		if (!results[0].meta.changes) {
-			await bucket.delete(files);
+			await discard(id);
 			throw new ArticleError("unavailable");
 		}
-		if (companion && !results[1].meta.changes) {
-			await remove(id);
-			throw changed();
+		if (companion) {
+			await emptyTrash(env);
+			if (!results[2].meta.changes) throw changed();
 		}
-		if (old?.image) await remove(old.image);
 		return id;
 	}
 	async function owned(id: string, member: string) {
@@ -280,14 +305,16 @@ export function memberMedia(
 		const member = await owner(true),
 			old = await owned(id, member);
 		if (!old.image) return;
-		const result = await db
-			.prepare(
-				"UPDATE tp_companions SET image=NULL WHERE id=? AND owner=? AND image=? AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')",
-			)
-			.bind(id, member, old.image, member)
-			.run();
+		const [result] = await db.batch([
+			db
+				.prepare(
+					"UPDATE tp_companions SET image=NULL WHERE id=? AND owner=? AND image=? AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')",
+				)
+				.bind(id, member, old.image, member),
+			...deletion(old.image, member),
+		]);
 		if (!result.meta.changes) throw changed();
-		await remove(old.image);
+		await emptyTrash(env);
 	}
 	return { get, list, upload, remove, clear };
 }

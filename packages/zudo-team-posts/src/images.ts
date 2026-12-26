@@ -121,12 +121,14 @@ async function decode(bytes: Uint8Array<ArrayBuffer>) {
 	for (let pos = 8; pos < bytes.length; ) {
 		const length = view.getUint32(pos),
 			last = pos + 8 + length;
+		const type = String.fromCharCode(...bytes.subarray(pos + 4, pos + 8));
+		// Nothing is kept of the optional chunks, which start with a small letter.
 		check(
 			last + 4 <= bytes.length &&
-				crc(bytes.subarray(pos + 4, last)) === view.getUint32(last),
+				(/^[a-z]/.test(type) ||
+					crc(bytes.subarray(pos + 4, last)) === view.getUint32(last)),
 			"Invalid PNG checksum",
 		);
-		const type = String.fromCharCode(...bytes.subarray(pos + 4, pos + 8));
 		if (pos === 8)
 			check(type === "IHDR" && length === 13, "Invalid PNG header");
 		else if (type === "IDAT") parts.push(bytes.subarray(pos + 8, last));

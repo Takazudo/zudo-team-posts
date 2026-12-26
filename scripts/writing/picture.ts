@@ -13,6 +13,8 @@ const maxBytes = 5 * 1024 * 1024;
 const maxChunks = 8192;
 const maxSmall = 192;
 const maxInput = 30 * 1024 * 1024;
+/** Safari draws nothing on a larger canvas. */
+const maxCanvas = 4096 * 4096;
 
 // Measured with 20 photos and 6 screenshots (#234): as JPEG a photo is an eighth
 // of its PNG or less, a plain screenshot more than a third. Text looks worse then.
@@ -93,7 +95,7 @@ function accepted(bytes: Uint8Array) {
 		const type = text(bytes, at + 4, at + 8);
 		const next = at + 12 + view.getUint32(at);
 		if (type === "IEND")
-			return next === bytes.length && data > 0 && data <= maxChunks
+			return next === bytes.length && next === at + 12 && data > 0 && data <= maxChunks
 				? seen
 				: undefined;
 		seen.add(type);
@@ -137,16 +139,21 @@ function honest() {
 	);
 }
 
-/** Hands `use` a canvas with the picture in this size. */
+/**
+ * Hands `use` a canvas with the picture in this size. A much larger one gets there
+ * by halves, because some browsers skip pixels in one large step.
+ */
 async function drawn<Result>(
-	source: CanvasImageSource,
+	source: ImageBitmap | HTMLCanvasElement,
 	width: number,
 	height: number,
 	use: (
 		canvas: HTMLCanvasElement,
 		context: CanvasRenderingContext2D,
 	) => Promise<Result>,
-) {
+): Promise<Result> {
+	if (source.width > width * 2 && width * height * 4 <= maxCanvas)
+		return drawn(source, width * 2, height * 2, (half) => drawn(half, width, height, use));
 	const canvas = document.createElement("canvas");
 	try {
 		canvas.width = width;
@@ -178,16 +185,16 @@ function clear(context: CanvasRenderingContext2D) {
 	return false;
 }
 
-async function smallCopy(canvas: HTMLCanvasElement): Promise<File> {
-	const longest = Math.max(canvas.width, canvas.height);
-	// Halves come first, because some browsers skip pixels in one large step.
-	const scale = Math.max(1 / 2, Math.min(1, maxSmall / longest));
+async function smallCopy(canvas: HTMLCanvasElement) {
+	const scale = Math.min(1, maxSmall / Math.max(canvas.width, canvas.height));
 	const side = (length: number) => Math.max(1, Math.round(length * scale));
-	return longest > maxSmall
-		? drawn(canvas, side(canvas.width), side(canvas.height), smallCopy)
-		: new File([await encoded(canvas, "image/jpeg")], "small.jpg", {
-				type: "image/jpeg",
-			});
+	return drawn(
+		canvas,
+		side(canvas.width),
+		side(canvas.height),
+		async (small) =>
+			new File([await encoded(small, "image/jpeg")], "small.jpg", { type: "image/jpeg" }),
+	);
 }
 
 async function convert(file: File, photos: boolean): Promise<Picture> {
@@ -247,6 +254,10 @@ async function convert(file: File, photos: boolean): Promise<Picture> {
 				size.width * size.height * Math.min(0.9, (maxBytes / data.size) * 0.95),
 			);
 		}
+	} catch (error) {
+		// A phone short of memory can still send the file that is fine as it is.
+		if (ready) return { file: ready };
+		throw error;
 	} finally {
 		bitmap.close();
 	}

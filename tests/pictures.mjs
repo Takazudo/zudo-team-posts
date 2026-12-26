@@ -186,17 +186,24 @@ export function rotated(jpeg) {
  * Encodes a picture in the browser. `noise` is the strength of the fine detail,
  * which decides how large its PNG gets. The left half is red, the right blue;
  * `clear` is the share of the width that stays transparent, from the right.
+ * With `lines` it is white with a black line across every third pixel instead.
  */
 export async function encoded(page, options) {
 	return Buffer.from(
 		await page.evaluate(
-			async ({ width, height, type, noise = 0, clear = 0 }) => {
+			async ({ width, height, type, noise = 0, clear = 0, lines = false }) => {
 				const canvas = new OffscreenCanvas(width, height);
 				const context = canvas.getContext("2d");
 				const image = context.createImageData(width, height);
 				let seed = 1;
 				for (let i = 0; i < image.data.length; i += 4) {
 					const x = (i / 4) % width;
+					if (lines) {
+						const y = (i / 4 - x) / width;
+						image.data.fill((x + y) % 3 ? 255 : 0, i, i + 3);
+						image.data[i + 3] = 255;
+						continue;
+					}
 					const right = x >= width / 2;
 					for (let k = 0; k < 3; k++) {
 						seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;

@@ -73,6 +73,11 @@
 - When a picture can't be uploaded and "Save" was waiting for it, the editor says that it couldn't save, and offers to save without the picture. It stopped without a word, and the comment of that Save was lost.
 - "Publish" after "Move to draft" always publishes. It could say "Post published" for a post that stayed a draft, when the connection was bad before.
 - A picture whose file name has a backtick is shown when code follows it.
+- An image can be deleted also when somebody else has it in a draft. It said "This image is used in a post or draft", and nobody could see where.
+- Large photos no longer come out rough when you add them in Firefox. In other browsers they get a little finer too.
+- Co-editors see the image of an AI companion also while the post is a draft.
+- PNG files with a damaged extra part, such as a comment, can be added. A phone that is short of memory still sends a PNG file that fits as it is.
+- An upload that fails halfway leaves no files in the storage. When the small copy of an image couldn't be made once, lists try it again instead of keeping the large file.
 - The editor no longer asks "Both texts changed the same part" about your own Save. That could happen when a backup was on its way while the Save ended.
 - Search finds words also in texts from PDF files and in file names from a Mac, where the marks of letters such as ガ or é are stored apart.
 - When Git stops answering while lost versions come back, Team settings keeps saying that versions are missing. It said that all of them were there after the first one.
