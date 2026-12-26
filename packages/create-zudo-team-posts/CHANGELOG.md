@@ -1,4 +1,4 @@
-# Unreleased
+# 0.21.2
 
 - New projects use ZFB 10.2.0. In an existing app, update the three `@takazudo/zfb*` packages in `package.json` together with the runtime, and build again.
 
