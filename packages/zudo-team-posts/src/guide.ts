@@ -66,6 +66,11 @@ export const literal = [
 		source: "| a |\n| --- |\n| x<br>y |",
 	},
 	{
+		of: "A line of `===` or `---` under a heading, and code that is only indented",
+		instead: "`## Heading` and a code fence",
+		source: "Heading\n---\n\n    const a = 1;",
+	},
+	{
 		of: "`import` and `export` lines",
 		instead: "Nothing. The components need no import",
 		source: 'import X from "y"',

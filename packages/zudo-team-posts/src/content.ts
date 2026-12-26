@@ -125,6 +125,8 @@ type Env = {
 	unclosed?: { from: number; to: number; indent: number; length: number };
 	/** By nesting level: before line `to`, no "~~~" of this length or more has an end. */
 	lone: Map<number, { to: number; length: number }>;
+	/** The line after one or more definitions whose addresses aren't allowed. */
+	refused?: number;
 };
 const envOf = (state: StateBlock) => state.env as unknown as Env;
 
@@ -515,15 +517,28 @@ function original(name: string) {
 }
 const fence = original("fence");
 const reference = original("reference");
+/** A definition with any address, also one that isn't allowed. */
+const definition =
+	/^\[(?:\\.|[^[\]\\])+\]:\s*\S+(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?$/;
 // A definition that nothing uses was a visible line in stored articles.
-md.block.ruler.at("reference", (state, start, end, silent) => {
-	if (!reference(state, start, end, silent)) return false;
-	if (silent) return true;
-	const token = state.push("definition", "", 0);
-	token.map = [start, state.line];
-	token.content = state.getLines(start, state.line, state.blkIndent, false);
-	return true;
-});
+md.block.ruler.at(
+	"reference",
+	(state, start, end, silent) => {
+		const env = envOf(state);
+		// Only one whose address isn't allowed begins a paragraph. The next ones still count.
+		if (silent && env.refused !== start) return false;
+		if (!reference(state, start, end, silent)) {
+			if (definition.test(lineOf(state, start))) env.refused = start + 1;
+			return false;
+		}
+		if (silent) return true;
+		const token = state.push("definition", "", 0);
+		token.map = [start, state.line];
+		token.content = state.getLines(start, state.line, state.blkIndent, false);
+		return true;
+	},
+	{ alt: ["paragraph"] },
+);
 md.block.ruler.at(
 	"fence",
 	(state, start, end, silent) => {
