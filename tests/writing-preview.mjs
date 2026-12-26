@@ -410,8 +410,34 @@ try {
 	assert.deepEqual(await lines(buttons), ["- One", "", "- Two", ""]);
 	await buttons.context().close();
 
+	// On paper the editor is its whole preview, also when a phone shows the text.
+	const narrow = await open({ viewport: { width: 390, height: 700 } });
+	await narrow.fill("#title", "A draft on paper");
+	await write(narrow, parts + "\n\nThe last line.");
+	await narrow.emulateMedia({ media: "print" });
+	await narrow.evaluate(() => dispatchEvent(new Event("beforeprint")));
+	const printed = await narrow.evaluate(() => {
+		const paper = document.querySelector("#paper");
+		const cut = [];
+		for (let box = paper; box; box = box.parentElement)
+			if (
+				box.scrollHeight > box.clientHeight + 1 &&
+				getComputedStyle(box).overflowY !== "visible"
+			)
+				cut.push(box.id || box.className || box.tagName);
+		return {
+			text: paper.innerText.replace(/\s+/g, " "),
+			tall: paper.offsetHeight > 3000,
+			source: document.querySelector("#source").checkVisibility(),
+			cut,
+		};
+	});
+	assert.match(printed.text, /^A draft on paper Part 1 .* The last line\.$/);
+	assert.deepEqual([printed.tall, printed.source, printed.cut], [true, false, []]);
+	await narrow.context().close();
+
 	assert.deepEqual(errors, []);
-	console.log("Passed the preview and the Markdown buttons.");
+	console.log("Passed the preview, its print and the Markdown buttons.");
 } finally {
 	await browser.close();
 	await f.mf.dispose();

@@ -2839,7 +2839,6 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 .writer #title:focus,
 .writer #summary:focus {
 	box-shadow: 0 2px var(--key);
-	outline: 2px solid transparent;
 }
 .writer #summary {
 	grid-column: 1 / -1;
@@ -3059,8 +3058,7 @@ html.writing-full {
 	border-color: var(--rule);
 }
 .writer #mount .cm-focused {
-	outline: 2px solid transparent;
-	outline-offset: -2px;
+	outline: none;
 }
 .writer #mount .cm-lineNumbers .cm-gutterElement {
 	padding-inline: 8px;
@@ -7685,6 +7683,14 @@ html.searching {
 	.tp :is(.box input[type="checkbox"], .pref-row input.switch)::before {
 		background: CanvasText;
 	}
+	/* Nor do they draw the line that marks the field with the focus. */
+	.writer :is(#title, #summary):focus,
+	.writer #mount .cm-focused {
+		outline: 2px solid;
+	}
+	.writer #mount .cm-focused {
+		outline-offset: -2px;
+	}
 }
 
 /* The fixed header would cover the top of every sheet, and paper doesn't scroll sideways. */
@@ -7726,6 +7732,21 @@ html.searching {
 	}
 	#historyScreen:not(.rows, .is-list) #historyTimeline,
 	#historyScreen :is(.histbar, .comparehead, .add-comment) {
+		display: none;
+	}
+	/* The editor prints its preview: the text field holds only the lines on the screen. */
+	html.writing-full {
+		overflow: visible;
+	}
+	.tp .writer,
+	.tp .writer :is(#desk, #desk .panes, #desk #render, #desk #paper) {
+		position: static;
+		display: block;
+		height: auto;
+		overflow: visible;
+		border: 0;
+	}
+	.tp .writer :is(.actions, .meta, .tools, .caption, .info, .hint, .toasts, #source, #divider) {
 		display: none;
 	}
 }

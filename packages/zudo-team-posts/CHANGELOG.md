@@ -90,7 +90,7 @@
 - When you start a search, the icons in the header stay in their place. They jumped up to 23 pixels to the side.
 - In History, a comparison of long texts scrolls in its own area. The whole page could be scrolled away below it. Line numbers from 1000 on stay on one line.
 - In History, the pencil of a version no longer covers the end of a long name, or the arrow of the wide list.
-- On paper, a table that scrolls on the screen shows its other columns too, as far as they fit on the sheet. A version or comparison from History is printed completely, not only the part on the screen.
+- On paper, a table that scrolls on the screen shows its other columns too, as far as they fit on the sheet. A draft from the editor and a version or comparison from History are printed completely, not only the part on the screen.
 - In a very low window, the small panels of the editor can be scrolled. In high contrast themes, the fields of the editor show which one is active.
 
 # 0.21.0
