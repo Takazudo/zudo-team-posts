@@ -12,3 +12,10 @@ export function sameFields(a: Fields | null, b: Fields | null) {
 /** All fields as lines, for comparing two versions. */
 export const articleLines = (f: Fields) =>
 	[f.title, f.topic, f.summary, "", f.body].join("\n") + "\n";
+/** The line that shows an image, without the characters in its label that would break it. */
+export const imageNotation = (label: string, id: string) =>
+	"![" +
+	(label.replace(/[\[\]<>{}\\]/g, "").trim() || "Image") +
+	"](asset:" +
+	id +
+	")";

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { connectionSignIn } from "../packages/zudo-team-posts/dist/account.js";
 import { googleSimulation } from "../scripts/fixtures/google.mjs";
 import { clientNetwork } from "../packages/zudo-team-posts/dist/signin.js";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
@@ -62,6 +63,27 @@ async function site(t, google) {
 		setPassword,
 	};
 }
+
+test("the sign-in page for an app says where Google and a forgotten password lead", () => {
+	const hint = (google, password) =>
+		connectionSignIn({
+			methods: { google, password, code: false },
+			client: "notes",
+			action: "/oauth/authorize?client_id=notes",
+			sent: false,
+			entering: false,
+		})
+			.match(/<p class="hint">(.*?)<\/p>/s)[1]
+			.replace(/<[^>]*>/g, "")
+			.replace(/\s+/g, " ");
+	const site = " It asks for its shared password first.";
+	assert.equal(hint(true, false), "To use Google, sign in on the site." + site);
+	assert.equal(hint(false, true), "Forgot your password? Open the site." + site);
+	assert.equal(
+		hint(true, true),
+		"To use Google, or if you forgot your password, sign in on the site." + site,
+	);
+});
 
 test("administrators choose the methods, and one that works always stays on", async (t) => {
 	const s = await site(t);

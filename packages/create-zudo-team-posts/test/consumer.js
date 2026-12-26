@@ -326,6 +326,21 @@ try {
 	renameSync(secrets, secrets + ".away");
 	await assert.rejects(run("node", ["local.mjs", "serve"], app), /Run setup:local first/);
 	renameSync(secrets + ".away", secrets);
+	// The file can be there before setup: a copy of env.example, or only another setting.
+	const kept = readFileSync(secrets, "utf8");
+	for (const start of [
+		readFileSync(join(app, "env.example"), "utf8"),
+		"SITE_PASSWORD=synthetic",
+	]) {
+		writeFileSync(secrets, start);
+		await assert.rejects(run("node", ["local.mjs", "serve"], app), /then run setup:local/);
+		await run("npm", ["run", "setup:local"], app);
+		const filled = readFileSync(secrets, "utf8");
+		assert.ok(filled.startsWith(start.split("\n")[0] + "\n"), start);
+		assert.equal(filled.match(/^BETTER_AUTH_SECRET=[a-f0-9]{64}$/gm).length, 1);
+		assert.equal(filled.match(/BETTER_AUTH_SECRET/g).length, 1);
+	}
+	writeFileSync(secrets, kept);
 	writeFileSync(
 		join(app, "verify.mjs"),
 		`

@@ -13,6 +13,7 @@ import {
 	StarredEmpty,
 	StarredHeading,
 } from "./feedview.js";
+import { imageNotation } from "./fields.js";
 import { Icon } from "./icons.js";
 import { fixed } from "./assets.js";
 import { font } from "./inter.js";
@@ -69,7 +70,7 @@ function bookmark(p: Omit<Article, "body">) {
 function credit(p: Omit<Article, "body">, profile = "query") {
 	return (
 		<Byline
-			profile={profile}
+			profile={p.revoked ? "none" : profile}
 			member={{
 				name: p.name,
 				id: p.owner,
@@ -637,9 +638,7 @@ export async function articlePage(
 											? `Used in ${a.uses} ${a.uses === 1 ? "post" : "posts"}`
 											: "Not used"}
 									</p>
-									<code>
-										![{a.label}](asset:{a.id})
-									</code>
+									<code>{imageNotation(a.label, a.id)}</code>
 								</div>
 								{!a.uses && (
 									<form method="post" data-stay="">
