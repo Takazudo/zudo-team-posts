@@ -726,12 +726,21 @@ const tests = {
 		await field(page).fill("harbour");
 		await total(page, "posts");
 		await panel(page).locator("[data-hits] h3 a").first().click();
-		await page.locator(".article-body").waitFor();
-		assert.match(
-			await page.evaluate(() => JSON.stringify({ ...localStorage })),
-			/kept while searching/,
-		);
-		// The editor offers the text again.
+		await page.waitForURL(/view=post/);
+		// The text was backed up before the editor closed, so Back shows it again.
+		await page.goBack();
+		await page.locator(".cm-content", { hasText: "kept while searching" }).waitFor();
+		assert.match(page.url(), /view=write&id=/);
+		// Without a connection it stays on the device, and the editor offers it again.
+		await page.goto(origin + "/?view=write");
+		await page.route(/action=sync/, (route) => route.abort());
+		await page.locator(".cm-content").click();
+		await page.keyboard.type("only kept here");
+		await field(page).fill("harbour");
+		await total(page, "posts");
+		page.once("dialog", (question) => question.accept());
+		await panel(page).locator("[data-hits] h3 a").first().click();
+		await page.waitForURL(/view=post/);
 		await page.goto(origin + "/?view=write");
 		await page.locator("dialog#choices[open]").waitFor();
 	},
