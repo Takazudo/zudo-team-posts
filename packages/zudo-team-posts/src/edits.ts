@@ -69,9 +69,26 @@ function places(fields: Fields | null) {
 export function describeEdits(before: Fields | null, after: Fields): string {
 	const now = articleLines(after);
 	const { parts } = changedLines(before ? articleLines(before) : "", now);
-	const touched = new Set<string>();
 	const oldPlaces = places(before),
 		newPlaces = places(after);
+	const known = new Set(oldPlaces),
+		kept = new Set(newPlaces);
+	const renamed = new Map<string, string>();
+	const taken = new Set<string>();
+	/** Sections that are gone go on under new headings, one under each. */
+	const pair = (old: Iterable<string>, fresh: Iterable<string>) => {
+		const free = [...fresh].filter((is) => !known.has(is) && !taken.has(is));
+		for (const was of old) {
+			const is = !kept.has(was) && !renamed.has(was) && free.shift();
+			if (!is) continue;
+			renamed.set(was, is);
+			taken.add(is);
+		}
+	};
+	const changed: string[] = [];
+	/** Sections of the changed lines since the last line that stayed. */
+	const gone = new Set<string>(),
+		added = new Set<string>();
 	let plus = 0,
 		minus = 0,
 		oldLine = 0,
@@ -80,11 +97,25 @@ export function describeEdits(before: Fields | null, after: Fields): string {
 		for (const line of part.value.replace(/\n$/, "").split("\n")) {
 			if (part.added) plus++;
 			if (part.removed) minus++;
-			if ((part.added || part.removed) && line.trim())
-				touched.add(part.added ? newPlaces[newLine] : oldPlaces[oldLine]);
+			const [was, is] = [oldPlaces[oldLine], newPlaces[newLine]];
+			if (line.trim()) {
+				if (part.added || part.removed) {
+					changed.push(part.added ? is : was);
+					if (part.added) added.add(is);
+					else gone.add(was);
+				} else {
+					// The text of a section says more than its place.
+					pair([was], [is]);
+					pair(gone, added);
+					gone.clear();
+					added.clear();
+				}
+			}
 			if (!part.added) oldLine++;
 			if (!part.removed) newLine++;
 		}
+	pair(gone, added);
+	const touched = new Set(changed.map((place) => renamed.get(place) ?? place));
 	const [first = "none"] = touched;
 	const [part, section = ""] = first.split(/:(.*)/s);
 	const edits: Edits = {

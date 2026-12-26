@@ -56,6 +56,19 @@ test("inline Markdown works beside Japanese punctuation", () => {
 		'rel="noreferrer"',
 	);
 	has("[down](#見出し)", `href="#${encodeURIComponent("見出し")}"`);
+	// An address ends before the marks around it, and what comes after it is Markdown again.
+	const link = (path) =>
+		`<a href="https://example.com/${path}" rel="noreferrer">https://example.com/${path}</a>`;
+	for (const [body, words] of [
+		["**https://example.com/a**です", `<strong>${link("a")}</strong>です`],
+		["*詳細は https://example.com/?q=a*を", `<em>詳細は ${link("?q=a")}</em>を`],
+		["~~https://example.com/a~~", `<del>${link("a")}</del>`],
+		["**~~https://example.com/a/~~**の", `<strong><del>${link("a/")}</del></strong>の`],
+		["1.https://example.com/aを**必ず**見る", `1.${link("a")}を<strong>必ず</strong>見る`],
+		["https://example.com/aとhttps://example.com/bの\\*", `${link("a")}と${link("b")}の*`],
+		["https://example.com/a**b", link("a**b")],
+	])
+		assert.equal(html(body), `<p>${words}</p>`);
 });
 
 test("lists, tasks, quotes, tables and rules nest", () => {
@@ -156,6 +169,7 @@ test("code can start on the line of a list mark", () => {
 	assert.equal(code("1. ```\n   if x:\n\n     go()\n```"), "if x:\n\n  go()");
 	assert.equal(code("-\t```\n\tif x:\n\t\tgo()\n\t```"), "if x:\n\tgo()");
 	assert.equal(code("1. ```\nall:\n\techo\n```"), "all:\n\techo");
+	assert.equal(code("-\t```\nif x:\n\tgo()\n```"), "if x:\n\tgo()");
 	assert.equal(code("10. ```\n  all:\n  \techo\n\tls\n```"), "  all:\n  \techo\n\tls");
 	for (const box of [[":::note", ":::"], ['<Details title="Steps">', "</Details>"]]) {
 		const [first, ...others] = parseArticle(`${box[0]}\n${steps}${box[1]}\n\nEnd`).blocks;
@@ -347,6 +361,7 @@ test("stored lists, boxes, sources, tables and anchors keep working", () => {
 		"<p>after</p>",
 	);
 	has("- a\n  <Note>\nhi\n  </Note>\n- b", "<p>hi</p></div></li><li>");
+	has('- a\n  <Note title="A > B">\nhi\n  </Note>\n- b', "<p>hi</p></div></li><li>");
 	has("[1]: https://example.com/a", '<p>[1]: <a href="https://example.com/a"');
 	assert.doesNotMatch(html("[1]\n\n[1]: https://example.com/a"), /\[1\]/);
 	// One with an address that isn't allowed stays text. Those below it still count.
@@ -472,6 +487,8 @@ test("code keeps its text, and highlighting only adds roles", () => {
 		'<span class="syntax-keyword">const</span>',
 		"&lt;b&gt;",
 	);
+	for (const line of ['<script src="a.js"></script>\n<style>a { top: 0 }</style>\n', '<style name="A" />\n'])
+		assert.ok(highlight(line.repeat(30), "html")?.some((t) => t.role), line);
 	const long = "const a = 1;\n".repeat(limits.highlight / 10);
 	assert.doesNotMatch(html("```js\n" + long + "```"), /syntax-/);
 	// Code that stays plain takes no colors from the blocks below it.
@@ -529,6 +546,7 @@ test("hostile input of the full length ends quickly", () => {
 		rows: "|a|b|\n|-|-|\n",
 		definitions: "[a]: https://a.example\n",
 		addresses: "https://a.example/",
+		joined: "**https://a.example/a**で",
 		mail: "a@b.",
 		entities: "&amp",
 		escapes: "\\[",
@@ -571,6 +589,8 @@ test("hostile input of the full length ends quickly", () => {
 			"a.",
 			"\\",
 			"_",
+			"<script>\n",
+			"<style>\n</style\n",
 		]) {
 			const line = fill(unit, limits.highlightLine - 1) + "\n";
 			const code = fill(line, limits.highlight);
@@ -578,6 +598,15 @@ test("hostile input of the full length ends quickly", () => {
 			highlight(code, language);
 			const time = performance.now() - start;
 			if (time > 800) slow.push(language + " " + unit + " " + Math.round(time));
+		}
+	// JSX and html`…` in JavaScript are colored as HTML.
+	const scripts = (count) => "<script>\n".repeat(count);
+	for (const code of ["html`" + scripts(2000), "x = " + scripts(990) + "</script>\n".repeat(990)])
+		for (const language of ["js", "ts"]) {
+			const start = performance.now();
+			highlight(code, language);
+			const time = performance.now() - start;
+			if (time > 800) slow.push(language + " " + code.slice(0, 5) + " " + Math.round(time));
 		}
 	assert.deepEqual(slow, []);
 });
