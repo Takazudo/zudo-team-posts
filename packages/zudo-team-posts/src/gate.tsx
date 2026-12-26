@@ -226,7 +226,6 @@ function browser(request: Request, path: string) {
 		["GET", "HEAD", "POST"].includes(request.method) &&
 		// Google sends people back to an address of the API.
 		(!path.startsWith("/api/") || path === "/api/auth/callback/google") &&
-		path !== "/oauth/token" &&
 		!path.startsWith("/.well-known/") &&
 		(request.headers.get("Accept") ?? "").includes("text/html")
 	);
