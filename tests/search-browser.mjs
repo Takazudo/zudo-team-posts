@@ -343,6 +343,89 @@ const tests = {
 		}
 	},
 
+	async "reading on while Back restores"() {
+		const page = await open("member", "/?view=feed");
+		await field(page).fill("paging");
+		await total(page, "60 posts");
+		const shown = (count) =>
+			page.waitForFunction(
+				(count) => document.querySelectorAll("[data-hits] li").length === count,
+				count,
+			);
+		for (const count of [48, 60]) {
+			await panel(page).getByRole("button", { name: "Show more" }).click();
+			await shown(count);
+		}
+		const place = () => panel(page).evaluate((node) => node.scrollTop);
+		let released = Promise.withResolvers();
+		await page.route(/panel=1.*cursor|cursor.*panel=1/, async (route) => {
+			await released.promise;
+			await route.continue().catch(() => {});
+		});
+		const back = async (at) => {
+			await panel(page).locator("[data-hits] h3 a").nth(at).click();
+			await page.locator("main").getByRole("heading", { level: 1, name: /Paging/ }).waitFor();
+			released = Promise.withResolvers();
+			await page.goBack();
+			await shown(24);
+		};
+		// The rest of the list comes, and doesn't take the visitor along.
+		await back(-1);
+		await page.mouse.move(640, 400);
+		await page.mouse.wheel(0, 300);
+		await page.waitForFunction(() => document.querySelector("[data-search-panel]").scrollTop === 300);
+		released.resolve();
+		await shown(60);
+		await calm(page);
+		assert.equal(await place(), 300);
+		// Neither does it after "Show more" at the end of what is there.
+		await back(0);
+		await page.mouse.move(640, 400);
+		await page.mouse.wheel(0, 9000);
+		await page.waitForFunction(() => document.querySelector("[data-search-panel]").scrollTop > 900);
+		const end = await place();
+		await panel(page).getByRole("button", { name: "Show more" }).click();
+		released.resolve();
+		await shown(48);
+		await calm(page);
+		assert.equal(await place(), end);
+		// The end of the swipe that goes back scrolls nothing.
+		released.resolve();
+		await panel(page).getByRole("button", { name: "Show more" }).click();
+		await shown(60);
+		await panel(page).locator("[data-hits] h3 a").last().scrollIntoViewIfNeeded();
+		const left = await place();
+		await back(-1);
+		await page.mouse.move(640, 5);
+		await page.mouse.wheel(0, 300);
+		released.resolve();
+		await shown(60);
+		await page.waitForFunction(
+			(left) => Math.abs(document.querySelector("[data-search-panel]").scrollTop - left) < 60,
+			left,
+		);
+		// In a tall window, one can go on without scrolling.
+		await page.setViewportSize({ width: 1280, height: 2600 });
+		await back(-1);
+		// Safari doesn't focus a button that is clicked.
+		await panel(page)
+			.getByRole("button", { name: "Show more" })
+			.evaluate((button) => button.click());
+		released.resolve();
+		await shown(48);
+		await calm(page);
+		assert.equal(await place(), 0);
+		await back(-1);
+		await field(page).focus();
+		await page.keyboard.press("ArrowDown");
+		released.resolve();
+		await shown(48);
+		await calm(page);
+		assert.equal(await focused(page), "Paging 59");
+		assert.equal(await place(), 0);
+		await page.context().close();
+	},
+
 	async "keyboard"() {
 		const page = await open("admin", "/?view=drafts");
 		await page.keyboard.press("/");

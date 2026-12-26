@@ -1058,6 +1058,34 @@ async function targets() {
 	await context.close();
 }
 
+/** The number of the bell changes while the next page loads. */
+async function bell() {
+	const { context, page, errors } = await open("admin", paths.feed);
+	await mark(page);
+	const number = () => page.locator("[data-bell] .badge").innerText();
+	const before = Number(await number());
+	const starred = await hold(page, (address) => address.search === "?view=starred");
+	await page.locator('.rail a[href="/?view=starred"]').click();
+	await starred.started;
+	await page.locator(".tp > header input[name=q]").click();
+	await page.keyboard.type("harb");
+	await memberLifecycle(
+		await fixture.mf.getBindings(),
+		new Request(url, { method: "POST", headers: { cookie: cookies.member, origin } }),
+	).comment(posts.harbour, { body: "Come and see.", key: crypto.randomUUID() });
+	starred.release();
+	await swapped(page, 1);
+	assert.equal(await kept(page), "true,true,true");
+	await page.keyboard.type("our");
+	assert.equal(await page.locator(".tp > header input[name=q]").inputValue(), "harbour");
+	await page.waitForFunction(
+		(count) => document.querySelector("[data-bell] .badge").textContent === count,
+		String(before + 1),
+	);
+	assert.deepEqual(errors, []);
+	await context.close();
+}
+
 /** Who is reading changes while a page is open. */
 async function access() {
 	const guest = await open("guest", "/public");
@@ -1139,7 +1167,7 @@ try {
 	await Promise.all([slow("member"), slow("guest")]);
 	await Promise.all([handover("member"), handover("guest")]);
 	await Promise.all([preferences(), drawer(), targets()]);
-	await Promise.all([released(), cancelled(), backward()]);
+	await Promise.all([released(), cancelled(), backward(), bell()]);
 	await access();
 	console.log("Page transitions, loading cover and reader boundaries passed");
 } finally {

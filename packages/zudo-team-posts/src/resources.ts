@@ -731,6 +731,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		function move(index) {
 			choose(index);
 			buttons[index].focus();
+			keep();
 		}
 		select(
 			Math.max(
@@ -740,28 +741,78 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		);
 		tabSets.push({ group, sections, select, choose });
 	}
+	const address = () => location.href.split("#")[0];
+	const own = address();
+	/** An entry of the history keeps the open tabs, or Back would lead to another text. */
+	function keep() {
+		// From "Back" on, the entry is that of the page that still loads.
+		if (!history.state || address() !== own) return;
+		const tabs = tabSets.map(({ sections }) => sections.findIndex((s) => !s.hidden));
+		history.replaceState({ ...history.state, tabs }, "");
+	}
 	if (tabSets.length) {
-		/** The browser can't go to a place in a tab that isn't selected. Returns that place. */
-		const reveal = (hash) => {
+		/** The browser can't go to a place in a tab that isn't selected. */
+		const go = () => {
 			let place = null;
 			try {
-				place = document.getElementById(decodeURIComponent(hash.slice(1)));
+				place = document.getElementById(decodeURIComponent(location.hash.slice(1)));
 			} catch {}
 			for (const { sections, choose } of tabSets) {
 				const index = sections.findIndex((s) => s.hidden && s.contains(place));
 				if (index < 0) continue;
 				choose(index);
-				return place;
+				place.scrollIntoView();
+				return;
 			}
 		};
-		const go = () => reveal(location.hash)?.scrollIntoView();
-		go();
-		addEventListener("hashchange", go, { signal });
-		app.addEventListener(
+		/** Shows the tabs and the place that the entry of the history keeps. */
+		const show = () => {
+			const { tabs, scrollY: y } = history.state ?? {};
+			if (!tabs) return go();
+			tabSets.forEach(({ sections, select }, i) => {
+				if (sections[tabs[i]]) select(tabs[i]);
+			});
+			// The router was there before the tabs changed. Firefox has followed its text since.
+			scrollTo(0, y);
+		};
+		show();
+		keep();
+		// The first page has no entry to keep them in before its load.
+		document.addEventListener("zfb:page-load", keep, { once: true, signal });
+		// Another entry of this page is there without a load.
+		addEventListener(
+			"popstate",
+			() => {
+				if (address() !== own) return;
+				show();
+				keep();
+			},
+			{ signal },
+		);
+		document.addEventListener(
 			"click",
 			(event) => {
-				const link = event.target.closest("a[href^='#']");
-				if (link) reveal(link.hash);
+				const [page, part] = event.target.closest("a")?.href.split("#") ?? [];
+				if (!part || page !== own) return;
+				// By then the router has kept the place in the entry that the reader leaves.
+				setTimeout(() => {
+					if (!event.defaultPrevented) return;
+					go();
+					keep();
+				});
+			},
+			{ signal },
+		);
+		document.addEventListener(
+			"zfb:before-preparation",
+			({ navigationType, sourceElement, to }) => {
+				// A link to the page itself loads it into the same entry, and leads to its top.
+				if (
+					navigationType !== "traverse" &&
+					sourceElement?.matches("a") &&
+					to.href === location.href
+				)
+					history.replaceState({ ...history.state, tabs: undefined }, "");
 			},
 			{ signal },
 		);

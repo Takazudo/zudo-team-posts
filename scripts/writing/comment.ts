@@ -21,6 +21,9 @@ type Recovery = { text: string; pending?: Pending };
 type Posted = { id: string; count: number; html: string };
 type Failure = { error?: string; message?: string };
 
+/** The form on screen, for a comment whose post was left and opened again before the answer. */
+let current: { slot: string; posted: (result: Posted, sent: Pending) => void } | undefined;
+
 // scripts/writer.mjs calls this for the next post that opens in place.
 Object.assign(window, { tpComposer: start });
 start();
@@ -29,7 +32,9 @@ function start() {
 	const found = document.querySelector<HTMLFormElement>("[data-comment-form]");
 	// Whose comment it is. After it was refused, somebody else can be signed in.
 	const author = found?.querySelector<HTMLInputElement>("input[name=as]")?.value;
-	if (author && found?.dataset.post) enhance(found, author, found.dataset.post);
+	// Two posts that open before the first run of this script both run it.
+	if (author && found?.dataset.post && !found.querySelector(".cm-editor"))
+		enhance(found, author, found.dataset.post);
 }
 function enhance(form: HTMLFormElement, member: string, post: string) {
 	function part<T extends Element = HTMLElement>(
@@ -177,15 +182,18 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 	}
 
 	// Somebody may already write in the plain field. That goes after the comment that was kept,
-	// unless it goes on with it: after a reload, Firefox has put it into the field again.
+	// unless one goes on with the other: a browser can have put it into the field again, after
+	// a reload the last text and after a restart an earlier one, without the focus.
 	const typed = !!field.value && field.value !== field.defaultValue;
+	const focused = document.activeElement === field;
 	const { selectionStart, selectionEnd } = field;
 	const restored =
 		!!recovery.text && (typed ? !field.value.startsWith(recovery.text) : !field.value);
-	const before = restored ? recovery.text + (typed ? "\n\n" : "") : "";
+	const apart = typed && (focused || !recovery.text.startsWith(field.value));
+	const before = restored ? recovery.text + (apart ? "\n\n" : "") : "";
 	// This puts the cursor at its end, too.
-	if (restored) field.value = before + field.value;
-	if (typed && document.activeElement === field)
+	if (restored) field.value = before + (apart ? field.value : "");
+	if (apart && focused)
 		field.setSelectionRange(before.length + selectionStart, before.length + selectionEnd);
 	let ready = false;
 	const editor = createEditor({
@@ -353,6 +361,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 			removeEventListener("pagehide", flush);
 			removeEventListener("storage", elsewhere);
 			removeEventListener("beforeunload", ask);
+			current = undefined;
 			unthemed();
 			unwatch();
 			editor.destroy();
@@ -368,6 +377,25 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		for (const node of document.querySelectorAll("[data-comment-noun]"))
 			node.textContent = commentNoun(total);
 	}
+	function posted(result: Posted, sent: Pending) {
+		if (pending?.key === sent.key) pending = undefined;
+		if (!document.getElementById("comment-" + result.id)) {
+			const holder = document.createElement("div");
+			holder.innerHTML = result.html;
+			thread.querySelector(".no-comments")?.remove();
+			thread.append(...holder.children);
+		}
+		count(result.count);
+		if (editor.getText() === sent.body) {
+			editor.replace(0, sent.body.length, "", {
+				selection: { anchor: 0, head: 0 },
+			});
+			show(false);
+		}
+		say("Comment posted.");
+		store();
+	}
+	current = { slot, posted };
 	async function send() {
 		if (sending || composing) return;
 		const body = editor.getText();
@@ -381,6 +409,7 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 		// cannot create a second comment.
 		if (!pending || pending.body !== body)
 			pending = { body, key: crypto.randomUUID() };
+		const sent = pending;
 		sending = true;
 		store();
 		submit.disabled = true;
@@ -403,8 +432,8 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 					action: "comment",
 					id: target,
 					as: member,
-					body: pending.body,
-					key: pending.key,
+					body: sent.body,
+					key: sent.key,
 				}),
 			});
 			const result = (await response.json().catch(() => ({}))) as Posted &
@@ -423,27 +452,13 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 				);
 				return;
 			}
-			const acknowledged = pending.body;
-			pending = undefined;
 			if (!form.isConnected) {
 				// Another page opened in this one. Only the stored text is left to clear.
-				if (read().text === acknowledged) localStorage.removeItem(slot);
+				if (current?.slot === slot) current.posted(result, sent);
+				else if (read().text === sent.body) localStorage.removeItem(slot);
 				return;
 			}
-			if (!document.getElementById("comment-" + result.id)) {
-				const holder = document.createElement("div");
-				holder.innerHTML = result.html;
-				thread.querySelector(".no-comments")?.remove();
-				thread.append(...holder.children);
-			}
-			count(result.count);
-			if (editor.getText() === acknowledged) {
-				editor.replace(0, acknowledged.length, "", {
-					selection: { anchor: 0, head: 0 },
-				});
-				show(false);
-			}
-			say("Comment posted.");
+			posted(result, sent);
 			document
 				.getElementById("comment-" + result.id)
 				?.scrollIntoView({ block: "nearest" });
