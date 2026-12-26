@@ -44,13 +44,16 @@ const hour = 3600;
  * fixture's people keys (admin, member, editor) or guest. Keep the shape
  * data-driven: screens.mjs only reads `fixture.paths`.
  */
-export async function visualFixture() {
-	const mf = await worker(
+export async function visualFixture(start = worker) {
+	// The caller can only dispose Workers it received. Own them during setup.
+	await using pending = new AsyncDisposableStack();
+	const mf = await start(
 		false,
 		undefined,
 		agentClients,
 		googleSimulation(),
 	);
+	pending.defer(() => mf.dispose());
 	// Post and media ids are minted in this process and show up as text (the
 	// editor's asset reference, the assets page), so make them sequential.
 	const randomUUID = crypto.randomUUID;
@@ -86,12 +89,13 @@ export async function visualFixture() {
 		.run();
 	// The gate screens submit the form many times a minute; the rate limit
 	// itself is covered by tests/site-gate.test.mjs.
-	const gate = await worker(false, undefined, [], undefined, {
+	const gate = await start(false, undefined, [], undefined, {
 		password: gatePassword,
 		limit: 1000,
 	});
+	pending.defer(() => gate.dispose());
 	await migrate(await gate.getD1Database("DB"));
-	return {
+	const fixture = {
 		mf,
 		gate,
 		url,
@@ -142,11 +146,15 @@ export async function visualFixture() {
 			gate: "/?view=feed",
 		},
 	};
+	pending.move();
+	return fixture;
 }
 
 /** An installation whose team was deleted, with an administrator and a member signed in. */
-export async function closedFixture() {
-	const mf = await worker(false, undefined, agentClients);
+export async function closedFixture(start = worker) {
+	await using pending = new AsyncDisposableStack();
+	const mf = await start(false, undefined, agentClients);
+	pending.defer(() => mf.dispose());
 	const { cookies } = await studioPals(mf);
 	await post(mf, { action: "close", site: "127.0.0.1" }, cookies.admin);
 	const { email } = people.member;
@@ -157,7 +165,7 @@ export async function closedFixture() {
 		action: "verify",
 		code: mf.messages.at(-1).code,
 	});
-	return {
+	const fixture = {
 		mf,
 		url: new URL(await mf.ready),
 		cookies: {
@@ -165,6 +173,8 @@ export async function closedFixture() {
 			member: response.headers.get("set-cookie").split(";")[0],
 		},
 	};
+	pending.move();
+	return fixture;
 }
 
 /** Gives one post a change with added, removed and rewritten lines. */

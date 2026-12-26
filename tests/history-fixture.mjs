@@ -1,4 +1,5 @@
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
+import { confirmFixtureSave } from "../scripts/fixtures/confirm-save.mjs";
 import { memberArticles, memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
 
 const key = () => crypto.randomUUID();
@@ -23,8 +24,11 @@ const fields = (body, summary = "Moving the crease one square east.") => ({
 });
 
 /** Synthetic members and a post with versions, a publication and unsaved changes. */
-export async function historyFixture(extra = {}) {
-	const mf = await worker(false, undefined, [], undefined, undefined, extra);
+export async function historyFixture(extra = {}, start = worker) {
+	// The caller takes ownership only once setup succeeds.
+	await using pending = new AsyncDisposableStack();
+	const mf = await start(false, undefined, [], undefined, undefined, extra);
+	pending.defer(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
 	const env = await mf.getBindings(),
@@ -69,13 +73,14 @@ export async function historyFixture(extra = {}) {
 	};
 	const save = async (who, name, notes = "") => {
 		const state = await who.draft(id);
-		return who.checkpoint(id, {
+		const request = {
 			head: state.head,
 			revision: state.revision,
 			name,
 			notes,
 			key: key(),
-		});
+		};
+		return confirmFixtureSave(request, (input) => who.checkpoint(id, input));
 	};
 	const { id } = await kit.sync(undefined, {
 		revision: 0,
@@ -122,6 +127,7 @@ export async function historyFixture(extra = {}) {
 		.bind(now - day - 3600 * 2, id)
 		.run();
 	const state = await kit.draft(id);
+	pending.move();
 	return {
 		mf,
 		db,

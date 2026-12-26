@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { migrate, post, seed } from "../local.mjs";
+import { confirmFixtureSave } from "./confirm-save.mjs";
 
 const runtime = resolve("packages/zudo-team-posts/dist/server.js");
 const portrait = new URL(
@@ -208,13 +209,14 @@ export async function studioPals(mf) {
 	const save = async (who, id, name = "", notes = "") => {
 		const api = lifecycle(who);
 		const state = await api.draft(id);
-		return api.checkpoint(id, {
+		const request = {
 			head: state.head,
 			revision: state.revision,
 			name,
 			notes,
 			key: key(),
-		});
+		};
+		return confirmFixtureSave(request, (input) => api.checkpoint(id, input));
 	};
 	const publish = async (who, id) => {
 		const api = lifecycle(who);
@@ -277,12 +279,13 @@ export async function studioPals(mf) {
 		scopes: agentClients[0].scopes,
 		expiresAt: Date.now() + 60_000,
 	});
-	posts.agent = (
-		await agentArticles(env, grant).save(
-			{ ...articles.agent, agentName: "Pico" },
-			{ expected: 0, publish: true, key: key() },
-		)
-	).id;
+	const agent = agentArticles(env, grant);
+	const article = { ...articles.agent, agentName: "Pico" };
+	const saved = await confirmFixtureSave(
+		{ expected: 0, publish: true, key: key() },
+		(input) => agent.save(article, input),
+	);
+	posts.agent = saved.id;
 
 	// Comments notify the author; stars and collections belong to readers.
 	await lifecycle("member").comment(posts.harbour, {
