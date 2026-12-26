@@ -724,13 +724,14 @@ const tests = {
 	},
 
 	async "phones"() {
-		for (const [who, path] of [
-			["member", "/?view=feed"],
+		for (const [who, path, userAgent] of [
+			["member", "/?view=feed", "Mozilla/5.0 (Linux; Android 14; Phone) Chrome/145.0.0.0"],
 			["", "/public"],
 		]) {
 			const page = await open(who, path, {
 				viewport: { width: 390, height: 780 },
 				hasTouch: true,
+				userAgent,
 			});
 			assert.equal(await field(page).isVisible(), false);
 			await page.locator("[data-search-open]").tap();
@@ -745,7 +746,6 @@ const tests = {
 			assert.equal(await page.locator("input[name=q]").count(), 1);
 			await field(page).fill("");
 			await panel(page).getByText("Type to search").waitFor();
-			// Many keyboards of phones compose each word until the next space.
 			const keyboard = await page.context().newCDPSession(page);
 			const compose = (text) =>
 				keyboard.send("Input.imeSetComposition", {
@@ -753,25 +753,28 @@ const tests = {
 					selectionStart: text.length,
 					selectionEnd: text.length,
 				});
+			const heading = panel(page).locator("[data-heading]");
+			// Some keyboards of Android compose every word. Elsewhere it can be Chinese in Latin letters.
+			for (const text of userAgent ? ["かわ"] : ["かわ", "harb"]) {
+				await compose(text);
+				await page.waitForTimeout(350);
+				assert.equal(await heading.innerText(), "Search posts");
+				await compose("");
+			}
 			await compose("harb");
-			await total(page, "posts");
-			await compose("");
-			await compose("かわ");
+			if (userAgent) await total(page, "posts");
+			// "Back" on Android ends the word too, and no search begins with it.
+			const address = page.url();
+			await page.evaluate(() => window.watchers.at(-1).requestClose());
 			await page.waitForTimeout(350);
-			assert.equal(await panel(page).locator("[data-heading]").innerText(), "Search posts");
-			await compose("");
+			assert.equal(await panel(page).isVisible(), false);
+			assert.equal(await focused(page), "Search posts");
+			assert.equal(page.url(), address);
+			await page.locator("[data-search-open]").tap();
 			await panel(page).getByRole("button", { name: "Close search" }).tap();
 			assert.equal(await panel(page).isVisible(), false);
 			assert.equal(await field(page).isVisible(), false);
 			assert.equal(await focused(page), "Search posts");
-			// "Back" on Android.
-			await page.locator("[data-search-open]").tap();
-			await panel(page).waitFor();
-			const address = page.url();
-			await page.evaluate(() => window.watchers.at(-1).requestClose());
-			assert.equal(await panel(page).isVisible(), false);
-			assert.equal(await focused(page), "Search posts");
-			assert.equal(page.url(), address);
 			if (!who)
 				assert.equal(
 					await page.locator("[data-order-hits] option").count(),

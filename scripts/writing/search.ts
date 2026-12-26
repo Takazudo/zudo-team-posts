@@ -159,6 +159,8 @@ function close(focus: boolean) {
 		const field = fieldOf();
 		if (field?.offsetParent) field.focus();
 		else find("[data-search-open]:not([hidden])")?.focus();
+		// Leaving the field can end a word there, which is no new search.
+		stop();
 	}
 }
 
@@ -442,18 +444,14 @@ function tab(event: KeyboardEvent) {
 	to.focus();
 }
 
-const touch = matchMedia("(pointer: coarse)");
+// Some keyboards of Android compose every word, and end it only with a space. Words of
+// Chinese, Japanese and Korean wait, because their letters still change.
+const early = (text: string) =>
+	/Android/.test(navigator.userAgent) && !/[\u1100-\u11ff\u2e80-\uffef]/.test(text);
 document.addEventListener("input", (event) => {
 	const field = fieldOf();
 	if (!field || event.target !== field) return;
-	// Some keyboards of phones compose every word, and end it only with a space. Words of
-	// Chinese, Japanese and Korean wait, because their letters still change.
-	if (
-		(event as InputEvent).isComposing &&
-		!(touch.matches && !/[\u1100-\u11ff\u2e80-\uffef]/.test(field.value))
-	)
-		return;
-	follow(field);
+	if (!(event as InputEvent).isComposing || early(field.value)) follow(field);
 });
 document.addEventListener("compositionend", (event) => {
 	if (event.target === fieldOf()) follow(event.target as HTMLInputElement);

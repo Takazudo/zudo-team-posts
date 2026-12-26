@@ -137,11 +137,12 @@ document.addEventListener("zfb:after-swap", () => {
 });
 // A notification and a form load the next page normally, with a new run of this script.
 const parting = "team-posts:left";
+const here = () => [location.href, history.length, window.navigation?.currentEntry?.index].join();
 addEventListener("pagehide", () => {
 	try {
 		sessionStorage.setItem(
 			parting,
-			JSON.stringify({ steps: taken(), page: location.href, entries: history.length }),
+			JSON.stringify({ steps: taken(), page: location.href, entry: here() }),
 		);
 	} catch {
 		/* "Back" leads to the team feed then. */
@@ -155,8 +156,8 @@ function arrive() {
 		// Pages without this script, such as the editor, leave the note of an earlier page.
 		if (document.referrer !== last.page.split("#")[0]) return;
 		// Firefox keeps the entry when a form leads to the address that it was sent from.
-		const kept = location.href === last.page && history.length === last.entries;
-		history.replaceState({ ...history.state, steps: last.steps + (kept ? 0 : 1) }, "");
+		const steps = last.steps + (here() === last.entry ? 0 : 1);
+		history.replaceState({ ...history.state, steps }, "");
 	} catch {
 		/* "Back" leads to the team feed then. */
 	}
