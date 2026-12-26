@@ -87,6 +87,50 @@ const outlines = (page, menu) =>
 	});
 
 const tests = {
+	async "the skip link shows its whole focus outline"() {
+		for (const [who, path] of [
+			["admin", paths.feed],
+			[undefined, paths.guestArticle],
+		]) {
+			for (const width of [390, 1280]) {
+				for (const colorScheme of ["light", "dark"]) {
+					const page = await open(who, path, {
+						viewport: { width, height: 900 },
+						colorScheme,
+					});
+					await page.keyboard.press("Tab");
+					const skip = page.getByRole("link", { name: "Skip to content" });
+					const outline = await skip.evaluate((link) => {
+						const rect = link.getBoundingClientRect();
+						const style = getComputedStyle(link);
+						const outlineWidth = Number.parseFloat(style.outlineWidth);
+						const reach = outlineWidth + Number.parseFloat(style.outlineOffset);
+						return {
+							visible:
+								link.matches(":focus-visible") &&
+								style.outlineStyle !== "none" &&
+								outlineWidth > 0,
+							clipped:
+								rect.left < reach ||
+								rect.right + reach > innerWidth ||
+								rect.top < reach ||
+								rect.bottom + reach > innerHeight,
+						};
+					});
+					assert.deepEqual(
+						outline,
+						{ visible: true, clipped: false },
+						`${who ?? "guest"} at ${width}px in ${colorScheme}`,
+					);
+					await page.keyboard.press("Enter");
+					await page.waitForURL(/#content$/);
+					assert.equal(await page.locator("main:target").count(), 1);
+					await page.context().close();
+				}
+			}
+		}
+	},
+
 	async "the menu shows the whole focus outline"() {
 		// The low window makes the menu scroll.
 		for (const height of [900, 330]) {
