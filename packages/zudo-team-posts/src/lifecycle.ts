@@ -167,8 +167,9 @@ export function memberLifecycle(
 		if (!who) deny();
 		return who.id;
 	}
-	async function draft(id: string): Promise<DraftState> {
-		const member = await me();
+	const draft = async (id: string) => stateOf(await me(), id);
+	/** For a write, which has just asked who `member` is. */
+	async function stateOf(member: string, id: string): Promise<DraftState> {
 		check(typeof id === "string" && identifier.test(id), "Invalid post");
 		const row = await sql(
 			`SELECT p.id,p.owner,p.head,p.published,d.base,d.revision,EXISTS(SELECT 1 FROM tp_pending WHERE post=p.id) pending,
@@ -289,7 +290,7 @@ export function memberLifecycle(
 			);
 		} else {
 			check(identifier.test(post), "Invalid post");
-			const state = await draft(post);
+			const state = await stateOf(member, post);
 			if (state.revision !== expected) throw new ArticleError("stale");
 			if (base !== null && base !== state.head) throw new ArticleError("stale");
 			const nextBase = base ?? state.base;
@@ -395,11 +396,11 @@ export function memberLifecycle(
 		const replay = () => receipt(member, requestKey, fingerprint);
 		const prior = await replay();
 		if (prior) return prior;
-		await draft(id);
+		await stateOf(member, id);
 		return serialized(id, async () => {
 			const settled = await replay();
 			if (settled) return settled;
-			const state = await draft(id);
+			const state = await stateOf(member, id);
 			if (
 				state.head !== head ||
 				state.revision !== revision ||
@@ -499,7 +500,7 @@ export function memberLifecycle(
 	/** Removes a post that was never saved, with its draft. */
 	async function discard(id: string) {
 		const member = await me(true);
-		const state = await draft(id);
+		const state = await stateOf(member, id);
 		if (state.head > 0) throw new ArticleError("stale");
 		await settle(env, id, saving);
 		const unsaved = `(SELECT id FROM tp_posts p WHERE p.id=?2 AND p.owner=?1 AND p.head=0
@@ -549,7 +550,7 @@ export function memberLifecycle(
 		const fingerprint = await digest(["publish", id, head]);
 		const prior = await receipt(member, requestKey, fingerprint);
 		if (prior) return prior;
-		const state = await draft(id);
+		const state = await stateOf(member, id);
 		if (!sameFields(state.fields, state.headFields))
 			throw new ArticleError("unsaved", "Save your changes first");
 		if (state.head !== head) throw new ArticleError("stale");
@@ -615,7 +616,7 @@ export function memberLifecycle(
 			),
 		]);
 		if (!logged.meta.changes) {
-			await draft(id);
+			await stateOf(member, id);
 			throw new ArticleError("stale");
 		}
 		return { id };
@@ -667,7 +668,7 @@ export function memberLifecycle(
 	}
 	async function timeline(id: string) {
 		const member = await me();
-		await draft(id);
+		await stateOf(member, id);
 		const [versions, publications] = await db.batch<Record<string, string | number | null>>([
 			sql(
 				`SELECT v.version,v.actor,u.name,v.recorded,v.edits,c.name label,c.notes
