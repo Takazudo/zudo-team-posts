@@ -14,7 +14,7 @@ Don't install this package by hand. The initializer creates a project that uses 
 npm create zudo-team-posts@latest my-team
 ```
 
-Version 0.21.0 pairs with create-zudo-team-posts 0.21.0. It needs Node 26.15.0 or later and ZFB 10.1.0 on Linux x64.
+Version 0.21.0 pairs with create-zudo-team-posts 0.21.0. It needs Node 26.15.0 or later and ZFB 10.2.0 on Linux x64.
 
 ## Upgrade
 

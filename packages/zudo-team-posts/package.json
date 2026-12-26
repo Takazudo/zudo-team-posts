@@ -25,7 +25,7 @@
 		"./delivery": "./dist/delivery.js"
 	},
 	"peerDependencies": {
-		"@takazudo/zfb": "10.1.0"
+		"@takazudo/zfb": "10.2.0"
 	},
 	"dependencies": {
 		"@takazudo/zudo-artifacts-store": "0.2.0",
