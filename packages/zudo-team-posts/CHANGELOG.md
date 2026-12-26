@@ -85,6 +85,15 @@
 - The ZIP file of a version says so when an image was already lost before the first copy to Git.
 - The notes of a version can use all 1,200 characters when you edit them in History. Each line break counted twice.
 - An AI app can have a Persian name with invisible joiners. A name that shows nothing is refused.
+- A form that you send after the site password ran out shows the password page, which says that nothing was saved. It showed a line of code.
+- The sign-in page no longer says that a code is on its way when codes by email are turned off.
+- The first sign-in with a password after a quiet time takes about half as long.
+- When you sign in again in the same browser, "Your account" no longer counts the earlier session as another browser.
+- When the database fails during a sign-in, a sign-out or the way back from Google, the log says why.
+- A second click on "Step down" no longer shows "Not allowed", and one on "Delete account" no longer speaks of published posts that you never had.
+- When your account can't be deleted because no administrator who stays could sign in again, the page still has "Delete account" and leads to it.
+- When a display name is refused, the form keeps it, and also the introduction typed beside it.
+- A version that was never published says "Draft" on its page. It said "Published" when readers saw another version of the post.
 
 # 0.21.0
 
