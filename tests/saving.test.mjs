@@ -190,6 +190,89 @@ test("a Save that can't get a token ends, and frees the post for others", async 
 	await same(s, id, ["One", "Two"]);
 });
 
+test("a push that arrived long ago isn't given up while Git can't be reached", async (t) => {
+	const s = await setup(t);
+	const id = await s.commit(undefined, "One", "One");
+	const { ARTIFACTS } = s.env;
+	const { get } = ARTIFACTS;
+	const down = async () => Promise.reject(Error("offline"));
+	const lost = s.as(s.admin, {
+		fetch: async (input, init) => {
+			const response = await s.git(input, init);
+			if (!isPush(input, init)) return response;
+			ARTIFACTS.get = down;
+			throw new TypeError("offline");
+		},
+	});
+	for (const readable of [true, false]) {
+		const version = readable ? 2 : 3;
+		await s.type(id, "Text " + version);
+		const save = await s.press(id, "Save " + version);
+		await assert.rejects(save.send(lost), code("checking"));
+		ARTIFACTS.get = get;
+		s.wait(16 * MINUTE);
+		// Without a connection, the next push certainly sends nothing.
+		const unreachable = s.as(s.admin, {
+			fetch: () => {
+				if (!readable) ARTIFACTS.get = down;
+				return down();
+			},
+		});
+		if (!readable) {
+			await assert.rejects(save.send(unreachable), code("checking"));
+			ARTIFACTS.get = get;
+			assert.equal((await s.kit.draft(id)).pending, true);
+		}
+		assert.deepEqual(await save.send(readable ? unreachable : s.as()), { id, version });
+	}
+	await same(s, id, ["One", "Save 2", "Save 3"]);
+});
+
+test("a request that is repeated while the first one ends makes one post", async (t) => {
+	const s = await setup(t);
+	const change = fields("Sent twice");
+	const options = { expected: 0, publish: false, key: key() };
+	const send = (DB) =>
+		memberArticles({ ...s.env, DB }, s.request(s.admin), undefined, {
+			now: Date.now,
+			fetch: s.git,
+		}).save(change, options);
+	const { DB } = s.env;
+	let first;
+	// The second one has looked for an answer already when the first one stores it.
+	const meanwhile = (query) => ({
+		bind: (...values) => ({
+			async all() {
+				first ??= await send(DB);
+				return DB.prepare(query).bind(...values).all();
+			},
+		}),
+	});
+	const slow = {
+		batch: DB.batch.bind(DB),
+		exec: DB.exec.bind(DB),
+		prepare: (query) =>
+			/^SELECT post FROM tp_pending/.test(query) ? meanwhile(query) : DB.prepare(query),
+	};
+	const second = await send(slow);
+	assert.ok(first);
+	assert.deepEqual(second, first);
+	assert.deepEqual(await s.all("SELECT id,head FROM tp_posts"), [{ id: first.id, head: 1 }]);
+	await same(s, first.id);
+});
+
+test("a zero character in a comment doesn't stop the Save", async (t) => {
+	const s = await setup(t);
+	const id = await s.commit(undefined, "One", "\0First");
+	await s.type(id, "Two");
+	await (await s.press(id, "\0")).send();
+	await s.kit.annotate(id, { version: 2, name: "Sec\0ond", notes: "\0" });
+	assert.deepEqual(
+		(await s.kit.timeline(id)).map((entry) => entry.comment),
+		["Second", "First"],
+	);
+});
+
 test("a slow Save that another run finished meanwhile isn't reported as not saved", async (t) => {
 	const s = await setup(t);
 	const id = await s.commit(undefined, "One", "One");

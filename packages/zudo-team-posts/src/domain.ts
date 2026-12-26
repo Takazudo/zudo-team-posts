@@ -142,7 +142,12 @@ function validate(change: Change, canName: boolean) {
 			),
 		"Unexpected article field",
 	);
-	const { body, title, summary = "", topic = "" } = change;
+	// Files from Windows have other line breaks. The editor would turn them all into changes.
+	const lines = (text: unknown) =>
+		typeof text === "string" ? text.replace(/\r\n?/g, "\n") : text;
+	const { body, title, summary = "", topic = "" } = Object.fromEntries(
+		Object.entries(change).map(([name, text]) => [name, lines(text)]),
+	) as unknown as Change;
 	check(
 		typeof title === "string" && title.trim() && title.length <= 240,
 		"Title is required (240 characters maximum)",
