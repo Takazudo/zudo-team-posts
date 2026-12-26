@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { migrate, worker } from "../scripts/local.mjs";
+import { confirmFixtureSave } from "../scripts/fixtures/confirm-save.mjs";
 import {
 	memberArticles,
 	memberMedia,
@@ -107,14 +108,18 @@ export async function matrixFixture(t, { gate = false } = {}) {
 	const env = await mf.getBindings();
 	const actor = (cookie) =>
 		new Request(origin, { method: "POST", headers: { origin, cookie } });
-	const articles = (cookie) => memberArticles(env, actor(cookie));
+	const seedPost = (cookie, fields, request) => {
+		const articles = memberArticles(env, actor(cookie));
+		return confirmFixtureSave(request, (input) => articles.save(fields, input));
+	};
 	const key = () => crypto.randomUUID();
 	const image = await memberMedia(env, actor(member)).upload(
 		new File([png], "fixture.png", { type: "image/png" }),
 		"Synthetic image",
 		"",
 	);
-	const published = await articles(member).save(
+	const published = await seedPost(
+		member,
 		{
 			title: "Studio pals journal",
 			topic: "Studio",
@@ -123,11 +128,13 @@ export async function matrixFixture(t, { gate = false } = {}) {
 		},
 		{ publish: true, expected: 0, key: key() },
 	);
-	const draft = await articles(member).save(
+	const draft = await seedPost(
+		member,
 		{ title: "Private draft", topic: "Studio", summary: "", body: "Draft" },
 		{ publish: false, expected: 0, key: key() },
 	);
-	const leaverPost = await articles(leaver).save(
+	const leaverPost = await seedPost(
+		leaver,
 		{ title: "Leaver post", topic: "Studio", summary: "", body: "Kept" },
 		{ publish: true, expected: 0, key: key() },
 	);

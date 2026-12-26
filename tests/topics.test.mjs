@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
-import test, { after } from "node:test";
+import test, { after, before } from "node:test";
 import { memberLifecycle } from "../packages/zudo-team-posts/dist/server.js";
 import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { migrate, seed, worker } from "../scripts/local.mjs";
 
-const mf = await worker(false, undefined, agentClients);
-after(() => mf.dispose());
-const { ids, posts, collection, cookies } = await studioPals(mf);
-const url = new URL(await mf.ready);
-const db = await mf.getD1Database("DB");
+let mf, ids, posts, collection, cookies, url, db;
+after(() => mf?.dispose());
+before(async () => {
+	mf = await worker(false, undefined, agentClients);
+	({ ids, posts, collection, cookies } = await studioPals(mf));
+	url = new URL(await mf.ready);
+	db = await mf.getD1Database("DB");
+});
 
 const read = async (path, cookie = "") => {
 	const response = await fetch(new URL(path, url), {

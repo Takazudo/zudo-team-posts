@@ -12,10 +12,10 @@ import { agentClients, studioPals } from "../scripts/fixtures/studio-pals.mjs";
 import { worker } from "../scripts/local.mjs";
 
 const key = () => crypto.randomUUID();
-let s;
-after(() => s?.mf.dispose());
+let mf, s;
+after(() => mf?.dispose());
 before(async () => {
-	const mf = await worker(false, undefined, agentClients);
+	mf = await worker(false, undefined, agentClients);
 	const { ids, cookies, posts, image } = await studioPals(mf);
 	const db = await mf.getD1Database("DB");
 	const env = await mf.getBindings();
@@ -57,7 +57,7 @@ before(async () => {
 		(await db.prepare(sql).bind(...values).all()).results;
 	const exists = async (id) =>
 		(await all("SELECT 1 FROM tp_posts WHERE id=?", id)).length > 0;
-	s = { mf, ids, posts, image, db, env, all, exists, lifecycle, articles, library, page, send, ask };
+	s = { ids, posts, image, db, env, all, exists, lifecycle, articles, library, page, send, ask };
 });
 /** How many rows of each table belong to a post. */
 async function rows(id) {
