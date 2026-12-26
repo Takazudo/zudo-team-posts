@@ -143,9 +143,10 @@ type PublicPost = {
 	name: string;
 	agent: string | null;
 	isAgent: number;
+	first_seq: number;
 };
 const columns =
-	"p.id,v.title,v.summary,v.topic,v.recorded,u.name,p.agent,p.client!='' isAgent";
+	"p.id,v.title,v.summary,v.topic,v.recorded,u.name,p.agent,p.client!='' isAgent,p.first_seq";
 const publicPosts = released + " JOIN user u ON u.id=p.owner";
 const pageSize = 10;
 // Member ids stay private, so guests get the names without profile links.
@@ -172,8 +173,8 @@ async function publicFeed(
 	)
 		return null;
 	const where = ["1=1"],
-		values: string[] = [];
-	const add = (term: string, ...bound: string[]) => {
+		values: (string | number)[] = [];
+	const add = (term: string, ...bound: (string | number)[]) => {
 		where.push(term);
 		values.push(...bound);
 	};
@@ -197,13 +198,16 @@ async function publicFeed(
 						.all<Topics[number]>()
 				).results;
 	if (topic) add("v.topic=?", topic);
-	if (cursor)
+	if (cursor) {
+		// Older links name a post, which can be deleted since.
+		const place = /^\d{1,15}$/.test(cursor);
 		add(
 			"p.first_seq" +
 				(oldest ? ">" : "<") +
-				"(SELECT first_seq FROM tp_posts WHERE id=?)",
-			cursor,
+				(place ? "?" : "(SELECT first_seq FROM tp_posts WHERE id=?)"),
+			place ? Number(cursor) : cursor,
 		);
+	}
 	const rows = (
 		await db
 			.prepare(
@@ -225,7 +229,7 @@ async function publicFeed(
 	return {
 		topics,
 		items: rows.slice(0, size),
-		next: rows.length > size ? rows[size - 1].id : null,
+		next: rows.length > size ? String(rows[size - 1].first_seq) : null,
 	};
 }
 /**

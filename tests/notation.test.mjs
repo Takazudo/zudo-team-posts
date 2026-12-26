@@ -373,6 +373,16 @@ test("stored lists, boxes, sources, tables and anchors keep working", () => {
 		'href="https://example.com/JR%E6%9D%B1.html"',
 		">https://example.com/JR東.html</a>を見る",
 	);
+	for (const address of [
+		"https://example.com/",
+		"https://example.com/wiki/Fold_(paper)",
+		"Https://example.com/docs/?q=a=",
+	])
+		has(address + "を見る", `href="${address}"`, `>${address}</a>を見る`);
+	has("https://example.com/wiki/Fold_(paper)の例", "(paper)</a>の例");
+	// After a slash other words can belong to the address.
+	has("https://example.com/のりもの", ">https://example.com/のりもの</a>");
+	has("<Https://example.com/a>", '<a href="Https://example.com/a"');
 });
 
 test("the guide, the tool text and the parser agree", () => {
@@ -399,6 +409,9 @@ test("the guide, the tool text and the parser agree", () => {
 		problem(rejected.at(-1).source),
 		/CodeGroup cannot be placed inside Tabs/,
 	);
+	const names = / The names are ([^.]+)\./.exec(authoringGuide)[1].split(", ");
+	assert.equal(names.length, 7);
+	for (const name of names) parseArticle(`:::${name}[Title]\nx\n:::`);
 	assert.equal(
 		parseArticle("## Setup\n### Install steps").outline[1].id,
 		"setup-install-steps",

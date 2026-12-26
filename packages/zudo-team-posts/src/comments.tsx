@@ -125,6 +125,7 @@ export function CommentSection({
 	times,
 	draft = "",
 	author = me.id,
+	requestKey = crypto.randomUUID(),
 	problem,
 }: {
 	post: string;
@@ -135,6 +136,8 @@ export function CommentSection({
 	draft?: string;
 	/** Who wrote the draft. */
 	author?: string;
+	/** The key of a draft that may have been posted already. */
+	requestKey?: string;
 	problem?: string;
 }) {
 	const total = comments[0]?.total ?? 0;
@@ -220,7 +223,7 @@ export function CommentSection({
 							</div>
 							<input type="hidden" name="id" value={post} />
 							<input type="hidden" name="as" value={author} />
-							<input type="hidden" name="key" value={crypto.randomUUID()} />
+							<input type="hidden" name="key" value={requestKey} />
 						</div>
 					</form>
 					<script

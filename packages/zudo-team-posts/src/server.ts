@@ -74,8 +74,10 @@ import {
 	colors,
 	errors,
 	home,
+	invitationCodeError,
 	type MemberRow,
 	page,
+	passwordCodeError,
 	type TeamViews,
 	teamViews,
 } from "./account.js";
@@ -370,7 +372,14 @@ async function renderAccount(
 		feedback: error
 			? {
 					code: error,
-					message: errors[error],
+					message:
+						error !== "code"
+							? errors[error]
+							: step === "reset"
+								? passwordCodeError
+								: methods.code
+									? errors.code
+									: invitationCodeError,
 					target:
 						error === "code" || error === "passwordMail"
 							? "#code"
