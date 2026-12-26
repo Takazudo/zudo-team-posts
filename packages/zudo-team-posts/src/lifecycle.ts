@@ -128,7 +128,9 @@ function commentText(name: unknown, notes: unknown) {
 			[...notes].length <= 1200,
 		"Keep the comment under 100 characters and the notes under 1,200",
 	);
-	return { name: name.trim(), notes: name.trim() && notes.trim() };
+	// The database counts the characters only up to a zero character.
+	const [title, more] = [name, notes].map((text) => text.replaceAll("\0", "").trim());
+	return { name: title, notes: title && more };
 }
 function key(value: unknown) {
 	check(

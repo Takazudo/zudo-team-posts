@@ -138,12 +138,15 @@ class Saver {
 		).first<Fields>();
 		const statements: Statement[] = create
 			? [
+					// Without the post nothing else is stored either. The same request may have ended meanwhile.
 					this.sql(
-						"INSERT INTO tp_posts(id,owner,client,agent) VALUES(?,?,?,?)",
+						`INSERT INTO tp_posts(id,owner,client,agent) SELECT ?1,?2,?3,?4
+ WHERE NOT EXISTS(SELECT 1 FROM tp_requests WHERE owner=?2 AND client=?3 AND request_key=?5)`,
 						post,
 						input.member,
 						input.client,
 						create.agent,
+						input.key,
 					),
 				]
 			: [];
@@ -283,16 +286,22 @@ class Saver {
 				);
 			}
 			if (outcome.kind === "refused") {
-				// It says nothing about an earlier push that nobody heard back from.
-				if (row.sent === null || this.now() - row.sent > LOST_MS) {
+				let lost = row.sent === null;
+				if (row.sent !== null) {
+					// It says nothing about an earlier push that nobody heard back from.
+					await this.sql(
+						"UPDATE tp_pending SET sent=? WHERE operation=?",
+						row.sent,
+						row.operation,
+					).run();
+					const head = await readHead(remote, repository);
+					if (head === prepared.head) return;
+					lost = head === row.base && this.now() - row.sent > LOST_MS;
+				}
+				if (lost) {
 					await this.drop(row);
 					throw refused(outcome.errorClass);
 				}
-				await this.sql(
-					"UPDATE tp_pending SET sent=? WHERE operation=?",
-					row.sent,
-					row.operation,
-				).run();
 			}
 			await this.wait(row);
 			throw unconfirmed();
