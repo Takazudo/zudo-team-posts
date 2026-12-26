@@ -95,7 +95,13 @@ test("an unset gate keeps the existing open behavior", async (t) => {
 
 test("the password gate guards pages, protocols, images and static files", async (t) => {
 	const { mf, origin } = await start(t, { password });
-	for (const path of ["/", "/?view=feed&x=1", "/account", "/public"]) {
+	for (const path of [
+		"/",
+		"/?view=feed&x=1",
+		"/account",
+		"/public",
+		"/oauth/authorize?client_id=notes&state=x",
+	]) {
 		const res = await request(origin, path, { headers: html });
 		assert.equal(res.status, 401, path);
 		closed(res);

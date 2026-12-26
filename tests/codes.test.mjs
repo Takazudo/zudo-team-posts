@@ -361,3 +361,13 @@ test("a sign-in deletes the codes and sessions that ended over a day ago", async
 	// Better Auth itself deletes every ended state here.
 	assert.deepEqual(await kept(), { ...wanted, states: ["open"] });
 });
+
+test("the first administrator's mail leads to the site, also when an app asked for it", async (t) => {
+	const mf = await worker(false);
+	t.after(() => mf.dispose());
+	await migrate(await mf.getD1Database("DB"));
+	const { origin } = await mf.ready;
+	await guestCode(await mf.getBindings(), "admin@example.test", "en", { waiting: true });
+	const { code, text } = mf.messages.at(-1);
+	assert.ok(text.includes(`${origin}/account#code=${code}`), text);
+});

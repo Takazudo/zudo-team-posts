@@ -114,6 +114,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			c,
 		);
 		assert.equal(res.status, 303);
+		assert.match(res.headers.getSetCookie().join(), /\.state=[^;]+; Max-Age=600;/);
 		const target = new URL(res.headers.get("location"));
 		assert.equal(target.origin, "https://accounts.google.com");
 		params = target.searchParams;
@@ -173,6 +174,14 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		await (await get("/account", member)).text(),
 		/Google sign-in connected/,
 	);
+	// The page can be older than the connection, or than the end of the session.
+	for (const [session, place] of [
+		[member, "/account"],
+		["", "/account?back=%2Faccount"],
+	]) {
+		const pressed = await post(mf, { action: "connect-google" }, session);
+		assert.equal(pressed.headers.get("location"), place);
+	}
 	assert.equal((await post(mf, { action: "logout" }, member)).status, 303);
 	for (const override of [
 		{ email_verified: false },

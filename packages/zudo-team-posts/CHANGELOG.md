@@ -14,6 +14,10 @@
 - When you opened two posts quickly on a slow connection, a comment that was kept from before could be posted twice. That no longer happens.
 - A comment that arrives while you have already opened its post again appears there, and leaves the form. The form kept saying "Restored your unsent comment".
 - After a restart of the browser, a kept comment no longer has an earlier text of itself at the end.
+- "Change password", "Set password" and "Connect Google" lead to the sign-in page when your session ended while the page was open. The first two promised a code that never came, and the third blamed the Google account.
+- A sign-in with Google may take ten minutes. After five it failed, although Google had let you in.
+- When an app wants to use the REST API of a site with a site password, its page asks for that password first. The browser showed only `{"error":"site_password_required"}`.
+- When the first administrator starts on the sign-in page of an AI app, the mail leads to the site, where the code works. It said to enter the code on the page that refuses it.
 
 The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 

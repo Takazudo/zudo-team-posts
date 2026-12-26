@@ -514,6 +514,13 @@ async function settings(
 		const answer = await already();
 		if (answer) return answer;
 	}
+	// Buttons of "Your account", which can stay open longer than its session.
+	if (
+		(action === "connect-google" ||
+			(action === "reset-request" && !form.has("email"))) &&
+		!(await identity(request, env))
+	)
+		return redirect("/account?back=" + encodeURIComponent("/account"));
 	if (action === "google" || action === "connect-google")
 		return googleStart(request, env, action === "connect-google", back);
 	const methods = await signInMethods(env);

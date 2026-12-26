@@ -148,7 +148,11 @@ export function authOptions(env: Bindings) {
 		},
 		// Every request builds this anew, and the check reads the whole database
 		// schema. /ready already verifies it by the migration checksums.
-		advanced: { database: { validateSchema: false } },
+		advanced: {
+			database: { validateSchema: false },
+			// A sign-in with Google may take ten minutes. Its cookie would end after five.
+			cookies: { state: { attributes: { maxAge: 600 } } },
+		},
 	};
 }
 /** Each sign-in deletes the codes and sessions that ended over a day ago. */
@@ -420,7 +424,8 @@ export async function issueCode(
 						language,
 						code,
 						issuer?.name,
-						waiting,
+						// The page of an app takes no code of the first administrator.
+						waiting && row.kind === "login",
 					),
 				}),
 			}),

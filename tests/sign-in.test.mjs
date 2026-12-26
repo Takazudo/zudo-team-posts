@@ -236,6 +236,8 @@ test("signed in, the code for a password goes only to the member's own address",
 	assert.equal(s.mf.messages.at(-1).email, mina);
 	const again = await s.send("reset-request", {}, member);
 	assert.equal(again.status, 409);
+	const late = await s.send("reset-request", { back: "/account" });
+	assert.equal(late.headers.get("location"), "/account?back=%2Faccount", "after the session");
 	assert.match(await again.text(), /No new code was confirmed as sent/);
 	const page = await s.page("/account?step=reset&sent=1", member);
 	assert.match(page, /We sent a code to your team email address/);
