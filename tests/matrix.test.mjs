@@ -13,8 +13,9 @@ const matrix = (name, body) => {
 	for (const [suffix, mode] of modes) test(name + suffix, (t) => body(t, mode));
 };
 
-// Rows are [label, path(ids), expectations per role]. A string expectation is
-// "status" or "303>/path". Roles without an entry use the row's default.
+// Rows are [label, path(ids), expectations per role, headings]. A string expectation is
+// "status" or "303>/path". Roles without an entry use the row's default. A not-found page
+// is headed "Not available", except for the roles in `headings`.
 const roles = ["admin", "member", "revoked", "anonymous"];
 const signIn = "303>/account";
 const member = (overrides = {}) => ({
@@ -36,9 +37,10 @@ const pages = [
 		open("/public/articles/:id"),
 	],
 	[
-		"someone else's private draft",
+		"the reading address of a member's draft",
 		(i) => "/?view=post&id=" + i.draft,
 		member({ admin: 404, member: 404 }),
+		{ member: "This post is a draft" },
 	],
 	["drafts", () => "/?view=drafts", member()],
 	["new draft", () => "/?view=write", member()],
@@ -114,7 +116,7 @@ matrix(
 	async (t, mode) => {
 		const f = await matrixFixture(t, mode);
 		const failures = [];
-		for (const [label, path, expected] of pages)
+		for (const [label, path, expected, headings] of pages)
 			for (const role of roles) {
 				const url = path(f.ids);
 				const html = await f.request(url, {
@@ -132,9 +134,10 @@ matrix(
 				// (#74), the same for hidden and missing, or the page that knows
 				// nothing but the status.
 				const denial = html.status >= 400 ? await html.clone().text() : "";
+				const heading = headings?.[role] ?? "Not available";
 				if (
 					denial.startsWith("<!doctype") &&
-					!denial.includes('<h1 id="not-found">Not available</h1>') &&
+					!denial.includes(`<h1 id="not-found">${heading}</h1>`) &&
 					(denial.includes("data-reader=") ||
 						!denial.includes('<a href="/">Go to the top page</a>'))
 				)

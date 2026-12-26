@@ -32,6 +32,8 @@ Changing who may edit adds no version. Before migration 0017 it did, and the his
 
 Publish and Update show the newest saved version to readers at once. They are off while anything is unsaved, and when readers have that version already.
 
+The date of a post is the time of its last Publish or Update, not of the Save.
+
 Move to draft takes the post out of feeds, reading, stars, bookmarks and guest pages at once. History, stars, collections and comments are kept.
 
 Publishing such a post again keeps its first position in the feed and sends no second Slack summary. If public reading is on, guests can read it again.

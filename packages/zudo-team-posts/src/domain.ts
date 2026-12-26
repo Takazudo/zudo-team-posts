@@ -5,6 +5,7 @@ import {
 	viewer,
 } from "./auth.js";
 import { ArticleError, check, identifier, parseArticle, unusableImage } from "./content.js";
+import { publishedAt } from "./publication.js";
 import { type SavingOptions, settle, submit } from "./saving.js";
 import { fillTexts } from "./texts.js";
 import {
@@ -79,6 +80,7 @@ export interface Article {
 	summary: string;
 	topic: string;
 	version: number;
+	/** When readers got this version, or else when it was saved. */
 	recorded: number;
 	first_seq: number | null;
 	stars: number;
@@ -100,7 +102,7 @@ function deny(): never {
 const active =
 	"SELECT 1 FROM tp_members WHERE id=? AND role IN ('member','admin')";
 const projection = `SELECT p.id,p.owner,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,m.role='revoked' revoked,p.agent,c.image,p.client!='' isAgent,
-v.title,v.summary,v.topic,v.version,v.recorded,p.first_seq,
+v.title,v.summary,v.topic,v.version,${publishedAt} recorded,p.first_seq,
 (SELECT count(*) FROM tp_stars WHERE post=p.id) stars,
 EXISTS(SELECT 1 FROM tp_stars WHERE post=p.id AND member=?) starred,
 EXISTS(SELECT 1 FROM tp_bookmarks b JOIN tp_collections l ON l.id=b.collection WHERE b.post=p.id AND l.owner=?) saved`;

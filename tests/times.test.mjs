@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
 import { headScript } from "../packages/zudo-team-posts/dist/theme.js";
+import { agentArticles } from "../packages/zudo-team-posts/dist/server.js";
 import { readerTimes } from "../packages/zudo-team-posts/dist/time.js";
+import { historyFixture } from "./history-fixture.mjs";
 import { visualFixture } from "./visual/fixture.mjs";
 
 const at = (iso) => Date.parse(iso) / 1000;
@@ -208,4 +210,67 @@ test("every page shows its times in the reader's zone", async (t) => {
 			const [[, , title]] = await times(path, cookie + "; tp-zone=%E0%A4%A");
 			assert.match(title, / UTC$/, path);
 		}
+});
+
+test("a post has the time at which readers got it, not that of an earlier Save", async (t) => {
+	const { mf, db, env, url, id, ids, cookies, mina } = await historyFixture();
+	t.after(() => mf.dispose());
+	await db.prepare("UPDATE tp_public_site SET enabled=1").run();
+	const now = Math.floor(Date.now() / 1000),
+		saved = now - 30 * 86400,
+		published = now - 3 * 86400;
+	await db.prepare("UPDATE tp_versions SET recorded=? WHERE post=?").bind(saved, id).run();
+	await db.prepare("UPDATE tp_publications SET recorded=? WHERE post=?").bind(published, id).run();
+	const app = agentArticles(env, async () => ({
+		member: ids.owner,
+		client: "notes",
+		scopes: ["read"],
+		expiresAt: Date.now() + 60000,
+	}));
+	const shown = async (path, cookie = "") => {
+		const response = await mf.dispatchFetch(new URL(path, url), {
+			headers: { cookie, accept: "text/html" },
+		});
+		const main = (await response.text()).replace(/^[\s\S]*<main/, "");
+		return [...main.matchAll(/<time datetime="([^"]+)"/g)].map(([, iso]) => at(iso));
+	};
+	const everywhere = async (time) => {
+		for (const path of [
+			"/",
+			"/?view=feed&sort=stars",
+			"/?view=feed&panel=1&q=harbour",
+			"/?view=profile&id=" + ids.owner,
+			"/?view=post&id=" + id,
+		])
+			assert.deepEqual(await shown(path, cookies.reader), [time], path);
+		for (const path of ["/", "/public?panel=1&q=harbour", "/public/articles/" + id])
+			assert.deepEqual(await shown(path), [time], "guest " + path);
+		assert.equal((await app.feed()).items[0].recorded, time);
+		assert.equal((await app.read(id)).recorded, time);
+	};
+	await everywhere(published);
+	// Version 2 was saved, but readers never had it.
+	const revision = "/?view=post&id=" + id + "&revision=";
+	assert.deepEqual(await shown(revision + 2, cookies.admin), [saved]);
+	assert.deepEqual(await shown(revision + 3, cookies.admin), [published]);
+
+	// Readers get a newer version, lose it and get it again.
+	await mina.publish(id, { head: 5, published: 3, key: crypto.randomUUID() });
+	await mina.withdraw(id, { published: 5 });
+	await mina.publish(id, { head: 5, key: crypto.randomUUID() });
+	const events = await db
+		.prepare("SELECT seq FROM tp_publications WHERE post=? AND version=5 ORDER BY seq")
+		.bind(id)
+		.all();
+	assert.equal(events.results.length, 3);
+	for (const [index, { seq }] of events.results.entries())
+		await db
+			.prepare("UPDATE tp_publications SET recorded=? WHERE seq=?")
+			.bind(published + (index + 1) * 3600, seq)
+			.run();
+	await everywhere(published + 3 * 3600);
+
+	// Earlier releases kept no time of their own for what an app published.
+	await db.prepare("DELETE FROM tp_publications WHERE post=?").bind(id).run();
+	await everywhere(saved);
 });

@@ -85,6 +85,8 @@ const active =
 	"SELECT 1 FROM tp_members WHERE id=?1 AND role IN ('member','admin')";
 const editor =
 	"(p.owner=?1 OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?1))";
+/** Whether the editor opens the post `p` for the member ?1. Co-editors wait for its first version. */
+export const editable = `${editor} AND (p.head>0 OR p.owner=?1)`;
 function deny(): never {
 	throw new ArticleError("unavailable");
 }
@@ -179,7 +181,7 @@ export function memberLifecycle(
  FROM tp_posts p LEFT JOIN tp_drafts d ON d.post=p.id AND d.member=?1
  LEFT JOIN tp_versions h ON h.post=p.id AND h.version=p.head
  LEFT JOIN tp_versions v ON v.post=p.id AND v.version=p.published
- WHERE p.id=?2 AND ${editor} AND (p.head>0 OR p.owner=?1) AND EXISTS(${active})`,
+ WHERE p.id=?2 AND ${editable} AND EXISTS(${active})`,
 			member,
 			id,
 		).first<Record<string, string | number | null>>();
