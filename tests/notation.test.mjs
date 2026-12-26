@@ -195,6 +195,27 @@ test("a block ends at its own last line", () => {
 	]);
 });
 
+test("the last line of a block can stand further left or right than the first", () => {
+	const inside = (body) => {
+		const { blocks } = parseArticle(body + "\n\nEnd");
+		assert.equal(blocks.at(-1).text, "End", body);
+		const [{ kind, text, children }] = blocks[0].items?.[0].children.slice(1) ?? blocks;
+		return text ?? [kind, children[0].kind];
+	};
+	const code = "if x:\n  go()";
+	const indented = (by) => code.replace(/^/gm, by);
+	for (const list of ["", "* a\n\n"]) {
+		for (const end of ["", "  ", "   ", "     ", "         "])
+			assert.equal(inside(`${list}    \`\`\`py\n${indented("    ")}\n${end}\`\`\``), code);
+		assert.equal(inside(`${list}    ~~~\n\tall:\n\t\techo\n    ~~~`), "all:\n\techo");
+	}
+	// One line of the code further left moves the others with it.
+	assert.equal(inside("* a\n\n    ```\n  x\n    y\n    ```"), "x\n  y");
+	for (const [first, last] of [["<Note>", "</Note>"], [":::note", ":::"]])
+		assert.deepEqual(inside(`* a\n\n    ${first}\n    - one\n    - two\n  ${last}`), ["admonition", "list"]);
+	assert.deepEqual(inside("* a\n\n    <Note>\n    - one\n    - two\n</Note>"), ["admonition", "list"]);
+});
+
 test("a lone ~~~ in a notice or component is a line of text", () => {
 	for (const [first, last] of [[":::note", ":::"], ["<Note>", "</Note>"]]) {
 		has(`${first}\n~~~\nHello\n${last}\n\nEnd`, "<p>~~~<br>Hello</p></div><p>End</p>");
@@ -481,6 +502,7 @@ test("code keeps its text, and highlighting only adds roles", () => {
 	}
 	for (const name of ["nope", "", "constructor", "__proto__"])
 		assert.equal(highlight("x", name), null);
+	has("```js\ncss`a[b=${c}] {}`\n```", ">css`a[b=${c}] {}`</code>");
 	has(
 		'```ts title="a.ts"\nconst a = "<b>";\n```',
 		"<figcaption>a.ts</figcaption>",
