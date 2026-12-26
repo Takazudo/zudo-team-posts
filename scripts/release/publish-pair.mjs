@@ -266,12 +266,25 @@ const tarball = (name) =>
 const attest = (name) =>
 	registry + "-/npm/v1/attestations/" + pkgPath(name) + "@" + version;
 
-async function request(url) {
-	return fetch(url, {
-		redirect: "error",
-		cache: "no-store",
-		signal: AbortSignal.timeout(20000),
-	});
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The bytes behind a public address. Nothing means "not yet": the registry
+// doesn't know it, is in trouble or doesn't answer. That is worth another look.
+async function read(url) {
+	try {
+		const response = await fetch(url, {
+			redirect: "error",
+			cache: "no-store",
+			signal: AbortSignal.timeout(20000),
+		});
+		const { status } = response;
+		if (status === 200) return Buffer.from(await response.arrayBuffer());
+		console.log(url, status);
+		assert.ok([404, 408, 429].includes(status) || status >= 500, status + "");
+	} catch (error) {
+		if (error instanceof assert.AssertionError) throw error;
+		console.log(url, error.cause?.message ?? error.message);
+	}
 }
 
 export function assertPrevious(record, name, entry, target = version) {
@@ -331,9 +344,12 @@ export function assertPrevious(record, name, entry, target = version) {
 }
 
 async function packument(name) {
-	const response = await request(registry + pkgPath(name));
-	assert.equal(response.status, 200, "Expected an existing npm package");
-	return response.json();
+	for (const pause of [0, 5000, 15000, 30000]) {
+		await wait(pause);
+		const record = await read(registry + pkgPath(name));
+		if (record) return JSON.parse(record);
+	}
+	throw new Error("Expected an existing npm package");
 }
 
 // The predecessor is whatever npm currently serves as latest, provided it is
@@ -421,18 +437,17 @@ export async function readback(
 	prior,
 	output,
 	recheck = () => runtimeContext(process.env),
+	pause = 30000,
 ) {
 	const name = pack.name;
 	// Only public read retries, never writes. Registry metadata/tarball can lag
 	// a successful submission for over ten minutes on an initial live publish.
-	const pauses = Array.from({ length: 32 }, (_, i) => (i === 0 ? 0 : 30000));
-	for (const pause of pauses) {
-		if (pause) await new Promise((resolve) => setTimeout(resolve, pause));
+	for (let round = 0; round < 32; round++) {
+		if (round) await wait(pause);
 		recheck();
-		const meta = await request(registry + pkgPath(name));
-		if (meta.status === 404) continue;
-		assert.equal(meta.status, 200);
-		const record = await meta.json();
+		const meta = await read(registry + pkgPath(name));
+		if (!meta) continue;
+		const record = JSON.parse(meta);
 		assert.equal(record.name, name);
 		const item = record.versions[version];
 		if (!item) continue;
@@ -451,17 +466,14 @@ export async function readback(
 		assert.equal(item.dist.attestations?.url, attest(name));
 		assert.equal(item.dist.attestations?.provenance?.predicateType, slsa);
 
-		const [t, p] = await Promise.all([
-			request(tarball(name)),
-			request(attest(name)),
+		const [bytes, proof] = await Promise.all([
+			read(tarball(name)),
+			read(attest(name)),
 		]);
-		if ([t.status, p.status].includes(404)) continue;
-		assert.equal(t.status, 200);
-		assert.equal(p.status, 200);
-		const bytes = Buffer.from(await t.arrayBuffer());
+		if (!bytes || !proof) continue;
 		verifyBytes(bytes, pack);
 		assert.equal(item.dist.shasum, digest(bytes, "sha1"));
-		const [{ bundle }, ...other] = (await p.json()).attestations.filter(
+		const [{ bundle }, ...other] = JSON.parse(proof).attestations.filter(
 			(a) => a.predicateType === slsa,
 		);
 		assert.equal(other.length, 0);

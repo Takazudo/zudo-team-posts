@@ -28,7 +28,7 @@ Set `R=Takazudo/zudo-team-posts`. Use `gh api` (REST); other `gh` commands are r
 
 1. **Preflight.** Work from a clean checkout of current `main`.
    - `gh api user --jq .id` must print `128233`. If it doesn't, do steps 2 and 3 and hand over steps 4 and 5.
-   - If both packages already have the version in `package.json` on npm (`npm view <name>@<version> version`), continue with step 2. If neither has it, the bump is already merged: skip to step 4. If only one has it, stop and follow "Interruptions" in RELEASE.md.
+   - If both packages already have the version in `package.json` on npm (`npm view <name>@<version> version`), continue with step 2. If neither has it, the bump is already merged: skip to step 4, unless `gh api "repos/$R/git/matching-refs/tags/team-posts-attempt/<version>" --jq '.[].ref'` lists a marker. A marker means that a publish run of this version failed, and the version can't be used again: continue with step 2. If only one has it, stop and follow "Interruptions" in RELEASE.md.
 2. **Bump.** On a new branch, run `node scripts/release/bump.mjs [patch|minor|major|<version>]`. Replace every `TODO: release notes` with what changed for users since the last release. Run `pnpm lint`, `pnpm --filter create-zudo-team-posts test` and `node --test tests/release.test.mjs tests/oidc-pair.test.mjs`.
 3. **Merge.** Open the PR to `main`. When `foundation`, `initializer` and `pair` pass on its head, merge it with a merge commit. Write down the full merge SHA. Merge nothing else to `main` until step 6 is done.
 4. **Rehearse.** Wait for the push run of `verify.yml` to succeed on that SHA. Then:

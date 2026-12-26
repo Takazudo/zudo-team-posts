@@ -292,6 +292,10 @@ test("credential and local reference scan", () => {
 		"file:../app",
 		"_authToken=example",
 		"-----BEGIN PRIVATE KEY-----",
+		"-----BEGIN ENCRYPTED PRIVATE KEY-----",
+		"npm_" + "a1".repeat(18),
+		"ghs_" + "a1".repeat(18),
+		"github_pat_" + "a1".repeat(11) + "_" + "a1".repeat(29),
 	])
 		assert.throws(() => inspect("entry", Buffer.from(text)));
 });
