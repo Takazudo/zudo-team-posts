@@ -278,7 +278,7 @@ The data of an installation is in three places. A backup needs all three, in thi
 
 These copies hold unpublished posts and personal data. Keep them private, and delete them when somebody who deleted their account must be gone from backups too.
 
-To restore, stop writing first and try it on separate resources. Then:
+To restore, stop writing first and try it on separate resources. **Before importing an export**, read “Check saved text before importing an export” below. The export can change code samples that contain both real line breaks and literal `\n` escapes.
 
 1. Restore the database. **Time Travel** is the exact way as long as it reaches back far enough. An export goes into an empty database in two steps, because D1 refuses SQL statements over 100,000 bytes and a long post makes one: download [split-export.mjs](https://github.com/Takazudo/zudo-team-posts/blob/main/ops/split-export.mjs), run `node split-export.mjs team-posts.sql > restore.sql` with Node 24 or newer, and then `npx wrangler d1 execute <database> --remote --file=restore.sql`.
 2. Put back missing images.
@@ -286,7 +286,23 @@ To restore, stop writing first and try it on separate resources. Then:
 4. Deploy the app version that fits the migrations in that database.
 5. Bring back the versions that are only in Git, before people write again. Open **Team settings → Saved versions**, and choose **Copy now** until every version in the database is in Git. Then have every post compared with Git: run `UPDATE tp_repositories SET problem='diverged' WHERE problem IS NULL` with `cf d1 query <database-id> --sql "…"`, and choose **Try again** until no post is listed.
 
-An export writes line breaks as `\n`. A text that contains these two characters itself, such as a code sample, can come back with a line break there. The exact text is in Git. A post that was created after the backup isn't in the database, so its repository stays without a post. One that was never saved until then is listed once somebody tries to save it.
+#### Check saved text before importing an export
+
+An export can turn a literal `\n` into a line break when the same field also contains a real line break. The same applies to `\r` and carriage returns. For example, a code sample inside a post can change. **Try again** brings back missing versions. It can find the expected Git commit even when the text of an existing version changed in the export.
+
+With migration 0019 or later and the local Git mirrors, use this in place of the first step’s split command. Keep each bare mirror under its original repository name with the `.git` suffix in `mirrors/`. Use only a trusted export and mirrors from the same installation. Write to a new file.
+
+```sh
+node split-export.mjs team-posts.sql --with-git ./mirrors > checked-restore.sql
+```
+
+The command checks every saved version whose text is in D1, including the latest and published versions. It reads the recorded commit of each version and verifies the article checksum, title, summary, topic and final newline marker. It corrects body text only when the change is explained by the export.
+
+The editor opens your own working copy first. The command also corrects it when the Save receipt confirms that exact revision. A later edit can look identical in the export. If the command reports similar drafts left unchanged, compare the editor with History before saving again.
+
+Check the exit status and the counts before importing `checked-restore.sql` into an empty database. If a copy is missing or unverified, the checksum differs, or another change is found, stop and check the backup. Never import output from a failed command. Versions stored only in Git still need their repositories. Unsaved text and comments have no Git copy and can still be affected. Prefer Time Travel while it reaches back far enough.
+
+A post that was created after the backup isn't in the database, so its repository stays without a post. One that was never saved until then is listed once somebody tries to save it.
 
 ### Make the database smaller
 
