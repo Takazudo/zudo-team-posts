@@ -141,9 +141,9 @@ export function highlight(code: string, language: string): Token[] | null {
 			? code.split(/(?<=\n)/).map((line) => (line.length > 200 ? "" : line))
 			: [code];
 	if (code && parts.includes("")) return null;
-	return parts.every((part) =>
+	const read = parts.every((part) =>
 		walk(lowlight.highlight(name, part).children, "", 0),
-	)
-		? out
-		: null;
+	);
+	// The css grammar adds a line break after a "[" that stays open, as in css`a[b=${c}]`.
+	return read && out.map(({ text }) => text).join("") === code ? out : null;
 }

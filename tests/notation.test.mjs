@@ -195,6 +195,30 @@ test("a block ends at its own last line", () => {
 	]);
 });
 
+test("code loses the indentation of its block and keeps its own", () => {
+	const inside = (body) => {
+		const { blocks } = parseArticle(body + "\n\nEnd");
+		assert.equal(blocks.at(-1).text, "End", body);
+		return (blocks[0].items?.[0].children.at(-1) ?? blocks[0]).text;
+	};
+	for (const list of ["", "* a\n\n"]) {
+		const code = (...lines) => inside(list + lines.join("\n"));
+		for (const end of ["", "  ", "   ", "     "])
+			assert.equal(code("    ```py", "    if x:", "      go()", end + "```"), "if x:\n  go()");
+		// One line further left moves the others with it.
+		assert.equal(code("    ~~~", "  x", "    y", "    ~~~"), "x\n  y");
+		assert.equal(code("    ```", "\tall:", "\t\techo", "    ```"), "all:\n\techo");
+		assert.equal(code("\t```", "    all:", "      echo", "\t```"), "all:\n  echo");
+		assert.equal(code("  ```", "x", "\t```"), "x");
+		// A tab that reaches past the block stays, and lines keep their places to each other.
+		assert.equal(code("  ```", "\tall:", "\t\techo", "  ```"), "\tall:\n\t\techo");
+		assert.equal(code("  ```", "\tx", "    y", "  ```"), "\tx\n    y");
+		assert.equal(code("  ```", "x", "\u3000", "\u3000y", "  ```"), "x\n\u3000\n\u3000y");
+	}
+	const nested = ["- one", "", "    ```js", "    x", "    ```"];
+	assert.equal(inside(["- a", "", "```md", ...nested, "```"].join("\n  ")), nested.join("\n"));
+});
+
 test("a lone ~~~ in a notice or component is a line of text", () => {
 	for (const [first, last] of [[":::note", ":::"], ["<Note>", "</Note>"]]) {
 		has(`${first}\n~~~\nHello\n${last}\n\nEnd`, "<p>~~~<br>Hello</p></div><p>End</p>");
@@ -481,6 +505,7 @@ test("code keeps its text, and highlighting only adds roles", () => {
 	}
 	for (const name of ["nope", "", "constructor", "__proto__"])
 		assert.equal(highlight("x", name), null);
+	has("```js\ncss`a[b=${c}] {}`\n```", ">css`a[b=${c}] {}`</code>");
 	has(
 		'```ts title="a.ts"\nconst a = "<b>";\n```',
 		"<figcaption>a.ts</figcaption>",

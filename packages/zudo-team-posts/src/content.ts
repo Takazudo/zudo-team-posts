@@ -631,24 +631,28 @@ export function closings(lines: string[]) {
 		for (let i = from + 1; i < to; i++) if (lines[i]) lines[i] = pad + lines[i];
 		lines[to] = pad + lines[to].trim();
 	};
-	/** Moves code that starts after a list mark into the column after that mark. */
-	const follow = (mark: string, from: number, to: number) => {
-		const indent = columnOf(mark.replace(/\S/g, " ") + ".");
-		if (indent > 40) return;
-		const pad = " ".repeat(indent);
-		const code = lines.slice(from + 1, to).filter((line) => line.trim());
-		if (code.some((line) => columnOf(line) < indent)) {
-			// Only what all lines begin with goes away, so the code keeps its own spaces and tabs.
-			let shared = indentOf(code[0]);
-			for (const line of code) {
-				let same = 0;
-				while (same < shared && line[same] === code[0][same]) same++;
-				shared = same;
-			}
-			for (let i = from + 1; i < to; i++)
-				if (lines[i].trim()) lines[i] = pad + lines[i].slice(shared);
-		}
-		lines[to] = pad + lines[to].trim();
+	/** Moves code into the column of its fence, which can stand after a list mark. */
+	const follow = (from: number, to: number) => {
+		const mark = lines[from].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+/)?.[0];
+		const indent = columnOf(mark ? mark.replace(/\S/g, " ") + "." : lines[from]);
+		if (!indent || indent > 40) return;
+		const pad = mark ? " ".repeat(indent) : lines[from].slice(0, indentOf(lines[from]));
+		const written = (line: string) => /[^ \t]/.test(line);
+		const code = lines.slice(from + 1, to).filter(written);
+		const first = code[0] ?? "";
+		// Only what all lines begin with goes away, so they keep their places to each other.
+		let shared = 0;
+		while (
+			/[ \t]/.test(first[shared] ?? "") &&
+			columnOf(first.slice(0, shared + 1)) <= indent &&
+			code.every((line) => line[shared] === first[shared])
+		)
+			shared++;
+		for (let i = from + 1; i < to; i++)
+			if (written(lines[i])) lines[i] = pad + lines[i].slice(shared);
+		// One tab is enough for an end that spaces would put there.
+		const short = (line: string) => columnOf(line) < indent || indentOf(line) < pad.length;
+		if (mark || [...code, lines[to]].some(short)) lines[to] = pad + lines[to].trim();
 	};
 	const ends = new Map<string, number[]>();
 	let aligned = -1;
@@ -671,9 +675,7 @@ export function closings(lines: string[]) {
 				missing[char] = mark.length;
 				continue;
 			}
-			const listed = lines[i].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+/);
-			if (listed) follow(listed[0], i, end);
-			else align(i, end);
+			follow(i, end);
 			close.set(i, end);
 			i = end;
 			continue;
@@ -699,7 +701,7 @@ function normalize(source: string) {
 	let inList = false,
 		inTable = false,
 		fenced = "",
-		strip = 0;
+		strip = "";
 	const input = source.replace(/\r\n?/g, "\n").split("\n");
 	const close = closings(input);
 	const push = (text: string, line: number) => {
@@ -715,7 +717,7 @@ function normalize(source: string) {
 			else if (ends) push(text, index);
 			else {
 				let cut = 0;
-				while (cut < strip && /[ \t]/.test(line[cut] ?? "")) cut++;
+				while (cut < strip.length && (line[cut] === strip[cut] || /[ \t]/.test(line[cut] ?? ""))) cut++;
 				push(line.slice(cut), index);
 			}
 			continue;
@@ -732,7 +734,7 @@ function normalize(source: string) {
 		const open = text.match(fenceStart);
 		if (open && (open[1] || close.has(index))) {
 			fenced = open[1] ?? open[2];
-			strip = indent;
+			strip = line.slice(0, indent);
 		}
 		if (inTable && !text.startsWith("|") && !inList) {
 			push("", index);
