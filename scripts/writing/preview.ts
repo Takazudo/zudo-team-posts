@@ -60,6 +60,7 @@ export function articlePreview(paper: HTMLElement) {
 			list.append(button);
 			button.onclick = () => choose(index);
 			button.onkeydown = (e) => {
+				if (e.altKey || e.ctrlKey || e.metaKey) return;
 				const dest = new Map([
 					["ArrowRight", (index + 1) % panels.length],
 					["ArrowLeft", (index + panels.length - 1) % panels.length],

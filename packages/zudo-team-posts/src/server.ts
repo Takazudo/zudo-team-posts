@@ -586,7 +586,7 @@ async function settings(
 			renderAccount(views, request, env, error, 400, back, "reset");
 		// Checked first, so that a short password does not use the code up.
 		if (!validPassword(password)) return refuse("newPassword");
-		const session = await resetPassword(env, get("code"), password);
+		const session = await resetPassword(request, env, get("code"), password);
 		return session?.ok ? redirect(back, session) : refuse("code");
 	}
 	if (action === "logout")
@@ -659,7 +659,7 @@ async function settings(
 				// The dialog names one person; another tab may have signed in someone else.
 				if (!posts || get("id") !== me.id)
 					return renderAccount(views, request, env, "leave", 400);
-				if (!(await othersReturn(env, me)))
+				if (!(await othersReturn(env, me.id)))
 					return renderAccount(views, request, env, "heirs", 409);
 				const facts = await leaving(env, me.id);
 				const problem = await leave(
@@ -770,10 +770,11 @@ async function settings(
 					return renderAccount(views, request, env, "changed", 409);
 				return redirect("/account?changed=" + me.id);
 			} else if (["member", "admin", "revoked", "restore"].includes(action)) {
+				const subject = get("id");
 				if (
-					action === "member" &&
-					get("id") === me.id &&
-					!(await othersReturn(env, me))
+					["member", "revoked"].includes(action) &&
+					(subject === me.id || (await canReturn(env, subject))) &&
+					!(await othersReturn(env, subject))
 				)
 					return renderAccount(views, request, env, "heirs", 409);
 				try {

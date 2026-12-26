@@ -155,8 +155,9 @@ async function flow(
 					audience: env.GOOGLE_CLIENT_ID,
 					nonce: data.idTokenNonce,
 				}));
+			// It comes straight from Google, so this is no mistake of the member.
+			if (!claims) throw Error("The identity token of Google could not be verified");
 			if (
-				!claims ||
 				claims.email_verified !== true ||
 				typeof claims.email !== "string" ||
 				!validEmail(claims.email) ||

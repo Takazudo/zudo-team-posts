@@ -170,14 +170,25 @@ test("the role goes only to somebody who can sign in again", async (t) => {
 	]) {
 		const response = await post(mf, values, cookies.admin);
 		assert.equal(response.status, 409, values.action);
-		assert.match(await response.text(), /no other administrator could sign in/);
+		assert.match(await response.text(), /no administrator who stays could sign in/);
 	}
-	await post(mf, { action: "member", id: ids.member }, cookies.admin);
-	await db
-		.prepare(
-			"INSERT INTO account(id,userId,accountId,providerId,createdAt,updatedAt) VALUES('a',?,'subject','google','','')",
-		)
-		.bind(ids.member)
-		.run();
+	const connect = (who) =>
+		db
+			.prepare(
+				"INSERT INTO account(id,userId,accountId,providerId,createdAt,updatedAt) VALUES(?1,?2,?1,'google','','')",
+			)
+			.bind(who, ids[who])
+			.run();
+	const take = async (action) =>
+		(await post(mf, { action, id: ids.member }, cookies.admin)).status;
+	assert.equal(await take("member"), 303, "neither of them could return");
+	await connect("member");
+	assert.equal(await take("admin"), 303);
+	// Now the other one is the only administrator who could return.
+	assert.equal(await take("member"), 409);
+	assert.equal(await take("revoked"), 409);
+	await connect("admin");
+	assert.equal(await take("member"), 303);
+	await db.prepare("DELETE FROM account WHERE id='admin'").run();
 	assert.equal((await transfer()).status, 303);
 });

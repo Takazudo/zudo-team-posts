@@ -1,6 +1,7 @@
 import { isKept } from "./assets.js";
 import { formFields } from "./body.js";
 import { page } from "./account.js";
+import { clientNetwork } from "./signin.js";
 import { StudioMark } from "./studio.js";
 
 export type SiteGateType = "off" | "password";
@@ -220,7 +221,8 @@ function form(
 function browser(request: Request, path: string) {
 	return (
 		(request.method === "GET" || request.method === "HEAD") &&
-		!path.startsWith("/api/") &&
+		// Google sends people back to an address of the API.
+		(!path.startsWith("/api/") || path === "/api/auth/callback/google") &&
 		!path.startsWith("/oauth/") &&
 		!path.startsWith("/.well-known/") &&
 		(request.headers.get("Accept") ?? "").includes("text/html")
@@ -229,6 +231,16 @@ function browser(request: Request, path: string) {
 function sameOriginPost(request: Request, url: URL) {
 	return request.headers.get("Origin") === url.origin;
 }
+/**
+ * One person can have all addresses of an IPv6 network, and so can an office
+ * that arrives at nine o'clock. Each sixteenth of it has tries of its own.
+ */
+async function mayTry(kind: string, request: Request, env: SiteGateBindings) {
+	const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
+	const key = `${kind}:${clientNetwork(address)}:${address.at(-1)}`;
+	return (await env.SITE_GATE_LIMIT?.limit({ key }))?.success === true;
+}
+
 async function login(request: Request, env: SiteGateBindings, url: URL) {
 	if (!sameOriginPost(request, url)) return bare(403);
 	if (
@@ -236,7 +248,7 @@ async function login(request: Request, env: SiteGateBindings, url: URL) {
 		"application/x-www-form-urlencoded"
 	)
 		return bare(415);
-	const fields = await formFields(request, 4096);
+	const fields = await formFields(request, 16384);
 	if (!fields) return bare(413);
 	const back = safeReturn(fields.get("back") ?? "/");
 	const problem = siteGateProblem(env);
@@ -244,11 +256,7 @@ async function login(request: Request, env: SiteGateBindings, url: URL) {
 		console.error("Site gate closed: " + problem);
 		return form(request, back, 503, "unavailable");
 	}
-	const client = request.headers.get("CF-Connecting-IP") ?? "unknown";
-	const { success } = await (
-		env.SITE_GATE_LIMIT as NonNullable<SiteGateBindings["SITE_GATE_LIMIT"]>
-	).limit({ key: "site-gate:" + client });
-	if (!success)
+	if (!(await mayTry("site-gate", request, env)))
 		return form(request, back, 429, "limited", { "Retry-After": "60" });
 	const password = fields.get("password") ?? "";
 	if (!(await equal(password, env.SITE_PASSWORD ?? "")))
@@ -298,16 +306,8 @@ function mcpFlow(request: Request, url: URL) {
 	return false;
 }
 /** Bounds unauthenticated MCP sign-in posts, apart from site password attempts. */
-export async function mcpSignInAllowed(
-	request: Request,
-	env: SiteGateBindings,
-) {
-	const client = request.headers.get("CF-Connecting-IP") ?? "unknown";
-	return (
-		(await env.SITE_GATE_LIMIT?.limit({ key: "mcp-sign-in:" + client }))
-			?.success === true
-	);
-}
+export const mcpSignInAllowed = (request: Request, env: SiteGateBindings) =>
+	mayTry("mcp-sign-in", request, env);
 /**
  * Runs `next` only for requests that may enter the site. An http address leads
  * to https first. With `SITE_GATE` unset or `off` everything else is passed on.
