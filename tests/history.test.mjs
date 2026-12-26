@@ -442,4 +442,7 @@ test("the editors of a draft learn that the post is one, and nobody else does", 
 	});
 	assert.equal((await open(fresh, cookies.admin)).title, "This post is a draft");
 	assert.equal((await open(fresh, cookies.reader)).inside, missing.inside);
+	// The editor opens it for co-editors only after the first Save.
+	await owned.share(fresh, ids.reader, true, 0);
+	assert.equal((await open(fresh, cookies.reader)).inside, missing.inside);
 });

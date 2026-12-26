@@ -45,7 +45,7 @@ import { commentNoun } from "./commentmarkup.js";
 import { commentCounts, CommentSection, commentsPlace } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
 import { readerTimes } from "./time.js";
-import { editor, memberLifecycle, type PostFilter } from "./lifecycle.js";
+import { editable, memberLifecycle, type PostFilter } from "./lifecycle.js";
 import { searchResults } from "./search.js";
 import { articleView } from "./view.js";
 import {
@@ -174,7 +174,7 @@ const notAvailable: Absence = {
 	icon: "house",
 	link: toFeed,
 };
-/** Only for its editors. To everybody else a draft looks like a post that does not exist. */
+/** Only for those who can open it in the editor. To everybody else it looks like a post that does not exist. */
 const isDraft = (id: string): Absence => ({
 	title: "This post is a draft",
 	message: "Only you and co-editors can open it.",
@@ -1212,7 +1212,7 @@ export async function articlePage(
 				view === "post" &&
 				!params.has("revision") &&
 				(await env.DB.prepare(
-					`SELECT 1 FROM tp_posts p WHERE p.id=?2 AND p.published IS NULL AND ${editor}`,
+					`SELECT 1 FROM tp_posts p WHERE p.id=?2 AND p.published IS NULL AND ${editable}`,
 				)
 					.bind(me.id, id)
 					.first());
