@@ -116,7 +116,6 @@ const eraseLeftovers = [
 	`INSERT OR IGNORE INTO tp_trash(kind,name) SELECT 'picture',id FROM tp_assets WHERE owner IN ${departed}
  AND NOT EXISTS(SELECT 1 FROM tp_references WHERE asset=tp_assets.id)
  AND NOT EXISTS(SELECT 1 FROM tp_companions WHERE image=tp_assets.id)
- AND NOT EXISTS(SELECT 1 FROM tp_drafts WHERE instr(body,'asset:'||tp_assets.id))
  AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE instr(body,'asset:'||tp_assets.id))
  AND NOT EXISTS(SELECT 1 FROM tp_saves WHERE instr(body,'asset:'||tp_assets.id))`,
 	`DELETE FROM tp_assets WHERE owner IN ${departed} AND id IN (SELECT name FROM tp_trash WHERE kind='picture')`,

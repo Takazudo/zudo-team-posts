@@ -408,6 +408,26 @@ test("a stopped run can't record anything after Try again", async (t) => {
 	await complete(s, id, ["One", "Two"]);
 });
 
+test("a problem after the last version ends by itself", async (t) => {
+	const s = await setup(t);
+	const id = await s.save(undefined, "One");
+	for (const switched of [0, 1]) {
+		// The database doesn't answer once, after everything is copied and checked.
+		await s.run(
+			"CREATE TRIGGER away BEFORE UPDATE OF lease ON tp_repositories WHEN NEW.lease IS NULL AND NEW.problem IS NULL AND NEW.checked=NEW.copied BEGIN SELECT RAISE(ABORT,'away'); END",
+		);
+		assert.deepEqual(await s.copy(HOUR), { posts: 1, problems: 1 });
+		await s.run("DROP TRIGGER away");
+		await s.run("UPDATE tp_repositories SET switched=?", switched);
+		assert.equal((await copies(s.env)).problems[0].problem, "transient");
+		assert.deepEqual(await s.copy(), { posts: 0, problems: 0 }, "not at once");
+		assert.deepEqual(await s.copy(HOUR), { posts: 1, problems: 0 });
+		await complete(s, id);
+		assert.equal((await s.state(id)).switched, 1);
+		await s.save(id, "Two " + switched);
+	}
+});
+
 test("one post with a problem doesn't hold up the others", async (t) => {
 	const s = await setup(t);
 	const bad = await s.save(undefined, "Bad", "Bad");

@@ -284,6 +284,12 @@ function claim(bytes, height) {
 	]);
 }
 
+/** With this chunk, whose checksum is wrong. */
+const damaged = (part) => {
+	part[part.length - 1] ^= 1;
+	return png({ extra: [part] });
+};
+
 test("the browser sends a PNG unchanged exactly when the server accepts it", async () => {
 	const cases = {
 		rgba: [png(), true],
@@ -294,6 +300,7 @@ test("the browser sends a PNG unchanged exactly when the server accepts it", asy
 			true,
 		],
 		"with more rows than it has": [claim(png({ height: 31 }), 30), true],
+		"with a damaged comment": [damaged(chunk("tEXt", Buffer.from("a\0b"))), true],
 		"2 megapixels": [png({ width: 2000, height: 1000 }), true],
 		"over 2 megapixels": [png({ width: 2001, height: 1000 }), false],
 		gray: [png({ color: 0 }), false],
@@ -314,6 +321,10 @@ test("the browser sends a PNG unchanged exactly when the server accepts it", asy
 		"over 5 MiB": [png({ width: 1400, height: 1000, level: 0 }), false],
 		truncated: [png().subarray(0, 100), false],
 		"trailing bytes": [Buffer.concat([png(), Buffer.from("x")]), false],
+		"data in the end": [
+			Buffer.concat([png().subarray(0, -12), chunk("IEND", Buffer.from("x"))]),
+			false,
+		],
 	};
 	for (const [name, [bytes, expected]] of Object.entries(cases)) {
 		const chosen = file(bytes);
@@ -328,6 +339,16 @@ test("the browser sends a PNG unchanged exactly when the server accepts it", asy
 			() => false,
 		);
 		assert.equal(browser, expected, name + " in the browser");
+	}
+});
+
+test("a wrong checksum counts where the picture depends on the data", async () => {
+	const whole = png();
+	for (const type of ["IHDR", "IDAT", "IEND"]) {
+		const bytes = Buffer.from(whole),
+			at = bytes.indexOf(type) - 4;
+		bytes[at + 11 + bytes.readUInt32BE(at)] ^= 1;
+		await assert.rejects(cleanImage(file(bytes), false), { message: "Invalid PNG checksum" }, type);
 	}
 });
 

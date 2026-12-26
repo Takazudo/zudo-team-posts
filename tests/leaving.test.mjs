@@ -194,6 +194,12 @@ async function setup(t) {
 		posts.harbour,
 		me,
 	);
+	// Somebody else has it in a draft, but can't save it.
+	await memberLifecycle(env, request("admin")).sync(undefined, {
+		revision: 0,
+		fields: { title: "Notes", summary: "", topic: "", body: `![](asset:${pictures.unused})` },
+		key: key(),
+	});
 	const companion = (await media.list()).companions[0].id;
 	pictures.agent = await upload("Pico", companion);
 	await run("INSERT INTO tp_companions VALUES('idle',?,'Idle helper',NULL,1)", me);
@@ -347,7 +353,7 @@ for (const choice of ["keep", "delete"])
 		);
 		assert.equal(
 			await db.prepare("SELECT count(*) n FROM tp_posts WHERE owner!=?").bind(me).first("n"),
-			3,
+			4,
 			"posts of other people stay",
 		);
 		const files = await s.stored();

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+	agentArticles,
 	memberArticles,
 	memberLifecycle,
 	memberMedia,
@@ -153,6 +154,9 @@ test("a picture from an earlier version gets its small copy when it is first sho
 	await env.MEDIA.put(file, damaged);
 	await env.MEDIA.delete(small);
 	assert.ok((await show()).equals(damaged));
+	const instead = await ask(path, "member");
+	assert.equal(instead.headers.get("etag"), null);
+	assert.equal(instead.headers.get("cache-control"), "private, no-store");
 	assert.deepEqual(await files(image), [file]);
 	await env.MEDIA.delete(file);
 	assert.equal((await ask(path, "member")).status, 404);
@@ -255,12 +259,63 @@ test("a picture in the editor is named after its file", async (t) => {
 	}
 });
 
+test("only the texts of its owner and saved versions keep a picture", async (t) => {
+	const { env, request } = await setup(t);
+	const media = memberMedia(env, request("member"));
+	const id = await media.upload(new File([png()], "a.png", { type: "image/png" }), "Harbour");
+	const uses = async () => (await media.list()).assets.find((a) => a.id === id)?.uses;
+	const write = (who, body, { post, revision } = { revision: 0 }) =>
+		memberLifecycle(env, request(who)).sync(post, {
+			revision,
+			fields: { title: "Notes", summary: "", topic: "", body },
+			key: crypto.randomUUID(),
+		});
+	// Nobody else can save it, so their copy of the text doesn't count.
+	await write("editor", `![Harbour](asset:${id})`);
+	assert.equal(await uses(), 0);
+	const mine = await write("member", `![Harbour](asset:${id})`);
+	assert.equal(await uses(), 1);
+	await assert.rejects(media.remove(id), { code: "in-use" });
+	await write("member", "Without it", { post: mine.id, revision: mine.revision });
+	await media.remove(id);
+	assert.equal(await uses(), undefined);
+});
+
+test("co-editors see the image of an AI companion also while the post is a draft", async (t) => {
+	const { env, ids, request } = await setup(t);
+	const { id } = await agentArticles(env, async () => ({
+		member: ids.member,
+		client: "client-x",
+		scopes: ["publish"],
+		expiresAt: Date.now() + 60_000,
+	})).save(
+		{ title: "Tides", body: "Twice a day.", agentName: "Notebook" },
+		{ expected: 0, publish: true, key: crypto.randomUUID() },
+	);
+	const media = (who) => memberMedia(env, request(who));
+	const { companions } = await media("member").list();
+	const image = await media("member").upload(
+		new File([png()], "a.png", { type: "image/png" }),
+		"Notebook",
+		"",
+		companions.find(({ name }) => name === "Notebook").id,
+	);
+	const articles = memberArticles(env, request("member"));
+	await articles.share(id, ids.editor, true, (await articles.editors(id)).sharing);
+	await media("admin").get(image);
+	const lifecycle = memberLifecycle(env, request("member"));
+	await lifecycle.withdraw(id, { published: (await lifecycle.draft(id)).published });
+	await media("editor").get(image);
+	await assert.rejects(media("admin").get(image), { code: "unavailable" });
+});
+
 test("no file stays behind when a picture goes", async (t) => {
 	const { env, ids, request, files } = await setup(t);
-	const media = (bucket) =>
+	const media = (bucket, DB = env.DB) =>
 		memberMedia(
 			{
 				...env,
+				DB,
 				MEDIA: {
 					get: (...values) => env.MEDIA.get(...values),
 					put: (...values) => env.MEDIA.put(...values),
@@ -270,7 +325,7 @@ test("no file stays behind when a picture goes", async (t) => {
 			},
 			request("member"),
 		);
-	const file = () => new File([png()], "a.png", { type: "image/png" });
+	const file = (options) => new File([png(options)], "a.png", { type: "image/png" });
 	const id = await media().upload(file(), "Short-lived");
 	assert.equal((await files(id)).length, 2);
 	await media().remove(id);
@@ -312,7 +367,10 @@ test("no file stays behind when a picture goes", async (t) => {
 			return env.MEDIA.put(...values);
 		},
 	});
-	const busy = await failing.upload(file(), "Stored");
+	const busy = await failing.upload(file({ width: 400 }), "Stored");
+	assert.deepEqual(await files(busy), ["articles/" + busy]);
+	const shown = await failing.get(busy, "small");
+	assert.equal(pixels(await shown.arrayBuffer()).width, 192);
 	assert.deepEqual(await files(busy), ["articles/" + busy]);
 	await media().get(busy, "small");
 	assert.equal((await files(busy)).length, 2);
@@ -322,6 +380,27 @@ test("no file stays behind when a picture goes", async (t) => {
 		failing.upload(photo, "Lost", "", undefined, photo),
 		/Storage is busy/,
 	);
+	assert.deepEqual(await files(""), before);
+
+	// The connection to the database breaks before the picture is noted there, and after it.
+	const broken = (batch) =>
+		media(undefined, {
+			prepare: (sql) => env.DB.prepare(sql),
+			exec: (sql) => env.DB.exec(sql),
+			async batch(steps) {
+				await batch(steps);
+				throw Error("Connection lost");
+			},
+		});
+	await assert.rejects(broken(() => {}).upload(file(), "Never noted"), /Connection lost/);
+	assert.deepEqual(await files(""), before);
+	await assert.rejects(
+		broken((steps) => env.DB.batch(steps)).upload(file(), "Noted"),
+		/Connection lost/,
+	);
+	const noted = (await media().list()).assets.find(({ label }) => label === "Noted");
+	assert.equal((await files(noted.id)).length, 2);
+	await media().remove(noted.id);
 	assert.deepEqual(await files(""), before);
 
 	// Access revoked during an upload.
