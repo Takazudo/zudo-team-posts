@@ -86,19 +86,16 @@ async function flow(
 		disableSignUp: true,
 	});
 	const member = await identity(request, env);
+	// Another tab was faster.
+	if (start?.connect && (await googleStatus(env, member)) === "connected")
+		return redirect("/account");
 	const endpoint = createAuthEndpoint(
 		"/team-google",
 		{ method: "POST" },
 		async (ctx) => {
 			const session = await getSessionFromCtx(ctx);
 			if (start) {
-				if (
-					start.connect
-						? !member ||
-							!session ||
-							(await googleStatus(env, member)) === "connected"
-						: !!session
-				)
+				if (start.connect ? !member || !session : !!session)
 					throw new Refused("Invalid action");
 				const nonce = crypto.randomUUID();
 				const { state, codeVerifier } = await generateState(ctx, {

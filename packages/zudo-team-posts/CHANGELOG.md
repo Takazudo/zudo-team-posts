@@ -7,6 +7,10 @@
 - History counts a section whose heading changed once, and names it by the new heading. It said "and 1 more section", under the old name.
 - In a list, code after "-" and a tab, and a box whose title holds ">", can be written further left than their first line, like the other blocks. The article was refused.
 - Long HTML or JavaScript code with many open `<script>` or `<style>` tags is shown without colors. Each visit of the post kept the server busy for up to 11 seconds.
+- "Change password", "Set password" and "Connect Google" lead to the sign-in page when your session ended while the page was open. The first two promised a code that never came, and the third blamed the Google account.
+- A sign-in with Google may take ten minutes. After five it failed, although Google had let you in.
+- When an app wants to use the REST API of a site with a site password, its page asks for that password first. The browser showed only `{"error":"site_password_required"}`.
+- When the first administrator starts on the sign-in page of an AI app, the mail leads to the site, where the code works. It said to enter the code on the page that refuses it.
 
 The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 

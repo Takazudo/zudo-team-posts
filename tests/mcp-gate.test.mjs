@@ -400,7 +400,9 @@ test("the MCP flow opens no REST grant, enrollment or malformed request", async 
 	const rest = authorization(f.origin, { resource: "/api/v1" });
 	const page = await f.request(rest.path, { headers: html, cookie: f.admin });
 	assert.equal(page.status, 401);
-	assert.deepEqual(await page.json(), siteLocked);
+	const locked = await page.text();
+	assert.match(locked, /<h1>Site password<\/h1>/);
+	assert.ok(locked.includes(`name="back" value="${rest.path.replaceAll("&", "&amp;")}"`));
 	assert.equal(
 		(await f.form(rest.path, { decision: "allow", read: "yes" }, f.admin))
 			.status,
@@ -416,9 +418,9 @@ test("the MCP flow opens no REST grant, enrollment or malformed request", async 
 			cookie,
 			body: new URLSearchParams(body),
 		});
-	const locked = await exchange();
-	assert.equal(locked.status, 401);
-	assert.deepEqual(await locked.json(), siteLocked);
+	const refusal = await exchange();
+	assert.equal(refusal.status, 401);
+	assert.deepEqual(await refusal.json(), siteLocked);
 	const issued = await exchange(f.pass);
 	assert.equal(issued.status, 200, "the refused exchange kept the code");
 	const token = (await issued.json()).access_token;
