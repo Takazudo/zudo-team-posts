@@ -536,7 +536,6 @@ document.addEventListener(
 			// The next part belongs to the list on screen, not to a search that is under way.
 			if (text() !== query.q || JSON.stringify(query) !== answered)
 				return void refine({});
-			turn++;
 			const count = hits().length;
 			void load(true).then((done) => {
 				// The button may be gone, and the new results start here.
