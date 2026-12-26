@@ -374,11 +374,13 @@ async function restore() {
 	};
 	field.value = saved.q;
 	open();
-	// Somebody who goes on in the list meanwhile stays there. Input counts only
-	// if it scrolls: the swipe that goes back runs on for a while.
+	// Somebody who goes on in the list meanwhile stays there. Input counts only if it
+	// scrolls or moves the focus: the swipe that goes back runs on for a while.
 	const reading = new AbortController();
 	let from = 0;
 	let touched = false;
+	let inside = false;
+	panel.addEventListener("focusin", () => (inside = true), { signal: reading.signal });
 	panel.addEventListener(
 		"scroll",
 		() => {
@@ -399,7 +401,7 @@ async function restore() {
 		)
 			break;
 	reading.abort();
-	if (turn !== mine || !pages || (touched && panel.scrollTop !== from)) return;
+	if (turn !== mine || !pages || inside || (touched && panel.scrollTop !== from)) return;
 	panel.scrollTop = saved.y;
 	hits()[saved.at]?.focus({ preventScroll: true });
 	remember(saved.at);
@@ -537,6 +539,7 @@ document.addEventListener(
 			if (text() !== query.q || JSON.stringify(query) !== answered)
 				return void refine({});
 			const count = hits().length;
+			turn++;
 			void load(true).then((done) => {
 				// The button may be gone, and the new results start here.
 				if (done && document.activeElement?.matches("body, [data-more-hits]"))

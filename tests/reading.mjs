@@ -408,7 +408,9 @@ async function exerciseOpenTabs(page, articles, url) {
 				...Array(30).fill("Paragraph of the plan.\n"),
 				"</TabItem>",
 				"</Tabs>",
-				...Array(40).fill("Paragraph after the tabs.\n"),
+				...Array(10).fill("Paragraph after the tabs.\n"),
+				"[Further up](#plan)",
+				...Array(40).fill("Paragraph after the link.\n"),
 			].join("\n"),
 		},
 		{ expected: 0, key: "open-tabs", publish: true },
@@ -453,6 +455,37 @@ async function exerciseOpenTabs(page, articles, url) {
 	const y = (await place()) + 300;
 	await page.evaluate((y) => scrollTo(0, y), y);
 	await returned(y);
+	// Within the page, Back closes the tab that a link opened further up.
+	await page.goto(url.href + "?view=post&id=" + id);
+	const link = page.getByRole("link", { name: "Further up" });
+	await link.evaluate((a) => a.scrollIntoView({ block: "center" }));
+	const left = await place();
+	for (const press of [1, 2]) {
+		await link.click();
+		await page.waitForFunction(() => {
+			const { top, height } = document.getElementById("plan").getBoundingClientRect();
+			return height > 0 && top > 0 && top < 200;
+		});
+		await page.goBack();
+		await page.waitForFunction((y) => Math.abs(scrollY - y) < 2, left);
+		assert.equal(await long.getAttribute("aria-selected"), "false", "press " + press);
+	}
+	// A link that opens elsewhere changes nothing here.
+	const [other] = await Promise.all([
+		page.context().waitForEvent("page"),
+		link.click({ modifiers: ["ControlOrMeta"] }),
+	]);
+	await other.close();
+	assert.equal(await long.getAttribute("aria-selected"), "false");
+	// A link to the post itself begins at its top again.
+	await long.click();
+	await link.evaluate((a) => {
+		a.href = location.href;
+		a.scrollIntoView({ block: "center" });
+	});
+	await link.click();
+	await page.waitForFunction(() => scrollY === 0);
+	assert.equal(await long.getAttribute("aria-selected"), "false");
 }
 
 /** The last sections of a post can be too short to reach the top of the window. */

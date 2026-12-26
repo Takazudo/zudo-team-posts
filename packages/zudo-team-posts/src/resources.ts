@@ -751,45 +751,55 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		history.replaceState({ ...history.state, tabs }, "");
 	}
 	if (tabSets.length) {
-		/** The browser can't go to a place in a tab that isn't selected. Returns that place. */
-		const reveal = (hash) => {
+		/** The browser can't go to a place in a tab that isn't selected. */
+		const go = () => {
 			let place = null;
 			try {
-				place = document.getElementById(decodeURIComponent(hash.slice(1)));
+				place = document.getElementById(decodeURIComponent(location.hash.slice(1)));
 			} catch {}
 			for (const { sections, choose } of tabSets) {
 				const index = sections.findIndex((s) => s.hidden && s.contains(place));
 				if (index < 0) continue;
 				choose(index);
-				return place;
+				place.scrollIntoView();
+				return;
 			}
 		};
-		const go = () => reveal(location.hash)?.scrollIntoView();
-		const { tabs, scrollY: y } = history.state ?? {};
-		if (tabs) {
+		const restore = () => {
+			const { tabs, scrollY: y } = history.state ?? {};
+			if (!tabs) return false;
 			tabSets.forEach(({ sections, select }, i) => {
 				if (sections[tabs[i]]) select(tabs[i]);
 			});
-			// The router was there before the other tabs closed. Firefox has followed its text since.
+			// The router was there before the tabs changed. Firefox has followed its text since.
 			scrollTo(0, y);
-		} else go();
+			return true;
+		};
+		if (!restore()) go();
 		document.addEventListener("zfb:page-load", keep, { once: true, signal });
 		addEventListener(
 			"hashchange",
 			() => {
+				restore();
 				go();
 				keep();
 			},
 			{ signal },
 		);
-		app.addEventListener(
+		document.addEventListener(
 			"click",
 			(event) => {
 				const [page, part] = event.target.closest("a")?.href.split("#") ?? [];
-				if (!part || page !== own) return;
-				reveal("#" + part);
-				// By then the link has added its entry.
-				setTimeout(keep);
+				if (page !== own) return;
+				// By then the router has kept the place in the entry that the reader leaves.
+				setTimeout(() => {
+					if (!event.defaultPrevented) return;
+					if (part) {
+						go();
+						keep();
+						// The page loads again into the same entry, and begins at its top.
+					} else history.replaceState({ ...history.state, tabs: undefined }, "");
+				});
 			},
 			{ signal },
 		);

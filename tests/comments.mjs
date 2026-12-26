@@ -740,8 +740,22 @@ try {
 	assert.equal(await text(posting), "Earlier today");
 	await kept("Earlier today");
 	// After a restart, browsers can put an earlier text of it back.
-	await visit((field) => field.fill("Earlier to"));
+	await visit((field) =>
+		field.evaluate((field) => {
+			field.value = "Earlier to";
+		}),
+	);
 	assert.equal(await text(posting), "Earlier today");
+	// Somebody who begins with the same letters goes on with their own.
+	await visit(async (field) => {
+		await field.click();
+		await posting.keyboard.type("E");
+	});
+	await posting.keyboard.type("ven later");
+	assert.equal(await text(posting), "Earlier today\n\nEven later");
+	await posting.keyboard.press("ControlOrMeta+A");
+	await posting.keyboard.type("Earlier today");
+	await kept("Earlier today");
 	// The same words elsewhere in a new one are no reason to drop it.
 	await visit(async (field) => {
 		await field.click();

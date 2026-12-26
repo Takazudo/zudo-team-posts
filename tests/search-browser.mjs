@@ -404,6 +404,22 @@ const tests = {
 			(left) => Math.abs(document.querySelector("[data-search-panel]").scrollTop - left) < 60,
 			left,
 		);
+		// In a tall window, one can go on without scrolling.
+		await page.setViewportSize({ width: 1280, height: 5000 });
+		await back(-1);
+		await panel(page).getByRole("button", { name: "Show more" }).click();
+		released.resolve();
+		await shown(48);
+		await calm(page);
+		assert.equal(await place(), 0);
+		await back(-1);
+		await field(page).focus();
+		await page.keyboard.press("ArrowDown");
+		released.resolve();
+		await shown(48);
+		await calm(page);
+		assert.equal(await focused(page), "Paging 59");
+		assert.equal(await place(), 0);
 		await page.context().close();
 	},
 

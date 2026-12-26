@@ -183,16 +183,17 @@ function enhance(form: HTMLFormElement, member: string, post: string) {
 
 	// Somebody may already write in the plain field. That goes after the comment that was kept,
 	// unless one goes on with the other: a browser can have put it into the field again, after
-	// a reload the last text and after a restart an earlier one.
+	// a reload the last text and after a restart an earlier one, without the focus.
 	const typed = !!field.value && field.value !== field.defaultValue;
+	const focused = document.activeElement === field;
 	const { selectionStart, selectionEnd } = field;
 	const restored =
 		!!recovery.text && (typed ? !field.value.startsWith(recovery.text) : !field.value);
-	const apart = typed && !recovery.text.startsWith(field.value);
+	const apart = typed && (focused || !recovery.text.startsWith(field.value));
 	const before = restored ? recovery.text + (apart ? "\n\n" : "") : "";
 	// This puts the cursor at its end, too.
 	if (restored) field.value = before + (apart ? field.value : "");
-	if (apart && document.activeElement === field)
+	if (apart && focused)
 		field.setSelectionRange(before.length + selectionStart, before.length + selectionEnd);
 	let ready = false;
 	const editor = createEditor({
