@@ -555,11 +555,14 @@ try {
 	await saved(2).waitFor();
 	assert.match((await versions.all()).results[1].body, /last\.png/);
 
-	// Without its picture, nothing is saved by itself.
+	// Without its picture, nothing is saved by itself, and the message says so.
+	await steps.fill("#summary", "In a few pictures");
 	await steps.route(upload, (route) => route.abort(), { times: 1 });
 	await paste(as("lost.png", png()), steps);
 	await steps.keyboard.press("ControlOrMeta+s");
-	await steps.locator("#notice", { hasText: "Connection interrupted" }).waitFor();
+	await steps
+		.locator("#notice", { hasText: "Retry when ready. Your post isn’t saved yet." })
+		.waitFor();
 	assert.equal(await busy(), "false");
 	assert.equal((await versions.all()).results.length, 2);
 

@@ -54,8 +54,13 @@ const member =
 const root = document.querySelector<HTMLElement>(".writer[data-initial]");
 const standalone = document.getElementById("editor-settings-page");
 if (!member) throw Error("Missing member session");
-if (standalone) editorSettings(standalone, member).show();
-else if (root) writer(root, member);
+if (standalone) {
+	editorSettings(standalone, member).show();
+	// Opened in the editor and then reloaded: "Back" only changes the address of such a page.
+	addEventListener("popstate", () => {
+		if (new URLSearchParams(location.search).get("view") !== "settings") location.reload();
+	});
+} else if (root) writer(root, member);
 
 function writer(root: HTMLElement, viewer: string) {
 	const same = (a: Fields | null, b: Fields | null) =>
@@ -795,9 +800,11 @@ function writer(root: HTMLElement, viewer: string) {
 		later = { name: later?.name || name, note: note + (later?.note ?? ""), image: false };
 		if (first) void saveLater();
 	}
-	/** A Save that was asked for with an image is dropped with it. */
+	/** A Save that was asked for with an image is dropped with it. The message of the image says so. */
 	function withoutImage() {
-		if (later?.image) later = null;
+		if (!later?.image) return "";
+		later = null;
+		return unsaved() ? " Your post isn’t saved yet." : "";
 	}
 	/** After a Save or an Update, whichever way it went. The comment of a Save that failed isn't lost. */
 	function finished(comment = "") {
@@ -1214,6 +1221,8 @@ function writer(root: HTMLElement, viewer: string) {
 						// Somebody else, or a try whose answer got lost, did it already.
 						if (state.published !== null) throw failure;
 					});
+					// A Publish that got no answer isn't repeated, because the next one is a new request.
+					last.sent = "";
 					dialog.close();
 					await refresh(false);
 					notify("Moved to draft. The post is no longer in the team feed.");
@@ -1782,10 +1791,11 @@ function writer(root: HTMLElement, viewer: string) {
 			if (!signal.aborted) {
 				mention();
 				const added = insertImage(asset, place);
-				if (!added) withoutImage();
 				const { resized } = picture;
 				const notes = [
-					!added && "The text was replaced meanwhile, so the image wasn’t added. Choose it with Insert image.",
+					!added &&
+						"The text was replaced meanwhile, so the image wasn’t added. Choose it with Insert image." +
+							withoutImage(),
 					resized &&
 						"Image resized to " + resized.width + " × " + resized.height + ".",
 					more && "Only the first image was added. Add the others one by one.",
@@ -1797,14 +1807,15 @@ function writer(root: HTMLElement, viewer: string) {
 					notify(notes.join(" "), !added || more || late > 0);
 			}
 		} catch (error) {
-			withoutImage();
 			const damaged = error instanceof Failure && error.code === "invalid";
-			if (!signal.aborted)
-				report(
-					error instanceof PictureError || autosave.away
-						? error
-						: new PictureError(damaged ? unreadable : "The image wasn’t added. " + explain(error)),
-				);
+			const reason =
+				error instanceof PictureError
+					? error.message
+					: damaged
+						? unreadable
+						: "The image wasn’t added. " + explain(error);
+			const missing = new PictureError(reason + withoutImage());
+			if (!signal.aborted) report(autosave.away ? error : missing);
 		} finally {
 			places.drop(place);
 			uploading--;
@@ -2018,10 +2029,12 @@ function writer(root: HTMLElement, viewer: string) {
 	async function bring(version: number) {
 		const text = await request<Fields>("version", undefined, "&version=" + version);
 		const come = async () => {
-			while (dialog.open) {
-				await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
-				// "Recover draft" can ask once more.
+			while (occupied()) {
+				// "Recover draft" can ask once more after its dialog closed.
+				if (dialog.open)
+					await new Promise((done) => dialog.addEventListener("close", done, { once: true }));
 				await pause(0);
+				await quiet();
 			}
 			if (autosave.halted !== "conflict")
 				return replace(text, "Version " + version + " is in the editor", "Save to keep it.");

@@ -212,6 +212,20 @@ try {
 	}
 	assert.equal(await text(laptop), "Again. Again. " + both + "and then on and last");
 	assert.equal(await laptop.inputValue("#title"), "Written on the way home and last");
+	// A version that comes back from History waits for the end of the word, too.
+	let come;
+	await phone.route(/action=version/, (route) => (come = () => route.continue()), { times: 1 });
+	await phone.goto(origin + path + "&restore=1");
+	await phone.tap("#mount .cm-content");
+	await phone.keyboard.press(docEnd);
+	await spell("b", "ba");
+	while (!come) await phone.waitForTimeout(20);
+	come();
+	await phone.waitForTimeout(500);
+	await spell("bac", "back");
+	await finish("back");
+	await phone.getByText("Version 1 is in the editor").waitFor();
+	assert.equal(await text(phone), both.replace("soon ", ""));
 
 	// Dictation and some keyboards of iPhones insert several lines at once, and Safari's engine would
 	// lose all but the first. Chromium loses nothing, so this only checks what the editor does itself.

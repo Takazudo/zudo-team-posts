@@ -15,7 +15,7 @@ export const articleLines = (f: Fields) =>
 /** The line that shows an image, without the characters in its label that would break it. */
 export const imageNotation = (label: string, id: string) =>
 	"![" +
-	(label.replace(/[\[\]<>{}\\]/g, "").trim() || "Image") +
+	(label.replace(/[\[\]<>{}\\`]/g, "").trim() || "Image") +
 	"](asset:" +
 	id +
 	")";

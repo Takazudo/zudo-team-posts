@@ -26,15 +26,15 @@ export function edits(base: string, next: string) {
 }
 const plain = String.raw`[^\s\p{P}\p{S}\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]+`;
 /**
- * Words with what joins them, such as 10:30, 12月25日 or example.com/a. Japanese has no spaces,
- * so its scripts separate.
+ * Words with what joins them, such as 10:30, 12月25日, 3万5千円, -$20 or example.com/a.
+ * Japanese has no spaces, so its scripts separate.
  */
 const words = new RegExp(
 	[
 		String.raw`https?://[!-~]+`,
-		String.raw`\p{Nd}+(?:[年月日時分秒]\p{Nd}+)+[年月日時分秒]?`,
+		String.raw`[\p{Sc}+±−-]*\p{Nd}+(?:[年月日時分秒億万千百]\p{Nd}+)+[年月日時分秒億万千百円半]?`,
 		String.raw`\p{sc=Han}+|[\p{sc=Hiragana}ー]+|[\p{sc=Katakana}ー]+`,
-		String.raw`${plain}(?:[-_.,:/@+–〜～'’&=?%#~]+${plain})*`,
+		String.raw`[\p{Sc}+±−-]*${plain}(?:[-_.,:/@+–〜～'’&=?%#~．，：／]+${plain})*`,
 	].join("|"),
 	"gu",
 );

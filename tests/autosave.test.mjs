@@ -369,6 +369,46 @@ test("a backup is tried again when the newer text couldn't be fetched", async (t
 	assert.equal(h.autosave.status, "synced");
 });
 
+test("a late answer doesn't put the text back to an older draft", async () => {
+	const h = harness();
+	const answer = Promise.withResolvers();
+	h.responses.push(() => answer.promise);
+	h.edit("a");
+	const flushed = h.autosave.flush();
+	await settle();
+	// Meanwhile another tab has merged that backup, and the text has its draft.
+	h.edit("a and b");
+	h.autosave.adopt({ revision: 5, fields: { ...blank, title: "Start", body: "a and b" }, base: 0, head: 0 });
+	answer.resolve({ ok: true, id: "post", revision: 4 });
+	assert.equal(await flushed, true);
+	assert.equal(h.autosave.revision, 5);
+	assert.equal(h.autosave.pending, false);
+	h.edit("a");
+	await h.autosave.flush();
+	assert.deepEqual(h.sends().at(-1), ["send", "k1", 5, "a", undefined]);
+});
+
+test("a backup that couldn't be merged now is tried again", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const tries = [false, true];
+	const h = harness({
+		stale: (autosave) => {
+			const merged = tries.shift();
+			if (merged) autosave.adopt({ revision: 9, fields: { ...blank, title: "Theirs" }, base: 0, head: 0 });
+			return merged;
+		},
+	});
+	const refused = { ok: false, reason: "stale" };
+	h.responses.push(refused, refused);
+	h.edit("a");
+	assert.equal(await h.autosave.flush(), false);
+	assert.equal(h.sends().length, 1);
+	t.mock.timers.tick(10000);
+	await settle();
+	assert.equal(h.sends().length, 3);
+	assert.equal(h.autosave.status, "synced");
+});
+
 test("without a draft, the text belongs to a version", async () => {
 	const h = harness({ revision: 0, base: 4 });
 	assert.ok(h.autosave.knows({ revision: 0, base: 4 }));

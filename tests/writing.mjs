@@ -571,8 +571,31 @@ try {
 		headers: { cookie: admin },
 	});
 	assert.equal(reading.status, 404);
+	// A Publish that only seemed to fail isn't taken for the next one, after "Move to draft".
+	await page.evaluate(() => {
+		const { setTimeout } = window;
+		window.patience = () => Object.assign(window, { setTimeout });
+		window.setTimeout = (run, wait) => setTimeout(run, wait / 100);
+	});
+	const unheard = async (route) => {
+		await route.fetch();
+		await route.fulfill({ status: 500 });
+	};
+	await page.route("**/?view=write&action=publish**", unheard);
+	await page.click("#publish");
+	await message(page, "Couldn’t publish");
+	await page.unroute("**/?view=write&action=publish**", unheard);
+	await page.evaluate(() => patience());
+	await page.click("#share");
+	await page.locator("dialog[open] h2", { hasText: "Co-editors" }).waitFor();
+	await page.keyboard.press("Escape");
+	await page.click("#state");
+	await page.getByRole("menuitemradio", { name: /Draft/ }).click();
+	await page.getByRole("button", { name: "Move to draft" }).click();
+	await notice(page, "Moved to draft");
 	await page.click("#publish");
 	await message(page, "Post published");
+	assert.ok(await api.read(id));
 	assert.equal(idOf(page), id);
 	assert.equal(await outbox(id), 1, "republication sends no second summary");
 
@@ -1048,6 +1071,13 @@ try {
 	await page.getByRole("button", { name: "Undo" }).click();
 	assert.equal(await page.inputValue("#pref-size"), "18");
 	assert.equal(await page.inputValue("#pref-layout"), "tabs");
+	// "Back" leads to the text also after a reload of the settings.
+	await page.reload();
+	await page.waitForSelector("#editor-settings-page");
+	await page.goBack();
+	await page.waitForSelector("#mount .cm-content");
+	await page.goForward();
+	await page.waitForSelector("#editor-settings-panel:not([hidden])");
 	await page.goto(path);
 	await page.waitForSelector(".cm-content");
 	await page.evaluate(() =>

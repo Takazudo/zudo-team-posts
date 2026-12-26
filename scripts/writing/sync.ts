@@ -373,10 +373,13 @@ export class Autosave {
 				this.#stale = 0;
 				this.#retry = null;
 				this.id = result.id;
-				this.revision = result.revision;
-				this.acked = op.fields;
 				if (order) this.#acked = order;
-				if (op.base !== undefined) this.base = op.base;
+				// The text may have taken a newer draft while this answer was on its way.
+				if (result.revision > this.revision) {
+					this.revision = result.revision;
+					this.acked = op.fields;
+					if (op.base !== undefined) this.base = op.base;
+				}
 				retry = this.pending;
 				this.#firstChange = retry ? this.now() : 0;
 				return;
@@ -418,7 +421,7 @@ export class Autosave {
 			return false;
 		}
 		if (retry && !this.#holds(before)) return this.flush(before);
-		if (this.pending && (this.#again || retry) && !this.#serverTimer)
+		if (this.pending && !this.#halted && !this.#serverTimer)
 			this.#schedule(this.host.delay() * 1000, true);
 		this.#again = false;
 		if (!this.pending) this.host.clear();

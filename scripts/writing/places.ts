@@ -61,8 +61,11 @@ export function keepPlaces(
 	let text = "";
 	/** Where they were when words around them were taken away. "Undo" and "Redo" bring these texts back. */
 	const earlier = new Map<string, Map<Place, Place>>();
-	/** After every change of the text, with the edits if they are known, for example from another device. */
-	function follow(known?: readonly Edit[] | null, mine = !known) {
+	/**
+	 * After every change of the text. The ones from outside come with their edits, or with
+	 * null when the texts were too different for that.
+	 */
+	function follow(known?: readonly Edit[] | null, mine = known === undefined) {
 		if (!waiting.length) return;
 		const now = editor().getText();
 		if (now === text) return;
