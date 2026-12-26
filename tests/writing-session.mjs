@@ -754,6 +754,8 @@ try {
 		await page.getByLabel("Upload image").waitFor();
 	});
 	assert.equal((await met).status(), 409);
+	await page.waitForTimeout(500);
+	assert.equal(await saveButton.getAttribute("aria-busy"), "true");
 	await page.keyboard.press("Escape");
 	await saved(24);
 	// One that opens only while the newer version comes doesn't hold it up.
