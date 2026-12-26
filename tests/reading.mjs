@@ -384,13 +384,18 @@ async function exerciseTabLinks(page, articles, url) {
 		);
 	await page.goto(url.href + "?view=post&id=" + id + "#fourth");
 	await reached("fourth");
+	const link = page.getByRole("link", { name: "Second", exact: true });
 	for (const press of [1, 2]) {
 		await page.evaluate(() => scrollTo(0, 0));
 		await page.getByRole("tab", { name: "One" }).first().click();
 		assert.equal(await page.locator("#fourth").isVisible(), false, "press " + press);
-		await page.getByRole("link", { name: "Second", exact: true }).click();
+		// A member can paste the whole address too.
+		if (press === 2) await link.evaluate((a) => a.setAttribute("href", a.href));
+		await link.click();
 		await reached("second");
 	}
+	await page.reload();
+	await page.locator("#second").waitFor();
 	// Back shows the tabs that the reader left.
 	await page.getByRole("tab", { name: "Two" }).first().click();
 	await page.goBack();
@@ -401,7 +406,7 @@ async function exerciseTabLinks(page, articles, url) {
 		location.hash = "#third";
 	});
 	await reached("third", 0);
-	await page.getByRole("link", { name: "Second", exact: true }).click();
+	await link.click();
 	await reached("second");
 	await page.goBack();
 	await page.locator("#third").waitFor();
@@ -550,6 +555,25 @@ async function exerciseOpenTabs(page, articles, url) {
 	await page.evaluate(() => history.go(-2));
 	await page.waitForFunction(() => Math.abs(scrollY - 1200) < 2);
 	assert.equal(await long.getAttribute("aria-selected"), "true");
+	// Another post stays as it is while Back still loads this one.
+	await page.locator(".rail").getByRole("link", { name: "Team feed" }).click();
+	await page.locator("main").getByRole("link", { name: "Places in tabs", exact: true }).first().click();
+	const first = page.getByRole("tab", { name: "One" }).first();
+	await first.waitFor();
+	const [asked, answer] = [Promise.withResolvers(), Promise.withResolvers()];
+	await page.route("**/?view=post&id=" + id, async (route) => {
+		asked.resolve();
+		await answer.promise;
+		await route.continue();
+	});
+	await page.evaluate(() => history.go(-2));
+	await asked.promise;
+	assert.equal(await first.getAttribute("aria-selected"), "true");
+	assert.equal(await place(), 0);
+	answer.resolve();
+	await long.waitFor();
+	await page.waitForFunction(() => Math.abs(scrollY - 1200) < 2);
+	await page.unroute("**/?view=post&id=" + id);
 }
 
 /** The last sections of a post can be too short to reach the top of the window. */
