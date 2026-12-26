@@ -1,10 +1,14 @@
 # Unreleased
 
+- Pressing Back twice in quick succession on a slow connection leads to the right page. The address changed, but the page in between stayed on the screen.
+- When you scroll while Back is still loading a page and then go somewhere else, that page opens where you left it the next time.
 - Quotes in search results and notifications show the words of the page. Links with parentheses in their address, stars in a calculation, code and lists in a quotation, and `1)`, `- [x]`, `\"` or `&amp;` came out with leftover or missing signs.
 - An address in bold or struck words ends before their marks, also when Japanese follows, as in `**https://example.com/a**です`. After an address that Japanese follows at once, bold words and a second address work.
 - History counts a section whose heading changed once, and names it by the new heading. It said "and 1 more section", under the old name.
 - In a list, code after "-" and a tab, and a box whose title holds ">", can be written further left than their first line, like the other blocks. The article was refused.
 - Long HTML code with many `<script>` or `<style>` tags that never end is shown without colors. Each visit of the post kept the server busy for up to 11 seconds.
+
+The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 
 # 0.21.1
 
