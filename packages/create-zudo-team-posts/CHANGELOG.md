@@ -1,3 +1,7 @@
+# Unreleased
+
+- New projects use ZFB 10.2.0. In an existing app, update the three `@takazudo/zfb*` packages in `package.json` together with the runtime, and build again.
+
 # 0.21.1
 
 Generate a private app pinned to runtime 0.21.1. An existing app only needs a new build.

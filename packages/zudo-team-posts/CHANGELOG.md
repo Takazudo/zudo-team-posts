@@ -1,3 +1,10 @@
+# Unreleased
+
+- Pressing Back twice in quick succession on a slow connection leads to the right page. The address changed, but the page in between stayed on the screen.
+- When you scroll while Back is still loading a page and then go somewhere else, that page opens where you left it the next time.
+
+The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
+
 # 0.21.1
 
 **Text is safer on phones, in Safari and on slow connections, and about 130 smaller faults are gone.**
