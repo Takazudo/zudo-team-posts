@@ -283,6 +283,7 @@ html[data-theme-pack]
 }
 .tp .skip {
 	position: fixed;
+	inset-inline-start: 12px;
 	top: -100px;
 	z-index: 10;
 	background: var(--base);
