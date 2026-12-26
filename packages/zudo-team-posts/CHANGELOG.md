@@ -2,6 +2,11 @@
 
 - Pressing Back twice in quick succession on a slow connection leads to the right page. The address changed, but the page in between stayed on the screen.
 - When you scroll while Back is still loading a page and then go somewhere else, that page opens where you left it the next time.
+- Quotes in search results and notifications show the words of the page. Links with parentheses in their address, stars in a calculation, "|" between words, code and lists in a quotation, and `1)`, `- [x]`, `\"` or `&amp;` came out with leftover or missing signs.
+- An address in bold or struck words ends before their marks, also when Japanese follows, as in `**https://example.com/a**です`. After an address that Japanese follows at once, bold words and a second address work.
+- History counts a section whose heading changed once, and names it by the new heading. It said "and 1 more section", under the old name.
+- In a list, code after "-" and a tab, and a box whose title holds ">", can be written further left than their first line, like the other blocks. The article was refused.
+- Long HTML or JavaScript code with many open `<script>` or `<style>` tags is shown without colors. Each visit of the post kept the server busy for up to 11 seconds.
 - "Back" to an article opens the tab that was open, and leads to the same line in it. The first tab was open again. After a link to a heading in a tab, "Back" led to the heading. Within an article, "Back" after such a link opens the tab from before again.
 - A link with the whole address of a heading in a closed tab opens that tab when it is on the same page. Nothing happened.
 - When "Back" brings the search results back, you can scroll, press "Show more" or go through them with the arrow keys at once. You were moved to the old place when the list was complete.

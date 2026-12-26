@@ -83,6 +83,43 @@ test("a version without a comment names the parts that it changed", () => {
 		said(article("## Setup\n\nOne\n\n## Use\n\nTwo"), article("## Setup\n\nEins\n\n## Use\n\nZwei")),
 		"Edited “Setup” and 1 more section",
 	);
+	// A section with a new heading is still one section.
+	const parts = (...names) => names.map((name) => `## ${name}\n\nAbout ${name.at(-1)}`).join("\n\n");
+	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "New B", "C"))), "Edited “New B”");
+	assert.equal(
+		said(
+			article(parts("A", "B", "C").replace("About B", "One\n\nTwo")),
+			article(parts("A", "N", "M", "C").replace("About N", "One").replace("About M", "Two")),
+		),
+		"Edited “N” and 1 more section",
+	);
+	assert.equal(
+		said(article(parts("A", "B", "C")), article(parts("New A", "B", "C").replace("About B", "On B"))),
+		"Edited “New A” and 1 more section",
+	);
+	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "C"))), "Edited “B”");
+	const short = (first, second) => article(`## ${first}\n\n${parts("A")}\n\n## ${second}`);
+	assert.equal(said(short("Setup\n\nOne line.", "Use"), short("Install\n\nA line.", "Use")), "Edited “Install”");
+	assert.equal(said(short("Setup", "Use"), short("Install", "Usage")), "Edited “Install” and 1 more section");
+	assert.equal(said(article(parts("A", "B")), article(parts("B", "D"))), "Edited “A” and 1 more section");
+	assert.equal(said(article(parts("A", "B")), article(parts("A", "B").replace("## B\n\n", ""))), "Edited “B”");
+	// A deleted section next to one with a new heading, and one that joined the section above.
+	assert.equal(
+		said(article(parts("A", "B", "C") + "\n\nMore"), article(parts("A", "D").replace("About D", "About C\n\nMore"))),
+		"Edited “B” and 1 more section",
+	);
+	assert.equal(
+		said(article(parts("A", "B", "C")), article("## A\n\nAbout A\n\n## D\n\nAbout B\n\nAbout C")),
+		"Edited “D” and 1 more section",
+	);
+	assert.equal(
+		said(article("## A\n\nx\n\n## B\n\nb\n\n## C"), article("## A\n\ny\n\nz\n\n## C")),
+		"Edited “A” and 1 more section",
+	);
+	assert.equal(
+		said(article("## A\n\nOne\n\nTwo\n\nThree"), article("## A\n\nTwo\n\n## B\n\nThree")),
+		"Edited “A” and 1 more section",
+	);
 	// Code can start on the line of a list mark, and a "~~~" without an end is only a decoration.
 	for (const start of ["- ```sh\n  ls\n  ```", "1. ```sh\n   ls\n   ```\n2. ```sh\n   cd\n   ```", "~~~"])
 		assert.equal(

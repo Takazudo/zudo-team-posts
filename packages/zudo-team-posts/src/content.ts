@@ -149,7 +149,7 @@ const allowedTarget = (href: string) =>
 	/^asset:[a-zA-Z0-9_-]{1,80}$/.test(href) ||
 	external(href);
 
-const entity = (text: string) => md.utils.unescapeAll(text);
+export const entity = (text: string) => md.utils.unescapeAll(text);
 
 function attributes(
 	env: Env,
@@ -226,6 +226,7 @@ const lineOf = (state: StateBlock, line: number) =>
 		.trimEnd();
 /** Code can start on the line of a list mark, as in "1. ```sh". A "~~~" there is often a decoration. */
 const fenceStart = /^(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,})[^`]*$|^(~{3,})/;
+const componentStart = new RegExp(`^<([A-Z][A-Za-z]*)${tagRest}>$`);
 const endsFence = (text: string, mark: string) =>
 	text.startsWith(mark) && !text.replaceAll(mark[0], "");
 
@@ -493,14 +494,32 @@ const md = new MarkdownIt({
 md.linkify.set({ fuzzyLink: false, fuzzyEmail: false, fuzzyIP: false });
 for (const schema of ["http:", "ftp:", "mailto:", "//"])
 	md.linkify.add(schema, null);
+const { linkify } = new MarkdownIt();
+/** An address in bold or struck words ends before their marks. */
+const withoutMarks = (address: string) => address.replace(/([^*~\\])(?:\*|~~)+$/, "$1");
+md.linkify.add("https:", {
+	validate(text, at) {
+		const [, start = "", next = ""] = /^([\x21-\x7e]*)(.?)/su.exec(text.slice(at)) ?? [];
+		const bare = withoutMarks(start);
+		// Japanese goes on right after an address, as in "https://example.com/aを見る".
+		// After a slash it can belong to the path, but no word begins with を.
+		const ends =
+			next === "を" ||
+			(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(next) &&
+				(bare !== start || /[\w)-]/.test(start.slice(-1))));
+		const length = linkify.testSchemaAt(
+			ends ? text.slice(0, at + bare.length) : text,
+			"https:",
+			at,
+		);
+		return withoutMarks(text.slice(at, at + length)).length;
+	},
+});
 // Indented lines and "text then ---" were plain text before Markdown support.
 md.disable(["code", "lheading", "html_block", "html_inline"]);
 // A rejected target must reach the converter, which names its line. A
 // definition with one stays visible as text instead.
 let definitions = true;
-// Addresses are decoded for display only after they are cut in convert().
-const readable = md.normalizeLinkText;
-md.normalizeLinkText = (url) => url;
 md.validateLink = (href) => !definitions || allowedTarget(href);
 md.core.ruler.after("block", "definitions_done", () => {
 	definitions = false;
@@ -652,14 +671,14 @@ export function closings(lines: string[]) {
 				missing[char] = mark.length;
 				continue;
 			}
-			const listed = lines[i].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)+/);
+			const listed = lines[i].match(/^\s*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+/);
 			if (listed) follow(listed[0], i, end);
 			else align(i, end);
 			close.set(i, end);
 			i = end;
 			continue;
 		}
-		const name = text.match(/^<([A-Z][A-Za-z]*)(?:\s[^>]*)?>$/)?.[1];
+		const name = text.match(componentStart)?.[1];
 		if (!name || !components.has(name) || i <= aligned) continue;
 		const end = ends.get(name)?.find((line) => line > i);
 		if (!end) continue;
@@ -820,8 +839,7 @@ function convert(tokens: Token[], env: Env) {
 			stack.push(children);
 		};
 		const literal: boolean[] = [];
-		let trailing = "";
-		for (const [index, token] of (source ?? []).entries()) {
+		for (const token of source ?? []) {
 			if (token.type !== "text") count();
 			switch (token.type) {
 				case "text":
@@ -851,22 +869,8 @@ function convert(tokens: Token[], env: Env) {
 					stack.pop();
 					break;
 				case "link_open": {
-					let href = String(token.attrGet("href") ?? "");
+					const href = String(token.attrGet("href") ?? "");
 					const auto = token.info === "auto";
-					// Japanese goes on right after an address, as in "https://example.com/aを見る".
-					// After a slash it can belong to the path, but no word begins with を.
-					const address = source?.[index + 1];
-					const tail =
-						token.markup === "linkify" &&
-						address?.content.match(
-							/^https:\/\/[\x21-\x7e]*(?:[\w)-](?=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])|[\x21-\x7e](?=を))/iu,
-						);
-					if (address && tail) {
-						trailing = address.content.slice(tail[0].length);
-						address.content = tail[0];
-						href = md.normalizeLink(tail[0]);
-					}
-					if (address && auto) address.content = readable(address.content);
 					if (!(auto ? external(href) : allowedTarget(href))) {
 						// `<word:text>` is not a link here, so it stays as written.
 						if (auto) {
@@ -899,8 +903,6 @@ function convert(tokens: Token[], env: Env) {
 					if (literal.pop()) {
 						if (token.markup === "autolink") text(">");
 					} else stack.pop();
-					text(trailing);
-					trailing = "";
 					break;
 				case "image": {
 					const src = String(token.attrGet("src") ?? "");
@@ -1161,7 +1163,7 @@ function convert(tokens: Token[], env: Env) {
 									{
 										kind: "link",
 										target: md.normalizeLink(address),
-										children: [{ kind: "text", text: readable(address) }],
+										children: [{ kind: "text", text: md.normalizeLinkText(address) }],
 									},
 									...(rest.length > address.length
 										? [
