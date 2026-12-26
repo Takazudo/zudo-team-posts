@@ -83,7 +83,8 @@ export interface Notice {
 
 const active =
 	"SELECT 1 FROM tp_members WHERE id=?1 AND role IN ('member','admin')";
-const editor =
+/** Whether the member ?1 may edit the post `p`. */
+export const editor =
 	"(p.owner=?1 OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?1))";
 function deny(): never {
 	throw new ArticleError("unavailable");

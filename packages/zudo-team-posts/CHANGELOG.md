@@ -28,6 +28,8 @@
 - When you wrote more on another device, "Update" says to save your changes first. It spoke of a newer version.
 - The editor says that a text is too long also when it has more than about 250,000 characters. It only said that the server refused it. When you shorten a text before that answer comes, the backups go on by themselves.
 - A text that the server refuses is sent again after each pause of the backups. After a minute of typing, the editor sent all of it with every key.
+- A post has the date on which your readers got it. The feed, the search and the post itself showed when its text was saved, which can be weeks before you publish it. AI apps get the same date.
+- The link to a post that was moved to draft tells its author and co-editors that it is a draft, and leads to the editor. It said that the page does not exist. Everybody else still reads that.
 
 The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 

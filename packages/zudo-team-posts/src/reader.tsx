@@ -14,7 +14,7 @@ import {
 	StarredHeading,
 } from "./feedview.js";
 import { imageNotation } from "./fields.js";
-import { Icon } from "./icons.js";
+import { Icon, type SymbolName } from "./icons.js";
 import { fixed } from "./assets.js";
 import { font } from "./inter.js";
 import { paths, typographyCode } from "./writerbundle.js";
@@ -45,7 +45,7 @@ import { commentNoun } from "./commentmarkup.js";
 import { commentCounts, CommentSection, commentsPlace } from "./comments.js";
 import { Byline, Portrait, PostList } from "./studio.js";
 import { readerTimes } from "./time.js";
-import { memberLifecycle, type PostFilter } from "./lifecycle.js";
+import { editor, memberLifecycle, type PostFilter } from "./lifecycle.js";
 import { searchResults } from "./search.js";
 import { articleView } from "./view.js";
 import {
@@ -161,10 +161,30 @@ function upload(companion?: string) {
 	);
 }
 const toFeed = { href: "/?view=feed", label: "Team feed" };
+type Absence = {
+	title: string;
+	message: string;
+	icon: SymbolName;
+	link: { href: string; label: string };
+};
 // One page for missing and hidden resources alike, so it reveals neither.
+const notAvailable: Absence = {
+	title: "Not available",
+	message: "This page does not exist, or you do not have access to it.",
+	icon: "house",
+	link: toFeed,
+};
+/** Only for its editors. To everybody else a draft looks like a post that does not exist. */
+const isDraft = (id: string): Absence => ({
+	title: "This post is a draft",
+	message: "Only you and co-editors can open it.",
+	icon: "pencil",
+	link: { href: href("write", id), label: "Open in the editor" },
+});
 async function notFound(
 	request: Request,
 	refusalFrame: () => Promise<Frame | undefined>,
+	{ title, message, icon, link } = notAvailable,
 ) {
 	const browser =
 		request.method !== "HEAD" &&
@@ -172,24 +192,18 @@ async function notFound(
 	if (!browser) return new Response(null, { status: 404 });
 	const inside = (
 		<section class="empty-list" aria-labelledby="not-found">
-			<h1 id="not-found">Not available</h1>
-			<p>This page does not exist, or you do not have access to it.</p>
-			<a href="/?view=feed">
-				<Icon name="house" />
-				Team feed
+			<h1 id="not-found">{title}</h1>
+			<p>{message}</p>
+			<a href={link.href}>
+				<Icon name={icon} />
+				{link.label}
 			</a>
 		</section>
 	);
 	const frame = await refusalFrame();
 	return frame
-		? frame(inside, { title: "Not available", status: 404 })
-		: problemPage(
-				undefined,
-				404,
-				"Not available",
-				"This page does not exist, or you do not have access to it.",
-				toFeed,
-			);
+		? frame(inside, { title, status: 404 })
+		: problemPage(undefined, 404, title, message, link);
 }
 export async function articlePage(
 	request: Request,
@@ -1193,8 +1207,21 @@ export async function articlePage(
 		);
 	} catch (error) {
 		if (!(error instanceof ArticleError)) throw error;
-		if (error.code === "unavailable")
-			return await notFound(request, refusalFrame);
+		if (error.code === "unavailable") {
+			const draft =
+				view === "post" &&
+				!params.has("revision") &&
+				(await env.DB.prepare(
+					`SELECT 1 FROM tp_posts p WHERE p.id=?2 AND p.published IS NULL AND ${editor}`,
+				)
+					.bind(me.id, id)
+					.first());
+			return await notFound(
+				request,
+				refusalFrame,
+				draft ? isDraft(id) : undefined,
+			);
+		}
 		return problemPage(
 			await refusalFrame(),
 			error.code === "invalid" ? 400 : error.code === "unread" ? 503 : 409,
