@@ -349,6 +349,18 @@ test("stored lists, boxes, sources, tables and anchors keep working", () => {
 	has("- a\n  <Note>\nhi\n  </Note>\n- b", "<p>hi</p></div></li><li>");
 	has("[1]: https://example.com/a", '<p>[1]: <a href="https://example.com/a"');
 	assert.doesNotMatch(html("[1]\n\n[1]: https://example.com/a"), /\[1\]/);
+	// One with an address that isn't allowed stays text. Those below it still count.
+	assert.equal(
+		html(
+			"[A][1] and [B][2]\n\n[1]: http://example.com/a\n[2]: https://example.com/b 'B'\n[3]: LICENSE",
+		),
+		'<p>[A][1] and <a href="https://example.com/b" rel="noreferrer">B</a></p><p>[1]: http://example.com/a</p><p>[3]: LICENSE</p>',
+	);
+	has(
+		"[Mina]: はい\n[Sora]: https://example.com/a\n\n[Sora] and [Mina]",
+		'<p>[Mina]: はい<br>[Sora]: <a href="https://example.com/a"',
+		"<p>[Sora] and [Mina]</p>",
+	);
 	has("| a | b |\n| --- | --- | --- |\n| 1 | 2 |", "<td>1</td><td>2</td>");
 	has("~~~ x ~~~\n  ## H", "<p>~~~ x ~~~</p>", ">H</h2>");
 	const ids = (body) => parseArticle(body).outline.map((h) => h.id);

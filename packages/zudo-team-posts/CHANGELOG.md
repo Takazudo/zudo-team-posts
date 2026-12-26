@@ -18,6 +18,7 @@
 - When an account or a team could not be deleted, "Review form" leads back to that form. After a mistyped code for a new password, the page still knows who is signed in.
 - A code block can start on the line of a list mark, as in "1. ```sh". The article was refused with "not closed", or the text after the list slid into the list. Lines of the code can also start further left than its first line, as after pasting it there.
 - A title such as "Settings > Privacy" inside a block of the same kind no longer makes an article fail with "not closed".
+- In a list of numbered sources, one with an address that isn't allowed, such as `[1]: http://…`, no longer breaks the links of all sources below it. Only the one line stays plain text.
 - When lines of a notice or component in a list start too far left, as after pasting them there, the message names the first of them and says how far to indent. It only said that the block is "not closed". A code block without an end inside a notice is reported at its own line.
 - A line of `~~~` as a decoration also works inside a notice or a component. The article was refused there.
 - Long code without colors, such as a log, no longer takes the colors from the code blocks below it.
