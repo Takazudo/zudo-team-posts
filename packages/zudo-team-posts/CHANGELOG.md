@@ -108,6 +108,16 @@
 - History marks the published version, and shows what your unsaved text changes, also when adding a co-editor made the last version, as before 0.18.
 - After a comment or a Save in the wide list of History, the list stays. And "Checking whether this was saved" goes away when you load the page again after the check.
 - A comment on a post can begin with an invisible zero character, as after pasting it. It ended on an error page.
+- A web address with Japanese right behind it also ends in the right place after "/" and ")", as in "https://example.com/を見る". The link took the words in and led nowhere. After "/", that works for "を", because other words can be part of the address.
+- An address in angle brackets can begin with a capital letter, as phones write it: `<Https://example.com>`. At the start of a line, the text was refused with "Unknown component".
+- When you connect an AI app to a site with a site password, and your session ends while you choose the permissions, the page asks you to sign in again. It led to the site password. After too many attempts, the field for your code stays, and a sign-in form that another tab still shows leads to the permissions.
+- **Connected apps** opens, and members can revoke access there, also while the list of AI apps in the settings of the site has a mistake.
+- The permission to publish says that an AI app's articles also reach visitors when the team is public.
+- The writing guide for AI apps no longer lists `:::code-group` among the blocks with a title, which was refused. And the search tool says how many words and characters it takes.
+- Visitors of a public team can read on when the last post on their page has been deleted meanwhile. The feed said that it ends there.
+- Without JavaScript, a comment that you send again after an error is posted once. It could appear twice.
+- After a mistyped code, the page names a way that exists: to ask for a new code for your password, or for a new invitation when members don't sign in with codes.
+- When you delete your account and keep a shared draft for the team, the last page no longer speaks of published posts.
 
 # 0.21.0
 

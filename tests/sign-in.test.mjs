@@ -242,7 +242,10 @@ test("signed in, the code for a password goes only to the member's own address",
 	assert.match(page, /autocomplete="new-password"/);
 	const mistyped = await s.send("reset", { code: "0".repeat(32), password: secret }, member);
 	assert.equal(mistyped.status, 400);
-	assert.match(await mistyped.text(), /Back to your account/);
+	assert.match(
+		await mistyped.text(),
+		/Go back and ask for a new one\.[\s\S]*Back to your account/,
+	);
 });
 
 test("guessing stops after ten tries from one place, for that address only", async (t) => {
@@ -312,7 +315,12 @@ test("with email codes off, only invitations still use one", async (t) => {
 	assert.equal(asked.headers.get("location"), "/account?back=%2F");
 	assert.doesNotMatch(await s.page("/account?sent=1"), /a code is on its way/);
 	assert.equal(s.mf.messages.length, sent);
-	assert.equal((await s.send("verify", { code: early })).status, 400);
+	const refused = await s.send("verify", { code: early });
+	assert.equal(refused.status, 400);
+	assert.match(
+		await refused.text(),
+		/invalid or expired\. Ask your administrator to resend the invitation/,
+	);
 	const joined = await s.send("verify", { code: await s.invite(mina) });
 	assert.equal(joined.headers.get("location"), "/account?setup=1#sign-in");
 	assert.match(
@@ -482,7 +490,10 @@ test("a sign-in page that stayed open knows when another tab has signed in", asy
 	// Signed out, a code that doesn't work is still refused.
 	const wrong = await s.send("verify", { code: "used up", back: wanted });
 	assert.equal(wrong.status, 400);
-	assert.match(await wrong.text(), /That code is invalid or expired/);
+	assert.match(
+		await wrong.text(),
+		/That code is invalid or expired\. Request a new sign-in code/,
+	);
 });
 
 test("an administrator cannot lock themselves out with Google alone", async (t) => {

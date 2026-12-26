@@ -5,6 +5,7 @@ import {
 	handle,
 	handleProtocol,
 } from "../packages/zudo-team-posts/dist/server.js";
+import { migrate, seed, worker } from "../scripts/local.mjs";
 
 const origin = "https://team.example.test";
 const notes = {
@@ -89,4 +90,37 @@ test("a mistake in the list of apps is in the log of every app request too", asy
 		lines.join("\n"),
 		/^Unexpected error [a-f0-9]{8} in POST \/api\/mcp: Error: AGENT_CLIENTS, entry 1: scopes must list read, draft or publish$/,
 	);
+});
+
+test("members can revoke an app also while the list of apps has a mistake", async (t) => {
+	const mf = await worker(false, undefined, []);
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const cookie = await seed(mf, "Yuki Mori");
+	await db
+		.prepare(
+			`INSERT INTO tp_connections(id,member,client,redirect,resource,scopes,challenge,token_digest,expires,ends)
+ SELECT ?1,id,'notes','https://client.example.test/callback','https://example.test/api/mcp','read','x','y',?2,?2 FROM user`,
+		)
+		.bind(crypto.randomUUID(), Date.now() + 60_000)
+		.run();
+	const url = await mf.ready;
+	const env = { ...(await mf.getBindings()), AGENT_CLIENTS: "[{" };
+	const open = (path, init) =>
+		handleProtocol(
+			new Request(new URL(path, url), {
+				...init,
+				headers: { cookie, origin: url.origin, accept: "text/html" },
+			}),
+			env,
+		);
+	const list = await open("/connections");
+	assert.equal(list.status, 200);
+	const [, id] = (await list.text()).match(/manage=([\w-]+)/);
+	const revoked = await open("/connections?manage=" + id, {
+		method: "POST",
+		body: new URLSearchParams({ confirm: id }),
+	});
+	assert.match(await revoked.text(), /Access revoked for notes/);
 });
