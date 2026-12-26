@@ -1,3 +1,11 @@
+# Unreleased
+
+- Quotes in search results and notifications show the words of the page. Links with parentheses in their address, stars in a calculation, code and lists in a quotation, and `1)`, `- [x]`, `\"` or `&amp;` came out with leftover or missing signs.
+- An address in bold or struck words ends before their marks, also when Japanese follows, as in `**https://example.com/a**です`. After an address that Japanese follows at once, bold words and a second address work.
+- History counts a section whose heading changed once, and names it by the new heading. It said "and 1 more section", under the old name.
+- In a list, code after "-" and a tab, and a box whose title holds ">", can be written further left than their first line, like the other blocks. The article was refused.
+- Long HTML code with many `<script>` or `<style>` tags that never end is shown without colors. Each visit of the post kept the server busy for up to 11 seconds.
+
 # 0.21.1
 
 **Text is safer on phones, in Safari and on slow connections, and about 130 smaller faults are gone.**
