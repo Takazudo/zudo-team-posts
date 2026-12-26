@@ -83,6 +83,17 @@ export function png({
 		chunk("IEND"),
 	]);
 }
+/** The colors of a Mac's screen (Display P3), as its programs add them to a picture. */
+export const macColors = chunk(
+	"iCCP",
+	Buffer.concat([
+		Buffer.from("Display P3\0\0"),
+		Buffer.from(
+			"eNpjYGBiSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8XACIRgkJhcXOAYEODDgBN8uwZRe1mXgXTAmZJanAykPwCxQXJBUQkDA6MCkG1SXlIAYocA2SJFQEcB2RkgdjqEXQNiJ0HYE8BqQoKcgewlQLZCOoR9BMROgrCfgNi5OaXJUHtBLuZJzQsNBukFYhkGF4ZMhmKGAoYchkSGSgYFhgAGYxzqJcDq/RjygaqSgWQBUH0RUHc6QwZDCSj80MMFIdZ8n4HBdv////93I8S89jMwbDRnYODaiRDTsGBgEORmYDixsyCxKBEsxAzETGlpDAyfljMw8EYyMAhfAOqJplQeAPTnUm4=",
+			"base64",
+		),
+	]),
+);
 export const palette = chunk("PLTE", Buffer.from([200, 30, 30, 30, 30, 200]));
 
 /** The pixels of an 8-bit RGB or RGBA PNG, always with their alpha. */

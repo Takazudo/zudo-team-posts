@@ -10,6 +10,7 @@ import { sha256Hex } from "@takazudo/zudo-artifacts-store";
 import { cleanImage, type ImageDecoder, smallCopy } from "./images.js";
 import { credited } from "./publication.js";
 import { report } from "./report.js";
+import { readableName } from "./studio.js";
 interface Bucket {
 	put(key: string, data: ArrayBuffer): Promise<unknown>;
 	get(
@@ -202,10 +203,9 @@ export function memberMedia(
 	) {
 		const member = await owner(true);
 		check(
-			label.trim() &&
-				label.length <= 100 &&
+			label.length <= 100 &&
 				folder.length <= 60 &&
-				!/[\p{Cc}\p{Cf}]/u.test(label + folder),
+				[label, folder.trim() || "None"].every(readableName),
 			"Use a short label and folder",
 		);
 		if (companion !== undefined)

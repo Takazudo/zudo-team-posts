@@ -1,4 +1,5 @@
 import { memberArticles, ArticleError, type Change } from "./domain.js";
+import { brief } from "./excerpt.js";
 import { deletePost } from "./leaving.js";
 import { memberLifecycle } from "./lifecycle.js";
 import { memberMedia } from "./media.js";
@@ -96,7 +97,7 @@ export async function writingRequest(
 				file = data.get("file"),
 				small = data.get("small");
 			if (!(file instanceof File)) throw new ArticleError("invalid");
-			const label = file.name.slice(0, 100);
+			const label = brief(file.name, 100);
 			const id = await media.upload(
 				file,
 				label,

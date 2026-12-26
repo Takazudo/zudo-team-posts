@@ -65,8 +65,8 @@ function sniff(bytes: Uint8Array) {
 		return "image/webp";
 }
 
-/** Whether the server keeps this PNG as it is. Checksums are left to the server. */
-function acceptable(bytes: Uint8Array) {
+/** The names of the chunks of this PNG if the server takes it. Checksums are left to the server. */
+function accepted(bytes: Uint8Array) {
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
 	if (
 		bytes.length < 45 ||
@@ -74,7 +74,7 @@ function acceptable(bytes: Uint8Array) {
 		view.getUint32(8) !== 13 ||
 		text(bytes, 12, 16) !== "IHDR"
 	)
-		return false;
+		return;
 	const pixels = view.getUint32(16) * view.getUint32(20);
 	const [depth, color, compression, filter, interlace] = bytes.subarray(24, 29);
 	if (
@@ -86,21 +86,33 @@ function acceptable(bytes: Uint8Array) {
 		filter ||
 		interlace
 	)
-		return false;
+		return;
 	let data = 0;
+	const seen = new Set<string>();
 	for (let at = 33; at + 12 <= bytes.length; ) {
 		const type = text(bytes, at + 4, at + 8);
 		const next = at + 12 + view.getUint32(at);
 		if (type === "IEND")
-			return next === bytes.length && data > 0 && data <= maxChunks;
+			return next === bytes.length && data > 0 && data <= maxChunks
+				? seen
+				: undefined;
+		seen.add(type);
 		if (type === "IDAT") data++;
 		// The server refuses the first two and would drop the rotation in the last.
-		else if (!/^[a-z]/.test(type) || /^(acTL|tRNS|eXIf)$/.test(type))
-			return false;
+		else if (!/^[a-z]/.test(type) || /^(acTL|tRNS|eXIf)$/.test(type)) return;
 		at = next;
 	}
-	return false;
 }
+
+/**
+ * Whether the values of the pixels stand for other colors than usual, as in
+ * pictures from Macs and design programs. The server stores the values alone.
+ */
+const profiled = (chunks: Set<string>) =>
+	chunks.has("iCCP") ||
+	chunks.has("cICP") ||
+	// Next to "sRGB" it only repeats what that says.
+	(chunks.has("gAMA") && !chunks.has("sRGB"));
 
 /** The largest whole-pixel size with the same shape and at most `limit` pixels. */
 export function fit(width: number, height: number, limit: number) {
@@ -182,10 +194,13 @@ async function convert(file: File, photos: boolean): Promise<Picture> {
 	const type = sniff(new Uint8Array(await file.slice(0, 12).arrayBuffer()));
 	if (!type) throw new PictureError(file.type ? unreadable : unsupported);
 	const named = (data: Blob) => new File([data], file.name, { type: data.type });
-	const ready =
+	const chunks =
 		type === "image/png" &&
 		file.size <= maxBytes &&
-		acceptable(new Uint8Array(await file.arrayBuffer())) &&
+		accepted(new Uint8Array(await file.arrayBuffer()));
+	const ready =
+		chunks &&
+		!(profiled(chunks) && honest()) &&
 		(file.type === type ? file : named(file.slice(0, file.size, type)));
 	if (ready && (!photos || file.size <= enough || !honest()))
 		return { file: ready };
