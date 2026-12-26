@@ -160,7 +160,9 @@ interface CommitRow extends FrozenCommit {
 /** Another run took over, or the post was deleted. */
 class Superseded extends Error {}
 
-const unfinished = "(r.post IS NULL OR r.copied<p.head OR r.checked<r.copied OR (r.switched=0 AND r.problem IS NULL))";
+/** The two named problems wait for an administrator. Any other one is over once every version is copied and checked. */
+const unfinished = `(r.post IS NULL OR r.copied<p.head OR r.checked<r.copied OR (r.switched=0 AND r.problem IS NULL)
+ OR r.problem NOT IN ('mismatch','diverged'))`;
 const allPosts = "tp_posts p LEFT JOIN tp_repositories r ON r.post=p.id";
 /** Leaves out posts from before Git was needed whose copying has not started. */
 const startedPosts = "tp_repositories r JOIN tp_posts p ON p.id=r.post AND r.switched=0";
@@ -257,7 +259,8 @@ class Copy {
 	/** Every version is in Git and was read back, so from now on versions are saved there first. */
 	private adopt() {
 		return this.sql(
-			`UPDATE tp_repositories SET switched=1 WHERE post=?1 AND lease=?2 AND switched=0 AND problem IS NULL
+			`UPDATE tp_repositories SET switched=1,problem=NULL,attempts=0,retry=NULL WHERE post=?1 AND lease=?2
+ AND (switched=0 OR problem IS NOT NULL) AND coalesce(problem,'') NOT IN ('mismatch','diverged')
  AND copied>0 AND checked=copied AND copied=(SELECT head FROM tp_posts WHERE id=?1)
  AND NOT EXISTS(SELECT 1 FROM tp_commits WHERE post=?1 AND verified IS NOT 1)
  AND NOT EXISTS(SELECT 1 FROM tp_pending WHERE post=?1)`,
@@ -502,6 +505,8 @@ async function editableRepository(env: GitHistoryBindings, me: Identity, post: s
 		.first<{ repository_key: string; generation: number; head: string | null }>();
 }
 
+/** Stands for the checksum of an image whose file was gone before it could be read. */
+const neverSeen = "0".repeat(64);
 /** Streams a ZIP of one copied version, with the bytes of its images from storage. */
 async function exportVersion(env: GitHistoryBindings, me: Identity, post: string, version: number) {
 	if (!(await editableRepository(env, me, post))) return null;
@@ -520,22 +525,27 @@ async function exportVersion(env: GitHistoryBindings, me: Identity, post: string
 			.filter(({ key }) => key === trailer.lostImage)
 			.map(({ value }) => value),
 	);
-	const wanted = (JSON.parse(row.assets) as string[]).filter((id) => !lost.has(id));
 	const { results } = await env.DB.prepare(
-		`SELECT a.id,a.mime,a.bytes,h.sha256 FROM tp_assets a JOIN tp_asset_hashes h ON h.asset=a.id
+		`SELECT a.id,a.mime,a.bytes,h.sha256 FROM tp_assets a LEFT JOIN tp_asset_hashes h ON h.asset=a.id
  WHERE a.id IN (SELECT value FROM json_each(?))`,
 	)
-		.bind(JSON.stringify(wanted))
-		.all<AssetHash>();
+		.bind(row.assets)
+		.all<Omit<AssetHash, "sha256"> & { sha256: string | null }>();
+	// The archive lists these as missing.
+	const assets = results.map((asset) => ({
+		...asset,
+		sha256: (!lost.has(asset.id) && asset.sha256) || neverSeen,
+	}));
 	const article = new TextEncoder().encode(renderArticle(row));
-	const listed = new Set(wanted);
+	const listed = new Set(assets.map(({ id }) => id));
 	const zip = await createZipExport(
 		{
-			manifest: await snapshotManifest(row, results),
+			manifest: await snapshotManifest(row, assets),
 			files: { read: async () => article },
 		},
 		{
 			async open(asset) {
+				if (asset.sha256 === neverSeen) return null;
 				const object = await (env.MEDIA as unknown as AssetBucket).get("articles/" + asset.id);
 				return object?.body ?? null;
 			},

@@ -338,6 +338,13 @@ test("versions of others fast-forward clean drafts and hold dirty ones", async (
 	assert.equal(await comment(), "Final");
 	await kit.annotate(id, { version: 4, name: "" });
 	assert.equal(await comment(), "");
+	// A form sends two characters for each line break of older notes.
+	const notes = "Line\n".repeat(239) + "Last";
+	await kit.annotate(id, { version: 4, name: "Notes", notes: notes.replaceAll("\n", "\r\n") });
+	assert.equal((await kit.timeline(id)).find((e) => e.comment === "Notes").notes, notes);
+	await assert.rejects(kit.annotate(id, { version: 4, name: "Notes", notes: "x".repeat(1201) }), {
+		code: "invalid",
+	});
 	await assert.rejects(
 		kit.sync(id, { revision: state.revision, fields: fields("x".repeat(100001)), key: key() }),
 		{ code: "invalid" },
