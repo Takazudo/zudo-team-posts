@@ -407,6 +407,8 @@ export class Autosave {
 			else if (result.reason === "invalid") {
 				this.#halted = "rejected";
 				this.#refused = { fields: op.fields, why: result.why ?? "" };
+				// The next text gets a whole pause, also when somebody has been typing for long.
+				this.#firstChange = 0;
 			} else if (++this.#stale > 3) this.#halted = "stale";
 			else
 				try {
@@ -434,7 +436,7 @@ export class Autosave {
 		}
 		if (retry && !this.#holds(before)) return this.flush(before);
 		if (this.pending && (!this.#halted || this.#corrected) && !this.#serverTimer)
-			this.#schedule(this.host.delay() * 1000, !waits && !this.#corrected);
+			this.#schedule(this.host.delay() * 1000, !waits);
 		if (!this.pending) this.host.clear();
 		else this.persist();
 		this.#report();

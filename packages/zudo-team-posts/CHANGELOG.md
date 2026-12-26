@@ -25,6 +25,7 @@
 - "Update" stays there for a newer version of a co-editor that comes at the same moment. The button said that your team already sees it.
 - When you wrote more on another device, "Update" says to save your changes first. It spoke of a newer version.
 - The editor says that a text is too long also when it has more than about 250,000 characters. It only said that the server refused it. When you shorten a text before that answer comes, the backups go on by themselves.
+- A text that the server refuses is sent again after each pause of the backups. After a minute of typing, the editor sent all of it with every key.
 
 The runtime peer pin moves from `@takazudo/zfb` 10.1.0 to 10.2.0. Update `@takazudo/zfb`, `@takazudo/zfb-runtime` and `@takazudo/zfb-adapter-cloudflare` to 10.2.0 together with this runtime, then build the app again.
 

@@ -525,6 +525,14 @@ test("a text that was corrected before its refusal came is sent after a pause", 
 		assert.equal(await (next || h.autosave.flush()), true);
 		assert.deepEqual(h.sends().map((e) => e[3]), ["too large", "shorter"]);
 	}
+	// Whoever types on for minutes doesn't send a text that is refused with every key.
+	const long = harness({ delay: 10 });
+	for (let i = 0; i < 360; i++) {
+		long.responses.push({ ok: false, reason: "invalid" });
+		long.edit("too large " + i);
+		await pass(500);
+	}
+	assert.ok(long.sends().length <= 3, long.sends().length + " requests in three minutes");
 	// The refused text itself isn't sent again.
 	const h = harness({ delay: 1 });
 	h.responses.push({ ok: false, reason: "invalid" });

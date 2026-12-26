@@ -656,6 +656,9 @@ try {
 	await page.click("#share");
 	await page.getByRole("button", { name: "Remove Ren Ito" }).click();
 	await notice(page).filter({ hasText: "Editors updated." }).waitFor();
+	await check.click();
+	await told("Couldn’t publish", "Connection interrupted.");
+	assert.equal((await now()).published, null);
 	await update();
 	await told("Post published");
 	assert.equal((await now()).published, earlier + 15);
