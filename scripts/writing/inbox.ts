@@ -9,6 +9,8 @@ if (bellOf()) {
 	menu.tabIndex = -1;
 	let current = new URL("/?view=notifications", location.href);
 	let loading = 0;
+	/** Counts what can change the number of unread ones, because answers can overtake each other. */
+	let news = 0;
 
 	const badge = (unread: number) => {
 		const bell = bellOf();
@@ -23,6 +25,9 @@ if (bellOf()) {
 		}
 		mark.textContent = unread > 99 ? "99+" : String(unread);
 	};
+	/** Any other click opens the link in a tab or a window of its own. */
+	const plain = (event: MouseEvent) =>
+		!(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 	const place = (bell: HTMLElement) => {
 		const box = bell.getBoundingClientRect();
 		const view = document.documentElement.clientWidth;
@@ -83,6 +88,7 @@ if (bellOf()) {
 	async function load(url: URL) {
 		current = new URL(url);
 		const ticket = ++loading;
+		const before = news;
 		const request = new URL(url);
 		request.searchParams.set("panel", "1");
 		if (!menu.querySelector(".inbox")) message("Loading notifications…");
@@ -104,6 +110,8 @@ if (bellOf()) {
 			// Another page answers when the team was closed meanwhile.
 			if (!panel) return location.assign(current);
 			fill(() => menu.replaceChildren(panel), ".switch [aria-current=page]");
+			if (before !== news) return;
+			news++;
 			badge(Number(panel.dataset.unread ?? 0));
 		} catch {
 			if (ticket === loading) failed("Couldn’t load notifications.", status);
@@ -117,15 +125,7 @@ if (bellOf()) {
 			const bell = (
 				event.target as Element | null
 			)?.closest?.<HTMLAnchorElement>("[data-bell]");
-			if (
-				!bell ||
-				event.button !== 0 ||
-				event.metaKey ||
-				event.ctrlKey ||
-				event.shiftKey ||
-				event.altKey
-			)
-				return;
+			if (!bell || !plain(event)) return;
 			event.preventDefault();
 			event.stopPropagation();
 			if (menu.open) return menu.close();
@@ -141,7 +141,7 @@ if (bellOf()) {
 		const link = (event.target as Element).closest<HTMLAnchorElement>(
 			".switch a, .inbox-more",
 		);
-		if (!link) return;
+		if (!link || !plain(event)) return;
 		event.preventDefault();
 		event.stopPropagation();
 		void load(new URL(link.href));
@@ -175,6 +175,7 @@ if (bellOf()) {
 		);
 		let status: number | undefined;
 		underWay++;
+		news++;
 		try {
 			const response = await fetch(
 				// form.action would name the submit button called "action".
@@ -199,11 +200,20 @@ if (bellOf()) {
 			if (button?.value === "read" && !outdated) return markRead(button, left);
 		} catch {
 			if (inMenu) return failed("Couldn’t update notifications.", status);
+			if (!status && button) {
+				// Sent the normal way, the browser's own page would take the place of this one.
+				button.setCustomValidity("Could not reach the server. Try again.");
+				button.reportValidity();
+				// Else the browser refuses the next press.
+				button.addEventListener("click", () => button.setCustomValidity(""), { once: true });
+				return;
+			}
 			// Sent the normal way, the answer says what is wrong.
 			form.dataset.plain = "";
 			return form.requestSubmit(button);
 		} finally {
 			form.removeAttribute("aria-busy");
+			news++;
 			if (!--underWay) left = Infinity;
 		}
 		await load(current);
@@ -236,14 +246,15 @@ if (bellOf()) {
 		if (menu.open && bell) place(bell);
 	});
 	const recount = async () => {
+		const ticket = ++news;
 		try {
 			const count = new URL("/?view=notifications&count=1", location.href);
 			const response = await fetch(count, {
 				credentials: "same-origin",
 				headers: { Accept: "application/json" },
 			});
-			if (response.ok)
-				badge(((await response.json()) as { unread: number }).unread);
+			const { unread } = (await response.json()) as { unread: number };
+			if (response.ok && ticket === news) badge(unread);
 		} catch {
 			/* Keep the last known count. */
 		}

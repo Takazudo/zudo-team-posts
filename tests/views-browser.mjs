@@ -399,6 +399,12 @@ try {
 	const before = Number(
 		(await starButton.getAttribute("aria-label")).split(" · ")[1],
 	);
+	// Without a connection the page stays, and the next press counts.
+	await sora.context().setOffline(true);
+	await starButton.click();
+	await sora.waitForFunction(() => document.activeElement.validationMessage);
+	assert.equal(await starButton.getAttribute("aria-pressed"), "false");
+	await sora.context().setOffline(false);
 	await starButton.focus();
 	await sora.keyboard.press("Space");
 	await sora

@@ -18,7 +18,8 @@ const root = document.documentElement;
 const narrow = matchMedia("(max-width: 740px)");
 const find = <T extends HTMLElement>(selector: string, from: ParentNode = document) =>
 	from.querySelector<T>(selector);
-const fieldOf = () => find<HTMLInputElement>("[data-search] input[name=q]");
+const fieldOf = (page: ParentNode = document) =>
+	find<HTMLInputElement>("[data-search] input[name=q]", page);
 const panelOf = () => find<HTMLElement>("[data-search-panel]");
 const part = <T extends HTMLElement>(name: string) =>
 	find<T>("[" + name + "]", panelOf() ?? document) as T;
@@ -39,6 +40,8 @@ let turn = 0;
 /** From leaving a page until the next one is there, its entry is not ours. */
 let leaving = false;
 let here = "";
+/** What the field says without being typed into: as before the page change, or as on the new page. */
+let said = [fieldOf()?.defaultValue];
 let timer: ReturnType<typeof setTimeout> | undefined;
 let request: AbortController | undefined;
 let covered: Element[] = [];
@@ -545,17 +548,26 @@ document.addEventListener(
 	},
 	true,
 );
+/** The filters that Enter takes along, by their names in the address. */
+let chosen: Record<string, string> = {};
 // Enter leaves for the page of results, so this page keeps no panel.
 document.addEventListener(
 	"submit",
 	(event) => {
 		if ((event.target as Element).matches("[data-search]")) {
 			clearTimeout(timer);
+			const { q: _, ...filters } = query;
+			chosen = filters;
 			close(false);
 		}
 	},
 	true,
 );
+document.addEventListener("formdata", (event) => {
+	if (!(event.target as Element).matches("[data-search]")) return;
+	for (const [name, value] of Object.entries(chosen))
+		if (value) event.formData.set(name, value);
+});
 document.addEventListener("change", (event) => {
 	const select = event.target as HTMLSelectElement;
 	if (!select.matches?.("[data-order-hits]")) return;
@@ -569,7 +581,9 @@ document.addEventListener(
 		if (event.target !== panelOf()) return;
 		clearTimeout(settle);
 		settle = setTimeout(() => {
-			if (pages && isOpen()) remember();
+			// Also the scroll that brings back a list keeps the result that was opened.
+			if (pages && isOpen())
+				remember(hits().indexOf(document.activeElement as HTMLAnchorElement));
 		}, 150);
 	},
 	{ capture: true, passive: true },
@@ -583,9 +597,19 @@ function ready() {
 		icon.hidden = false;
 	here = place();
 	leaving = false;
-	void restore();
+	const field = fieldOf();
+	if (field && field === document.activeElement && !said.includes(field.value)) {
+		reset();
+		follow(field);
+	} else void restore();
 }
 document.addEventListener("zfb:after-swap", ready);
+document.addEventListener("zfb:before-preparation", () => {
+	said = [fieldOf()?.value];
+});
+document.addEventListener("zfb:before-swap", (event) => {
+	said.push(fieldOf((event as Event & { newDocument: Document }).newDocument)?.value);
+});
 for (const step of ["zfb:before-preparation", "zfb:before-swap"])
 	document.addEventListener(step, () => {
 		leaving = true;

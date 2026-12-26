@@ -245,7 +245,7 @@ export function memberMedia(
 				.bind(
 					id,
 					member,
-					folder,
+					folder.trim(),
 					label.trim(),
 					mime,
 					data.byteLength,

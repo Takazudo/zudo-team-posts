@@ -365,6 +365,24 @@ try {
 	await inbox.screenshot({
 		path: "dist/evidence/notifications-light-1280.png",
 	});
+	// An answer from before a change that comes after it.
+	const late = async (page, url) => {
+		const { promise, resolve } = Promise.withResolvers();
+		await page.route(url, async (route) => {
+			const response = await route.fetch();
+			await promise;
+			await route.fulfill({ response });
+		});
+		const answered = page.waitForResponse(url);
+		return async () => {
+			resolve();
+			await (await answered).finished();
+			await page.unroute(url);
+			await page.waitForTimeout(100);
+		};
+	};
+	const count = await late(inbox, /[?&]count=1/);
+	await inbox.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 	await menu
 		.getByRole("button", { name: /Mark as read/ })
 		.first()
@@ -375,6 +393,35 @@ try {
 			.getAttribute("aria-label")
 			.includes("2 unread"),
 	);
+	await count();
+	assert.equal(await bell.getAttribute("aria-label"), "Notifications, 2 unread");
+	const [tab] = await Promise.all([
+		owner.waitForEvent("page"),
+		menu.getByRole("link", { name: "Unread 2" }).click({ modifiers: ["ControlOrMeta"] }),
+	]);
+	await tab.waitForURL(/filter=unread/);
+	// Without a connection the page stays, and the next press counts.
+	let answer = (route) => route.abort();
+	await tab.route("**/*", (route) =>
+		route.request().method() === "POST" ? answer(route) : route.continue(),
+	);
+	const mark = tab.getByRole("button", { name: /Mark as read/ }).first();
+	await mark.click();
+	await tab.waitForFunction(() => document.activeElement.validationMessage);
+	const list = await late(tab, /[?&]panel=1/);
+	await tab.locator("[data-bell]").click();
+	await tab.keyboard.press("Escape");
+	answer = (route) => route.fulfill({ json: { unread: 1 } });
+	await mark.click();
+	await tab.getByRole("button", { name: /^Read/ }).waitFor();
+	assert.equal(await tab.locator(".inbox-page .noti.unread").count(), 1);
+	await list();
+	assert.equal(
+		await tab.locator("[data-bell]").getAttribute("aria-label"),
+		"Notifications, 1 unread",
+	);
+	await tab.close();
+	assert.equal(await menu.locator(".noti").count(), 3);
 	await menu.getByRole("link", { name: "Unread 2" }).click();
 	await inbox.waitForFunction(
 		() => document.querySelectorAll("dialog.inbox-pop .noti").length === 2,
@@ -659,8 +706,50 @@ try {
 	await posting.keyboard.type("He");
 	come();
 	await editor(posting).waitFor();
-	await posting.keyboard.type("ld");
-	assert.equal(await text(posting), "Held");
+	const kept = (body) =>
+		posting.waitForFunction(
+			(body) => Object.values(localStorage).some((value) => value.includes(JSON.stringify(body))),
+			body,
+		);
+	await kept("He");
+	// The comment of an earlier visit comes before it.
+	await posting.keyboard.press("ControlOrMeta+A");
+	await posting.keyboard.type("Earlier");
+	await kept("Earlier");
+	const visit = async (write) => {
+		const { promise, resolve } = Promise.withResolvers();
+		await posting.route(
+			"**/*asset=comment*",
+			async (route) => {
+				await promise;
+				await route.continue();
+			},
+			{ times: 1 },
+		);
+		await posting.goto("about:blank");
+		await posting.goto(article, { waitUntil: "commit" });
+		await write(posting.locator("#newComment textarea"));
+		resolve();
+		await editor(posting).waitFor();
+	};
+	// After a reload Firefox has put it back into the field by itself.
+	await visit(async (field) => {
+		await field.fill("Earlier");
+		await posting.keyboard.type(" today");
+	});
+	assert.equal(await text(posting), "Earlier today");
+	await kept("Earlier today");
+	// The same words elsewhere in a new one are no reason to drop it.
+	await visit(async (field) => {
+		await field.click();
+		await posting.keyboard.type("Not Earlier today!");
+		await posting.keyboard.press("ArrowLeft");
+	});
+	await posting.keyboard.type("?");
+	assert.equal(await text(posting), "Earlier today\n\nNot Earlier today?!");
+	await kept("Earlier today\n\nNot Earlier today?!");
+	await posting.keyboard.press("ControlOrMeta+A");
+	await posting.keyboard.type("Held");
 	let release;
 	const held = new Promise((resolve) => (release = resolve));
 	await posting.route(posts, async (route) => {

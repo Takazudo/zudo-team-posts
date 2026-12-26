@@ -256,6 +256,12 @@ try {
 			assert.equal(await divider.getAttribute("aria-valuenow"), "55");
 			await divider.press("Enter");
 			assert.equal(await divider.getAttribute("aria-valuenow"), "50");
+			// With Alt the browser goes back or forward.
+			await divider.press("Alt+ArrowRight");
+			assert.equal(await divider.getAttribute("aria-valuenow"), "50");
+			// The text beside it doesn't get selected.
+			await divider.dblclick({ position: { x: 5, y: 60 } });
+			assert.equal(await page.evaluate(() => getSelection().toString()), "");
 		}
 	}
 	await page
@@ -583,7 +589,7 @@ try {
 	};
 	await page.route("**/?view=write&action=publish**", unheard);
 	await page.click("#publish");
-	await message(page, "Couldn’t publish");
+	await message(page, "Not confirmed yet");
 	await page.unroute("**/?view=write&action=publish**", unheard);
 	await page.evaluate(() => patience());
 	await page.click("#share");

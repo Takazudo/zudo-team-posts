@@ -20,6 +20,8 @@ export function layout(
 		desk.style.setProperty("--ratio", ratio + "%");
 	}
 	bar.onkeydown = (e) => {
+		// With Alt an arrow goes back or forward.
+		if (e.altKey || e.ctrlKey || e.metaKey) return;
 		if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Enter") {
 			e.preventDefault();
 			resize(
@@ -28,6 +30,10 @@ export function layout(
 		}
 	};
 	bar.ondblclick = () => resize(50);
+	// The second press would select a word beside it.
+	bar.onmousedown = (e) => {
+		if (e.detail > 1) e.preventDefault();
+	};
 	bar.onpointerdown = (e) => bar.setPointerCapture(e.pointerId);
 	bar.onpointermove = (e) => {
 		if (!bar.hasPointerCapture(e.pointerId)) return;

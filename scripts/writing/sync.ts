@@ -80,7 +80,6 @@ export class Autosave {
 	#firstChange = 0;
 	#inflight: Promise<void> | null = null;
 	#waiting = false;
-	#again = false;
 	#composing = false;
 	#stored = true;
 	/**
@@ -235,8 +234,8 @@ export class Autosave {
 		this.#serverTimer = setTimeout(
 			() => {
 				this.#serverTimer = undefined;
-				if (this.#inflight) this.#again = true;
-				else void this.flush();
+				// A backup that is under way plans the next one at its end.
+				if (!this.#inflight) void this.flush();
 			},
 			Math.max(0, Math.min(wait, deadline)),
 		);
@@ -331,7 +330,6 @@ export class Autosave {
 	 */
 	async flush(before = this.#started): Promise<boolean> {
 		if (this.#inflight) {
-			this.#again = true;
 			await this.#inflight;
 			return this.#holds(before) || this.flush(before);
 		}
@@ -427,7 +425,6 @@ export class Autosave {
 		if (retry && !this.#holds(before)) return this.flush(before);
 		if (this.pending && !this.#halted && !this.#serverTimer)
 			this.#schedule(this.host.delay() * 1000, !waits);
-		this.#again = false;
 		if (!this.pending) this.host.clear();
 		else this.persist();
 		this.#report();

@@ -229,6 +229,9 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	const asset = await media.upload(png, "Logo", "Work");
 	for (const label of ["👨\u200d👩\u200d👧 family", "کتاب\u200cها"])
 		await media.remove(await media.upload(png, label, label));
+	const spaced = await media.upload(png, "Logo", " Work ");
+	assert.equal((await media.list()).assets.find((a) => a.id === spaced).folder, "Work");
+	await media.remove(spaced);
 	for (const names of [["Logo\u202e"], ["Logo", "a\u2066"], ["\u200d"], [" "]])
 		await assert.rejects(media.upload(png, ...names), { code: "invalid" });
 	const draft = await api.save(
