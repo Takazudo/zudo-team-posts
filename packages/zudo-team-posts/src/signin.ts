@@ -194,8 +194,7 @@ export function clientNetwork(address: string) {
 		.map((group) => group.replace(/^0+(?=.)/, ""))
 		.join(":");
 }
-/** Who asks, as far as limits go. */
-export const clientOf = (request: Request) =>
+const clientOf = (request: Request) =>
 	clientNetwork(request.headers.get("CF-Connecting-IP") ?? "unknown");
 /** What an attempt counts for: this account from here, everybody from here, and this account from everywhere. */
 const attemptKeys = (env: Bindings, client: string, email: string) =>

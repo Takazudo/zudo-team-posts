@@ -41,7 +41,7 @@
 - **Try again** in Team settings reaches every post with a problem. It always took the same five, so posts that can't be read kept the others waiting. Two administrators who press it at the same moment no longer undo each other's work, and a post whose Git repository was deleted by hand can be saved again.
 - With Google as the only way to sign in, an administrator who had never connected Google could take the role from the last one who had. Once their own session ended, nobody could manage the team any more. The role now stays until another administrator has connected Google.
 - The right password no longer counts as a try, so a large office behind one address can sign in together. A new password also ends the wait after too many tries.
-- The site password counts tries in the same way as the sign-in with a password. Its page keeps long addresses, and somebody who comes back from Google after the site password ran out is asked for it and then signed in. They saw an error text before.
+- The limit on tries of the site password also holds for a whole IPv6 network. The page for it keeps long addresses, and somebody who comes back from Google after the site password ran out is asked for it and then signed in. They saw an error text before.
 - When Google sign-in fails for a technical reason, the log says so.
 - A link to a heading in a tab that isn't selected opens that tab. It did nothing before. Alt or Command with an arrow key goes back and forward in the browser also while a tab has the focus.
 

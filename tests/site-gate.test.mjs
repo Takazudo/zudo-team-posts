@@ -215,7 +215,7 @@ test("login is same-origin, bounded and redirects only within the site", async (
 	assert.equal(limited.headers.get("set-cookie"), null);
 });
 
-test("the addresses of one IPv6 network share the tries, and others have their own", async (t) => {
+test("a whole IPv6 network has few tries of the site password, but more than one address", async (t) => {
 	const { origin } = await start(t, { password, limit: 3 });
 	const guess = async (address) =>
 		(
@@ -225,11 +225,12 @@ test("the addresses of one IPv6 network share the tries, and others have their o
 				{ Origin: origin, "CF-Connecting-IP": address },
 			)
 		).status;
-	for (const end of ["1", "2:3:4:5", "ffff"])
-		assert.equal(await guess("2001:db8:0:12::" + end), 401);
-	assert.equal(await guess("2001:db8:0:12::99"), 429);
-	assert.equal(await guess("2001:db8:0:13::1"), 401);
-	assert.equal(await guess("203.0.113.7"), 401);
+	for (const end of [":1", "2:3:4:51", ":abc1"])
+		assert.equal(await guess("2001:db8:0:12:" + end), 401);
+	for (const end of [":1", ":7:91", "a:b:c:d1"])
+		assert.equal(await guess("2001:db8:0:12:" + end), 429);
+	for (const other of ["2001:db8:0:12::2", "2001:db8:0:13::1", "203.0.113.1"])
+		assert.equal(await guess(other), 401, other);
 });
 
 test("the site password leads on to a long address, and to the way back from Google", async (t) => {

@@ -1,7 +1,7 @@
 import { isKept } from "./assets.js";
 import { formFields } from "./body.js";
 import { page } from "./account.js";
-import { clientOf } from "./signin.js";
+import { clientNetwork } from "./signin.js";
 import { StudioMark } from "./studio.js";
 
 export type SiteGateType = "off" | "password";
@@ -231,6 +231,16 @@ function browser(request: Request, path: string) {
 function sameOriginPost(request: Request, url: URL) {
 	return request.headers.get("Origin") === url.origin;
 }
+/**
+ * One person can have all addresses of an IPv6 network, and so can an office
+ * that arrives at nine o'clock. Each sixteenth of it has tries of its own.
+ */
+async function mayTry(kind: string, request: Request, env: SiteGateBindings) {
+	const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
+	const key = `${kind}:${clientNetwork(address)}:${address.at(-1)}`;
+	return (await env.SITE_GATE_LIMIT?.limit({ key }))?.success === true;
+}
+
 async function login(request: Request, env: SiteGateBindings, url: URL) {
 	if (!sameOriginPost(request, url)) return bare(403);
 	if (
@@ -246,10 +256,7 @@ async function login(request: Request, env: SiteGateBindings, url: URL) {
 		console.error("Site gate closed: " + problem);
 		return form(request, back, 503, "unavailable");
 	}
-	const { success } = await (
-		env.SITE_GATE_LIMIT as NonNullable<SiteGateBindings["SITE_GATE_LIMIT"]>
-	).limit({ key: "site-gate:" + clientOf(request) });
-	if (!success)
+	if (!(await mayTry("site-gate", request, env)))
 		return form(request, back, 429, "limited", { "Retry-After": "60" });
 	const password = fields.get("password") ?? "";
 	if (!(await equal(password, env.SITE_PASSWORD ?? "")))
@@ -299,18 +306,8 @@ function mcpFlow(request: Request, url: URL) {
 	return false;
 }
 /** Bounds unauthenticated MCP sign-in posts, apart from site password attempts. */
-export async function mcpSignInAllowed(
-	request: Request,
-	env: SiteGateBindings,
-) {
-	return (
-		(
-			await env.SITE_GATE_LIMIT?.limit({
-				key: "mcp-sign-in:" + clientOf(request),
-			})
-		)?.success === true
-	);
-}
+export const mcpSignInAllowed = (request: Request, env: SiteGateBindings) =>
+	mayTry("mcp-sign-in", request, env);
 /**
  * Runs `next` only for requests that may enter the site. An http address leads
  * to https first. With `SITE_GATE` unset or `off` everything else is passed on.
