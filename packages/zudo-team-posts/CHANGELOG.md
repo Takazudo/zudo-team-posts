@@ -1,3 +1,7 @@
+# 0.21.3
+
+- The focus outline for **Skip to content** fits within the viewport when you reach the link with Tab.
+
 # 0.21.2
 
 - Pressing Back twice in quick succession on a slow connection leads to the right page. The address changed, but the page in between stayed on the screen.
