@@ -18,7 +18,8 @@ for (const c of captures) {
 	mkdirSync(dirname(target), { recursive: true });
 	copyFileSync(`${from}/actual/${c.name}`, target);
 }
-if (!reviewed)
-	console.log(
-		`${captures.length} captures. Inspect ${from}/index.html, then rerun with --reviewed.`,
-	);
+console.log(
+	reviewed
+		? `Accepted ${captures.length} captures.`
+		: `${captures.length} captures. Inspect ${from}/index.html, then rerun with --reviewed.`,
+);

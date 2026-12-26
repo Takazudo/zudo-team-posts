@@ -567,15 +567,27 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 	const headings = Array.from(app.querySelectorAll("[data-section]"));
 	const links = Array.from(app.querySelectorAll("a[data-level]"));
 	function current() {
+		const top = (h) => h.getBoundingClientRect().top;
+		const passed = headings.filter((h) => top(h) <= 100).at(-1) ?? headings[0];
+		// The last sections can be too short to reach the top of the window. At the
+		// end of the page, the one in the address counts, or else the last one.
+		const end =
+			scrollY > 0 &&
+			scrollY + innerHeight > document.documentElement.scrollHeight - 2;
+		const seen = headings.filter(
+			(h) => end && top(h) >= 0 && top(h) < innerHeight,
+		);
+		const named = links.find((a) => a.hash === location.hash);
 		const active =
-			headings.filter((h) => h.getBoundingClientRect().top <= 100).at(-1) ??
-			headings[0];
+			seen.find((h) => "#" + h.id === named?.getAttribute("href")) ??
+			seen.at(-1) ??
+			passed;
 		for (const a of links) {
 			if (a.getAttribute("href") === "#" + active?.id)
 				a.setAttribute("aria-current", "location");
 			else a.removeAttribute("aria-current");
 		}
-		return active;
+		return passed;
 	}
 	for (const a of links)
 		a.addEventListener("click", (event) => {
@@ -594,6 +606,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 	if (headings.length) {
 		current();
 		addEventListener("scroll", current, { passive: true, signal });
+		addEventListener("hashchange", current, { signal });
 		addEventListener(
 			"resize",
 			() => {

@@ -19,6 +19,7 @@ import { packPair } from "../scripts/release/pack.mjs";
 import { migrate, post, seed, worker } from "../scripts/local.mjs";
 import {
 	agentClients,
+	complete,
 	people,
 	seeded,
 	studioPals,
@@ -128,7 +129,9 @@ test("Studio pals fixture covers every role and lifecycle state and seeds once",
 	assert.equal(await seeded(empty.db), false);
 	await migrate(empty.db);
 	assert.equal(await seeded(empty.db), false);
+	assert.equal(await complete(empty.db), false);
 	const { mf, db, fixture } = await studio();
+	assert.equal(await complete(db), true);
 	const all = (sql) =>
 		db
 			.prepare(sql)

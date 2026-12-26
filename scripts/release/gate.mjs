@@ -8,19 +8,28 @@ export const repositoryId = 1498986557;
 const workflow = ".github/workflows/rehearse.yml";
 const workflowRef = repo + "/" + workflow + "@refs/heads/main";
 export const owner = Object.freeze({ id: 128233, login: "Takazudo" });
-export function api(path) {
-	return JSON.parse(
-		execFileSync(
-			"gh",
-			[
-				"api",
-				"--hostname",
-				"github.com",
-				"repos/" + repo + (path === "" ? "" : "/" + path),
-			],
-			{ encoding: "utf8" },
-		),
-	);
+// Reads only. GitHub's own trouble passes, so it gets five tries: a release that
+// stops halfway costs a version. A refusal or something missing is an answer.
+export function api(path, pause = 5000) {
+	for (let left = 4; ; left--) {
+		try {
+			return JSON.parse(
+				execFileSync(
+					"gh",
+					[
+						"api",
+						"--hostname",
+						"github.com",
+						"repos/" + repo + (path === "" ? "" : "/" + path),
+					],
+					{ encoding: "utf8" },
+				),
+			);
+		} catch (error) {
+			if (left === 0 || /HTTP 4(?!08|29)\d\d/.test(error.stderr)) throw error;
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pause);
+		}
+	}
 }
 function positive(id) {
 	assert.ok(Number.isSafeInteger(id) && id > 0);

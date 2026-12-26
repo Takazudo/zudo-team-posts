@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import test from "node:test";
+import { api } from "../scripts/release/gate.mjs";
 import { releaseVersion } from "../scripts/release/pack.mjs";
 import {
 	assertPrevious,
@@ -9,6 +12,7 @@ import {
 	latestEntry,
 	marker,
 	proofClaims,
+	readback,
 	requireMarker,
 	runtimeContext,
 	version,
@@ -285,6 +289,93 @@ test("two marker namespaces and provenance bind exact per-package published byte
 			.gitCommit,
 		sha,
 	);
+});
+
+test("a passing fault of npm leads to another look, wrong bytes end the read-back", async (t) => {
+	t.mock.method(console, "log", () => {});
+	const repository = { type: "git" };
+	const pack = { name, size: 5, integrity, manifest: { repository } };
+	const url =
+		"https://registry.npmjs.org/-/npm/v1/attestations/" +
+		name.replace("/", "%2f") +
+		"@" +
+		version;
+	const tarball =
+		"https://registry.npmjs.org/" +
+		name +
+		"/-/zudo-team-posts-" +
+		version +
+		".tgz";
+	const provenance = { predicateType: "https://slsa.dev/provenance/v1" };
+	const record = {
+		name,
+		versions: {
+			[version]: {
+				name,
+				version,
+				repository,
+				dist: { tarball, integrity, attestations: { url, provenance } },
+			},
+		},
+		"dist-tags": { latest: version },
+	};
+	const lost = () => {
+		throw new TypeError("fetch failed");
+	};
+	const answers = [
+		lost,
+		() => new Response("", { status: 503 }),
+		() => new Response("", { status: 429 }),
+		() => new Response("", { status: 404 }),
+		() => Response.json(record),
+		() => new Response("", { status: 502 }),
+		() => Response.json({ attestations: [] }),
+		() => Response.json(record),
+		() => new Response("wrong bytes"),
+		() => Response.json({ attestations: [] }),
+	];
+	t.mock.method(globalThis, "fetch", async () => answers.shift()());
+	let rounds = 0;
+	const look = () =>
+		readback(pack, {}, bootstrap, "unused", () => rounds++, 0);
+	await assert.rejects(look, assert.AssertionError);
+	assert.equal(rounds, 6);
+	assert.equal(answers.length, 0);
+	answers.push(() => new Response("", { status: 403 }));
+	await assert.rejects(look, assert.AssertionError);
+	assert.equal(rounds, 7);
+	globalThis.fetch.mock.mockImplementation(async () => lost());
+	await assert.rejects(look, /do not republish/);
+	assert.equal(rounds, 39);
+});
+
+test("a read of GitHub survives passing trouble, not a refusal", (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "gh-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const path = process.env.PATH;
+	t.after(() => {
+		process.env.PATH = path;
+	});
+	process.env.PATH = dir + delimiter + path;
+	const answers = (...lines) => {
+		writeFileSync(join(dir, "calls"), "");
+		writeFileSync(
+			join(dir, "gh"),
+			`#!/bin/sh\necho x >> "${dir}/calls"\ncase $(wc -l < "${dir}/calls" | tr -d " ") in\n${lines.map((line, i) => `${i + 1}) ${line};;\n`).join("")}*) echo '{"ok":true}';;\nesac\n`,
+			{ mode: 0o755 },
+		);
+	};
+	const calls = () => readFileSync(join(dir, "calls"), "utf8").length / 2;
+	const fails = (text) => `echo "${text}" >/dev/null; echo "gh: ${text}" >&2; exit 1`;
+	answers(fails("Bad Gateway (HTTP 502)"), fails("error connecting to api.github.com"), "echo '<html>'");
+	assert.deepEqual(api("branches/main", 1), { ok: true });
+	assert.equal(calls(), 4);
+	answers(fails("Not Found (HTTP 404)"));
+	assert.throws(() => api("branches/main", 1));
+	assert.equal(calls(), 1);
+	answers(...Array(9).fill(fails("Service Unavailable (HTTP 503)")));
+	assert.throws(() => api("branches/main", 1));
+	assert.equal(calls(), 5);
 });
 
 test("publish ingress is dispatch-only, and initializer depends on verified runtime", () => {

@@ -503,6 +503,9 @@ try {
 			fail(`page error on ${screen.id}: ${message}`);
 		await context.close();
 	}
+} catch (error) {
+	fail("stopped early: " + error.message);
+	throw error;
 } finally {
 	report.seconds = Math.round((Date.now() - started) / 1000);
 	mkdirSync(out, { recursive: true });
