@@ -1286,20 +1286,33 @@ try {
 	await late.unroute(lost);
 	await late.getByRole("button", { name: "Try again" }).click();
 	await message(late, "Saved as version 10");
+	// Also when the Save waits for the end of a word, and the message after it.
+	await commented(11, " word", "After the word");
+	await late.route("**/?view=write&action=comment**", (route) => route.abort(), { times: 1 });
+	await late.locator("#mount .cm-content").dispatchEvent("compositionstart");
+	const missed = late.waitForEvent("requestfailed");
+	await late.click("#save");
+	await missed;
+	await late.locator("#mount .cm-content").dispatchEvent("compositionend");
+	await message(late, "Couldn’t add the comment");
+	assert.equal((await elsewhere.draft(both)).head, 12);
+	await late.getByRole("button", { name: "Try again" }).click();
+	await message(late, "Comment added");
 	// The keyboard saves as well, and an empty comment isn't sent.
-	await commented(11, " key", "From the keyboard");
+	await commented(13, " key", "From the keyboard");
 	await late.keyboard.press("Control+s");
-	await message(late, "Saved as version 12");
+	await message(late, "Saved as version 14");
 	await late.locator("#mount .cm-content").click();
 	await late.keyboard.insertText(" empty");
 	await late.getByRole("button", { name: "Add comment" }).click();
 	await late.keyboard.press("Control+s");
-	await message(late, "Saved as version 13");
+	await message(late, "Saved as version 15");
 	assert.equal(await late.locator("#comment-form").isVisible(), false);
 	assert.deepEqual(
 		(await elsewhere.timeline(both)).flatMap(({ version, comment }) => (comment ? [[version, comment]] : [])),
 		[
-			[11, "From the keyboard"],
+			[13, "From the keyboard"],
+			[11, "After the word"],
 			[9, "Lost at first"],
 			[7, "Sent again"],
 			[5, "From the bar"],
@@ -1648,9 +1661,15 @@ try {
 		{ title: "Two tabs, two titles", body: "Nothing shared" },
 		{ id: idOf(slow), key: "another-end", expected: 3, publish: false },
 	);
+	const oldest = await held("version&id=" + idOf(slow) + "&version=1");
 	await slow.goto(slow.url() + "&restore=1");
+	await slow.getByLabel("Resolve body").waitFor();
+	oldest.release();
 	await slow.getByRole("button", { name: "Cancel" }).click();
 	await message(slow, "Version 1 isn’t in the editor yet");
+	await slow.route("**/*action=draft*", (route) => route.abort(), { times: 1 });
+	await slow.getByRole("button", { name: "Choose" }).click();
+	await notice(slow, "Connection interrupted.");
 	await slow.getByRole("button", { name: "Choose" }).click();
 	await slow.getByLabel("Resolve body").selectOption("mine");
 	await slow.getByRole("button", { name: "Use this text" }).click();
