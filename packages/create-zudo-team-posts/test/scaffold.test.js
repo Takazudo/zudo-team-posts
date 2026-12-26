@@ -162,6 +162,15 @@ test("offline creation, safe repeat and symlink ancestry", (t) => {
 	assert.ok(!existsSync(join(app, "app")));
 	assert.equal(readFileSync(join(app, "mine"), "utf8"), "unchanged");
 });
+test("a missing Git or pnpm is named, and the project is complete", (t) => {
+	const dir = sandbox(t);
+	const result = run(dir, "app", "--yes", "--no-install");
+	assert.equal(result.status, 0);
+	assert.match(result.stderr, /^Git is not installed\..* run git init in the new directory\.$/m);
+	assert.match(result.stderr, /^pnpm is not installed\./m);
+	assert.match(result.stdout, /npm install\nnpm run setup:local/);
+	assert.ok(existsSync(join(dir, "app/package.json")));
+});
 test("abort before committing and failed install recovery", (t) => {
 	const dir = sandbox(t);
 	const original = process.cwd();

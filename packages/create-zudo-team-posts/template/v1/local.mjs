@@ -59,12 +59,21 @@ function prepare(action) {
 			throw Error("Review route changes for git.tsx. No files changed.");
 	} else if (action === "setup") {
 		if (!secretsFile()) {
+			writeFileSync(".dev.vars", "", { flag: "wx", mode: 0o600 });
+			secretsFile();
+		}
+		const vars = readFileSync(".dev.vars", "utf8");
+		const line = /^BETTER_AUTH_SECRET=(.*)$/m;
+		// A copy of env.example has the name without a value.
+		if (!line.exec(vars)?.[1].trim()) {
+			const secret =
+				"BETTER_AUTH_SECRET=" + randomBytes(32).toString("hex");
 			writeFileSync(
 				".dev.vars",
-				"BETTER_AUTH_SECRET=" + randomBytes(32).toString("hex") + "\n",
-				{ flag: "wx", mode: 0o600 },
+				line.test(vars)
+					? vars.replace(line, secret)
+					: vars.replace(/([^\n])$/, "$1\n") + secret + "\n",
 			);
-			secretsFile();
 		}
 		console.log(
 			"Local preview only. Run db:migrate:local then dev. Visit /account and use admin@example.test with the local terminal code.",
@@ -109,7 +118,10 @@ export async function worker(displayCodes = false, clients) {
 	const secret = /^BETTER_AUTH_SECRET=([a-f0-9]{64})$/m.exec(vars)?.[1];
 	// Without a local SITE_PASSWORD line the gated preview stays closed.
 	const sitePassword = /^SITE_PASSWORD=(.+)$/m.exec(vars)?.[1];
-	if (!secret) throw Error("Run setup:local first");
+	if (!secret)
+		throw Error(
+			"BETTER_AUTH_SECRET in .dev.vars is missing or is not 64 hexadecimal digits. Delete its line, then run setup:local.",
+		);
 
 	const messages = [];
 
