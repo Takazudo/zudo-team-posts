@@ -55,6 +55,7 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		["_Really_ __good__, __**both**__ and file_name_a", "Really good, both and file_name_a"],
 		["- _foo is internal\n- bar_ is reserved", "_foo is internal bar_ is reserved"],
 		["2 \\* 3 \\* 4, \\_x\\_ and `a\\*b`\\\nnext", "2 * 3 * 4, _x_ and a\\*b next"],
+		["``*a* `b` c``, ```*d*``` and `e``", "*a* `b` c, *d* and e"],
 		["<https://example.test/_a_/b?_c_=_d_> \\<_e_>", "https://example.test/_a_/b?_c_=_d_ <e>"],
 		["**See https://example.test/x**, then https://example.test/aを見て、**重要**です", "See https://example.test/x, then https://example.test/aを見て、重要です"],
 		[
@@ -78,9 +79,14 @@ test("short texts from a post or comment leave out the notation, and nothing els
 		['<Details title="Settings > Privacy">\nText\n</Details>', "Text"],
 		["[Fold](https://example.test/Fold_(a)_b), [a [b]](https://example.test \"(c)\") x", "Fold, a [b] x"],
 		["[![A boat](asset:b1)](https://example.test/(c)) left", "A boat left"],
+		['[a](https://example.test "see (b") c (d) e) f', "a c (d) e) f"],
+		["[a](<https://example.test/(b>) c (d) e) f", "a c (d) e) f"],
+		["**Yes | No** and *a | b*", "Yes No and a b"],
+		["| 2**8 | 3**8 |\n| - | - |\n| *a | b* |", "2**8 3**8 *a b*"],
+		["# 1. One\n- ## 2) Two", "1. One 2) Two"],
 		["2 ** 3 ** 4, **2 * 3** and *2 * 3*", "2 ** 3 ** 4, 2 * 3 and 2 * 3"],
 		["2**8 is **big**, 3*4 not\n\n- 2**8\n- 2**8\n- [x] **over\ntwo lines**", "2**8 is big, 3*4 not 2**8 2**8 over two lines"],
-		["> ```sh\n> ls *.ts *.js\n> ```\n> - one\n>> ## Two\n\n1) three\n- - four", "ls *.ts *.js one Two three four"],
+		["> ```sh\n> ls *a* _b_\n> ```\n> - one\n>> ## Two\n\n1) three\n- - four", "ls *a* _b_ one Two three four"],
 		['\\"R&amp;D&#8221; &lt;3&nbsp;&#42;x&#42;, \\&lt; and `&lt;`', '"R&D” <3 *x*, &lt; and &lt;'],
 		["One\n***\nTwo\n* * *\nThree\n___", "One Two Three"],
 	])
@@ -104,6 +110,9 @@ test("short texts from a post or comment leave out the notation, and nothing els
 			excerpt({ title: "", summary: "", body: above + "**A bold needle**" }, ["needle"]),
 			/Words A bold needle$/,
 		);
+	// The piece begins inside the code of a quotation.
+	const said = "> ```sh\n" + "> npm ci\n".repeat(200) + "> ```\n> **A bold needle**";
+	assert.match(excerpt({ title: "", summary: "", body: said }, ["needle"]), /npm ci A bold needle$/);
 	const rows = "~~~\n" + "- row\n".repeat(300) + "- needle\n" + "- row\n".repeat(300) + "~~~";
 	assert.match(excerpt({ title: "", summary: "", body: rows }, ["needle"]), /- row - needle - row/);
 });

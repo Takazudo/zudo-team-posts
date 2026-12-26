@@ -3,19 +3,19 @@ import { componentNames, tagRest } from "./notation.js";
 
 /** Code, an escaped sign, a sign's name, or a tag. In a tag a backslash escapes nothing. */
 const literal = new RegExp(
-	"(`+)(.+?)\\1|\\\\([!-/:-@[-`{-~]|$)|&#?\\w{1,32};|" +
+	"(?<!`)(`+)(?!`)(.+?)(?<!`)\\1(?!`)|\\\\([!-/:-@[-`{-~]|$)|&#?\\w{1,32};|" +
 		`</?(?:${componentNames.join("|")})${tagRest}>`,
 	"gm",
 );
-// The words can hold brackets, and an address parentheses, as in "https://example.com/Fold_(paper)".
-const link = String.raw`\[((?:[^[\]]|\[[^[\]]*\])*)\]\((?:[^()]|\([^()]*\))*\)`;
+// The words can hold brackets, an address parentheses, as in "https://example.com/Fold_(paper)", and a title both.
+const link = String.raw`\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*(?:<[^<>\n]*>|(?:[^\s()<>]|\([^\s()]*\))*)(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)`;
 const images = new RegExp("!" + link, "g"),
 	links = new RegExp(link, "g");
 /** The first line of a block of code. It can begin with a list mark. */
 const opening = /^[ \t]*(?:(?:(?:[-*+]|\d+[.)])[ \t]+)+(?=`))?(```+|~~~+(?!~))[^`\n]*\n/gm;
 /** Finds the blocks of code in a text. The last one can end with the text. */
 export function codeBlocks(text: string) {
-	const blocks: { from: number; to: number; mark: string; code: string }[] = [];
+	const blocks: { from: number; to: number; mark: string; code: string; closed: boolean }[] = [];
 	let to = 0,
 		lone = Infinity;
 	for (const { 0: line, 1: mark, index: from } of text.matchAll(opening)) {
@@ -28,7 +28,7 @@ export function codeBlocks(text: string) {
 		if (!end && mark[0] === "~") lone = mark.length;
 		else {
 			to = end ? last.lastIndex : text.length;
-			blocks.push({ from, to, mark, code: text.slice(start, end?.index) });
+			blocks.push({ from, to, mark, code: text.slice(start, end?.index), closed: !!end });
 		}
 	}
 	return blocks;
@@ -47,39 +47,45 @@ export function plainText(text: string, whole = text) {
 	const sources = new Set(
 		Array.from(whole.matchAll(source), ([, name = ""]) => sourceName(name)),
 	);
-	const withoutCode = (part: string) => {
+	const withoutCode = (part: string, blocks: ReturnType<typeof codeBlocks>) => {
 		let rest = "",
 			at = 0;
-		for (const block of codeBlocks(part)) {
+		for (const block of blocks) {
 			rest += part.slice(at, block.from) + keep(block.code);
 			at = block.to;
 		}
 		return rest + part.slice(at);
 	};
-	return withoutCode(text)
-		.replace(/^(?:[ \t]*>.*\n?)+/gm, (quote) =>
-			withoutCode(quote.replace(/^(?:[ \t]*>)+[ \t]?/gm, "")),
-		)
+	return withoutCode(text, codeBlocks(text))
+		.replace(/^(?:[ \t]*>.*\n?)+/gm, (quote) => {
+			const words = quote.replace(/^(?:[ \t]*>)+[ \t]?/gm, "");
+			// In a piece of a post, a mark without an end can be the end of code that began before it.
+			return withoutCode(words, codeBlocks(words).filter(({ closed }) => closed));
+		})
 		.replace(literal, (all, _marks, code, sign) =>
 			all.startsWith("<") ? " " : keep(code ?? sign ?? entity(all)),
 		)
 		.replace(/^(?:[ \t]*(?:```|~~~|:::).*|[ \t:|*_-]+)$/gm, "")
-		.replace(/<(https:\/\/[^\s<>]+)>/gi, "$1")
-		// The empty line keeps the marks of one item apart from those of the next.
-		.replace(/^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)+/gm, "\n")
+		// The empty line keeps the marks of an item, a heading or a cell apart from those of the next one.
+		.replace(
+			/^[ \t]*(?:(?:>[ \t]?|(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)+(?:#{1,6}[ \t]+)?|#{1,6}[ \t]+)/gm,
+			"\n",
+		)
+		.replace(/^[ \t]*\|.*/gm, (row) => row.replaceAll("|", "\n\n"))
 		.replace(images, "$1")
 		.replace(links, "$1")
+		.replace(/<(https:\/\/[^\s<>]+)>/gi, "$1")
 		.replace(/!?\[([^[\]]*)\](?:\[([^[\]]*)\]|(?!:))/g, (all, words, name) =>
 			sources.has(sourceName(name || words)) ? words : all,
 		)
 		// It is no mark in a word, as in "file_name", or in an address.
 		.replace(
-			/(?<![\p{L}\p{N}_/.=&?#%+:~-])(_{1,3})([^\s_|](?:[^_|\n]*[^\s_|])?)\1(?![\p{L}\p{N}_/])/gu,
+			/(?<![\p{L}\p{N}_/.=&?#%+:~-])(_{1,3})([^\s_](?:[^_\n]*[^\s_])?)\1(?![\p{L}\p{N}_/])/gu,
 			"$2",
 		)
-		.replace(/(\*\*|~~)(?=\S)((?:(?!\1)[^\n|]|\n(?!\s*\n))+?)(?<=\S)\1/g, "$2")
+		.replace(/(\*\*|~~)(?=\S)((?:(?!\1).|\n(?!\s*\n))+?)(?<=\S)\1/g, "$2")
 		.replace(
-			/(?<!\*)\*(?=[^\s*])((?:[^\n|*]|\*{2,}(?!\*)|(?<=\s)\*(?=\s)|\n(?!\s*\n))+?)(?<=[^\s*])\*(?!\*)/g,
+			/(?<!\*)\*(?=[^\s*])((?:[^\n*]|\*{2,}(?!\*)|(?<=\s)\*(?=\s)|\n(?!\s*\n))+?)(?<=[^\s*])\*(?!\*)/g,
 			"$1",
 		)
 		.replace(/`+/g, "")

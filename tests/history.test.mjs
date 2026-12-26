@@ -87,10 +87,18 @@ test("a version without a comment names the parts that it changed", () => {
 	const parts = (...names) => names.map((name) => `## ${name}\n\nAbout ${name.at(-1)}`).join("\n\n");
 	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "New B", "C"))), "Edited “New B”");
 	assert.equal(
+		said(article(parts("A", "B", "C").replace("About B", "One\n\nTwo")), article(parts("A", "N", "M", "C"))),
+		"Edited “N” and 1 more section",
+	);
+	assert.equal(
 		said(article(parts("A", "B", "C")), article(parts("New A", "B", "C").replace("About B", "On B"))),
 		"Edited “New A” and 1 more section",
 	);
 	assert.equal(said(article(parts("A", "B", "C")), article(parts("A", "C"))), "Edited “B”");
+	assert.equal(
+		said(article("## A\n\nx\n\n## B\n\nb\n\n## C"), article("## A\n\ny\n\nz\n\n## C")),
+		"Edited “A” and 1 more section",
+	);
 	assert.equal(
 		said(article("## A\n\nOne\n\nTwo\n\nThree"), article("## A\n\nTwo\n\n## B\n\nThree")),
 		"Edited “A” and 1 more section",

@@ -71,8 +71,9 @@ export function describeEdits(before: Fields | null, after: Fields): string {
 	const { parts } = changedLines(before ? articleLines(before) : "", now);
 	const oldPlaces = places(before),
 		newPlaces = places(after);
-	const kept = new Set(newPlaces),
-		renamed = new Map<string, string>();
+	const known = new Set(oldPlaces),
+		kept = new Set(newPlaces);
+	const renamed = new Map<string, string>();
 	const changed: string[] = [];
 	let plus = 0,
 		minus = 0,
@@ -82,12 +83,14 @@ export function describeEdits(before: Fields | null, after: Fields): string {
 		for (const line of part.value.replace(/\n$/, "").split("\n")) {
 			if (part.added) plus++;
 			if (part.removed) minus++;
-			if (!part.added && !part.removed) renamed.set(oldPlaces[oldLine], newPlaces[newLine]);
-			else if (line.trim()) changed.push(part.added ? newPlaces[newLine] : oldPlaces[oldLine]);
+			const [was, is] = [oldPlaces[oldLine], newPlaces[newLine]];
+			if (part.added || part.removed) {
+				if (line.trim()) changed.push(part.added ? is : was);
+			} else if (!known.has(is) && !renamed.has(was)) renamed.set(was, is);
 			if (!part.added) oldLine++;
 			if (!part.removed) newLine++;
 		}
-	// Under a changed heading, the lines that stayed know its new name.
+	// Under a changed heading, the lines that stayed are in a section that is new.
 	const touched = new Set(
 		changed.map((place) => (kept.has(place) ? place : (renamed.get(place) ?? place))),
 	);

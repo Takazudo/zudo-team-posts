@@ -487,8 +487,8 @@ test("code keeps its text, and highlighting only adds roles", () => {
 		'<span class="syntax-keyword">const</span>',
 		"&lt;b&gt;",
 	);
-	const pages = '<script src="a.js"></script>\n<style>a { top: 0 }</style>\n'.repeat(30);
-	assert.ok(highlight(pages, "html").some((t) => t.role));
+	for (const line of ['<script src="a.js"></script>\n<style>a { top: 0 }</style>\n', '<style name="A" />\n'])
+		assert.ok(highlight(line.repeat(30), "html")?.some((t) => t.role), line);
 	const long = "const a = 1;\n".repeat(limits.highlight / 10);
 	assert.doesNotMatch(html("```js\n" + long + "```"), /syntax-/);
 	// Code that stays plain takes no colors from the blocks below it.
@@ -590,7 +590,7 @@ test("hostile input of the full length ends quickly", () => {
 			"\\",
 			"_",
 			"<script>\n",
-			"<style>\n",
+			"<style>\n</style\n",
 		]) {
 			const line = fill(unit, limits.highlightLine - 1) + "\n";
 			const code = fill(line, limits.highlight);
