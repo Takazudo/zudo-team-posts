@@ -156,7 +156,7 @@ test("pages stay within their number of queries, consecutive trips and rows", as
 	}
 });
 
-test("autosaves and Saves read few rows after a long day of writing", async (t) => {
+test("autosaves and Saves wait for few trips and read few rows after a long day of writing", async (t) => {
 	const mf = await worker(false, undefined, agentClients);
 	t.after(() => mf.dispose());
 	const { posts, cookies } = await studioPals(mf);
@@ -165,7 +165,7 @@ test("autosaves and Saves read few rows after a long day of writing", async (t) 
 	const { origin } = await mf.ready;
 	const { db, count } = counted(env.DB);
 	/** Sends a request of the editor, and waits for the work after the response. */
-	const send = async (id, limit, data) => {
+	const send = async (id, trips, rows, data) => {
 		const body = JSON.stringify({ ...data, key: crypto.randomUUID() });
 		const request = new Request(`${origin}/?view=write&id=${id}`, {
 			method: "POST",
@@ -179,24 +179,26 @@ test("autosaves and Saves read few rows after a long day of writing", async (t) 
 		});
 		const bindings = { ...env, DB: db };
 		const later = [];
-		count.rows = 0;
-		const response = afterGitWrites(
-			request,
-			await handle(request, bindings, "home"),
-			bindings,
-			{ waitUntil: (work) => later.push(work) },
-		);
+		count.trips = count.rows = 0;
+		const answer = await handle(request, bindings, "home");
+		const waited = count.trips;
+		const response = afterGitWrites(request, answer, bindings, {
+			waitUntil: (work) => later.push(work),
+		});
 		await Promise.all(later);
-		const result = `${data.action}: ${count.rows} rows`;
+		const result = `${data.action}: ${waited} trips, ${count.rows} rows`;
 		t.diagnostic(result);
 		assert.equal(response.status, 200, result);
-		assert.ok(count.rows <= limit, `${result}; the limit is ${limit}`);
+		assert.ok(
+			waited <= trips && count.rows <= rows,
+			`${result}; the limit is ${trips} and ${rows}`,
+		);
 		return response.json();
 	};
 	const text = (body) => ({
 		fields: { title: "Long day", summary: "", topic: "Other", body },
 	});
-	const first = await send("", 50, {
+	const first = await send("", 10, 50, {
 		action: "sync",
 		revision: 0,
 		...text("Morning"),
@@ -213,16 +215,17 @@ test("autosaves and Saves read few rows after a long day of writing", async (t) 
  SELECT ?,?,i,'Harbour','','Other','Words',i,i FROM n`,
 		).bind(posts.harbour, me),
 	]);
-	const last = await send(first.id, 50, {
+	const last = await send(first.id, 11, 50, {
 		action: "sync",
 		revision: first.revision,
 		...text("Evening"),
 	});
-	await send(first.id, 150, {
+	await send(first.id, 20, 150, {
 		action: "checkpoint",
 		head: 0,
 		revision: last.revision,
 	});
+	await send(first.id, 11, 50, { action: "publish", head: 1, published: null });
 });
 
 test("only a page view reuses the member already identified", async () => {

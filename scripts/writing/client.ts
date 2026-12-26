@@ -784,12 +784,22 @@ function writer(root: HTMLElement, viewer: string) {
 			],
 		});
 	}
-	const compare = () => void leaveFor("/?view=history&mode=changes&id=" + encodeURIComponent(state.id));
-	async function leaveFor(href: string) {
+	const compare = () =>
+		void leaveFor("/?view=history&mode=changes&id=" + encodeURIComponent(state.id), 10_000);
+	let exits = 0,
+		since = 0;
+	/** Goes there after the last backup, because the next page may show this text. */
+	async function leaveFor(href: string, patience = 2000) {
+		const exit = ++exits;
+		since ||= Date.now();
 		// A tap can leave the cursor in the text, where a word that is still open would hold up the backup.
 		if (wordOpen()) (document.activeElement as HTMLElement).blur();
-		await autosave.capture();
-		go(href);
+		await Promise.race([autosave.capture(), pause(since + patience - Date.now())]);
+		// The last tap says where to, but it doesn't make the wait longer.
+		if (exit !== exits) return;
+		since = 0;
+		// Whoever is asked which text to keep answers first.
+		if (!dialog.open) go(href);
 	}
 
 	/** A Save that waits, for the one before it, an image on its way or a word of an input method. */
@@ -1636,14 +1646,18 @@ function writer(root: HTMLElement, viewer: string) {
 			}
 		};
 	publishButton.onclick = () => void publish();
-	for (const name of ["pending-edits", "history"])
-		byId(name).addEventListener("click", (event) => {
-			const { href } = byId<HTMLAnchorElement>(name);
-			const { button, metaKey, ctrlKey, shiftKey, altKey } = event;
-			if (!href || button || metaKey || ctrlKey || shiftKey || altKey) return;
-			event.preventDefault();
-			void leaveFor(href);
-		});
+	// On the window, after the links that open something on this page.
+	addEventListener("click", (event) => {
+		const { target, button, metaKey, ctrlKey, shiftKey, altKey, defaultPrevented } = event;
+		if (defaultPrevented || button || metaKey || ctrlKey || shiftKey || altKey) return;
+		const link = target instanceof Element && target.closest<HTMLAnchorElement>("a[href]");
+		if (!link || link.target || link.origin !== location.origin) return;
+		// Skips to a place on this page.
+		if (link.hash && link.pathname + link.search === location.pathname + location.search) return;
+		event.preventDefault();
+		// These two pages are about the text itself.
+		void leaveFor(link.href, ["pending-edits", "history"].includes(link.id) ? 10_000 : undefined);
+	});
 	document.addEventListener(
 		"keydown",
 		(event) => {
@@ -1712,7 +1726,7 @@ function writer(root: HTMLElement, viewer: string) {
 	document.addEventListener("zfb:before-preparation", (event) => {
 		if (risk()) event.preventDefault();
 	});
-	byId("fresh").onclick = () => go("/?view=write");
+	byId("fresh").onclick = () => void leaveFor("/?view=write");
 
 	// Co-editors.
 	async function sharing() {

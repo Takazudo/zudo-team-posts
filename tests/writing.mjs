@@ -439,7 +439,7 @@ try {
 			return question.type();
 		});
 		await page.getByRole("link", { name: "Back to my posts" }).click();
-		assert.equal(await asked, "beforeunload");
+		assert.equal(await asked, "confirm");
 	};
 	await hold();
 	await body.click();
