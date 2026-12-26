@@ -2,9 +2,9 @@
 
 - Pressing Back twice in quick succession on a slow connection leads to the right page. The address changed, but the page in between stayed on the screen.
 - When you scroll while Back is still loading a page and then go somewhere else, that page opens where you left it the next time.
-- "Back" to an article opens the tab that was open, and leads to the same line in it. The first tab was open again. After a link to a heading in a tab, "Back" led to the heading.
+- "Back" to an article opens the tab that was open, and leads to the same line in it. The first tab was open again. After a link to a heading in a tab, "Back" led to the heading. Within an article, "Back" after such a link opens the tab from before again.
 - A link with the whole address of a heading in a closed tab opens that tab when it is on the same page. Nothing happened.
-- When "Back" brings the search results back, you can scroll and press "Show more" at once. You were moved to the old place when the list was complete.
+- When "Back" brings the search results back, you can scroll, press "Show more" or go through them with the arrow keys at once. You were moved to the old place when the list was complete.
 - A notification that arrives while a page loads no longer clears what you are typing in the search field.
 - When you opened two posts quickly on a slow connection, a comment that was kept from before could be posted twice. That no longer happens.
 - A comment that arrives while you have already opened its post again appears there, and leaves the form. The form kept saying "Restored your unsent comment".
