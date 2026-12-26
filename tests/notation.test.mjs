@@ -525,6 +525,11 @@ test("hostile input of the full length ends quickly", () => {
 			if (time > 1500) slow.push(name + " " + Math.round(time));
 		}
 	assert.deepEqual(slow, []);
+	// Lines of "~~~" that never end, in each of many notices.
+	const lone = Array.from({ length: 10 }, (_, i) => "~".repeat(12 - i) + " x\n");
+	const start = performance.now();
+	html(`<Note>\n${lone.join("")}</Note>\n`.repeat(limits.body / 125));
+	assert.ok(performance.now() - start < 1500);
 	for (const language of languageNames)
 		for (const unit of [
 			"a",

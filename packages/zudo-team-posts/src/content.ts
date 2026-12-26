@@ -123,6 +123,8 @@ type Env = {
 	used: Set<string>;
 	/** Lines on which an open ~~~ is known to have no end. */
 	unclosed?: { from: number; to: number; indent: number; length: number };
+	/** By nesting level: before line `to`, no "~~~" of this length or more has an end. */
+	lone: Map<number, { to: number; length: number }>;
 };
 const envOf = (state: StateBlock) => state.env as unknown as Env;
 
@@ -243,13 +245,19 @@ function closing(
 	const env = envOf(state);
 	const outside = (line: number) =>
 		!state.isEmpty(line) && state.sCount[line] < state.blkIndent;
-	let line = start + 1,
-		lone = Infinity;
+	let line = start + 1;
 	for (; line < end && !outside(line); line++) {
 		const text = lineOf(state, line);
 		const fence = text.match(fenceStart);
 		const mark = fence?.[1] ?? fence?.[2] ?? "";
-		if (!mark || (mark[0] === "~" && mark.length >= lone)) {
+		const lone = env.lone.get(state.level);
+		if (
+			!mark ||
+			(mark[0] === "~" &&
+				lone &&
+				line < lone.to &&
+				mark.length >= lone.length)
+		) {
 			if (step(text)) return line;
 			continue;
 		}
@@ -259,7 +267,7 @@ function closing(
 		if (to < end && !outside(to)) line = to;
 		else if (mark[0] === "`") openCode(env, line, mark);
 		// A "~~~" without an end is a line of text.
-		else lone = mark.length;
+		else env.lone.set(state.level, { to, length: mark.length });
 	}
 	const next = `line ${(env.origin[line] ?? line) + 1}`;
 	return reject(
@@ -1211,6 +1219,7 @@ export function parseArticle(source: string) {
 	const env: Env = {
 		origin,
 		parents: [],
+		lone: new Map(),
 		used,
 		references: new Proxy(Object.create(null) as Record<string, unknown>, {
 			get(target, label) {
