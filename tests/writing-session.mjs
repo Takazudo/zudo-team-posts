@@ -601,7 +601,8 @@ try {
 	await told("Post updated");
 
 	/** A co-editor puts words before the newest version. */
-	await f.db.prepare("INSERT INTO tp_editors VALUES(?,?)").bind(f.id, f.ids.reader).run();
+	const share = f.db.prepare("INSERT INTO tp_editors VALUES(?,?)").bind(f.id, f.ids.reader);
+	await share.run();
 	const peer = f.as(await signIn("ren@example.test"));
 	const theirs = async (words) => {
 		const { headFields, head, base, revision } = await peer.draft(f.id);
@@ -628,15 +629,37 @@ try {
 	await add(" Thirteen.");
 	await saveKey();
 	await saved(15);
-	await lose();
-	await page.unroute(everything, nothing);
-	await phone.withdraw(f.id, { published: earlier + 15 });
+	const withdrawn = async () => {
+		await lose();
+		await page.unroute(everything, nothing);
+		await phone.withdraw(f.id, { published: earlier + 15 });
+	};
+	await withdrawn();
+	await page.route(
+		"**/?view=write&action=draft**",
+		(route) => route.fulfill({ status: 404, json: { code: "unavailable", message: "unavailable" } }),
+		{ times: 2 },
+	);
+	await check.click();
+	await told("Not confirmed yet", "Access lost. Copy your changes before you leave this page.");
 	await check.click();
 	await told("Couldn’t update", "This post was moved to draft meanwhile.");
 	assert.equal(await page.locator("#state").getAttribute("data-status"), "draft");
+	await page.evaluate(() => dispatchEvent(new Event("online")));
+	await state(page, "synced");
+	// Only "Publish" shows it again, also when the page learns of the draft in another way.
+	await withdrawn();
+	await check.click();
+	await told("Couldn’t publish", "Connection interrupted.");
+	assert.equal((await now()).published, null);
+	await withdrawn();
+	await page.click("#share");
+	await page.getByRole("button", { name: "Remove Ren Ito" }).click();
+	await notice(page).filter({ hasText: "Editors updated." }).waitFor();
 	await update();
 	await told("Post published");
 	assert.equal((await now()).published, earlier + 15);
+	await share.run();
 
 	/** The page learns with a backup what the co-editor saved. */
 	const learn = async (words) => {

@@ -464,6 +464,7 @@ function writer(root: HTMLElement, viewer: string) {
 	}
 	const sentence = (text: string) => text + (/[.!?]$/.test(text) ? "" : ".");
 	const lost = (error: unknown) => error instanceof Failure && error.lost;
+	const interrupted = "Connection interrupted. Retry when ready.";
 	function explain(error: unknown) {
 		if (lost(error)) return lostAccess;
 		if (error instanceof Failure) {
@@ -486,7 +487,7 @@ function writer(root: HTMLElement, viewer: string) {
 			)
 				return sentence(error.message.replace(/^Not saved\. /, ""));
 		}
-		return "Connection interrupted. Retry when ready.";
+		return interrupted;
 	}
 	function apply(next: Fields) {
 		if (composing) return false;
@@ -538,6 +539,8 @@ function writer(root: HTMLElement, viewer: string) {
 		if (autosave.revision !== revision) return refresh(reconcileEdits);
 		const known = arrived(autosave.unsent, remote) ? remote.fields : autosave.acked;
 		state = { ...remote };
+		// This tells how an Update without an answer went. The next one is a new request.
+		if (unheard) last.sent = "";
 		unheard = false;
 		render();
 		if (!reconcileEdits && autosave.knows(remote)) {
@@ -1158,7 +1161,7 @@ function writer(root: HTMLElement, viewer: string) {
 	 * for the first time, and `version` is the one that the message was about. Nobody here has looked
 	 * at one that came since.
 	 */
-	async function publish(live = state.published !== null, version = 0) {
+	async function publish(live = state.published !== null, version = 0, checks = false) {
 		if (busy || dialog.open) return;
 		if (!version && publishButton.getAttribute("aria-disabled") === "true") return;
 		const head = version || state.head;
@@ -1188,7 +1191,7 @@ function writer(root: HTMLElement, viewer: string) {
 								run: () =>
 									!open && publishButton.getAttribute("aria-disabled") === "true"
 										? notify(publishButton.title + ".")
-										: void publish(live, again),
+										: void publish(live, again, open),
 							},
 						]
 					: [],
@@ -1204,11 +1207,6 @@ function writer(root: HTMLElement, viewer: string) {
 					},
 				],
 			});
-		/** The post itself tells how a try without an answer went. What comes then is a new request. */
-		const look = async () => {
-			await refresh(true);
-			last.sent = "";
-		};
 		/** Whether the post as it is now is the answer. The question which text to keep comes first. */
 		const decided = () => {
 			// Somebody else, another tab or a try without an answer was faster.
@@ -1222,9 +1220,11 @@ function writer(root: HTMLElement, viewer: string) {
 			return true;
 		};
 		try {
-			if (unheard) {
-				await look();
+			if (unheard || checks) {
+				await refresh(true);
 				if (decided()) return;
+				// Somebody can have moved it to draft again after a first publication that arrived.
+				if (checks && !live) return failed(interrupted);
 			}
 			if (!(await autosave.capture())) {
 				if (autosave.away) askToSignIn(heading);
@@ -1241,9 +1241,14 @@ function writer(root: HTMLElement, viewer: string) {
 			unheard ||= unclear(error);
 			const moved = error instanceof Failure && ["stale", "unsaved"].includes(error.code);
 			const looks = unheard || moved;
-			if (looks) await look().catch(() => {});
+			if (looks) await refresh(true).catch(() => {});
 			if (autosave.away) askToSignIn(heading);
-			else if (unheard) failed(`It isn’t clear whether this was ${live ? "updated" : "published"}.`);
+			else if (unheard)
+				failed(
+					autosave.halted === "denied"
+						? lostAccess
+						: `It isn’t clear whether this was ${live ? "updated" : "published"}.`,
+				);
 			else if (!looks || !decided()) failed(explain(error));
 		} finally {
 			finished();
@@ -1284,8 +1289,6 @@ function writer(root: HTMLElement, viewer: string) {
 						// Somebody else, or a try whose answer got lost, did it already.
 						if (state.published !== null) throw failure;
 					});
-					// A Publish that got no answer isn't repeated, because the next one is a new request.
-					last.sent = "";
 					dialog.close();
 					await refresh(false);
 					notify("Moved to draft. The post is no longer in the team feed.");

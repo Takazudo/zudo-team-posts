@@ -511,6 +511,20 @@ test("a text that was corrected before its refusal came is sent after a pause", 
 		assert.deepEqual(h.sends().map((e) => e[3]), ["too large", "shorter"]);
 		assert.equal(h.autosave.status, "synced");
 	}
+	// A Save that waits, or leaving the page, sends it at once.
+	for (const waits of [true, false]) {
+		const h = harness({ delay: 1 });
+		h.responses.push(() => {
+			h.edit("shorter");
+			return { ok: false, reason: "invalid" };
+		});
+		h.edit("too large");
+		const refused = h.autosave.flush();
+		const next = waits && h.autosave.flush();
+		assert.equal(await refused, false);
+		assert.equal(await (next || h.autosave.flush()), true);
+		assert.deepEqual(h.sends().map((e) => e[3]), ["too large", "shorter"]);
+	}
 	// The refused text itself isn't sent again.
 	const h = harness({ delay: 1 });
 	h.responses.push({ ok: false, reason: "invalid" });
