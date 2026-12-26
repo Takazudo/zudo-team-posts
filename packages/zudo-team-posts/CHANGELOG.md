@@ -1,3 +1,13 @@
+# Unreleased
+
+- "Back" to an article opens the tab that was open, and leads to the same line in it. The first tab was open again. After a link to a heading in a tab, "Back" led to the heading.
+- A link with the whole address of a heading in a closed tab opens that tab when it is on the same page. Nothing happened.
+- When "Back" brings the search results back, you can scroll and press "Show more" at once. You were moved to the old place when the list was complete.
+- A notification that arrives while a page loads no longer clears what you are typing in the search field.
+- When you opened two posts quickly on a slow connection, a comment that was kept from before could be posted twice. That no longer happens.
+- A comment that arrives while you have already opened its post again appears there, and leaves the form. The form kept saying "Restored your unsent comment".
+- After a restart of the browser, a kept comment no longer has an earlier text of itself at the end.
+
 # 0.21.1
 
 **Text is safer on phones, in Safari and on slow connections, and about 130 smaller faults are gone.**

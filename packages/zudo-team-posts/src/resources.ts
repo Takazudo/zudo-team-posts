@@ -770,7 +770,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			tabSets.forEach(({ sections, select }, i) => {
 				if (sections[tabs[i]]) select(tabs[i]);
 			});
-			// The router was there before the other tabs closed.
+			// The router was there before the other tabs closed. Firefox has followed its text since.
 			scrollTo(0, y);
 		} else go();
 		document.addEventListener("zfb:page-load", keep, { once: true, signal });
