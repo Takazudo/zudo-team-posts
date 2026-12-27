@@ -97,6 +97,42 @@ test("clean ordinary files, nested and root imports, aliases and idempotent gene
 		writeFileSync(file, "---\nname: unrelated\n---\n");
 		check(root);
 	}
+	const hidden = join(root, ".codex/skills/hidden/SKILL.md");
+	mkdirSync(dirname(hidden), { recursive: true });
+	for (const field of [
+		"name: >-\n  l-release",
+		"name: |-\n  l-release",
+		"name:\n  l-release",
+		'name: "l-release',
+		"name: 'l-release\"",
+		"name: [l-release]",
+		"name: unrelated\n  continuation",
+		"name: unrelated\nname: unrelated",
+		"name: unrelated # comment\n'name': >-\n  l-release",
+		"name: ",
+		"name: !!str l-release",
+		"name: *alias",
+		"name: l-release",
+		'"name": "l-release"',
+	]) {
+		writeFileSync(hidden, `---\n${field}\n---\n`);
+		assert.throws(
+			() => check(root),
+			/Invalid skill name|Unexpected registration/,
+			field,
+		);
+	}
+	for (const field of [
+		"name: unrelated",
+		"'name': 'unrelated'",
+		'"name": "unrelated" # comment',
+	]) {
+		writeFileSync(
+			hidden,
+			`---\r\n${field}\r\ndescription: >-\r\n  unrelated skill\r\n---\r\n`,
+		);
+		check(root);
+	}
 	mkdirSync(join(root, ".codex/skills/l-release"), { recursive: true });
 	assert.throws(() => check(root));
 });
