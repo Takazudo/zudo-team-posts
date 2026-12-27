@@ -1,4 +1,6 @@
 import test from "node:test";
+import { execFileSync, spawnSync } from "node:child_process";
+import { prepareCandidate } from "./candidate.mjs";
 import assert from "node:assert/strict";
 import {
 	mkdtempSync,
@@ -85,6 +87,15 @@ test("clean ordinary files, nested and root imports, aliases and idempotent gene
 		writeFileSync(file, read("AGENTS.md"));
 		assert.throws(() => check(root));
 		writeFileSync(file, before);
+	}
+	for (const client of [".agents", ".claude", ".grok", ".codex"]) {
+		const alias = join(root, client, "skills", ".hidden", "other");
+		mkdirSync(alias, { recursive: true });
+		const file = join(alias, "SKILL.md");
+		writeFileSync(file, "---\nname: 'l-release' # hidden duplicate\n---\n");
+		assert.throws(() => check(root), /Unexpected registration/);
+		writeFileSync(file, "---\nname: unrelated\n---\n");
+		check(root);
 	}
 	mkdirSync(join(root, ".codex/skills/l-release"), { recursive: true });
 	assert.throws(() => check(root));
@@ -270,32 +281,108 @@ test("actual PR gates, dispatch and deploy separation", () => {
 		6,
 	);
 });
-test("frozen candidate, fresh evidence and single writer across recovery", () => {
-	const claims = new Map(),
-		writes = [];
-	function claim(develop) {
-		if (!claims.has("pair"))
-			claims.set("pair", {
-				frozen: develop,
-				target: "main",
-				base: "m",
-				head: "h",
-				ship: true,
-				authorized: true,
-				evidence: {
-					base: "m",
-					head: "h",
-					checks: {
-						foundation: "success",
-						initializer: "success",
-						pair: "success",
-					},
-				},
-			});
-		return claims.get("pair");
+test("two independent checkouts race for one ref and merge only frozen history", async (t) => {
+	const root = fixture(t);
+	const git = (cwd, ...args) =>
+		execFileSync("git", args, {
+			cwd,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+		}).trim();
+	const repo = join(root, "upstream");
+	git(root, "init", "-b", "main", repo);
+	function identity(cwd) {
+		git(cwd, "config", "user.email", "release@example.test");
+		git(cwd, "config", "user.name", "Fixture");
 	}
-	const round = claim("d");
-	assert.equal(claim("later").frozen, "d");
+	identity(repo);
+	function commit(name) {
+		writeFileSync(join(repo, name), name);
+		git(repo, "add", name);
+		git(repo, "commit", "-m", name);
+		return git(repo, "rev-parse", "HEAD");
+	}
+	const base = commit("base");
+	git(repo, "switch", "-c", "develop");
+	const frozen = commit("included");
+	const dirs = ["one", "two"].map((name) => {
+		const cwd = join(root, name);
+		git(root, "clone", "-b", "main", repo, cwd);
+		identity(cwd);
+		return cwd;
+	});
+	let attempts = 0,
+		later;
+	function adapter() {
+		return {
+			read(ref) {
+				return git(repo, "for-each-ref", "--format=%(objectname)", ref) || null;
+			},
+			create(ref, sha) {
+				attempts++;
+				if (!later) {
+					later = commit("later");
+					for (const dir of dirs) git(dir, "fetch", "origin");
+				}
+				const result = spawnSync(
+					"git",
+					["update-ref", ref, sha, "0".repeat(40)],
+					{ cwd: repo, encoding: "utf8" },
+				);
+				if (result.status === 0) return true;
+				assert.match(result.stderr, /already exists/);
+				return false;
+			},
+		};
+	}
+	const run = (cwd, authorized = true) =>
+		prepareCandidate({ cwd, authorized, remote: adapter() });
+	await assert.rejects(run(dirs[0], false), /Owner request/);
+	assert.equal(attempts, 0);
+	const results = await Promise.all(dirs.map((dir) => run(dir)));
+	assert.equal(attempts, 2);
+	assert.deepEqual(results.map((r) => r.role).sort(), ["observer", "writer"]);
+	const index = results.findIndex((r) => r.role === "writer");
+	const writer = results[index],
+		cwd = dirs[index],
+		other = dirs[1 - index];
+	assert.equal(writer.frozen, frozen);
+	assert.equal(writer.base, base);
+	assert.equal(git(repo, "rev-parse", writer.ref), base);
+	assert.equal(
+		git(cwd, "show", "-s", "--format=%P", writer.head),
+		`${base} ${frozen}`,
+	);
+	assert.equal(
+		git(cwd, "ls-tree", "--name-only", writer.head),
+		"base\nincluded",
+	);
+	assert.equal(git(cwd, "rev-parse", "origin/develop"), later);
+	assert.equal(git(repo, "rev-parse", "develop"), later);
+	assert.equal(git(other, "rev-parse", "HEAD"), base);
+	assert.equal((await run(other)).role, "observer");
+	assert.equal(attempts, 2);
+});
+test("approval, checks and confirmation independently bind the comparison", () => {
+	const writes = [];
+	const round = {
+		frozen: "d",
+		target: "main",
+		base: "m",
+		head: "h",
+		ship: true,
+		authorized: true,
+		approval: { base: "m", head: "h", approved: true },
+		evidence: {
+			base: "m",
+			head: "h",
+			checks: {
+				foundation: "success",
+				initializer: "success",
+				pair: "success",
+			},
+		},
+	};
 	const step = (r) => {
 		const action = nextAction(r);
 		if (action === "dispatch pair") {
@@ -318,7 +405,19 @@ test("frozen candidate, fresh evidence and single writer across recovery", () =>
 		},
 	])
 		assert.equal(step({ ...round, ...patch }), "review");
-	round.head = round.evidence.head = "bot";
+	for (const approval of [
+		undefined,
+		{ ...round.approval, approved: false },
+		{ ...round.approval, base: "stale" },
+	]) {
+		assert.equal(step({ ...round, approval }), "review");
+	}
+	round.head = "bot";
+	const fresh = { ...round.approval, head: "bot" };
+	assert.equal(step({ ...round, approval: fresh }), "review");
+	round.evidence = { ...round.evidence, head: "bot" };
+	assert.equal(step(round), "review");
+	round.approval = fresh;
 	assert.equal(step(round), "merge");
 	Object.assign(round, {
 		merged: true,
@@ -326,13 +425,23 @@ test("frozen candidate, fresh evidence and single writer across recovery", () =>
 		accepted: "sha",
 		pushPassed: true,
 		packages: ["absent", "absent"],
-		confirmed: true,
+		confirmation: { confirmed: true, accepted: "sha", base: "m", head: "h" },
 	});
 	assert.equal(step(round), "rehearse");
 	round.rehearsed = "sha";
 	assert.equal(step({ ...round, packages: ["unknown", "absent"] }), "hold");
+	assert.equal(step(round), "confirm");
+	round.confirmation.head = "bot";
+	assert.equal(
+		step({
+			...round,
+			confirmation: { ...round.confirmation, accepted: "previous" },
+		}),
+		"confirm",
+	);
+	assert.equal(step({ ...round, approval: { ...fresh, head: "h" } }), "review");
 	assert.equal(step(round), "dispatch pair");
-	assert.equal(step(claim("later")), "observe runtime");
+	assert.equal(step(round), "observe runtime");
 	round.packages[0] = "verified";
 	assert.equal(step(round), "observe initializer");
 	round.run = "failed";

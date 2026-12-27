@@ -13,11 +13,14 @@ export function nextAction(round) {
 		packages,
 		run,
 	} = round;
-	if (target !== "main" || !authorized || !round.ship) return "skip";
+	if (target !== "main" || authorized !== true || !round.ship) return "skip";
 	if (
 		!head ||
 		!base ||
 		!round.frozen ||
+		round.approval?.approved !== true ||
+		round.approval.base !== base ||
+		round.approval.head !== head ||
 		evidence?.base !== base ||
 		evidence.head !== head ||
 		!required.every((name) => evidence.checks?.[name] === "success")
@@ -38,5 +41,10 @@ export function nextAction(round) {
 			: "observe runtime";
 	if (run || packages.includes("verified")) return "hold";
 	if (rehearsed !== accepted) return "rehearse";
-	return round.confirmed ? "dispatch pair" : "confirm";
+	return round.confirmation?.accepted === accepted &&
+		round.confirmation.base === base &&
+		round.confirmation.head === head &&
+		round.confirmation.confirmed === true
+		? "dispatch pair"
+		: "confirm";
 }
