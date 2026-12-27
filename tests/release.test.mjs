@@ -232,7 +232,7 @@ test("reject missing, stale or edited candidate evidence", (t) => {
 });
 test("initializer runs on every PR to main under the stable check name", () => {
 	const yaml = readFileSync(".github/workflows/initializer.yml", "utf8");
-	assert.match(yaml, /pull_request:\s+branches: \[main\]\s+push:/);
+	assert.match(yaml, /pull_request:\s+branches: \[main, develop\]\s+push:/);
 	assert.match(yaml, /jobs:\s+initializer:\s+runs-on:/);
 });
 test("foundation needs every other job of its workflow and runs after a failure", () => {
