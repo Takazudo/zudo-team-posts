@@ -1,29 +1,10 @@
 packages:
   - packages/*
   - examples/*
+minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
-  - '@takazudo/zdtp@0.12.0'
-  - '@takazudo/zfb-adapter-cloudflare@10.2.0'
-  - '@takazudo/zfb-darwin-arm64@10.2.0'
-  - '@takazudo/zfb-darwin-x64@10.2.0'
-  - '@takazudo/zfb-linux-arm64-gnu@10.2.0'
-  - '@takazudo/zfb-linux-x64-gnu@10.2.0'
-  - '@takazudo/zfb-md-wasm@10.2.0'
-  - '@takazudo/zfb-runtime@10.2.0'
-  - '@takazudo/zfb-slugify@10.2.0'
-  - '@takazudo/zfb-win32-x64-msvc@10.2.0'
-  - '@takazudo/zfb@10.2.0'
-  - '@takazudo/zudo-doc@19.3.1'
-  - '@takazudo/zudo-doc-history-server@19.3.1'
-  - '@takazudo/zudo-icons@0.2.0'
-  - '@takazudo/zudo-sg@0.16.7'
-  - '@takazudo/zudo-artifacts-store@0.2.0'
-  - '@takazudo/mdx-formatter@2.0.1'
-  - '@takazudo/mdx-formatter-darwin-arm64@2.0.1'
-  - '@takazudo/mdx-formatter-darwin-x64@2.0.1'
-  - '@takazudo/mdx-formatter-linux-arm64-gnu@2.0.1'
-  - '@takazudo/mdx-formatter-linux-x64-gnu@2.0.1'
-  - '@takazudo/mdx-formatter-win32-x64-msvc@2.0.1'
+  - '@takazudo/*'
+  # Retain the existing transitive glob exceptions at their reviewed versions.
   - '@isaacs/nonrecursive-glob-match@1.1.13'
   - glob@15.0.15
   - minimatch@11.0.27

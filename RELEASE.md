@@ -6,7 +6,7 @@ The runtime includes NOTICE.txt with Lucide ISC and Feather MIT attribution and 
 
 ## Release in three steps
 
-The usual way is the `l-make-release` skill (`.claude/skills/l-make-release/`, also linked for Codex). Takazudo asks an agent for a release, and the agent does all three steps. The steps can also be done by hand.
+Use `l-release` (`.agents/skills/l-release/SKILL.md`, legacy alias `l-make-release`). Only Takazudo can request one specific release. The steps can also be done by hand.
 
 Releases run in CI only. No repository variable, receipt, issue comment, deployment approval or operator step is part of a release.
 
@@ -47,7 +47,7 @@ The workflow also accepts a tag ruleset that lists this version's two marker nam
 Never rerun a publish job or delete a marker. A marker means that phase was attempted once. After a failure, inspect the run logs, both markers and the registry read-only:
 
 - If a verify job failed only because the registry was slow, the package may still be correct. Check its bytes and provenance by hand and record the result.
-- If the runtime is published and the initializer is not, or anything is uncertain, release the next patch version through the three steps above. A published version is never reused or republished.
+- If uncertain, re-query and stop until resolved. If only the runtime was published and the run ended, do not resume writes. A new paired patch through the three steps above requires a fresh owner request. A published version is never reused or republished.
 
 Deprecation, tag repair and service rollback need a separate decision.
 
@@ -66,4 +66,10 @@ node scripts/release/pack.mjs
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome node packages/create-zudo-team-posts/test/consumer.js --candidate --browser
 ```
 
-The PR checks for main are `foundation`, `initializer` and `pair`. The pair job stages only listed files with normalized permissions, checks every unpacked file, runs npm dry runs against a GET-only loopback registry and installs both archives outside the workspace. A locally packed pair has no run identity and can never be published.
+The PR checks for main and develop are `foundation`, `initializer` and `pair`. The pair job stages only listed files with normalized permissions, checks every unpacked file, runs npm dry runs against a GET-only loopback registry and installs both archives outside the workspace. A locally packed pair has no run identity and can never be published.
+
+## Branches and cutover
+
+Merge the migration into main after all three PR checks pass. Verify push CI and public site deployment on its exact merge commit. The coordinator creates develop there, protects both branches (PR and the three checks, no force push or deletion), verifies a develop PR runs all three without deployments and switches the default to develop. Retain stronger existing protections. Ensure the two dispatch workflows remain present on the default branch and explicitly select protected main for each dispatch.
+
+Feature and sync PRs target develop. A release PR merges frozen develop history into a temporary branch based on main. Main pushes deploy public sites independently of npm. Check the live job and smoke changed paths. Neither merge nor publication promotes the demo.
