@@ -5,16 +5,18 @@ export const namesEnabled =
 	"EXISTS(SELECT 1 FROM tp_ai_identity WHERE enabled=1)";
 export const disclosedName = `CASE WHEN ${namesEnabled} THEN p.agent END`;
 
-export async function aiIdentity(db: Bindings["DB"]) {
+/** Load both disclosure settings in the frame's existing round trip. */
+export async function disclosure(db: Bindings["DB"]) {
 	return (
 		(await db
-			.prepare(
-				"SELECT enabled,generation FROM tp_ai_identity WHERE singleton=1",
-			)
-			.first<{ enabled: number; generation: number }>()) ?? {
-			enabled: 0,
-			generation: 0,
-		}
+			.prepare(`SELECT s.enabled publicReading,coalesce(a.enabled,0) enabled,
+ coalesce(a.generation,0) generation FROM tp_public_site s
+ LEFT JOIN tp_ai_identity a ON a.singleton=s.singleton WHERE s.singleton=1`)
+			.first<{
+				publicReading: number;
+				enabled: number;
+				generation: number;
+			}>()) ?? { publicReading: 0, enabled: 0, generation: 0 }
 	);
 }
 

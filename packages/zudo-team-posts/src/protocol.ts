@@ -1,4 +1,4 @@
-import { aiIdentity } from "./aiidentity.js";
+import { disclosure } from "./aiidentity.js";
 import { payload } from "./body.js";
 import { enter } from "./closing.js";
 import { googleCallback } from "./google.js";
@@ -376,7 +376,7 @@ async function mcp(
 		case "ping":
 			return reply({});
 		case "tools/list": {
-			const { enabled } = await aiIdentity(env.DB);
+			const { enabled } = await disclosure(env.DB);
 			return reply({
 				tools: tools
 					.filter((t) => allowed(grant, t))

@@ -463,6 +463,7 @@ export async function articlePage(
 				me,
 				view === "team",
 				shell,
+				(await frame).identity,
 			);
 		if (view === "drafts") {
 			const requested = params.get("filter");
@@ -618,11 +619,9 @@ export async function articlePage(
 				</>,
 				{ title: "Search posts" },
 			);
-		const showAI = !!(await frame).identity.enabled;
-		const credit = (p: Omit<Article, "body">, profile?: string) =>
-			byline(showAI, p, profile);
 		if (view === "assets") {
 			const library = await media.list();
+			const showAI = !!(await frame).identity.enabled;
 			const title = showAI ? "Images and AI companions" : "Images";
 			return shell(
 				<>
@@ -826,7 +825,7 @@ export async function articlePage(
 						</p>
 						<h1>{p.title}</h1>
 						<div class="line article-byline">
-							{credit(p)} {times.timestamp(p.recorded)}
+							{byline(!!(await frame).identity.enabled, p)} {times.timestamp(p.recorded)}
 							{discussion && (
 								<a class="commentlink push" href={commentsPlace}>
 									<Icon name="message-square" />
@@ -941,12 +940,13 @@ export async function articlePage(
 				me.id,
 				found.items.map((p) => p.id),
 			);
+			const showAI = !!(await frame).identity.enabled;
 			return searchResults({
 				...found,
 				query: q,
 				topic: filters.topic,
 				href: (post) => href("post", post),
-				credit: (p) => credit(p, "none"),
+				credit: (p) => byline(showAI, p, "none"),
 				times,
 				counts: (p) => (
 					<span class="push line">
@@ -1009,6 +1009,7 @@ export async function articlePage(
 			me.id,
 			feed.items.map((p) => p.id),
 		);
+		const showAI = !!(await frame).identity.enabled;
 		return shell(
 			<>
 				{profile ? (
@@ -1137,7 +1138,7 @@ export async function articlePage(
 							{feed.items.map((p) => (
 								<article>
 									<div class="line">
-										{credit(p)}
+										{byline(showAI, p)}
 										{times.timestamp(p.recorded)}
 									</div>
 									<h3>

@@ -1,4 +1,4 @@
-import { aiIdentity } from "./aiidentity.js";
+import { disclosure } from "./aiidentity.js";
 // The frame around every member page: header, rail, theme picker and drawer.
 import { typographyLink } from "./assets.js";
 import { page } from "./account.js";
@@ -8,7 +8,6 @@ import { transitions } from "./feedview.js";
 import { SiteFooter } from "./footer.js";
 import { Icon } from "./icons.js";
 import { Bell, unreadCount } from "./inbox.js";
-import { publicReading } from "./publication.js";
 import { integrity, script } from "./resources.js";
 import { SearchField, SearchPanel } from "./search.js";
 import { Portrait, StudioMark } from "./studio.js";
@@ -152,13 +151,13 @@ export async function memberFrame(
 	view: string,
 	teammate = false,
 ) {
-	const [mine, unread, open, reader, identity] = await Promise.all([
+	const [mine, unread, identity, reader] = await Promise.all([
 		memberArticles(env, request, me).profile(me.id),
 		unreadCount(env, request, me),
-		publicReading(env),
+		disclosure(env.DB),
 		integrity(),
-		aiIdentity(env.DB),
 	]);
+	const open = !!identity.publicReading;
 	const collections = teammate
 		? mine.collections.filter((c) => c.shared)
 		: mine.collections;

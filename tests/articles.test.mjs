@@ -217,8 +217,12 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	])
 		assert.equal(await count(table), n, table);
 	await db.prepare("DROP TRIGGER fixture_failure").run();
+	await db.prepare("UPDATE tp_ai_identity SET enabled=0").run();
 	const finished = await a.save({ ...article, agentName: "Halfway" }, halfway);
+	assert.equal((await a.read(finished.id)).agent, null);
+	await db.prepare("UPDATE tp_ai_identity SET enabled=1").run();
 	assert.deepEqual(await a.save({ ...article, agentName: "Halfway" }, halfway), finished);
+	assert.equal((await a.read(finished.id)).agent, "Halfway");
 	for (const [table, n] of [
 		["tp_companions", 3],
 		["tp_posts", 4],

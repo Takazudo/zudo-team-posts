@@ -211,6 +211,16 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 			)
 		).status;
 	await discovery(false);
+	const foreign = await request("/?view=team", {
+		method: "POST",
+		headers: { cookie, origin: "https://foreign.example.test" },
+		body: new URLSearchParams({
+			action: "identity",
+			generation: "0",
+			enabled: "1",
+		}),
+	});
+	assert.equal(foreign.status, 403);
 	for (const body of [
 		"action=identity&enabled=1&generation=00",
 		"action=identity&enabled=1&enabled=0&generation=0",

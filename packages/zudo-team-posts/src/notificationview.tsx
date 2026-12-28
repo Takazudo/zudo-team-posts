@@ -1,4 +1,4 @@
-import { aiIdentity, changeIdentity } from "./aiidentity.js";
+import { changeIdentity } from "./aiidentity.js";
 import { Administration, HandOver, roster } from "./administration.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { formFields } from "./body.js";
@@ -47,6 +47,7 @@ export async function notificationSettings(
 	me: Identity,
 	team: boolean,
 	shell: PendingFrame,
+	identity: { enabled: number; generation: number },
 ) {
 	const reject = (status: number, message?: string) =>
 		problemPage(
@@ -191,7 +192,6 @@ export async function notificationSettings(
 						attempts: number;
 					}>()
 			).results;
-	const identity = await aiIdentity(db);
 	const state = current.enabled ? "Simulation enabled" : "Off";
 	const [title, byline, excerpt] = notificationPreview(
 		{
