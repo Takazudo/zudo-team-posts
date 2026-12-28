@@ -323,6 +323,7 @@ test("an app that changes two posts at once with the same key leaves both usable
 			{ now: Date.now, fetch: s.git },
 		);
 	const options = (id, expected, shared = key()) => ({ id, expected, publish: false, key: shared });
+	await s.env.DB.prepare("INSERT INTO tp_ai_identity VALUES(1,1,1)").run();
 	const add = (title) =>
 		app().save({ ...fields(title, title), agentName: "Notebook" }, options(undefined, 0));
 	const [one, two] = [await add("One"), await add("Two")];
@@ -791,7 +792,7 @@ test("migration 0018 gives a shared draft to its last editor, and back", async (
 		readFileSync(`packages/zudo-team-posts/migrations/${step}.down.sql`, "utf8")
 			.split("\n-- next\n")
 			.map((sql) => s.db.prepare(sql));
-	const down = () => [...steps("0020"), ...steps("0019"), ...steps("0018")];
+	const down = () => [...steps("0021"), ...steps("0020"), ...steps("0019"), ...steps("0018")];
 	await s.db.batch([
 		...down(),
 		s.db.prepare("DELETE FROM tp_migrations WHERE id>='0018'"),

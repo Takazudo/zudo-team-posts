@@ -15,6 +15,8 @@ Open the printed loopback address. Sign in as `admin@example.test` and enter the
 
 Open `/ready` on the canonical origin. A bodyless 204 requires the migrated schema, private storage, the Artifacts bindings, a signing secret, the mail binding and a valid bootstrap address before enrollment or an active administrator afterward. Missing configuration gives a bodyless 503, and the log says what is missing. Readiness never sends mail. It cannot verify remote delivery. Stop the server before changing the local database. Run `pnpm db:rollback:local` to erase all local members, sessions, codes and audit history, then `pnpm db:migrate:local` to recreate the schema. The server and these commands use the same ignored `.local/state` directory. Tests use temporary storage.
 
+AI posts show the responsible member and an AI credit. New and upgraded teams hide companion names and icons by default. Administrators can enable **Show AI names and icons** under Team settings → Connected apps. Members can then manage their companion pictures in Images. Names are also visible to public readers and connected apps. Refresh cached MCP tool lists after changing this setting.
+
 ## Start with the Studio pals fixture
 
 For a populated local team instead of an empty one:
@@ -29,6 +31,8 @@ pnpm dev:fixture -- --google   # also simulate Google sign-in
 `pnpm dev:fixture` prints two loopback addresses: the Worker and a **quick sign-in** page. The quick sign-in page lists the synthetic identities: Kit Vale (admin), Mina Sato (member) and 空 Sora (member, co-editor). Choosing one runs the normal email-code sign-in on the server side and hands the session cookie to your browser. Ren Ito is revoked and cannot sign in, and `aki@example.test` holds a pending invitation. For the guest reader, open `/public` in a private window.
 
 The fixture is written through the product's own forms, member services and triggers (`scripts/fixtures/studio-pals.mjs`). It contains English and Japanese articles in every lifecycle state: published with co-edited history and an image, draft only, withdrawn, and agent-written through the registered `notes` client. It also has comments, a star, a shared collection, inbox notifications, and public reading turned on. Content is fixed, while ids, codes and timestamps come from the product. Stop the server, then run `pnpm db:reset:local` to return to the fixture.
+
+The fixture enables **Show AI names and icons** so you can try Pico’s byline.
 
 The fixture turns on Slack notifications for the synthetic `fixture-news` channel, so each first publication leaves one outbox event. While `pnpm dev:fixture` runs, it delivers due events every two seconds through the runtime's own simulation (`simulateNext` with `FakeNotifications`, see [notification simulation](notification-simulation.md)). It prints each message and lists it on the quick sign-in page. Nothing is sent to Slack.
 

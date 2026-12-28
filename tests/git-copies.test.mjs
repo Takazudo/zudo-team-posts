@@ -137,6 +137,7 @@ test("the note that earlier versions of the app left with a publication is no co
 
 test("a version without a comment names the article", async (t) => {
 	const s = await setup(t);
+	await s.env.DB.prepare("INSERT INTO tp_ai_identity VALUES(1,1,1)").run();
 	const agent = agentArticles(
 		s.env,
 		async () => ({
@@ -655,7 +656,7 @@ test("migration 0017 on a site with optional copies, and back", async (t) => {
 	await complete(s, "never");
 	assert.equal(await repositoryPresence(s.env.ARTIFACTS, copied), "absent");
 
-	for (const step of ["0020", "0019", "0018", "0017"]) {
+	for (const step of ["0021", "0020", "0019", "0018", "0017"]) {
 		const down = readFileSync(`packages/zudo-team-posts/migrations/${step}.down.sql`, "utf8");
 		await s.db.batch([
 			...down.split("\n-- next\n").map((sql) => s.db.prepare(sql)),

@@ -1,3 +1,4 @@
+import { disclosedName } from "./aiidentity.js";
 // How a search matches, shared by the feeds of members, agents and guests.
 export const searchPageSize = 24;
 const mostWords = 10;
@@ -25,7 +26,7 @@ export const searchTerm = (forms: string[]) =>
 	forms
 		.map(
 			() =>
-				"instr(lower(v.title||char(10)||v.summary||char(10)||v.topic||char(10)||u.name||char(10)||coalesce(p.agent,'')||char(10)||v.body),lower(?))>0",
+				`instr(lower(v.title||char(10)||v.summary||char(10)||v.topic||char(10)||u.name||char(10)||coalesce(${disclosedName},'')||char(10)||v.body),lower(?))>0`,
 		)
 		.join(" OR ") +
 	")";

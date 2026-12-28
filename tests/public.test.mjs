@@ -251,7 +251,8 @@ test("one team setting decides whether every published post is public", async (t
 		);
 		assert.ok(!shown.includes(owner) && !shown.includes(draft));
 	}
-	assert.match(list, /1 person · 0 AI agents/);
+	assert.match(list, /1 person/);
+	assert.doesNotMatch(list, /\d+ AI agents/);
 	const themeHash =
 		"sha256-" + createHash("sha256").update(headScript).digest("base64");
 	const policy = (await get(path, 200)).headers.get("content-security-policy");

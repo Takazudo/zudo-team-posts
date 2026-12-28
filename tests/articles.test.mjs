@@ -67,6 +67,7 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
+	await db.prepare("INSERT INTO tp_ai_identity VALUES(1,1,1)").run();
 	const env = await mf.getBindings(),
 		url = await mf.ready;
 	const admin = await seed(mf, "Yuki Mori");
@@ -169,6 +170,25 @@ test("atomic publications, grant attribution, visibility and private R2", async 
 	const icon = await media.upload(png, "Logo", "", companion.id);
 	assert.equal((await peer.read(first.id)).image, icon);
 	await theirs.get(icon);
+	// Rehearse an upgrade with a populated post and portrait.
+	await db.batch([
+		db.prepare(readFileSync("packages/zudo-team-posts/migrations/0021.down.sql", "utf8")),
+		db.prepare("DELETE FROM tp_migrations WHERE id='0021'"),
+	]);
+	assert.equal((await fetch(new URL("/ready",url))).status,503);
+	await migrate(db);
+	assert.equal((await fetch(new URL("/ready",url))).status,204);
+	for (const size of ["", ".small"]) {
+		const cached = new Request(url,{headers:{cookie:admin,"Sec-Fetch-Dest":"image","If-None-Match":'"'+icon+size+'"'}});
+		await assert.rejects(memberMedia(env,cached).get(icon,size?"small":null),{code:"unavailable"});
+	}
+	assert.deepEqual((await media.list()).companions, []);
+	assert.equal((await peer.read(first.id)).image, null);
+	assert.equal((await a.read(first.id)).agent, null);
+	for (const operation of [()=>media.get(icon),()=>theirs.get(icon),()=>media.clear(companion.id),()=>media.upload(png,"Logo","",companion.id)])
+		await assert.rejects(operation(),{code:"unavailable"});
+	await db.prepare("INSERT INTO tp_ai_identity VALUES(1,1,1)").run();
+	assert.equal((await peer.read(first.id)).image, icon);
 	await assert.rejects(theirs.clear(companion.id), { code: "unavailable" });
 	const next = await media.upload(png, "Logo", "", companion.id);
 	await assert.rejects(theirs.get(icon), { code: "unavailable" });
@@ -521,6 +541,7 @@ test("assets count referencing posts; hidden and missing views share one not-fou
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
+	await db.prepare("INSERT INTO tp_ai_identity VALUES(1,1,1)").run();
 	const env = await mf.getBindings(),
 		url = await mf.ready;
 	const admin = await seed(mf, "Yuki Mori");

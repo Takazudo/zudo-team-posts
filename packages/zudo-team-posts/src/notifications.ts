@@ -1,3 +1,4 @@
+import { disclosedName } from "./aiidentity.js";
 import type {
 	PublicationEvent,
 	PublicationPolicy,
@@ -147,7 +148,7 @@ export async function simulateNext(env: Bindings, sink: FakeNotifications) {
 	// trigger, even if a newer version is now published. For reused checkpoints
 	// the publication log proves the original publish; old rows have only v.live.
 	const article = await db
-		.prepare(`SELECT v.title,v.summary,v.body,u.name,p.client,p.agent FROM tp_outbox o
+		.prepare(`SELECT v.title,v.summary,v.body,u.name,p.client,${disclosedName} agent FROM tp_outbox o
  JOIN tp_notification_policy n ON n.singleton=1 AND n.enabled=1 AND n.version=o.policy_version
  AND n.destination=o.destination AND n.excerpt=o.excerpt
  JOIN tp_posts p ON p.id=o.post AND p.published IS NOT NULL AND p.first_seq IS NOT NULL

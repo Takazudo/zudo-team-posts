@@ -21,10 +21,10 @@ const guestGroups = (signIn: string): [string, Link[]][] => [
 	],
 	["Help", help],
 ];
-const memberGroups = ({
-	id,
-	role,
-}: Pick<Identity, "id" | "role">): [string, Link[]][] => [
+const memberGroups = (
+	showAI: boolean,
+	{ id, role }: Pick<Identity, "id" | "role">,
+): [string, Link[]][] => [
 	[
 		"Posts",
 		[
@@ -43,7 +43,9 @@ const memberGroups = ({
 						["Members", "/account#members"],
 					] satisfies Link[])
 				: []),
-			["AI companions", "/?view=assets#companions"],
+			...(showAI
+				? ([["AI companions", "/?view=assets#companions"]] satisfies Link[])
+				: []),
 		],
 	],
 	[
@@ -62,11 +64,15 @@ const memberGroups = ({
 export function SiteFooter({
 	me,
 	signIn = "/account",
+	showAI = false,
 }: {
 	me?: Pick<Identity, "id" | "role">;
 	signIn?: string;
+	showAI?: boolean;
 }) {
-	const groups = me ? memberGroups(me) : guestGroups(signIn);
+	const groups = me
+		? memberGroups(showAI, me).filter(([, links]) => links.length)
+		: guestGroups(signIn);
 	return (
 		<footer class="site-footer">
 			<div class="inner">

@@ -35,6 +35,31 @@ try {
 		.getByRole("link", { name: "Team settings" })
 		.click();
 
+	const team = url + "?view=team";
+	const control = page.getByRole("switch", { name: "Show AI names and icons" });
+	const state = (checked) =>
+		page
+			.getByRole("switch", { name: "Show AI names and icons", checked })
+			.waitFor();
+	await state(false);
+	const stale = await ctx.newPage();
+	await stale.goto(team);
+	await control.press("Space");
+	await state(true);
+	await page.reload();
+	await state(true);
+	assert.ok(await page.locator('a[href*="#companions"]').count());
+	const conflict = stale.waitForResponse((res) => res.status() === 409);
+	await stale.getByRole("switch", { name: "Show AI names and icons" }).click();
+	await conflict;
+	await stale.getByRole("link", { name: "Reload settings" }).click();
+	await stale.getByRole("switch", { checked: true }).waitFor();
+	await stale.close();
+	await control.click();
+	await state(false);
+	assert.equal(await page.locator('a[href*="#companions"]').count(), 0);
+	await page.reload();
+	await state(false);
 	const ref = process.env.S1_REFERENCE
 		? await browser.newPage({ locale: "en-US", reducedMotion: "reduce" })
 		: null;
@@ -66,7 +91,7 @@ try {
 		}
 		for (const colorScheme of ["light", "dark"])
 			for (const width of [
-				360, 390, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
+				360, 390, 520, 521, 768, 1023, 1024, 1025, 1279, 1280, 1281, 1440,
 			]) {
 				for (const target of [page, ref].filter(Boolean)) {
 					await target.emulateMedia({ colorScheme });

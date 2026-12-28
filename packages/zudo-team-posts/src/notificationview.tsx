@@ -1,5 +1,6 @@
+import { aiIdentity, changeIdentity } from "./aiidentity.js";
 import { Administration, HandOver, roster } from "./administration.js";
-import type { Bindings, Identity } from "./auth.js";
+import { type Bindings, type Identity, sameOrigin } from "./auth.js";
 import { formFields } from "./body.js";
 import { CopiesBox, copies, copyAgain } from "./copies.js";
 import { CloseTeam, DeleteTeam, holdings, siteName } from "./closing.js";
@@ -55,8 +56,10 @@ export async function notificationSettings(
 			status === 409
 				? "Settings changed. Reload before saving."
 				: (message ??
-						"Check the channel, filters and disclosure acknowledgment."),
-			{ href: "/?view=slack", label: "Reload settings" },
+						(team
+							? "Reload Team settings and try again."
+							: "Check the channel, filters and disclosure acknowledgment.")),
+			{ href: team ? "/?view=team" : "/?view=slack", label: "Reload settings" },
 		);
 	if (me.role !== "admin") return reject(403);
 	const db = env.DB;
@@ -79,7 +82,18 @@ export async function notificationSettings(
 		)
 			return reject(415);
 		if (team) {
-			if ((await request.text()) !== "action=copy") return reject(400);
+			if (!sameOrigin(request, env)) return reject(403);
+			const form = await formFields(request, 1024);
+			if (!form) return reject(413);
+			if (form.get("action") === "identity") {
+				const status = await changeIdentity(db, me.id, form);
+				if (status !== 303) return reject(status);
+				return new Response(null, {
+					status,
+					headers: { Location: "/?view=team#ai-identity" },
+				});
+			}
+			if (form.size !== 1 || form.get("action") !== "copy") return reject(400);
 			await copyAgain(env);
 			return new Response(null, {
 				status: 303,
@@ -177,11 +191,12 @@ export async function notificationSettings(
 						attempts: number;
 					}>()
 			).results;
+	const identity = await aiIdentity(db);
 	const state = current.enabled ? "Simulation enabled" : "Off";
 	const [title, byline, excerpt] = notificationPreview(
 		{
 			name: "Yuki Mori",
-			agent: "Notebook",
+			agent: identity.enabled ? "Notebook" : null,
 			client: draft.authors === "human" ? "" : "fixture",
 			title: "Studio journal · 制作日誌",
 			summary:
@@ -245,7 +260,9 @@ export async function notificationSettings(
 						<div class="line">
 							<div>
 								<strong>Sign-in</strong>
-								<em>Choose how members sign in: Google, password or email code.</em>
+								<em>
+									Choose how members sign in: Google, password or email code.
+								</em>
 							</div>
 							<a class="push" href="/?view=sign-in">
 								Manage sign-in <Icon name="chevron-right" />
@@ -254,14 +271,42 @@ export async function notificationSettings(
 					</section>
 					<h2>Connected apps</h2>
 					<section class="box">
+						<form class="line" id="ai-identity" method="post">
+							<div>
+								<strong id="identity-label">Show AI names and icons</strong>
+								<em id="identity-detail">
+									Show AI names and icons on team posts. Public readers and
+									connected apps see names only. The member and AI credit stay
+									visible either way.
+								</em>
+							</div>
+							<input type="hidden" name="action" value="identity" />
+							<input
+								type="hidden"
+								name="generation"
+								value={identity.generation}
+							/>
+							<button
+								type="submit"
+								role="switch"
+								aria-labelledby="identity-label"
+								aria-describedby="identity-detail"
+								aria-checked={identity.enabled ? "true" : "false"}
+								class="push"
+								name="enabled"
+								value={identity.enabled ? "0" : "1"}
+							>
+								{identity.enabled ? "On" : "Off"}
+							</button>
+						</form>
 						<div class="line">
 							<div>
 								<strong>
 									<Icon name="bot" /> Your connected apps
 								</strong>
 								<em>
-									Review or revoke the apps that act for you. Each member manages
-									their own.
+									Review or revoke the apps that act for you. Each member
+									manages their own.
 								</em>
 							</div>
 							<a class="push" href="/connections">
@@ -289,7 +334,7 @@ export async function notificationSettings(
 			<BackLink href="/?view=team" label="Team settings" />
 			<h1>Slack notifications</h1>
 			<p>Send a short summary when a post is first published.</p>
-				<form action="/?view=slack" method="post">
+			<form action="/?view=slack" method="post">
 					<div class="controls">
 						<input
 							type="hidden"

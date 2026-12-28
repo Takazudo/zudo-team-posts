@@ -61,6 +61,7 @@ const tables = {
 	tp_posts: "id",
 	tp_public_log: "id",
 	tp_public_site: "none",
+	tp_ai_identity: "none",
 	tp_publications: "id",
 	tp_references: "none",
 	tp_repositories: "none",

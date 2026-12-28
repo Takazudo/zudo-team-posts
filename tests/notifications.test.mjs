@@ -54,6 +54,7 @@ test("admin policy, first revision, lease fencing and simulated outcomes", async
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
+	await db.prepare("INSERT INTO tp_ai_identity VALUES(1,1,1)").run();
 	const env = await mf.getBindings(),
 		url = await mf.ready;
 	const admin = await seed(mf, "Yuki Mori");
@@ -174,6 +175,13 @@ test("admin policy, first revision, lease fencing and simulated outcomes", async
 	const refusal = new FakeNotifications([{ outcome: "rejected" }]);
 	assert.equal(await next(refusal), "rejected");
 	assert.match(refusal.messages[0].text, /Notebook · AI · Yuki Mori/);
+	await agent.save({ ...article, agentName: "Notebook" }, fresh());
+	await db.prepare("UPDATE tp_ai_identity SET enabled=0").run();
+	const hidden = new FakeNotifications([{ outcome: "rejected" }]);
+	assert.equal(await next(hidden), "rejected");
+	assert.match(hidden.messages[0].text, /AI · Yuki Mori/);
+	assert.doesNotMatch(hidden.messages[0].text, /Notebook/);
+	await db.prepare("UPDATE tp_ai_identity SET enabled=1").run();
 	await save({});
 	const unknown = await publish();
 	assert.equal(await next(), "unknown");

@@ -1,3 +1,4 @@
+import { namesEnabled } from "./aiidentity.js";
 import {
 	type ArtifactsBinding,
 	ArtifactsStoreError,
@@ -139,7 +140,7 @@ class Saver {
 			? [
 					// Without the post nothing else is stored either. The same request may have ended meanwhile.
 					this.sql(
-						`INSERT INTO tp_posts(id,owner,client,agent) SELECT ?1,?2,?3,?4
+						`INSERT INTO tp_posts(id,owner,client,agent) SELECT ?1,?2,?3,CASE WHEN ${namesEnabled} THEN ?4 END
  WHERE NOT EXISTS(SELECT 1 FROM tp_requests WHERE owner=?2 AND client=?3 AND request_key=?5)`,
 						post,
 						input.member,
