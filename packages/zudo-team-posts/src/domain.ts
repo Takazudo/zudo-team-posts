@@ -1,3 +1,4 @@
+import { disclosedName,namesEnabled } from "./aiidentity.js";
 import {
 	type Bindings,
 	type Identity,
@@ -101,7 +102,7 @@ function deny(): never {
 }
 const active =
 	"SELECT 1 FROM tp_members WHERE id=? AND role IN ('member','admin')";
-const projection = `SELECT p.id,p.owner,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,m.role='revoked' revoked,p.agent,c.image,p.client!='' isAgent,
+const projection = `SELECT p.id,p.owner,u.name,CASE WHEN m.role!='revoked' THEN m.avatar END avatar,m.role='revoked' revoked,${disclosedName} agent,CASE WHEN ${namesEnabled} THEN c.image END image,p.client!='' isAgent,
 v.title,v.summary,v.topic,v.version,${publishedAt} recorded,p.first_seq,
 (SELECT count(*) FROM tp_stars WHERE post=p.id) stars,
 EXISTS(SELECT 1 FROM tp_stars WHERE post=p.id AND member=?) starred,

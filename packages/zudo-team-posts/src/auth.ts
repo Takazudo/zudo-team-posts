@@ -104,6 +104,7 @@ export async function readinessProblem(request: Request, env: Bindings) {
  EXISTS(SELECT 1 FROM tp_members WHERE role='admin') hasAdmin
  WHERE ${ledgerCurrent} AND
  EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_posts') AND
+ EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_ai_identity') AND
  EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='tp_invitations') AND
  (SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('tp_invite_issue','tp_invite_join','tp_invite_cancel'))=3 AND
  EXISTS(SELECT 1 FROM tp_public_site WHERE singleton=1) AND

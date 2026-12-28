@@ -1132,7 +1132,7 @@ function writer(root: HTMLElement, viewer: string) {
 		);
 		if (editor.getText().includes("](asset:"))
 			answers.append(
-				element("p", "Images you added stay under “Images and AI companions”."),
+				element("p", "Images you added stay under “Images”."),
 			);
 		if (kind === "post")
 			answers.append(

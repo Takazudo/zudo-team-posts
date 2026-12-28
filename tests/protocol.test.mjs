@@ -190,6 +190,56 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 		/authoring_guide.+first write/,
 	);
 	const { tools } = (await rpc("tools/list", {})).result;
+	const discovery = async (enabled) => {
+		const result = (await rpc("tools/list", {})).result;
+		for (const name of ["create_draft", "publish"])
+			assert.equal(
+				Object.hasOwn(
+					result.tools.find((tool) => tool.name === name).inputSchema
+						.properties,
+					"agentName",
+				),
+				enabled,
+			);
+	};
+	const decide = async (generation, enabled, session = cookie) =>
+		(
+			await form(
+				"/?view=team",
+				{ action: "identity", generation, enabled },
+				session,
+			)
+		).status;
+	await discovery(false);
+	const foreign = await request("/?view=team", {
+		method: "POST",
+		headers: { cookie, origin: "https://foreign.example.test" },
+		body: new URLSearchParams({
+			action: "identity",
+			generation: "0",
+			enabled: "1",
+		}),
+	});
+	assert.equal(foreign.status, 403);
+	for (const body of [
+		"action=identity&enabled=1&generation=00",
+		"action=identity&enabled=1&enabled=0&generation=0",
+		"action=identity&enabled=1&generation=0&extra=1",
+		"action=identity&enabled=true&generation=0",
+	])
+		assert.equal((await form("/?view=team", body)).status, 400);
+	assert.equal(
+		(
+			await form("/?view=team", {
+				action: "identity",
+				enabled: "1",
+				generation: "0".repeat(1100),
+			})
+		).status,
+		413,
+	);
+	assert.equal(await decide(0, 1), 303);
+	await discovery(true);
 	assert.deepEqual(
 		tools.map((t) => [t.name, t.annotations]),
 		[
@@ -396,6 +446,44 @@ test("packaged Worker uses scoped grants for REST and stateless MCP", async (t) 
 	assert.deepEqual([published.version, published.published], [3, 2]);
 	assert.equal(published.saved, undefined);
 	assert.equal(published.starred, undefined);
+	assert.equal(await decide(1, 0, member), 403);
+	assert.equal(await decide(0, 0), 409);
+	assert.equal(await decide(1, 0), 303);
+	await discovery(false);
+	const hidden = await call("fetch", { id: live.id });
+	assert.equal(hidden.agent, null);
+	assert.equal(hidden.isAgent, 1);
+	assert.deepEqual(
+		hidden,
+		await (await api("/api/v1/articles/" + live.id, rest)).json(),
+	);
+	assert.deepEqual((await call("search", { q: "Notebook" })).items, []);
+	assert.ok(
+		(await call("list_drafts", {})).items.every((row) => row.agent === null),
+	);
+	assert.deepEqual(await call("publish", update), live);
+	const legacy = { ...input, key: "anonymous" };
+	const anonymous = await (await publish(legacy)).json();
+	assert.equal((await publish({ ...legacy, agentName: "Other" })).status, 409);
+	assert.equal(
+		(await publish({ ...legacy, key: "invalid", agentName: " " })).status,
+		400,
+	);
+	const unnamedDraft = await call("create_draft", { ...legacy, key: "silent" });
+	assert.equal(await decide(2, 1), 303);
+	await discovery(true);
+	assert.deepEqual(await call("publish", legacy), anonymous);
+	for (const { id } of [anonymous, unnamedDraft]) {
+		assert.equal((await call("fetch", { id })).agent, null);
+		assert.deepEqual(
+			await db
+				.prepare("SELECT agent,companion FROM tp_posts WHERE id=?")
+				.bind(id)
+				.first(),
+			{ agent: null, companion: null },
+		);
+	}
+	assert.equal((await call("fetch", { id: live.id })).agent, "Notebook");
 	const connections = await (
 		await request("/connections", { headers: { cookie } })
 	).text();

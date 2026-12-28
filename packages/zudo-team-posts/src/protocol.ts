@@ -1,3 +1,4 @@
+import { disclosure } from "./aiidentity.js";
 import { payload } from "./body.js";
 import { enter } from "./closing.js";
 import { googleCallback } from "./google.js";
@@ -9,11 +10,7 @@ import { failed, report } from "./report.js";
 import { registeredClients, type Client } from "./registry.js";
 import { type Bindings, identity } from "./auth.js";
 import { accountTheme, browserTheme } from "./theme.js";
-import {
-	type SiteAccess,
-	type SiteGateBindings,
-	staticAsset,
-} from "./gate.js";
+import { type SiteAccess, type SiteGateBindings, staticAsset } from "./gate.js";
 import {
 	agentArticles,
 	ArticleError,
@@ -313,7 +310,8 @@ async function execute(
 const reasons: Partial<Record<ArticleError["code"], string>> = {
 	stale:
 		"The article changed after the expected version. Ask the member how to combine the changes before you send it again",
-	invalid: "The article is not valid. It needs a title, and its Markdown must have no errors",
+	invalid:
+		"The article is not valid. It needs a title, and its Markdown must have no errors",
 	replay: "This key was used for a different request. Choose a new key",
 	unavailable:
 		"This article does not exist, was not created by this connection, or the connection has no permission for this",
@@ -377,10 +375,25 @@ async function mcp(
 			});
 		case "ping":
 			return reply({});
-		case "tools/list":
+		case "tools/list": {
+			const { enabled } = await disclosure(env.DB);
 			return reply({
-				tools: tools.filter((t) => allowed(grant, t)).map((t) => t.definition),
+				tools: tools
+					.filter((t) => allowed(grant, t))
+					.map(({ definition }) => {
+						const { inputSchema } = definition;
+						if (enabled || !Object.hasOwn(inputSchema.properties, "agentName"))
+							return definition;
+						// Keep the original schema for validation of legacy calls.
+						const properties = { ...inputSchema.properties };
+						delete properties.agentName;
+						return {
+							...definition,
+							inputSchema: { ...inputSchema, properties },
+						};
+					}),
 			});
+		}
 		case "tools/call": {
 			const operation = tools.find((t) => t.definition.name === params.name);
 			if (!operation) return fail(-32602, "Unknown tool");

@@ -28,7 +28,7 @@ export function Hero({
 }: {
 	people: Person[];
 	total: number;
-	agents: number;
+	agents: number | null;
 }) {
 	return (
 		<div
@@ -46,8 +46,13 @@ export function Hero({
 								<Portrait fallback="user-round" person={person} />
 							))}
 						</span>
-						{total} {total === 1 ? "person" : "people"} · {agents} AI{" "}
-						{agents === 1 ? "agent" : "agents"}
+						{total} {total === 1 ? "person" : "people"}
+						{agents !== null && (
+							<>
+								{" "}
+								· {agents} AI {agents === 1 ? "agent" : "agents"}
+							</>
+						)}
 					</div>
 				)}
 			</div>
@@ -195,7 +200,13 @@ export function StarredHeading({
 			</span>
 			<div class="words">
 				<h1>
-					Starred{!!total && <> <small data-count={total}>{total}</small></>}
+					Starred
+					{!!total && (
+						<>
+							{" "}
+							<small data-count={total}>{total}</small>
+						</>
+					)}
 				</h1>
 				<p>
 					{chosen ? (

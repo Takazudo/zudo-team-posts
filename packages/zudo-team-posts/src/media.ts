@@ -1,9 +1,5 @@
-import {
-	type Bindings,
-	type Identity,
-	sameOrigin,
-	viewer,
-} from "./auth.js";
+import { namesEnabled } from "./aiidentity.js";
+import { type Bindings, type Identity, sameOrigin, viewer } from "./auth.js";
 import { asked } from "./assets.js";
 import { ArticleError, check, identifier } from "./content.js";
 import { sha256Hex } from "@takazudo/zudo-artifacts-store";
@@ -66,7 +62,9 @@ async function small(env: Bindings, { id, mime }: Picture) {
 		return part.body;
 	});
 	// The storage refuses a second writer within a second, for example when two people open a page.
-	await bucket.put(copy, data).catch((error) => report("a small picture", error));
+	await bucket
+		.put(copy, data)
+		.catch((error) => report("a small picture", error));
 	// Somebody may have deleted the picture in the meantime.
 	const known = await env.DB.prepare("SELECT 1 FROM tp_assets WHERE id=?")
 		.bind(id)
@@ -153,7 +151,7 @@ export function memberMedia(
 		const companions = (
 			await db
 				.prepare(
-					"SELECT id,name,image FROM tp_companions WHERE owner=? ORDER BY last_used DESC",
+					`SELECT id,name,image FROM tp_companions WHERE owner=? AND ${namesEnabled} ORDER BY last_used DESC`,
 				)
 				.bind(member)
 				.all<{ id: string; name: string; image: string | null }>()
@@ -166,7 +164,7 @@ export function memberMedia(
 			"(p.owner=?2 OR EXISTS(SELECT 1 FROM tp_editors e WHERE e.post=p.id AND e.member=?2))";
 		// CROSS JOIN makes SQLite start with the companions, which are fewer than the posts.
 		const picture = await db
-			.prepare(`SELECT a.id,a.mime FROM tp_assets a WHERE a.id=?1 AND EXISTS(
+			.prepare(`SELECT a.id,a.mime FROM tp_assets a WHERE a.id=?1 AND (a.purpose='article' OR ${namesEnabled}) AND EXISTS(
  SELECT 1 FROM tp_members WHERE id=?2 AND role!='revoked') AND (a.owner=?2
  OR EXISTS(SELECT 1 FROM tp_companions c CROSS JOIN tp_posts p ON p.companion=c.id
  WHERE c.image=a.id AND (p.published IS NOT NULL OR ${edits}))
@@ -174,7 +172,8 @@ export function memberMedia(
  WHERE r.asset=a.id AND (v.version=p.published OR ${edits})))`)
 			.bind(id, member)
 			.first<Picture>();
-		const response = picture && (await pictureResponse(request, env, picture, size));
+		const response =
+			picture && (await pictureResponse(request, env, picture, size));
 		if (!response) throw new ArticleError("unavailable");
 		return response;
 	}
@@ -192,7 +191,9 @@ export function memberMedia(
 		const member = await owner(true);
 		const results = await db.batch([
 			...deletion(id, member),
-			db.prepare("SELECT 1 FROM tp_assets WHERE owner=? AND id=?").bind(member, id),
+			db
+				.prepare("SELECT 1 FROM tp_assets WHERE owner=? AND id=?")
+				.bind(member, id),
 		]);
 		// A second click finds the image gone.
 		if (results[2].results.length)
@@ -240,7 +241,7 @@ export function memberMedia(
 		const files = pictureFiles(id);
 		const operations = [
 			db
-				.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,?,?,? WHERE EXISTS(
+				.prepare(`INSERT INTO tp_assets SELECT ?,?,?,?,?,?,? WHERE (?7='article' OR ${namesEnabled}) AND EXISTS(
  SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')`)
 				.bind(
 					id,
@@ -295,7 +296,9 @@ export function memberMedia(
 	}
 	async function owned(id: string, member: string) {
 		const row = await db
-			.prepare("SELECT image FROM tp_companions WHERE id=? AND owner=?")
+			.prepare(
+				`SELECT image FROM tp_companions WHERE id=? AND owner=? AND ${namesEnabled}`,
+			)
 			.bind(id, member)
 			.first<{ image: string | null }>();
 		if (!row) throw new ArticleError("unavailable");
@@ -308,7 +311,7 @@ export function memberMedia(
 		const [result] = await db.batch([
 			db
 				.prepare(
-					"UPDATE tp_companions SET image=NULL WHERE id=? AND owner=? AND image=? AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')",
+					`UPDATE tp_companions SET image=NULL WHERE id=? AND owner=? AND image=? AND ${namesEnabled} AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked')`,
 				)
 				.bind(id, member, old.image, member),
 			...deletion(old.image, member),

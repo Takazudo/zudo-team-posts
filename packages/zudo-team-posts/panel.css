@@ -2198,6 +2198,9 @@ html:has(:is(.tp.account, .tp .account) dialog[open]) {
 .tp .notifications.team-settings .box {
 	margin-top: 20px;
 }
+.tp .notifications.team-settings form.line {
+	margin: 0;
+}
 .tp .notifications.team-settings .line {
 	padding-block: 22px;
 }

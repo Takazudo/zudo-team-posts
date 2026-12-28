@@ -639,6 +639,39 @@ try {
 			view,
 		);
 	}
+	// A second tab may still have a rail from before the team changed the setting.
+	await mina.goto(origin + "/?view=feed");
+	await kit.goto(origin + "/?view=team");
+	const toggle = kit.getByRole("switch", { name: "Show AI names and icons" });
+	await toggle.click();
+	await kit.getByRole("switch", { checked: false }).waitFor();
+	await mina.getByRole("link", { name: "Images", exact: true }).click();
+	await mina.getByRole("heading", { level: 1, name: "Images", exact: true }).waitFor();
+	assert.doesNotMatch(await mina.content(), /Pico|#companions|AI companions/);
+	const { agentArticles } = await import("../packages/zudo-team-posts/dist/server.js");
+	const app = agentArticles(await mf.getBindings(), async () => ({
+		member: fixture.ids.member,
+		client: agentClients[0].id,
+		scopes: agentClients[0].scopes,
+		expiresAt: Date.now() + 60000,
+	}));
+	await app.save({ title: "Anonymous note", body: "印刷" }, {
+		expected: 0, publish: true, key: crypto.randomUUID(),
+	});
+	for (const [page, path] of [[mina, "/?view=feed"], [anon, "/public"]]) {
+		await page.goto(origin + path);
+		assert.doesNotMatch(await page.content(), /Pico|#companions|AI companions/);
+		const credits = page.locator(".credit", { hasText: "AI via Mina Sato" });
+		assert.equal(await credits.count(), 2);
+		assert.equal(await credits.locator(".faces > *").count(), 2);
+		await page.goto(origin + path + (page === mina ? "&" : "?") + "q=Pico");
+		assert.doesNotMatch(await text(page), /Weekly print queue/);
+	}
+	await toggle.click();
+	await kit.getByRole("switch", { checked: true }).waitFor();
+	await mina.goto(origin + "/?view=feed");
+	await mina.getByRole("link", { name: "Pico AI via Mina Sato" }).first().waitFor();
+	assert.equal(await mina.locator(".credit", { hasText: "AI via Mina Sato" }).locator(".faces > *").count(), 4);
 	console.log(
 		"Profile, collection, assets, search, stars and bookmark views passed",
 	);

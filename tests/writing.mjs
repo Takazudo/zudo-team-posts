@@ -20,6 +20,7 @@ const errors = [];
 try {
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
+	await db.prepare("INSERT INTO tp_ai_identity VALUES(1,1,1)").run();
 	const url = await mf.ready;
 	const admin = await seed(mf, "Yuki Mori");
 	async function open(cookie, href, hasTouch = false) {

@@ -299,6 +299,7 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 			assert.ok([303, 403].includes(response.status), path + " " + action);
 		}
 	assert.deepEqual(await rows(), before);
+	assert.equal(await s.value("SELECT enabled n FROM tp_ai_identity"), 1);
 	const long = await fetch(new URL("/account", s.url), {
 		method: "POST",
 		headers: {
@@ -326,6 +327,7 @@ test("a closed team is closed on every route, and reopens as it was", async (t) 
 		/The team is open again\./,
 	);
 	assert.deepEqual(await rows(), before);
+	assert.equal(await s.value("SELECT enabled n FROM tp_ai_identity"), 1);
 	assert.equal((await answers())["/public"].status, 200);
 	assert.equal((await ask("/api/v1/search", search)).status, 401, "apps connect again");
 	assert.equal((await post(s.mf, { action: "verify", code: pending.code })).status, 303);

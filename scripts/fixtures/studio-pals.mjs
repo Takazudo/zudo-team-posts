@@ -280,6 +280,16 @@ export async function studioPals(mf) {
 		expiresAt: Date.now() + 60_000,
 	});
 	const agent = agentArticles(env, grant);
+	expect(
+		await fetch(new URL("/?view=team", url), {
+			method: "POST",
+			redirect: "manual",
+			headers: { cookie: cookies.admin, origin: url.origin },
+			body: new URLSearchParams({action: "identity", enabled: "1", generation: "0"}),
+		}),
+		303,
+		"AI names and icons",
+	);
 	const article = { ...articles.agent, agentName: "Pico" };
 	const saved = await confirmFixtureSave(
 		{ expected: 0, publish: true, key: key() },

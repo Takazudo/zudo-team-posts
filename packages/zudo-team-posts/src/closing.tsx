@@ -158,6 +158,7 @@ export const erasedTables = [
 	"tp_codes",
 	"tp_connections",
 	"tp_notification_policy",
+"tp_ai_identity",
 	"tp_sign_in_attempts",
 	"tp_audit",
 	"tp_installation",

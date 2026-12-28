@@ -72,9 +72,10 @@ function bookmark(p: Omit<Article, "body">) {
 		</a>
 	);
 }
-function credit(p: Omit<Article, "body">, profile = "query") {
+function byline(showAI: boolean, p: Omit<Article, "body">, profile = "query") {
 	return (
 		<Byline
+			showAI={showAI}
 			profile={p.revoked ? "none" : profile}
 			member={{
 				name: p.name,
@@ -405,7 +406,8 @@ export async function articlePage(
 								headers: { Location: location },
 							});
 		}
-		if (view === "typography" || view === "font") return typeAsset(request, view);
+		if (view === "typography" || view === "font")
+			return typeAsset(request, view);
 		if (view === "media") return await media.get(id, params.get("size"));
 		// The frame reads its data while the content reads its own. A failure
 		// surfaces where the frame is used, so nothing is left unhandled here.
@@ -461,6 +463,7 @@ export async function articlePage(
 				me,
 				view === "team",
 				shell,
+				(await frame).identity,
 			);
 		if (view === "drafts") {
 			const requested = params.get("filter");
@@ -618,10 +621,12 @@ export async function articlePage(
 			);
 		if (view === "assets") {
 			const library = await media.list();
+			const showAI = !!(await frame).identity.enabled;
+			const title = showAI ? "Images and AI companions" : "Images";
 			return shell(
 				<>
-					<h1>Images and AI companions</h1>
-					<h2>Images</h2>
+					<h1>{title}</h1>
+					{showAI && <h2>Images</h2>}
 					<p>
 						Only you see this list. Everyone who can read a post sees its
 						images.
@@ -668,45 +673,51 @@ export async function articlePage(
 							</article>
 						))}
 					</div>
-					<h2 id="companions">AI companions</h2>
-					{!library.companions.length && (
-						<div class="empty-list">
-							<p>No AI companions yet.</p>
-						</div>
+					{showAI && (
+						<>
+							<h2 id="companions">AI companions</h2>
+							{!library.companions.length && (
+								<div class="empty-list">
+									<p>No AI companions yet.</p>
+								</div>
+							)}
+							<div class="library companions">
+								{library.companions.map((c) => (
+									<article>
+										<Portrait
+											fallback="bot"
+											person={{
+												id: c.id,
+												name: c.name,
+												image: c.image ? href("media", c.image) : undefined,
+											}}
+										/>
+										<strong>
+											<bdi>{c.name}</bdi>
+										</strong>
+										{c.image && (
+											<form method="post" data-stay="">
+												<input type="hidden" name="id" value={c.id} />
+												<button type="submit" name="action" value="clear">
+													Remove image
+												</button>
+											</form>
+										)}
+										{upload(c.id)}
+									</article>
+								))}
+							</div>
+						</>
 					)}
-					<div class="library companions">
-						{library.companions.map((c) => (
-							<article>
-								<Portrait
-									fallback="bot"
-									person={{
-										id: c.id,
-										name: c.name,
-										image: c.image ? href("media", c.image) : undefined,
-									}}
-								/>
-								<strong>
-									<bdi>{c.name}</bdi>
-								</strong>
-								{c.image && (
-									<form method="post" data-stay="">
-										<input type="hidden" name="id" value={c.id} />
-										<button type="submit" name="action" value="clear">
-											Remove image
-										</button>
-									</form>
-								)}
-								{upload(c.id)}
-							</article>
-						))}
-					</div>
 				</>,
-				{ title: "Images and AI companions" },
+				{ title },
 			);
 		}
 		if (view === "post") {
 			const version = params.get("revision");
-			const part = Number(params.get("comments")?.match(/^[1-9]\d{0,5}$/)?.[0] ?? 1);
+			const part = Number(
+				params.get("comments")?.match(/^[1-9]\d{0,5}$/)?.[0] ?? 1,
+			);
 			const [p, state, history, comments] = await Promise.all([
 				api.read(id, version ? Number(version) : undefined),
 				env.DB.prepare(
@@ -814,7 +825,7 @@ export async function articlePage(
 						</p>
 						<h1>{p.title}</h1>
 						<div class="line article-byline">
-							{credit(p)} {times.timestamp(p.recorded)}
+							{byline(!!(await frame).identity.enabled, p)} {times.timestamp(p.recorded)}
 							{discussion && (
 								<a class="commentlink push" href={commentsPlace}>
 									<Icon name="message-square" />
@@ -859,7 +870,8 @@ export async function articlePage(
 							<summary id="save">Save to collection</summary>
 							{changed && (
 								<output id="reader:saved" class="done-note" tabindex={-1}>
-									{changed.holds ? "Saved to" : "Removed from"} “{changed.name}”.
+									{changed.holds ? "Saved to" : "Removed from"} “{changed.name}
+									”.
 								</output>
 							)}
 							{collections.map((c) => (
@@ -897,7 +909,9 @@ export async function articlePage(
 									<a href={href("post", id) + "&revision=" + v.version}>
 										v{v.version} · {v.title} · {v.live ? "Published" : "Draft"}
 									</a>{" "}
-									<a href={href("write", id) + "&restore=" + v.version}>Restore in the editor</a>
+									<a href={href("write", id) + "&restore=" + v.version}>
+										Restore in the editor
+									</a>
 								</p>
 							))}
 						</details>
@@ -926,12 +940,13 @@ export async function articlePage(
 				me.id,
 				found.items.map((p) => p.id),
 			);
+			const showAI = !!(await frame).identity.enabled;
 			return searchResults({
 				...found,
 				query: q,
 				topic: filters.topic,
 				href: (post) => href("post", post),
-				credit: (p) => credit(p, "none"),
+				credit: (p) => byline(showAI, p, "none"),
 				times,
 				counts: (p) => (
 					<span class="push line">
@@ -964,15 +979,15 @@ export async function articlePage(
 				: env.DB.prepare(`SELECT u.name,m.id,m.avatar,count(*) OVER() total,
    (SELECT count(*) FROM tp_companions c JOIN tp_members a ON a.id=c.owner WHERE a.role!='revoked' AND ${credited}) agents
     FROM tp_members m JOIN user u USING(id) WHERE m.role!='revoked' AND EXISTS(SELECT 1 FROM tp_members WHERE id=? AND role!='revoked') ORDER BY m.id=? DESC,u.name,m.id LIMIT 5`)
-							.bind(me.id, me.id)
-							.all<{
-								name: string;
-								id: string;
-								avatar: string | null;
-								total: number;
-								agents: number;
-							}>()
-							.then(({ results }) => results),
+						.bind(me.id, me.id)
+						.all<{
+							name: string;
+							id: string;
+							avatar: string | null;
+							total: number;
+							agents: number;
+						}>()
+						.then(({ results }) => results),
 			api.feed({
 				...filters,
 				owner: view === "profile" ? id : undefined,
@@ -994,6 +1009,7 @@ export async function articlePage(
 			me.id,
 			feed.items.map((p) => p.id),
 		);
+		const showAI = !!(await frame).identity.enabled;
 		return shell(
 			<>
 				{profile ? (
@@ -1085,7 +1101,7 @@ export async function articlePage(
 								: undefined,
 						}))}
 						total={team?.[0]?.total ?? 0}
-						agents={team?.[0]?.agents ?? 0}
+						agents={showAI ? (team?.[0]?.agents ?? 0) : null}
 					/>
 				)}
 				<div
@@ -1122,7 +1138,7 @@ export async function articlePage(
 							{feed.items.map((p) => (
 								<article>
 									<div class="line">
-										{credit(p)}
+										{byline(showAI, p)}
 										{times.timestamp(p.recorded)}
 									</div>
 									<h3>

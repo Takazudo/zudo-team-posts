@@ -307,7 +307,7 @@ export function DeletePost({
 									: `It goes for good, with its ${parts}.${own?.shared ? " Your co-editors lose it too." : ""}`}
 						</p>
 						{own?.pictures && (
-							<p>Images you added stay under “Images and AI companions”.</p>
+							<p>Images you added stay under “Images”.</p>
 						)}
 						{published && (
 							<p>

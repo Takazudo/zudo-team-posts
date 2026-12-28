@@ -139,10 +139,12 @@ export const readableName = (name: string) =>
 export function Byline({
 	member,
 	agent,
+	showAI = true,
 	profile,
 }: {
 	member: Person;
 	agent?: Person;
+	showAI?: boolean;
 	/** "query" links to the reader's profile view, "none" shows plain text. */
 	profile?: string;
 }) {
@@ -151,16 +153,16 @@ export function Byline({
 	const former = member.name === formerMember;
 	if (former) profile = "none";
 	const label = agent
-		? (agent.name ? agent.name + " " : "") + "AI via " + member.name
+		? (showAI && agent.name ? agent.name + " " : "") + "AI via " + member.name
 		: member.name;
 	const reader = profile !== undefined;
 	const content = (
 		<>
 			<span class="faces">
-				{agent && (
+				{agent && showAI && (
 					<Portrait person={agent} fallback={reader ? "bot" : undefined} />
 				)}
-				{!(agent && former) && (
+				{!(agent && former && showAI) && (
 					<Portrait
 						person={member}
 						fallback={reader ? "user-round" : undefined}
@@ -169,8 +171,8 @@ export function Byline({
 			</span>
 			{agent && (
 				<>
-					<bdi>{agent.name}</bdi> <small>AI</small>
-					{!former && (
+					{showAI && <bdi>{agent.name}</bdi>} <small>AI</small>
+					{(!former || !showAI) && (
 						<>
 							{" "}
 							<span>via</span>{" "}
@@ -178,7 +180,7 @@ export function Byline({
 					)}
 				</>
 			)}
-			{!(agent && former) && <bdi>{member.name}</bdi>}
+			{!(agent && former && showAI) && <bdi>{member.name}</bdi>}
 		</>
 	);
 	if (profile === "none") return <span class="credit">{content}</span>;

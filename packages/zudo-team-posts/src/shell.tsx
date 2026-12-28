@@ -1,3 +1,4 @@
+import { disclosure } from "./aiidentity.js";
 // The frame around every member page: header, rail, theme picker and drawer.
 import { typographyLink } from "./assets.js";
 import { page } from "./account.js";
@@ -7,7 +8,6 @@ import { transitions } from "./feedview.js";
 import { SiteFooter } from "./footer.js";
 import { Icon } from "./icons.js";
 import { Bell, unreadCount } from "./inbox.js";
-import { publicReading } from "./publication.js";
 import { integrity, script } from "./resources.js";
 import { SearchField, SearchPanel } from "./search.js";
 import { Portrait, StudioMark } from "./studio.js";
@@ -151,12 +151,13 @@ export async function memberFrame(
 	view: string,
 	teammate = false,
 ) {
-	const [mine, unread, open, reader] = await Promise.all([
+	const [mine, unread, identity, reader] = await Promise.all([
 		memberArticles(env, request, me).profile(me.id),
 		unreadCount(env, request, me),
-		publicReading(env),
+		disclosure(env.DB),
 		integrity(),
 	]);
+	const open = !!identity.publicReading;
 	const collections = teammate
 		? mine.collections.filter((c) => c.shared)
 		: mine.collections;
@@ -250,7 +251,13 @@ export async function memberFrame(
 					class="rail"
 					id="reader:rail"
 					data-zfb-transition-persist={
-						"tp-rail:" + me.id + ":" + me.role + (open ? ":public" : "")
+						"tp-rail:" +
+						me.id +
+						":" +
+						me.role +
+						":" +
+						identity.enabled +
+						(open ? ":public" : "")
 					}
 				>
 					<nav aria-label="Team">
@@ -288,10 +295,7 @@ export async function memberFrame(
 							My posts
 						</a>
 						{me.role === "admin" && (
-							<a
-								href="/?view=team"
-								aria-current={current(...settingsViews)}
-							>
+							<a href="/?view=team" aria-current={current(...settingsViews)}>
 								<Icon name="settings" />
 								Team settings
 							</a>
@@ -302,13 +306,15 @@ export async function memberFrame(
 								Your account
 							</a>
 						)}
-						<a
-							href="/?view=assets#companions"
-							aria-current={current("assets")}
-						>
-							<Icon name="bot" />
-							AI companions
-						</a>
+						{!!identity.enabled && (
+							<a
+								href="/?view=assets#companions"
+								aria-current={current("assets")}
+							>
+								<Icon name="bot" />
+								AI companions
+							</a>
+						)}
 						<hr />
 						<strong>Collections</strong>
 						{collections.map((c) => (
@@ -343,19 +349,16 @@ export async function memberFrame(
 				>
 					<Icon name="chevron-left" />
 				</button>
-				<main id="content">
-					{content}
-				</main>
-				{!writing && view !== "history" && <SiteFooter me={me} />}
+				<main id="content">{content}</main>
+				{!writing && view !== "history" && (
+					<SiteFooter me={me} showAI={!!identity.enabled} />
+				)}
 			</div>,
 			{ title },
 		)
 			.replace(
 				"</head>",
-				() =>
-					typographyLink +
-					(swapped ? transitions : "") +
-					"</head>",
+				() => typographyLink + (swapped ? transitions : "") + "</head>",
 			)
 			.replace(
 				"</body>",
@@ -375,7 +378,7 @@ export async function memberFrame(
 			},
 		});
 	};
-	return { mine, open, collections, render };
+	return { mine, open, collections, render, identity };
 }
 
 /** For when the member frame's own data cannot be read. */
@@ -386,10 +389,7 @@ export const plainFrame: Frame = (content, { title, status = 200 }) =>
 				<main>{content}</main>
 			</div>,
 			{ title },
-		).replace(
-			"</head>",
-			() => typographyLink + "</head>",
-		),
+		).replace("</head>", () => typographyLink + "</head>"),
 		{ status, headers: { "Content-Type": "text/html; charset=utf-8" } },
 	);
 

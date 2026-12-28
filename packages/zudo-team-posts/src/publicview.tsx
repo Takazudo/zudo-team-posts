@@ -1,3 +1,4 @@
+import { disclosedName, namesEnabled } from "./aiidentity.js";
 import { typographyLink } from "./assets.js";
 import { type Head, page } from "./account.js";
 import { type Bindings, type Identity, sameOrigin } from "./auth.js";
@@ -143,15 +144,17 @@ type PublicPost = {
 	recorded: number;
 	name: string;
 	agent: string | null;
+	showAI: number;
 	isAgent: number;
 	first_seq: number;
 };
-const columns = `p.id,v.title,v.summary,v.topic,${publishedAt} recorded,u.name,p.agent,p.client!='' isAgent,p.first_seq`;
+const columns = `p.id,v.title,v.summary,v.topic,${publishedAt} recorded,u.name,${disclosedName} agent,${namesEnabled} showAI,p.client!='' isAgent,p.first_seq`;
 const publicPosts = released + " JOIN user u ON u.id=p.owner";
 const pageSize = 10;
 // Member ids stay private, so guests get the names without profile links.
 const credit = (p: PublicPost) => (
 	<Byline
+		showAI={!!p.showAI}
 		profile="none"
 		member={{ id: "", name: p.name }}
 		agent={p.isAgent ? { id: "", name: p.agent ?? "" } : undefined}
@@ -328,20 +331,12 @@ function guestShell(
 			>
 				<Icon name="chevron-left" />
 			</button>
-			<main id="content">
-				{content}
-			</main>
+			<main id="content">{content}</main>
 			<SiteFooter signIn={signIn} />
 		</div>,
 		head,
 	)
-		.replace(
-			"</head>",
-			() =>
-				typographyLink +
-				transitions +
-				"</head>",
-		)
+		.replace("</head>", () => typographyLink + transitions + "</head>")
 		.replace(
 			"</body>",
 			() =>
@@ -351,7 +346,10 @@ function guestShell(
 		);
 }
 /** Where guests read what a member's link shows, or null if they have to sign in for it. */
-export async function guestPage(env: Bindings, { pathname, searchParams }: URL) {
+export async function guestPage(
+	env: Bindings,
+	{ pathname, searchParams }: URL,
+) {
 	const view = pathname === "/" && searchParams.get("view");
 	if (view === "post") {
 		// The comments, the collections and other versions are for members only.
@@ -371,8 +369,7 @@ export async function guestPage(env: Bindings, { pathname, searchParams }: URL) 
 }
 export async function guest(request: Request, env: Bindings) {
 	const head = request.method === "HEAD";
-	const fail = (status = 404) =>
-		new Response(null, { status, headers });
+	const fail = (status = 404) => new Response(null, { status, headers });
 	if (!head && request.method !== "GET") return fail(405);
 	if (!sameOrigin(new Request(request.url), env)) return fail(403);
 	const render = async (...view: Parameters<typeof guestShell>) =>
@@ -422,9 +419,9 @@ export async function guest(request: Request, env: Bindings) {
 			const team = await db
 				.prepare(
 					`SELECT (SELECT count(*) FROM tp_members m WHERE EXISTS(SELECT 1 FROM tp_posts p WHERE p.owner=m.id AND p.published IS NOT NULL)) people,
- (SELECT count(*) FROM tp_companions c WHERE ${credited}) agents FROM tp_public_site WHERE enabled=1`,
+ CASE WHEN ${namesEnabled} THEN (SELECT count(*) FROM tp_companions c WHERE ${credited}) END agents FROM tp_public_site WHERE enabled=1`,
 				)
-				.first<{ people: number; agents: number }>();
+				.first<{ people: number; agents: number | null }>();
 			const people = team?.people ?? 0;
 			const link = (key: string, value: string) => {
 				const query = new URLSearchParams(params);
@@ -442,7 +439,7 @@ export async function guest(request: Request, env: Bindings) {
 								name: "",
 							}))}
 							total={people}
-							agents={team?.agents ?? 0}
+							agents={team?.agents ?? null}
 						/>
 					)}
 					<FeedControls

@@ -14,6 +14,7 @@ test("every member page and refusal has the same frame and only allowed scripts"
 	const mf = await worker(false);
 	t.after(() => mf.dispose());
 	await migrate(await mf.getD1Database("DB"));
+	await (await mf.getD1Database("DB")).prepare("INSERT INTO tp_ai_identity VALUES(1,1,1)").run();
 	const admin = await seed(mf, "Synthetic Admin");
 	await post(mf, { action: "invite", email: "member@example.test" }, admin);
 	const joined = await post(mf, {
