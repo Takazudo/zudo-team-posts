@@ -194,7 +194,7 @@ async function flow(
 						.first<{ id: string }>();
 				if (!link) {
 					wanted.cookie = await beginConnection(env, email, claims.sub, data.teamBack);
-					return ctx.json({ location: "/account?step=connect" });
+					return ctx.json({ location: connectionPath(data.teamBack) });
 				}
 				const adapter = ctx.context.internalAdapter;
 				const user = (await adapter.findUserByEmail(email))?.user;
@@ -255,6 +255,10 @@ export async function googleCallback(request: Request, env: Bindings) {
 	} catch (error) {
 		return refused(request, error, wanted.back);
 	}
+}
+
+export function connectionPath(back: string) {
+	return "/account?step=connect" + (back === "/" ? "" : "&back=" + encodeURIComponent(back));
 }
 
 interface Candidate {

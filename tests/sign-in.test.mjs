@@ -365,10 +365,10 @@ test("Google needs explicit confirmation and a fresh code for the same member", 
 	assert.equal(s.mf.messages.length, count);
 	const cancelled = await begin();
 	assert.equal((await cancelled("cancel")).headers.get("location"), "/account?back=%2F");
-	assert.equal((await cancelled("send")).headers.get("location"), "/account?google=failed");
+	assert.match(await (await cancelled("send")).text(), /expired or is no longer available/);
 	const expired = await begin();
 	await s.db.prepare("UPDATE verification SET expiresAt=datetime('now','-1 hour')").run();
-	assert.equal((await expired("send")).headers.get("location"), "/account?google=failed");
+	assert.match(await (await expired("send")).text(), /expired or is no longer available/);
 	assert.equal(await linked(), 0);
 	await s.wait();
 	const workspace = await begin({ hd: "example.test" });
@@ -386,7 +386,7 @@ test("Google needs explicit confirmation and a fresh code for the same member", 
 	assert.ok(await s.signedIn(cookieOf(sessions[0])));
 	assert.equal(await linked(), 1);
 	assert.equal((await visit("member")).headers.get("location"), "/");
-	assert.equal((await workspace("code", { code })).headers.get("location"), "/account?google=failed");
+	assert.match(await (await workspace("code", { code })).text(), /expired or is no longer available/);
 	const conflict = await begin({ sub: "another" });
 	await conflict("send");
 	assert.equal(await linked(), 1);
@@ -557,4 +557,43 @@ test("Google confirmation respects password-only proof and the current methods",
 	assert.equal(ok.headers.get("location"), "/");
 	assert.ok(await s.signedIn(cookieOf(ok)));
 	assert.equal((await s.db.prepare("SELECT count(*) n FROM user").first("n")), 2);
+});
+
+test("cancelled Google codes keep the delivery cooldown and leave room to sign in", async (t) => {
+	const google = googleSimulation();
+	const s = await site(t, google);
+	await s.join(mina);
+	const before = s.mf.messages.length;
+	const { location, cookies } = await google.consent(s.mf, "member");
+	const result = await fetch(location, {
+		headers: { cookie: cookies.map(c => c.split(";")[0]).join("; ") },
+		redirect: "manual",
+	});
+	const cookie = cookieOf(result);
+	const page = await s.page(result.headers.get("location"), cookie);
+	const connection = page.match(/name="connection" value="([^"]+)"/)?.[1];
+	assert.ok(connection);
+	const send = () => s.send("confirm-send", { connection }, cookie);
+	await send();
+	await send();
+	assert.equal(s.mf.messages.length, before + 1, "one minute between deliveries");
+	await s.wait();
+	await send();
+	const discarded = s.mf.messages.at(-1).code;
+	assert.equal(s.mf.messages.length, before + 2);
+	await s.wait();
+	await send();
+	assert.equal(s.mf.messages.length, before + 2, "reserve the last slot");
+	await s.send("confirm-cancel", { connection }, cookie);
+	assert.equal((await s.send("verify", { code: discarded })).status, 400);
+	assert.equal((await s.send("confirm-code", { connection, code: discarded }, cookie)).status, 400);
+	const request = () => s.send("request", { email: mina });
+	await request();
+	assert.equal(s.mf.messages.length, before + 3);
+	const ordinary = s.mf.messages.at(-1).code;
+	await s.wait();
+	await request();
+	assert.equal(s.mf.messages.length, before + 3, "cancel does not reset the shared limit");
+	assert.ok(await s.signedIn(cookieOf(await s.send("verify", { code: ordinary }))));
+	assert.equal(await s.db.prepare("SELECT count(*) n FROM account WHERE providerId='google'").first("n"), 0);
 });

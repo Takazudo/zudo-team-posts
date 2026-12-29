@@ -368,6 +368,7 @@ export const screens = [
 		status: 401,
 		state: "gate-logout",
 	},
+	{ id: "confirm-google", role: "guest", path: "confirmGoogle", widths: sideWidths },
 ];
 
 /** Routes that must refuse a role. Checked by status, not screenshot. */

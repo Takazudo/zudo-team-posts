@@ -364,13 +364,15 @@ export async function issueCode(
 		// Anyone can ask for a code to any address. After three unused ones within
 		// an hour the next waits until the last has expired: that ends a flood, and
 		// a member always has a code that works or can get one.
+		// A connection code cannot sign in after cancellation. Keep a slot for
+		// ordinary sign-in without erasing sends or bypassing the shared cooldown.
 		const issue = env.DB.prepare(`
  INSERT INTO tp_codes(digest,email,kind,issuer,expires)
  SELECT ?1,?2,
  CASE WHEN ?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation) THEN 'bootstrap'
       WHEN ?4 IS NULL THEN 'login' ELSE 'invite' END,?4,unixepoch()+?7
  WHERE (?4 IS NOT NULL OR (
-   SELECT coalesce(max(expires),0)<=unixepoch()+?7-60 AND (count(*)<3 OR max(expires)<=unixepoch())
+   SELECT coalesce(max(expires),0)<=unixepoch()+?7-60 AND (count(*)<?8 OR (?8=3 AND max(expires)<=unixepoch()))
    FROM tp_codes WHERE email=?2 AND kind!='invite' AND consumed IS NULL AND expires>unixepoch()+?7-3600
  ))
  AND (
@@ -393,6 +395,7 @@ export async function issueCode(
 			generation ?? null,
 			expected,
 			issuer ? invitationLife : codeLife,
+			connection ? 2 : 3,
 		);
 		// The record of an invitation holds the mail with dots, never the code.
 		const record = (inviter: string) => {
