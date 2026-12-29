@@ -629,6 +629,50 @@ async function reviewForm(s, session, begin = false) {
 	};
 }
 
+test("a direct settings action always stops for review, even with a fresh login", async (t) => {
+	const s = await site(t, googleSimulation());
+	await s.join(mina);
+	await s.choose(["google", "code", "password"]);
+	await s.setPassword(mina, secret);
+	const deadline = () => s.db.prepare(`SELECT createdAt,expiresAt FROM verification
+ WHERE id LIKE 'tp-settings-google:%'`).first();
+	for (const method of ["code", "password"]) {
+		if (method === "code") await s.send("request", { email: mina });
+		const session = cookieOf(method === "code"
+			? await s.send("verify", { code: s.mf.messages.at(-1).code })
+			: await s.send("password", { email: mina, password: secret }));
+		// Simulate four minutes already elapsed before this legacy form opens.
+		await s.db.prepare(`UPDATE verification SET createdAt=datetime('now','-4 minutes'),
+ expiresAt=datetime('now','+1 minute') WHERE identifier LIKE 'login:%'`).run();
+		const initial = await deadline();
+		assert.ok(initial);
+		const direct = await s.send("connect-google", { back: "//other.example.test" }, session);
+		assert.equal(direct.status, 303);
+		assert.ok(direct.headers.get("location") === reviewPath, "must show review before OAuth");
+		assert.ok(!direct.headers.getSetCookie().some(c => c.includes(".state=")));
+		assert.equal(await s.db.prepare("SELECT count(*) n FROM verification WHERE identifier LIKE 'oauth:%'").first("n"), 0);
+		assert.deepEqual(await deadline(), initial);
+		const form = await reviewForm(s, session);
+		assert.ok(form.body.includes("matching this email") && form.body.includes(mina));
+		assert.ok(form.body.includes('value="connect-google"') && form.body.includes('value="review-cancel"'));
+		assert.equal((await s.send("connect-google", { connection: "" }, session)).status, 400);
+		if (method === "code") {
+			assert.equal((await form.submit("review-cancel")).headers.get("location"), "/account#sign-in");
+			assert.equal((await form.submit("connect-google")).status, 400);
+			assert.ok(await s.signedIn(session));
+			assert.equal(await deadline(), null);
+		} else {
+			const consent = await form.submit("connect-google");
+			assert.equal(consent.status, 303);
+			assert.ok(consent.headers.get("location")?.startsWith("https://accounts.google.com/"));
+			assert.ok(consent.headers.getSetCookie().some(c => c.includes(".state=")));
+			assert.deepEqual(await deadline(), initial);
+			assert.equal((await form.submit("connect-google")).status, 400);
+		}
+		assert.equal(await s.db.prepare("SELECT count(*) n FROM account WHERE providerId='google'").first("n"), 0);
+	}
+});
+
 test("settings binds proof and consent to this member, session and one form", async (t) => {
 	const s = await site(t, googleSimulation());
 	const email = "admin@example.test";

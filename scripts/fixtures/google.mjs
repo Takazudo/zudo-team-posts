@@ -70,11 +70,28 @@ export function googleSimulation() {
 		async consent(mf, who, cookie = "", extra = {}) {
 			const person = people[who];
 			if (!person) throw Error("Unknown identity");
-			const res = await post(
+			let res = await post(
 				mf,
 				{ action: cookie ? "connect-google" : "google", back: "/" },
 				cookie,
 			);
+			if (cookie) {
+				// Simulate reviewing and choosing Connect on the real account form.
+				// Only the chosen synthetic account with a fresh proof can do so.
+				const review = "/account?step=google";
+				if (res.status !== 303 || res.headers.get("location") !== review)
+					throw Error("Expected the account review");
+				const page = await fetch(new URL(review, await mf.ready), {
+					headers: { cookie },
+					redirect: "manual",
+				});
+				const body = await page.text();
+				const connection = body.match(/name="connection" value="([^"]+)"/)?.[1];
+				if (!page.ok || !connection || !body.includes(`<strong>${person.email}</strong>`) ||
+					!body.includes('value="connect-google"') || !body.includes('value="review-cancel"'))
+					throw Error("Choose quick sign-in again with the matching fixture account");
+				res = await post(mf, { action: "connect-google", connection }, cookie);
+			}
 			const location = res.headers.get("location") ?? "";
 			if (
 				res.status !== 303 ||

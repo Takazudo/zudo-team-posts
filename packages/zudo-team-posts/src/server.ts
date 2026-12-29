@@ -511,7 +511,9 @@ async function reviewGoogle(request: Request, env: Bindings, form?: URLSearchPar
 	const methods = await signInMethods(env);
 	if (!methods.google) return reply(404);
 	const action = form?.get("action");
-	const begin = action === "review-begin";
+	// Older account forms post connect-google without a review identifier.
+	const begin = action === "review-begin" ||
+		(action === "connect-google" && !form?.has("connection"));
 	if (begin && await googleStatus(env, me) === "connected") return redirect("/account");
 	const review = await settingsReview(request, env, begin);
 	const settings = requestLanguage(request);
@@ -532,7 +534,7 @@ async function reviewGoogle(request: Request, env: Bindings, form?: URLSearchPar
 		return redirect("/account#sign-in");
 	}
 	if (action === "connect-google" && review.ready)
-		return googleStart(request, env, true, "/account", review.id);
+		return googleStart(request, env, { connect: true, review: review.id });
 	if (methods.password) methods.password = (await ownSignIn(env, me.id)).hasPassword;
 	let message: string | undefined;
 	let status = 200;
@@ -626,7 +628,7 @@ async function settings(
 	const get = (key: string) => form.get(key)?.trim() ?? "";
 	const action = get("action"),
 		back = safeReturn(get("back"));
-	if (action.startsWith("review-") || (action === "connect-google" && form.has("connection")))
+	if (action.startsWith("review-") || action === "connect-google")
 		return reviewGoogle(request, env, form);
 	if (action.startsWith("confirm-")) return connectionPage(request, env, form);
 	// The sign-in page can stay open in one tab while another one signs in.
@@ -640,13 +642,12 @@ async function settings(
 	}
 	// Buttons of "Your account", which can stay open longer than its session.
 	if (
-		(action === "connect-google" ||
-			(action === "reset-request" && !form.has("email"))) &&
+		action === "reset-request" && !form.has("email") &&
 		!(await identity(request, env))
 	)
 		return redirect("/account?back=" + encodeURIComponent("/account"));
-	if (action === "google" || action === "connect-google")
-		return googleStart(request, env, action === "connect-google", back);
+	if (action === "google")
+		return googleStart(request, env, { connect: false, back });
 	const methods = await signInMethods(env);
 	if (action === "request") {
 		if (methods.code)

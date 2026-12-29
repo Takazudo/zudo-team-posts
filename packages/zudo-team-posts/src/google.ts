@@ -70,7 +70,7 @@ function refused(request: Request, error: unknown, back?: string) {
 	if (!expected) report(request, error);
 	return redirect(failure(back));
 }
-type Start = { connect: boolean; back: string; review?: string };
+type Start = { connect: false; back: string } | { connect: true; review: string };
 /** The page to return to, as soon as it is known. */
 type Wanted = { back?: string; cookie?: string };
 // Keep the generic social sign-in and sign-up endpoints unmounted. The existing
@@ -105,18 +105,14 @@ async function flow(
 					throw new Refused("Invalid action");
 				const nonce = crypto.randomUUID();
 				if (start.connect && session) {
-					// A direct Connect submission can use an unclaimed login receipt.
-					// Once the review page opens, only its exact form may proceed.
+					// A login receipt supplies proof, never consent. Claim the exact
+					// review form once without changing the original proof deadline.
 					const claimed = await env.DB.prepare(`UPDATE verification SET identifier=?4
  WHERE id IN (SELECT g.id ${eligible} AND ${currentProof}
- AND ((?5 IS NULL AND g.identifier LIKE 'login:%') OR (g.identifier LIKE 'review:%' AND g.identifier=?5)))`)
+ AND g.identifier LIKE 'review:%' AND g.identifier=?5)`)
 						.bind(settingsKey(session.session.id), session.session.id, env.BETTER_AUTH_URL,
-							"oauth:" + nonce, start.review ?? null).run();
-					if (!claimed.meta.changes) {
-						if (!start.review && await settingsReview(request, env, true))
-							return ctx.json({ location: reviewPath });
-						throw new Refused("Confirmation required");
-					}
+							"oauth:" + nonce, start.review).run();
+					if (!claimed.meta.changes) throw new Refused("Confirmation required");
 				}
 				const { state, codeVerifier } = await generateState(ctx, {
 					idTokenNonce: nonce,
@@ -241,7 +237,7 @@ async function flow(
 	const target = new URL(location, env.BETTER_AUTH_URL);
 	if (
 		start
-			? location !== reviewPath && target.origin !== "https://accounts.google.com"
+			? target.origin !== "https://accounts.google.com"
 			: target.origin !== env.BETTER_AUTH_URL || !/^\/(?!\/)/.test(location)
 	)
 		return redirect(failure(wanted.back));
@@ -252,15 +248,13 @@ async function flow(
 export async function googleStart(
 	request: Request,
 	env: Bindings,
-	connect: boolean,
-	back: string,
-	review?: string,
+	start: Start,
 ) {
 	if (!googleEnabled(env) || !(await signInMethods(env)).google)
 		return new Response(null, { status: 404, headers });
-	const wanted: Wanted = connect ? {} : { back };
+	const wanted: Wanted = start.connect ? {} : { back: start.back };
 	try {
-		return await flow(request, env, wanted, { connect, back, review });
+		return await flow(request, env, wanted, start);
 	} catch (error) {
 		return refused(request, error, wanted.back);
 	}
