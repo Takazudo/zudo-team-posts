@@ -1,9 +1,15 @@
-import { cancelConnection, confirmConnection, connectionCookie, pendingConnection } from "./connection.js";
 import { ConfirmGoogle } from "./signinview.js";
 import { formFields } from "./body.js";
 import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
-import { googleStart, googleStatus } from "./google.js";
+import {
+	cancelConnection,
+	confirmConnection,
+	connectionCookie,
+	googleStart,
+	googleStatus,
+	pendingConnection,
+} from "./google.js";
 import {
 	canReturn,
 	othersReturn,
