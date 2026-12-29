@@ -291,7 +291,14 @@ test("a sign-in deletes the codes and sessions that ended over a day ago", async
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
-	await seed(mf, "Kit Vale");
+	const admin = await seed(mf, "Kit Vale");
+	// The later sign-in should exercise cleanup for an already connected member.
+	const connect = await google.consent(mf, "admin", admin);
+	const linked = await fetch(connect.location, {
+		headers: { cookie: [admin, ...connect.cookies.map((c) => c.split(";")[0])].join("; ") },
+		redirect: "manual",
+	});
+	assert.equal(linked.headers.get("location"), "/account");
 	const { id } = await db.prepare("SELECT id FROM user").first();
 	const ages = { old: -86460, ended: -86340, open: 600 };
 	const at = (seconds) => new Date(Date.now() + seconds * 1000).toISOString();
