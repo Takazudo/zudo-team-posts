@@ -90,7 +90,9 @@ export function CodeForm({
 			<Back back={back} />
 			{sent && (
 				<p>
-					If this address can sign in, a code is on its way. It works for{" "}
+					{back === undefined
+						? "If this address can sign in, a code is on its way. It works for"
+						: "If this address can sign in, check for a sign-in code. A Google confirmation code won’t work here. Wait at least a minute between requests. If you’ve requested several codes, wait 15 minutes before trying again. A sign-in code works for"}{" "}
 					{lifetime(codeLife)}.
 				</p>
 			)}
@@ -406,5 +408,73 @@ export function SignInRows({
 				)}
 			</form>
 		</section>
+	);
+}
+
+export function ConnectionEnded({ back }: { back: string }) {
+	return (
+		<div class="tp account" data-screen="signin">
+			<main>
+				<h1>Start sign-in again</h1>
+				<p role="alert" tabindex={-1} autofocus>
+					This confirmation has expired or is no longer available. Return to sign-in to see your options.
+				</p>
+				<a href={link("", back)}>Return to sign-in</a>
+			</main>
+		</div>
+	);
+}
+
+export function ConfirmGoogle({ id, email, methods, sent, message, invalid, back }: {
+	id: string;
+	email: string;
+	methods: SignInMethods;
+	sent: boolean;
+	message?: string;
+	invalid?: "code" | "password";
+	back: string;
+}) {
+	const marker = <><input type="hidden" name="connection" value={id} /><Back back={back} /></>;
+	const button = "Connect Google and sign in";
+	return (
+		<div class="tp account" data-screen="signin">
+			<main>
+				<h1>Connect Google?</h1>
+				<p>Google verified {email}. To use Google for future sign-ins, confirm your team account with the same email.</p>
+				{message && <p role="alert" id="feedback" tabindex={-1} autofocus={!invalid}>{message}</p>}
+				<div class="sign-in">
+					{methods.code && sent && (
+						<form class="fields" method="post" action="/account">
+							{marker}
+							<p id="code-help">Use the Google confirmation code here within 15 minutes of starting. Wait a minute between requests. After two requests, you may need to wait an hour or sign in another way.</p>
+							<label>Confirmation code<input name="code" required autocomplete="one-time-code" spellcheck={false}
+								autofocus={invalid === "code"} aria-invalid={invalid === "code" ? "true" : undefined}
+								aria-describedby={invalid === "code" ? "feedback code-help" : "code-help"} /></label>
+							<button type="submit" class="primary" name="action" value="confirm-code">{button}</button>
+						</form>
+					)}
+					{methods.code && (
+						<form class="fields" method="post" action="/account">
+							{marker}
+							<button type="submit" name="action" value="confirm-send">{sent ? "Request another code" : "Email me a code"}</button>
+						</form>
+					)}
+					{methods.password && (
+						<form class="fields" method="post" action="/account">
+							{marker}
+							<label>Team password<input type="password" name="password" required autocomplete="current-password"
+								autofocus={invalid === "password"} aria-invalid={invalid === "password" ? "true" : undefined}
+								aria-describedby={invalid === "password" ? "feedback" : undefined} /></label>
+							<button type="submit" class="primary" name="action" value="confirm-password">{button}</button>
+						</form>
+					)}
+					{!methods.password && !methods.code && <p>No confirmation method is available. Ask a team administrator for help.</p>}
+					<form class="fields" method="post" action="/account">
+						{marker}
+						<button type="submit" name="action" value="confirm-cancel">Cancel and return to sign-in</button>
+					</form>
+				</div>
+			</main>
+		</div>
 	);
 }

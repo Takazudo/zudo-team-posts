@@ -121,8 +121,9 @@ An administrator opens **Team settings → Sign-in** and turns Google, passwords
 
 Google signs in existing members only. The first administrator and invited people enroll with an emailed code first. After that:
 
-- A Gmail or Google Workspace account with the member's team address signs in right away, with **Sign in with Google**.
-- For any other address, Google does not vouch for who owns it today. The member signs in another way first and chooses **Your account → Connect Google**.
+- Choose **Sign in with Google** with the same email. Confirm the connection with an emailed code or your team password, depending on the methods your team allows. You can cancel and return to sign-in.
+- You can also choose **Your account → Connect Google** while signed in. Once connected, sign in directly with Google.
+- Before choosing Google alone, make sure members have connected their accounts. Otherwise an administrator needs to enable another method for them to confirm.
 
 A public reader does not become a member by signing in with Google.
 

@@ -377,7 +377,7 @@ test("dev-server Google simulation connects, then signs in, through the helper",
 	);
 	assert.equal(
 		(await via("/google/as/admin")).headers.get("location"),
-		"/account?google=failed&back=%2F",
+		"/account?step=connect",
 	);
 	assert.equal(
 		(await via("/google/connect/admin", admin)).headers.get("location"),

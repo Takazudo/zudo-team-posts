@@ -1,7 +1,16 @@
+import { ConfirmGoogle, ConnectionEnded } from "./signinview.js";
 import { formFields } from "./body.js";
 import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
-import { googleStart, googleStatus } from "./google.js";
+import {
+	cancelConnection,
+	confirmConnection,
+	connectionCookie,
+	connectionPath,
+	googleStart,
+	googleStatus,
+	pendingConnection,
+} from "./google.js";
 import {
 	canReturn,
 	othersReturn,
@@ -442,6 +451,55 @@ async function renderAccount(
 	if (notice) response.headers.append("Set-Cookie", invitationNotice(url, 0));
 	return response;
 }
+async function connectionPage(request: Request, env: Bindings, form?: URLSearchParams) {
+	const candidate = await pendingConnection(request, env);
+	const methods = await signInMethods(env);
+	const url = new URL(request.url);
+	const sameForm = !form || form.get("connection") === candidate?.id;
+	if (!candidate || !methods.google || !sameForm || await identity(request, env)) {
+		const back = candidate && sameForm ? candidate.back :
+			safeReturn(form?.get("back") ?? url.searchParams.get("back") ?? "/");
+		return html(page(ConnectionEnded({ back }), {
+			title: "Start sign-in again", origin: env.BETTER_AUTH_URL,
+		}), 400);
+	}
+	const action = form?.get("action");
+	const finish = (target: string, source?: Response) => {
+		const result = redirect(target, source);
+		result.headers.append("Set-Cookie", connectionCookie(env));
+		return result;
+	};
+	if (action === "confirm-cancel") {
+		await cancelConnection(env, candidate.id);
+		return finish("/account?back=" + encodeURIComponent(candidate.back));
+	}
+	let message: string | undefined;
+	let status = 200;
+	let sent = url.searchParams.has("sent");
+	let invalid: "code" | "password" | undefined;
+	const method = action === "confirm-password" ? "password" : "code";
+	if ((form || sent) && !methods[method]) {
+		status = 400;
+		message = "That method is no longer available. Choose another option or return to sign-in.";
+	} else if (action === "confirm-send") {
+		await guestCode(env, candidate.member ? candidate.email : "", requestLanguage(request), {
+			waiting: true, connection: candidate.id,
+		});
+		return redirect(connectionPath(candidate.back) + "&sent=1");
+	} else if (form) {
+		if (action !== "confirm-" + method) return reply(400);
+		const result = await confirmConnection(request, env, candidate, method, form.get(method) ?? "");
+		if (result instanceof Response && result.ok) return finish(candidate.back, result);
+		sent = method === "code";
+		status = result === "limited" ? 429 : 400;
+		if (status === 400) invalid = method;
+		message = status === 429 ? "Too many attempts. Try again later." :
+			"Could not connect Google. Check your details or return to sign-in and try again.";
+	}
+	return html(page(ConfirmGoogle({ id: candidate.id, email: candidate.email, methods, sent, message, invalid, back: candidate.back }),
+		{ title: "Connect Google", origin: env.BETTER_AUTH_URL }), status);
+}
+
 async function settings(
 	request: Request,
 	env: Bindings,
@@ -482,6 +540,7 @@ async function settings(
 				: reply(400);
 		});
 	if (request.method === "GET") {
+		if (url.searchParams.get("step") === "connect") return connectionPage(request, env);
 		const left = /(?:^|;\s*)tp-left=(keep|delete|none)(?:;|$)/.exec(
 			request.headers.get("Cookie") ?? "",
 		)?.[1] as PostsChoice | "none" | undefined;
@@ -505,6 +564,7 @@ async function settings(
 	const get = (key: string) => form.get(key)?.trim() ?? "";
 	const action = get("action"),
 		back = safeReturn(get("back"));
+	if (action.startsWith("confirm-")) return connectionPage(request, env, form);
 	// The sign-in page can stay open in one tab while another one signs in.
 	const already = async () =>
 		!customAccount(views) &&

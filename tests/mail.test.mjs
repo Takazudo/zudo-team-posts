@@ -604,3 +604,16 @@ test("migration 0013 keeps invitations in both directions", async (t) => {
 	);
 	assert.equal((await post(mf, { action: "verify", code })).status, 303);
 });
+
+test("Google confirmation mail returns to the requesting page in both languages", () => {
+	for (const language of ["en", "ja"]) {
+		const mail = make({ kind: "connect", language });
+		assert.match(mail.subject, /Google/);
+		for (const body of [mail.text, mail.html]) {
+			assert.match(body, /Google/);
+			assert.match(body, language === "ja" ? /連携の開始から15分/ : /15 minutes of starting the connection/);
+			assert.ok(body.includes(code));
+			assert.doesNotMatch(body, /\/account|#code=/);
+		}
+	}
+});

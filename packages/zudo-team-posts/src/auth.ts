@@ -171,7 +171,7 @@ async function forgetExpired(env: Bindings) {
 		report("expired codes and sessions", error);
 	}
 }
-export function auth(env: Bindings, verifiedEmail?: string) {
+export function auth(env: Bindings, verifiedEmail?: string, expectedId?: string) {
 	return betterAuth({
 		...authOptions(env),
 		plugins: [
@@ -185,7 +185,7 @@ export function auth(env: Bindings, verifiedEmail?: string) {
 							if (!verifiedEmail) throw Error("No verification");
 							const adapter = ctx.context.internalAdapter;
 							const user = (await adapter.findUserByEmail(verifiedEmail))?.user;
-							if (!user?.emailVerified) throw Error("No identity");
+							if (!user?.emailVerified || (expectedId && user.id !== expectedId)) throw Error("No identity");
 							const session = await adapter.createSession(user.id);
 							await setSessionCookie(ctx, { session, user });
 							return ctx.json({ ok: true });
@@ -266,7 +266,7 @@ const hex = (buffer: ArrayBuffer) =>
 	Array.from(new Uint8Array(buffer), (n) =>
 		n.toString(16).padStart(2, "0"),
 	).join("");
-const hash = async (value: string) =>
+export const hash = async (value: string) =>
 	hex(await crypto.subtle.digest("SHA-256", bytes(value)));
 /** The header with which an open editor names its member, see `writerMark`. */
 export const writerHeader = "X-Team-Posts-Writer";
@@ -336,6 +336,8 @@ export interface CodeOptions {
 	waiting?: boolean;
 	/** The code is for a new password, and the mail says so. */
 	reset?: boolean;
+	/** Scope a confirmation code to one pending connection. */
+	connection?: string;
 }
 export async function issueCode(
 	env: Bindings,
@@ -347,12 +349,13 @@ export async function issueCode(
 		expected = "pending",
 		waiting,
 		reset,
+		connection,
 	}: CodeOptions = {},
 ): Promise<IssuanceOutcome> {
 	if (!validEmail(email)) return "suppressed";
 	try {
 		const code = crypto.randomUUID().replaceAll("-", "");
-		const digest = await hash(code);
+		const digest = await hash(connection ? connection + ":" + code : code);
 		const kind = issuer
 			? "invite"
 			: env.BOOTSTRAP_EMAIL?.trim().toLowerCase() === email
@@ -361,13 +364,15 @@ export async function issueCode(
 		// Anyone can ask for a code to any address. After three unused ones within
 		// an hour the next waits until the last has expired: that ends a flood, and
 		// a member always has a code that works or can get one.
+		// A connection code cannot sign in after cancellation. Keep a slot for
+		// ordinary sign-in without erasing sends or bypassing the shared cooldown.
 		const issue = env.DB.prepare(`
  INSERT INTO tp_codes(digest,email,kind,issuer,expires)
  SELECT ?1,?2,
  CASE WHEN ?3='bootstrap' AND NOT EXISTS(SELECT 1 FROM tp_installation) THEN 'bootstrap'
       WHEN ?4 IS NULL THEN 'login' ELSE 'invite' END,?4,unixepoch()+?7
  WHERE (?4 IS NOT NULL OR (
-   SELECT coalesce(max(expires),0)<=unixepoch()+?7-60 AND (count(*)<3 OR max(expires)<=unixepoch())
+   SELECT coalesce(max(expires),0)<=unixepoch()+?7-60 AND (count(*)<?8 OR (?8=3 AND max(expires)<=unixepoch()))
    FROM tp_codes WHERE email=?2 AND kind!='invite' AND consumed IS NULL AND expires>unixepoch()+?7-3600
  ))
  AND (
@@ -390,6 +395,7 @@ export async function issueCode(
 			generation ?? null,
 			expected,
 			issuer ? invitationLife : codeLife,
+			connection ? 2 : 3,
 		);
 		// The record of an invitation holds the mail with dots, never the code.
 		const record = (inviter: string) => {
@@ -421,7 +427,7 @@ export async function issueCode(
 					origin: env.BETTER_AUTH_URL,
 					...codeMail(
 						env,
-						reset && row.kind === "login" ? "reset" : row.kind,
+						connection ? "connect" : reset && row.kind === "login" ? "reset" : row.kind,
 						language,
 						code,
 						issuer?.name,
@@ -488,7 +494,7 @@ export async function guestCode(
 	env: Bindings,
 	email: string,
 	language: MailLanguage,
-	options?: Pick<CodeOptions, "waiting" | "reset">,
+	options?: Pick<CodeOptions, "waiting" | "reset" | "connection">,
 ) {
 	const work = issueCode(env, email, language, options);
 	// A local installation has no strangers, and its tests ask for many codes.

@@ -142,8 +142,13 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		);
 		assert.doesNotMatch(cookie(result), /session_token/);
 	};
+	const unconnected = async (finish) => {
+		const answer = await finish();
+		assert.equal(answer.headers.get("location"), "/account?step=connect");
+		assert.doesNotMatch(cookie(answer), /session_token/);
+	};
 	assert.match(await (await get("/account")).text(), /Sign in with Google/);
-	await denied(await start(), "/");
+	await unconnected(await start());
 	assert.equal(
 		await db.prepare("SELECT COUNT(*) FROM user").first("COUNT(*)"),
 		0,
@@ -160,7 +165,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		403,
 	);
 	const member = await seed(mf, "Test member");
-	await denied(await start(), "/");
+	await unconnected(await start());
 	claims = { email: "other@example.test" };
 	await denied(await start(member));
 	claims = {};
@@ -193,7 +198,8 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		{ exp: now() - 600 },
 	]) {
 		claims = override;
-		await denied(await start(), "/");
+		if (override.email || override.sub) await unconnected(await start());
+		else await denied(await start(), "/");
 	}
 	claims = {};
 	const cancelled = await start("", "/?view=team");
@@ -232,6 +238,9 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 	// Exercise the actual form, CSP header, callback and cookie jar
 	// in the repository's Chromium job. Only loopback and mocked Google exist.
 	if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
+		await post(mf, { action: "invite", email: "browser@example.test" }, cookie(success));
+		await post(mf, { action: "verify", code: mf.messages.at(-1).code });
+		claims = { email: "browser@example.test", sub: "browser" };
 		const { chromium } = await import("playwright");
 		const browser = await chromium.launch({
 			args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
@@ -262,7 +271,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			// Capture the real POST's 303 and post its destination as a link,
 			// so the Google navigation is separately intercepted before DNS.
 			await page.route(origin + "/account", async (route) => {
-				if (route.request().method() !== "POST") return route.continue();
+				if (route.request().method() !== "POST" || !route.request().postData().includes("action=google")) return route.continue();
 				const response = await route.fetch({ maxRedirects: 0 });
 				assert.equal(response.status(), 303);
 				const destination = new URL(response.headers().location);
@@ -277,21 +286,86 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 						'">Open fixture</a>',
 				});
 			});
-			const entry = await page.goto(origin + "/account");
+			const entry = await page.goto(origin + "/account?back=%2F%3Fview%3Dfeed");
 			assert.match(
 				entry.headers()["content-security-policy"],
 				/form-action 'self' https:\/\/accounts\.google\.com/,
 			);
-			await page.getByRole("button", { name: "Sign in with Google" }).click();
-			await page
-				.getByRole("link", { name: "Open fixture" })
-				.click({ timeout: 8000 });
-			await page
-				.getByRole("link", { name: "Continue fixture" })
-				.click({ timeout: 8000 });
-			await page.waitForURL(origin + "/", { timeout: 8000 });
+			const input = page.getByLabel("Confirmation code");
+			const launch = async () => {
+				await page.getByRole("button", { name: "Sign in with Google" }).click();
+				await page.getByRole("link", { name: "Open fixture" }).click({ timeout: 8000 });
+				await page.getByRole("link", { name: "Continue fixture" }).click({ timeout: 8000 });
+				await page.getByRole("heading", { name: "Connect Google?" }).waitFor({ timeout: 8000 });
+			};
+			await launch();
+			await page.getByRole("button", { name: "Email me a code" }).click();
+			await input.waitFor({ timeout: 8000 });
+			assert.equal(mf.messages.at(-1).email, "browser@example.test");
+			const firstCode = mf.messages.at(-1).code;
+			const focused = async selector => {
+				await page.locator(selector + ":focus").waitFor({ timeout: 8000 });
+			};
+			await input.fill("wrong");
+			await input.press("Enter");
+			await focused('[name="code"][aria-invalid="true"][aria-describedby~="feedback"]');
+			await db.prepare("UPDATE tp_sign_in SET code=0,password=1").run();
+			await input.fill(firstCode);
+			await input.press("Enter");
+			await focused('[role="alert"]');
+			assert.match(await page.getByRole("alert").innerText(), /no longer available/);
+			const password = page.getByLabel("Team password");
+			await password.fill("not the team password");
+			await password.press("Enter");
+			await focused('[name="password"][aria-invalid="true"][aria-describedby="feedback"]');
+			await db.prepare("UPDATE tp_sign_in SET code=1,password=0").run();
+			await password.fill("not the team password");
+			await password.press("Enter");
+			await focused('[role="alert"]');
+			await page.getByRole("button", { name: "Cancel and return to sign-in" }).click();
+			const email = page.getByLabel("Email", { exact: true });
+			const ask = async () => {
+				await email.fill("browser@example.test");
+				await page.getByRole("button", { name: "Email me a code" }).click();
+				await page.getByText(/Wait at least a minute/).waitFor({ timeout: 8000 });
+			};
+			const deliveries = mf.messages.length;
+			await ask();
+			assert.equal(mf.messages.length, deliveries);
+			assert.doesNotMatch(await page.locator("main").innerText(), /on its way/);
+			await page.getByRole("link", { name: "Back to sign-in" }).click();
+			await db.prepare("UPDATE tp_codes SET expires=expires-61").run();
+			await ask();
+			assert.equal(mf.messages.length, deliveries + 1);
+			const ordinary = page.getByLabel("Sign-in or invitation code");
+			await ordinary.fill(mf.messages.at(-1).code);
+			await ordinary.press("Enter");
+			await page.waitForURL(origin + "/?view=feed", { timeout: 8000 });
+			assert.equal(await db.prepare("SELECT count(*) n FROM account WHERE accountId='browser'").first("n"), 0);
+			await page.context().clearCookies();
+			await page.goto(origin + "/account?back=%2F%3Fview%3Dfeed");
+			await launch();
+			await db.prepare("UPDATE verification SET expiresAt=datetime('now','-1 hour') WHERE identifier LIKE 'tp-connect:%'").run();
+			await page.getByRole("button", { name: "Email me a code" }).click();
+			await focused('[role="alert"]');
+			const recover = page.getByRole("link", { name: "Return to sign-in" });
+			assert.equal(await recover.getAttribute("href"), "/account?back=%2F%3Fview%3Dfeed");
+			await recover.click();
+			await launch();
+			await db.prepare("UPDATE tp_sign_in SET google=0").run();
+			await page.getByRole("button", { name: "Email me a code" }).click();
+			await focused('[role="alert"]');
+			await db.prepare("UPDATE tp_sign_in SET google=1").run();
+			await recover.click();
+			await launch();
+			await page.getByRole("button", { name: "Email me a code" }).click();
+			await input.waitFor({ timeout: 8000 });
+			await input.fill(mf.messages.at(-1).code);
+			await input.press("Enter");
+			await page.waitForURL(origin + "/?view=feed", { timeout: 8000 });
 			assert.equal((await page.request.get(origin + "/")).status(), 200);
 		} finally {
+			claims = {};
 			await browser.close();
 		}
 	}
@@ -381,5 +455,5 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		.first("id");
 	assert.equal((await post(mf, { action: "revoked", id }, admin)).status, 303);
 	assert.equal((await get("/", asPeer)).status, 401);
-	await denied(pending, "/");
+	await unconnected(pending);
 });

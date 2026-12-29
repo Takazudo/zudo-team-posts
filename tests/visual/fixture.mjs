@@ -47,11 +47,12 @@ const hour = 3600;
 export async function visualFixture(start = worker) {
 	// The caller can only dispose Workers it received. Own them during setup.
 	await using pending = new AsyncDisposableStack();
+	const google = googleSimulation();
 	const mf = await start(
 		false,
 		undefined,
 		agentClients,
-		googleSimulation(),
+		google,
 	);
 	pending.defer(() => mf.dispose());
 	// Post and media ids are minted in this process and show up as text (the
@@ -107,7 +108,24 @@ export async function visualFixture(start = worker) {
 			member: cookies.member,
 			editor: cookies.editor,
 		},
+		async confirmationCookie() {
+			const consent = await google.consent(mf, "member");
+			const response = await fetch(consent.location, {
+				headers: { cookie: consent.cookies.map(c => c.split(";")[0]).join("; ") },
+				redirect: "manual",
+			});
+			const cookie = response.headers.getSetCookie()
+				.find(c => c.startsWith("tp-confirm="))?.split(";")[0];
+			if (!cookie) throw Error("Expected the Google confirmation screen");
+			const form = await fetch(new URL("/account?step=connect", url), { headers: { cookie } });
+			const connection = (await form.text()).match(/name="connection" value="([^"]+)"/)?.[1];
+			if (!connection) throw Error("Expected the Google confirmation form");
+			const sent = await post(mf, { action: "confirm-send", connection }, cookie);
+			if (sent.headers.get("location") !== this.paths.confirmGoogle) throw Error("Expected the code entry step");
+			return cookie;
+		},
 		paths: {
+			confirmGoogle: "/account?step=connect&sent=1",
 			feed: "/?view=feed",
 			results: "/?view=feed&q=harbour",
 			article: `/?view=post&id=${posts.harbour}`,

@@ -85,7 +85,7 @@ export async function signInSettings(
 		google: {
 			label: "Google",
 			about: ready
-				? `Members with a Gmail or Google Workspace address can use it right away. Others connect it on their account page first. ${of(counts?.google)} connected.`
+				? `Members can connect Google during sign-in with an email code or password. With Google alone, only members already connected can sign back in. ${of(counts?.google)} connected.`
 				: "Not available yet: this installation has no Google credentials. The setup guide says how to add them.",
 		},
 		password: {

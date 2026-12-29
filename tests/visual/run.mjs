@@ -386,7 +386,7 @@ try {
 		const context = await signedIn(
 			browser,
 			originOf(screen),
-			cookieOf(screen),
+			screen.path === "confirmGoogle" ? await fixture.confirmationCookie() : cookieOf(screen),
 			{
 				reducedMotion: "reduce",
 				locale: "en-US",

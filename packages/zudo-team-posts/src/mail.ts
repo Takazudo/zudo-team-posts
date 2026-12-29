@@ -19,7 +19,7 @@ export const resetQuery = "?step=reset&sent=1";
 export const maskedCode: string = "•".repeat(32);
 
 export interface MailInput {
-	kind: "invite" | "login" | "reset" | "bootstrap";
+	kind: "invite" | "connect" | "login" | "reset" | "bootstrap";
 	language: MailLanguage;
 	origin: string;
 	code: string;
@@ -89,6 +89,15 @@ const copy = {
 			manual:
 				"You can also enter the code on the page where you asked for it, or here:",
 		},
+		connect: {
+			subject: () => "Confirm Google sign-in for zudo-team-posts",
+			title: "Connect Google",
+			lead: (_: string, host: string) => `Use this code only if you asked to connect Google to your team account at ${host}.`,
+			button: "",
+			ignore: () => "If you did not ask for this, ignore this email. Keep the code to yourself.",
+			manual: "",
+			life: "This code works once, within 15 minutes of starting the connection.",
+		},
 		reset: {
 			subject: () => "Set your password for zudo-team-posts",
 			title: "Set your password",
@@ -144,6 +153,15 @@ const copy = {
 				"心当たりがない場合は、このメールを無視してください。コードは他の人に教えないでください。",
 			manual:
 				"コードをリクエストしたページか、次のページにコードを入力することもできます。",
+		},
+		connect: {
+			subject: () => "zudo-team-posts の Google 連携の確認",
+			title: "Google アカウントを連携",
+			lead: (_: string, host: string) => `${host} のチームアカウントに Google を連携する操作をした場合のみ、このコードを使用してください。`,
+			button: "",
+			ignore: () => "心当たりがない場合は、このメールを無視してください。コードは他の人に教えないでください。",
+			manual: "",
+			life: "このコードは連携の開始から15分以内に1回だけ使用できます。",
 		},
 		reset: {
 			subject: () => "zudo-team-posts のパスワード設定",
@@ -217,7 +235,7 @@ export function renderMail(input: MailInput): Mail {
 	const invite = input.kind === "invite";
 	const lead = t.lead(who, host);
 	const ignore = t.ignore(who);
-	const { waiting } = input;
+	const waiting = input.waiting || input.kind === "connect";
 	const how = reset ? all.howReset : all.how;
 	const steps = waiting
 		? []
@@ -225,7 +243,7 @@ export function renderMail(input: MailInput): Mail {
 			? [how, invite ? all.gate : all.otherDevice]
 			: [how];
 	const manual = waiting ? all.waiting : t.manual;
-	const life = all.life(lifetime(invite ? invitationLife : codeLife, language));
+	const life = input.kind === "connect" ? all.connect.life : all.life(lifetime(invite ? invitationLife : codeLife, language));
 
 	const font =
 		"font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Hiragino Sans','Noto Sans JP',Meiryo,Arial,sans-serif;";
