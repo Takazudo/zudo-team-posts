@@ -331,7 +331,7 @@ test("with email codes off, only invitations still use one", async (t) => {
 	);
 });
 
-test("Google signs a member in without connecting first when it vouches for the address", async (t) => {
+test("Google needs explicit confirmation and a fresh code for the same member", async (t) => {
 	const google = googleSimulation();
 	const s = await site(t, google);
 	await s.join(mina);
@@ -347,43 +347,54 @@ test("Google signs a member in without connecting first when it vouches for the 
 		s.db
 			.prepare("SELECT count(*) n FROM account WHERE providerId='google'")
 			.first("n");
-	assert.equal(
-		(await visit("member")).headers.get("location"),
-		failed,
-		"a consumer account with a foreign address proves nothing lasting",
-	);
-	for (const extra of [
-		{ hd: "example.test", email_verified: false },
-		{ hd: "example.test", email: "nobody@example.test" },
-		{ hd: "" },
-	])
-		assert.equal(
-			(await visit("member", extra)).headers.get("location"),
-			failed,
-		);
+	const confirm = "/account?step=connect";
+	const begin = async (extra = {}) => {
+		const response = await visit("member", extra);
+		assert.equal(response.headers.get("location"), confirm);
+		const cookie = cookieOf(response);
+		assert.doesNotMatch(cookie, /session_token/);
+		const page = await s.page(confirm, cookie);
+		const connection = page.match(/name="connection" value="([^"]+)"/)?.[1];
+		assert.ok(connection, page.slice(-600));
+		return (action, fields = {}) => s.send("confirm-" + action, { connection, ...fields }, cookie);
+	};
+	assert.equal((await visit("member", { email_verified: false })).headers.get("location"), failed);
+	const unknown = await begin({ email: "nobody@example.test" });
+	const count = s.mf.messages.length;
+	await unknown("send");
+	assert.equal(s.mf.messages.length, count);
+	const cancelled = await begin();
+	assert.equal((await cancelled("cancel")).headers.get("location"), "/account?back=%2F");
+	assert.equal((await cancelled("send")).headers.get("location"), "/account?google=failed");
+	const expired = await begin();
+	await s.db.prepare("UPDATE verification SET expiresAt=datetime('now','-1 hour')").run();
+	assert.equal((await expired("send")).headers.get("location"), "/account?google=failed");
 	assert.equal(await linked(), 0);
-	const workspace = await visit("member", { hd: "example.test" });
-	assert.equal(workspace.headers.get("location"), "/");
-	assert.ok(await s.signedIn(cookieOf(workspace)));
+	await s.wait();
+	const workspace = await begin({ hd: "example.test" });
+	await workspace("send");
+	const { code, email } = s.mf.messages.at(-1);
+	assert.equal(email, mina);
+	assert.equal((await s.send("verify", { code })).status, 400);
+	assert.equal((await workspace("code", { code: "incorrect" })).status, 400);
+	const other = await begin();
+	assert.equal((await other("code", { code })).status, 400);
+	assert.equal(await linked(), 0);
+	const attempts = await Promise.all([workspace("code", { code }), workspace("code", { code })]);
+	const sessions = attempts.filter(r => cookieOf(r).includes("session_token"));
+	assert.equal(sessions.length, 1, JSON.stringify(attempts.map(r => [r.status, r.headers.get("location")])));
+	assert.ok(await s.signedIn(cookieOf(sessions[0])));
 	assert.equal(await linked(), 1);
 	assert.equal((await visit("member")).headers.get("location"), "/");
-	assert.equal(
-		(await visit("member", { hd: "example.test", sub: "another" })).headers.get(
-			"location",
-		),
-		failed,
-		"a second Google account never replaces the first",
-	);
-	await s.db
-		.prepare("UPDATE user SET email='kit@gmail.com' WHERE email LIKE 'admin@%'")
-		.run();
-	const gmail = await visit("admin", { email: "Kit@gmail.com" });
-	assert.equal(gmail.headers.get("location"), "/");
-	await s.db
-		.prepare("UPDATE tp_members SET role='revoked' WHERE role='member'")
-		.run();
-	assert.equal((await visit("member")).headers.get("location"), failed);
-
+	assert.equal((await workspace("code", { code })).headers.get("location"), "/account?google=failed");
+	const conflict = await begin({ sub: "another" });
+	await conflict("send");
+	assert.equal(await linked(), 1);
+	await s.db.prepare("UPDATE user SET email='kit@gmail.com' WHERE email LIKE 'admin@%'").run();
+	assert.equal((await visit("admin", { email: "Kit@gmail.com" })).headers.get("location"), confirm);
+	assert.equal(await linked(), 1);
+	await s.db.prepare("UPDATE tp_members SET role='revoked' WHERE role='member'").run();
+	assert.equal((await visit("member")).headers.get("location"), confirm);
 	// Turned off, neither the button nor the callback is there.
 	const pending = await google.consent(s.mf, "admin");
 	assert.equal((await s.choose(["code"])).status, 303);
@@ -413,7 +424,7 @@ test("the log names what failed in a sign-in, not a mistake of the member", asyn
 			? { cookie: cookies.map((c) => c.split(";")[0]).join("; ") }
 			: {};
 		const answer = await googleCallback(new Request(location, { headers }), env);
-		assert.equal(answer.headers.get("location"), "/account?google=failed&back=%2F");
+		assert.equal(answer.headers.get("location"), known && keys === 200 && who === "member" ? "/account?step=connect" : "/account?google=failed&back=%2F");
 		return lines.splice(0);
 	};
 	const [token, ...more] = await visit("admin");
@@ -518,4 +529,32 @@ test("an administrator cannot lock themselves out with Google alone", async (t) 
 	const page = await s.page("/account");
 	assert.match(page, /Sign in with Google/);
 	assert.doesNotMatch(page, /name="email"/);
+});
+
+test("Google confirmation respects password-only proof and the current methods", async (t) => {
+	const google = googleSimulation();
+	const s = await site(t, google);
+	await s.join(mina);
+	await s.choose(["google", "password"]);
+	await s.setPassword(mina, secret);
+	const { location, cookies } = await google.consent(s.mf, "member");
+	const result = await fetch(location, {
+		headers: { cookie: cookies.map(c => c.split(";")[0]).join("; ") },
+		redirect: "manual",
+	});
+	const cookie = cookieOf(result);
+	const page = await s.page(result.headers.get("location"), cookie);
+	assert.doesNotMatch(page, /Email me a code/);
+	const connection = page.match(/name="connection" value="([^"]+)"/)?.[1];
+	assert.ok(connection);
+	const confirm = (password) => s.send("confirm-password", { connection, password }, cookie);
+	assert.equal((await s.send("confirm-send", { connection }, cookie)).status, 400);
+	assert.equal((await confirm("wrong")).status, 400);
+	await s.choose(["google", "code"]);
+	assert.equal((await confirm(secret)).status, 400);
+	await s.choose(["google", "password"]);
+	const ok = await confirm(secret);
+	assert.equal(ok.headers.get("location"), "/");
+	assert.ok(await s.signedIn(cookieOf(ok)));
+	assert.equal((await s.db.prepare("SELECT count(*) n FROM user").first("n")), 2);
 });

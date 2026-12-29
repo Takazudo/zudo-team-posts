@@ -171,7 +171,7 @@ async function forgetExpired(env: Bindings) {
 		report("expired codes and sessions", error);
 	}
 }
-export function auth(env: Bindings, verifiedEmail?: string) {
+export function auth(env: Bindings, verifiedEmail?: string, expectedId?: string) {
 	return betterAuth({
 		...authOptions(env),
 		plugins: [
@@ -185,7 +185,7 @@ export function auth(env: Bindings, verifiedEmail?: string) {
 							if (!verifiedEmail) throw Error("No verification");
 							const adapter = ctx.context.internalAdapter;
 							const user = (await adapter.findUserByEmail(verifiedEmail))?.user;
-							if (!user?.emailVerified) throw Error("No identity");
+							if (!user?.emailVerified || (expectedId && user.id !== expectedId)) throw Error("No identity");
 							const session = await adapter.createSession(user.id);
 							await setSessionCookie(ctx, { session, user });
 							return ctx.json({ ok: true });
@@ -266,7 +266,7 @@ const hex = (buffer: ArrayBuffer) =>
 	Array.from(new Uint8Array(buffer), (n) =>
 		n.toString(16).padStart(2, "0"),
 	).join("");
-const hash = async (value: string) =>
+export const hash = async (value: string) =>
 	hex(await crypto.subtle.digest("SHA-256", bytes(value)));
 /** The header with which an open editor names its member, see `writerMark`. */
 export const writerHeader = "X-Team-Posts-Writer";
@@ -336,6 +336,8 @@ export interface CodeOptions {
 	waiting?: boolean;
 	/** The code is for a new password, and the mail says so. */
 	reset?: boolean;
+	/** Scope a confirmation code to one pending connection. */
+	connection?: string;
 }
 export async function issueCode(
 	env: Bindings,
@@ -347,12 +349,13 @@ export async function issueCode(
 		expected = "pending",
 		waiting,
 		reset,
+		connection,
 	}: CodeOptions = {},
 ): Promise<IssuanceOutcome> {
 	if (!validEmail(email)) return "suppressed";
 	try {
 		const code = crypto.randomUUID().replaceAll("-", "");
-		const digest = await hash(code);
+		const digest = await hash(connection ? connection + ":" + code : code);
 		const kind = issuer
 			? "invite"
 			: env.BOOTSTRAP_EMAIL?.trim().toLowerCase() === email
@@ -421,7 +424,7 @@ export async function issueCode(
 					origin: env.BETTER_AUTH_URL,
 					...codeMail(
 						env,
-						reset && row.kind === "login" ? "reset" : row.kind,
+						connection ? "connect" : reset && row.kind === "login" ? "reset" : row.kind,
 						language,
 						code,
 						issuer?.name,
@@ -488,7 +491,7 @@ export async function guestCode(
 	env: Bindings,
 	email: string,
 	language: MailLanguage,
-	options?: Pick<CodeOptions, "waiting" | "reset">,
+	options?: Pick<CodeOptions, "waiting" | "reset" | "connection">,
 ) {
 	const work = issueCode(env, email, language, options);
 	// A local installation has no strangers, and its tests ask for many codes.

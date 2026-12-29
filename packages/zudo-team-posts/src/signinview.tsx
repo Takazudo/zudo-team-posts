@@ -408,3 +408,51 @@ export function SignInRows({
 		</section>
 	);
 }
+
+export function ConfirmGoogle({ id, email, methods, sent, message }: {
+	id: string;
+	email: string;
+	methods: SignInMethods;
+	sent: boolean;
+	message?: string;
+}) {
+	const marker = <input type="hidden" name="connection" value={id} />;
+	const button = "Connect Google and sign in";
+	return (
+		<div class="tp account" data-screen="signin">
+			<main>
+				<h1>Connect Google?</h1>
+				<p>Google verified {email}. To use Google for future sign-ins, confirm your team account with the same email.</p>
+				{message && <p role="alert" id="feedback">{message}</p>}
+				<div class="sign-in">
+					{methods.code && sent && (
+						<form class="fields" method="post" action="/account">
+							{marker}
+							<p>If you can connect, enter the code from your email here before this page expires.</p>
+							<label>Confirmation code<input name="code" required autocomplete="one-time-code" spellcheck={false} /></label>
+							<button type="submit" class="primary" name="action" value="confirm-code">{button}</button>
+						</form>
+					)}
+					{methods.code && (
+						<form class="fields" method="post" action="/account">
+							{marker}
+							<button type="submit" name="action" value="confirm-send">{sent ? "Request another code" : "Email me a code"}</button>
+						</form>
+					)}
+					{methods.password && (
+						<form class="fields" method="post" action="/account">
+							{marker}
+							<label>Team password<input type="password" name="password" required autocomplete="current-password" /></label>
+							<button type="submit" class="primary" name="action" value="confirm-password">{button}</button>
+						</form>
+					)}
+					{!methods.password && !methods.code && <p>No confirmation method is available. Ask a team administrator for help.</p>}
+					<form class="fields" method="post" action="/account">
+						{marker}
+						<button type="submit" name="action" value="confirm-cancel">Cancel and return to sign-in</button>
+					</form>
+				</div>
+			</main>
+		</div>
+	);
+}

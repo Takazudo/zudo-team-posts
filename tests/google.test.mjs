@@ -142,8 +142,13 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		);
 		assert.doesNotMatch(cookie(result), /session_token/);
 	};
+	const unconnected = async (finish) => {
+		const answer = await finish();
+		assert.equal(answer.headers.get("location"), "/account?step=connect");
+		assert.doesNotMatch(cookie(answer), /session_token/);
+	};
 	assert.match(await (await get("/account")).text(), /Sign in with Google/);
-	await denied(await start(), "/");
+	await unconnected(await start());
 	assert.equal(
 		await db.prepare("SELECT COUNT(*) FROM user").first("COUNT(*)"),
 		0,
@@ -160,7 +165,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		403,
 	);
 	const member = await seed(mf, "Test member");
-	await denied(await start(), "/");
+	await unconnected(await start());
 	claims = { email: "other@example.test" };
 	await denied(await start(member));
 	claims = {};
@@ -193,7 +198,8 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		{ exp: now() - 600 },
 	]) {
 		claims = override;
-		await denied(await start(), "/");
+		if (override.email || override.sub) await unconnected(await start());
+		else await denied(await start(), "/");
 	}
 	claims = {};
 	const cancelled = await start("", "/?view=team");
@@ -232,6 +238,9 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 	// Exercise the actual form, CSP header, callback and cookie jar
 	// in the repository's Chromium job. Only loopback and mocked Google exist.
 	if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
+		await post(mf, { action: "invite", email: "browser@example.test" }, cookie(success));
+		await post(mf, { action: "verify", code: mf.messages.at(-1).code });
+		claims = { email: "browser@example.test", sub: "browser" };
 		const { chromium } = await import("playwright");
 		const browser = await chromium.launch({
 			args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
@@ -262,7 +271,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			// Capture the real POST's 303 and post its destination as a link,
 			// so the Google navigation is separately intercepted before DNS.
 			await page.route(origin + "/account", async (route) => {
-				if (route.request().method() !== "POST") return route.continue();
+				if (route.request().method() !== "POST" || !route.request().postData().includes("action=google")) return route.continue();
 				const response = await route.fetch({ maxRedirects: 0 });
 				assert.equal(response.status(), 303);
 				const destination = new URL(response.headers().location);
@@ -289,9 +298,17 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			await page
 				.getByRole("link", { name: "Continue fixture" })
 				.click({ timeout: 8000 });
+			await page.getByRole("heading", { name: "Connect Google?" }).waitFor({ timeout: 8000 });
+			await page.getByRole("button", { name: "Email me a code" }).click();
+			const input = page.getByLabel("Confirmation code");
+			await input.waitFor({ timeout: 8000 });
+			assert.equal(mf.messages.at(-1).email, "browser@example.test");
+			await input.fill(mf.messages.at(-1).code);
+			await input.press("Enter");
 			await page.waitForURL(origin + "/", { timeout: 8000 });
 			assert.equal((await page.request.get(origin + "/")).status(), 200);
 		} finally {
+			claims = {};
 			await browser.close();
 		}
 	}
@@ -381,5 +398,5 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		.first("id");
 	assert.equal((await post(mf, { action: "revoked", id }, admin)).status, 303);
 	assert.equal((await get("/", asPeer)).status, 401);
-	await denied(pending, "/");
+	await unconnected(pending);
 });

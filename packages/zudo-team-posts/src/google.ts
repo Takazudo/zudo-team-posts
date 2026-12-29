@@ -4,6 +4,7 @@ import {
 	createAuthEndpoint,
 	getSessionFromCtx,
 } from "better-auth/api";
+import { beginConnection } from "./connection.js";
 import { report } from "./report.js";
 import { setSessionCookie } from "better-auth/cookies";
 import { generateState, parseState } from "better-auth/oauth2";
@@ -18,7 +19,6 @@ import {
 } from "./auth.js";
 import {
 	googleEnabled,
-	googleOwns,
 	type GoogleBindings,
 	signInMethods,
 } from "./signin.js";
@@ -66,7 +66,7 @@ function refused(request: Request, error: unknown, back?: string) {
 }
 type Start = { connect: boolean; back: string };
 /** The page to return to, as soon as it is known. */
-type Wanted = { back?: string };
+type Wanted = { back?: string; cookie?: string };
 // Keep the generic social sign-in and sign-up endpoints unmounted. The existing
 // code redemption flow alone owns invitations, bootstrap and account creation.
 async function flow(
@@ -184,22 +184,15 @@ async function flow(
 						.run();
 				if (result.meta.changes !== 1) throw new Refused("Cannot connect");
 			} else {
-				// A member with this address needs no earlier connection when Google
-				// vouches for it. Any other address has to be connected first.
-				if (googleOwns(email, claims.hd))
-					await env.DB.prepare(`INSERT INTO account(id,userId,providerId,accountId,createdAt,updatedAt)
-    SELECT ?1,u.id,'google',?2,datetime('now'),datetime('now')
-    FROM user u JOIN tp_members m USING(id)
-    WHERE u.email=?3 AND u.emailVerified=1 AND m.role IN ('admin','member')
-    AND NOT EXISTS(SELECT 1 FROM account WHERE providerId='google' AND (accountId=?2 OR userId=u.id))`)
-						.bind(crypto.randomUUID(), claims.sub, email)
-						.run();
 				const link =
 					await env.DB.prepare(`SELECT u.id FROM user u JOIN tp_members m USING(id) JOIN account a ON a.userId=u.id
     WHERE a.providerId='google' AND a.accountId=? AND u.email=? AND u.emailVerified=1 AND m.role IN ('admin','member')`)
 						.bind(claims.sub, email)
 						.first<{ id: string }>();
-				if (!link) throw new Refused("No connection");
+				if (!link) {
+					wanted.cookie = await beginConnection(env, email, claims.sub, data.teamBack);
+					return ctx.json({ location: "/account?step=connect" });
+				}
 				const adapter = ctx.context.internalAdapter;
 				const user = (await adapter.findUserByEmail(email))?.user;
 				if (!user?.emailVerified || user.id !== link.id)
@@ -229,7 +222,9 @@ async function flow(
 			: target.origin !== env.BETTER_AUTH_URL || !/^\/(?!\/)/.test(location)
 	)
 		return redirect(failure(wanted.back));
-	return redirect(location, response);
+	const result = redirect(location, response);
+	if (wanted.cookie) result.headers.append("Set-Cookie", wanted.cookie);
+	return result;
 }
 export async function googleStart(
 	request: Request,

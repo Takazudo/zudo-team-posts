@@ -41,27 +41,16 @@ export async function signInMethods(env: Bindings): Promise<SignInMethods> {
 	};
 }
 
-/**
- * Google vouches for the current owner only of Gmail and Workspace addresses.
- * https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
- */
-export function googleOwns(email: string, workspace?: unknown) {
-	return (
-		email.toLowerCase().endsWith("@gmail.com") ||
-		(typeof workspace === "string" && workspace !== "")
-	);
-}
-
 /** Whether a member could sign in again with the methods that are on. */
 export async function canReturn(env: Bindings, member: string) {
 	const { password, code } = await signInMethods(env);
 	if (password || code) return true;
 	const row = await env.DB.prepare(
-		"SELECT email,EXISTS(SELECT 1 FROM account WHERE providerId='google' AND userId=user.id) connected FROM user WHERE id=?",
+		"SELECT EXISTS(SELECT 1 FROM account WHERE providerId='google' AND userId=user.id) connected FROM user WHERE id=?",
 	)
 		.bind(member)
-		.first<{ email: string; connected: number }>();
-	return !row || !!row.connected || googleOwns(row.email);
+		.first<{ connected: number }>();
+	return !row || !!row.connected;
 }
 
 /**
@@ -246,6 +235,16 @@ export async function passwordSignIn(
 	address: string,
 	password: string,
 ): Promise<Response | "password" | "limited"> {
+	const proof = await checkPassword(request, env, address, password);
+	return typeof proof === "string" ? proof : openSession(request, env, proof.email);
+}
+
+export async function checkPassword(
+	request: Request,
+	env: Bindings,
+	address: string,
+	password: string,
+) {
 	const email = address.toLowerCase();
 	if (!validEmail(email) || !password || password.length > 1024)
 		return "password";
@@ -260,7 +259,7 @@ export async function passwordSignIn(
 	const matches = await verifyPassword(row?.password ?? decoy, password);
 	if (!matches || !row?.password) return "password";
 	await forget();
-	return openSession(request, env, email);
+	return { email, passwordHash: row.password };
 }
 
 /** Sets the password of whoever holds an emailed code, and signs out everywhere else. */
