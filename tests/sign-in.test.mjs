@@ -512,20 +512,32 @@ test("a sign-in page that stayed open knows when another tab has signed in", asy
 test("an administrator cannot lock themselves out with Google alone", async (t) => {
 	const google = googleSimulation();
 	const s = await site(t, google);
-	await s.db.prepare("UPDATE user SET email='kit@gmail.com'").run();
+	await s.send("request", { email: "admin@example.test" });
+	const recent = cookieOf(await s.send("verify", { code: s.mf.messages.at(-1).code }));
 	const refused = await s.choose(["google"]);
 	assert.equal(refused.status, 409);
 	assert.match(await refused.text(), /You could not sign in again yourself/);
-	const { location, cookies } = await google.consent(s.mf, "admin", s.admin, {
-		email: "kit@gmail.com",
-	});
+	const { location, cookies } = await google.consent(s.mf, "admin", recent);
 	await fetch(location, {
 		headers: {
-			cookie: [s.admin, ...cookies.map((c) => c.split(";")[0])].join("; "),
+			cookie: [recent, ...cookies.map((c) => c.split(";")[0])].join("; "),
 		},
 		redirect: "manual",
 	});
+	const peer = await s.join(mina);
 	assert.equal((await s.choose(["google"])).status, 303);
+	const blocked = await reviewForm(s, peer, true);
+	assert.match(blocked.body, /Ask a team administrator/);
+	assert.doesNotMatch(blocked.body, /value="review-(?:send|password)"|value="connect-google"/);
+	assert.equal((await blocked.submit("review-send")).status, 400);
+	assert.equal((await blocked.submit("review-cancel")).status, 303);
+	const login = await google.consent(s.mf, "admin");
+	const back = await fetch(login.location, {
+		headers: { cookie: login.cookies.map(c => c.split(";")[0]).join("; ") },
+		redirect: "manual",
+	});
+	assert.equal(back.headers.get("location"), "/");
+	assert.ok(await s.signedIn(cookieOf(back)));
 	const page = await s.page("/account");
 	assert.match(page, /Sign in with Google/);
 	assert.doesNotMatch(page, /name="email"/);
@@ -596,4 +608,179 @@ test("cancelled Google codes keep the delivery cooldown and leave room to sign i
 	assert.equal(s.mf.messages.length, before + 3, "cancel does not reset the shared limit");
 	assert.ok(await s.signedIn(cookieOf(await s.send("verify", { code: ordinary }))));
 	assert.equal(await s.db.prepare("SELECT count(*) n FROM account WHERE providerId='google'").first("n"), 0);
+});
+
+const reviewPath = "/account?step=google";
+async function reviewForm(s, session, begin = false) {
+	if (begin) {
+		const res = await s.send("review-begin", {}, session);
+		assert.equal(res.headers.get("location"), reviewPath);
+	}
+	const response = await s.get(reviewPath, session);
+	assert.equal(response.status, 200);
+	assert.match(response.headers.get("cache-control"), /no-store/);
+	const body = await response.text();
+	const connection = body.match(/name="connection" value="([^"]+)"/)?.[1];
+	assert.ok(connection);
+	return {
+		body,
+		submit: (action, fields = {}, cookie = session) =>
+			s.send(action, { connection, ...fields }, cookie),
+	};
+}
+
+test("settings binds proof and consent to this member, session and one form", async (t) => {
+	const s = await site(t, googleSimulation());
+	const email = "admin@example.test";
+	const linked = () => s.db.prepare("SELECT count(*) n FROM account WHERE providerId='google'").first("n");
+	const member = await s.join(mina);
+	const [adminId, peerId] = await Promise.all([email, mina].map(address =>
+		s.db.prepare("SELECT id FROM user WHERE email=?").bind(address).first("id")));
+	// Enrollment is not a fresh sign-in. Even the original direct action must stop.
+	assert.equal((await s.send("connect-google", { back: "//other.example.test" }, member)).headers.get("location"), reviewPath);
+	const first = await reviewForm(s, member);
+	assert.doesNotMatch(first.body, /value="connect-google"|name="password"/);
+	assert.equal((await first.submit("review-code", { code: s.mf.messages.at(-1).code })).status, 400);
+	assert.equal((await first.submit("review-send", {}, s.admin)).status, 400);
+	assert.equal((await first.submit("review-cancel")).headers.get("location"), "/account#sign-in");
+	assert.equal((await first.submit("review-send")).status, 400);
+	assert.ok(await s.signedIn(member));
+	await s.choose(["google", "password", "code"]);
+	await s.send("reset-request", { email: mina });
+	const wrongPurpose = s.mf.messages.at(-1).code;
+	const form = await reviewForm(s, member, true);
+	assert.equal((await form.submit("review-code", { code: wrongPurpose })).status, 400);
+	await s.wait();
+	const deliveries = s.mf.messages.length;
+	await form.submit("review-send");
+	await form.submit("review-send");
+	assert.equal(s.mf.messages.length, deliveries + 1);
+	const { code } = s.mf.messages.at(-1);
+	assert.equal((await s.send("verify", { code })).status, 400);
+	const proofs = await Promise.all([1, 2].map(() => form.submit("review-code", { code })));
+	assert.deepEqual(proofs.map(r => r.status).sort(), [303, 400]);
+	assert.equal(await linked(), 0);
+	const ready = await reviewForm(s, member);
+	assert.match(ready.body, /mina@example.test/);
+	assert.doesNotMatch(ready.body, /admin@example.test|name="code"/);
+	assert.equal((await ready.submit("connect-google", {}, s.admin)).status, 400);
+	assert.equal((await form.submit("connect-google")).status, 400);
+	await s.db.prepare("UPDATE verification SET expiresAt=datetime('now','-1 second') WHERE identifier LIKE 'review:%'").run();
+	assert.equal((await ready.submit("connect-google")).status, 400);
+	assert.ok(await s.signedIn(member));
+	assert.equal(await linked(), 0);
+	assert.deepEqual((await s.db.prepare("SELECT id FROM user").all()).results.map(r => r.id).sort(), [adminId, peerId].sort());
+	assert.equal((await s.choose(["google"], member)).status, 403);
+	assert.equal((await s.choose(["google"])).status, 409);
+});
+
+test("renewal never refreshes settings proof and a password reset cannot replace it", async (t) => {
+	const s = await site(t, googleSimulation());
+	await s.join(mina);
+	await s.choose(["google", "password"]);
+	const reset = cookieOf(await s.setPassword(mina, secret));
+	const form = await reviewForm(s, reset, true);
+	assert.match(form.body, /current-password/);
+	assert.doesNotMatch(form.body, /review-send|value="connect-google"/);
+	assert.equal((await form.submit("review-send")).status, 400);
+	assert.equal((await form.submit("review-password", { password: secret })).status, 303);
+	const ready = await reviewForm(s, reset);
+	assert.match(ready.body, /value="connect-google"/);
+	await ready.submit("review-cancel");
+	assert.equal((await ready.submit("connect-google")).status, 400);
+	const session = cookieOf(await s.send("password", { email: mina, password: secret }));
+	const verified = await reviewForm(s, session, true);
+	assert.match(verified.body, /value="connect-google"/);
+	await s.db.prepare("UPDATE verification SET createdAt=datetime('now','-301 seconds') WHERE identifier LIKE 'review:%'").run();
+	await s.db.prepare("UPDATE session SET createdAt=datetime('now','-2 days'),updatedAt=datetime('now','-2 days'),expiresAt=datetime('now','+28 days')").run();
+	const renewed = await s.get("/account", session);
+	assert.ok(renewed.headers.getSetCookie().some(c => c.includes("session_token")));
+	assert.equal((await verified.submit("connect-google")).status, 400);
+	const again = await reviewForm(s, session, true);
+	assert.match(again.body, /current-password/);
+	await s.choose(["google", "code"]);
+	assert.equal((await again.submit("review-password", { password: secret })).status, 400);
+	assert.equal(await s.db.prepare("SELECT count(*) n FROM account WHERE providerId='google'").first("n"), 0);
+});
+
+test("settings confirmation stays inside the site gate and the installation that issued it", async (t) => {
+	const google = googleSimulation();
+	const password = crypto.randomUUID();
+	const mf = await worker(false, undefined, [], google, { password });
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const { origin } = await mf.ready;
+	const pass = cookieOf(await fetch(origin + "/__site-gate", {
+		method: "POST", redirect: "manual", headers: { origin },
+		body: new URLSearchParams({ password, back: "/account" }),
+	}));
+	const send = (action, fields = {}, session = pass) => post(mf, { action, ...fields }, session);
+	const login = async () => {
+		await send("request", { email: "admin@example.test" });
+		return cookieOf(await send("verify", { code: mf.messages.at(-1).code }));
+	};
+	await login();
+	const member = await login();
+	assert.equal((await send("review-begin", {}, member)).status, 401);
+	const both = pass + "; " + member;
+	const attempt = await google.consent(mf, "admin", both);
+	const state = attempt.cookies.map(c => c.split(";")[0]).join("; ");
+	const answer = (url, session) => fetch(url, {
+		redirect: "manual", headers: { cookie: session + "; " + state },
+	});
+	assert.equal((await answer(attempt.location, member)).status, 401);
+	const other = await site(t, googleSimulation());
+	const target = new URL(attempt.location);
+	target.host = new URL(other.origin).host;
+	assert.equal((await answer(target, other.admin)).headers.get("location"), "/account?google=failed");
+	assert.equal((await answer(attempt.location, both)).headers.get("location"), "/account");
+	assert.equal(await db.prepare("SELECT count(*) n FROM account WHERE providerId='google'").first("n"), 1);
+	assert.equal(await other.db.prepare("SELECT count(*) n FROM account WHERE providerId='google'").first("n"), 0);
+	assert.deepEqual(mf.blocked, []);
+});
+
+test("a recent password works once and the connected subject signs in without another proof", async (t) => {
+	const google = googleSimulation();
+	const s = await site(t, google);
+	await s.join(mina);
+	await s.choose(["google", "password"]);
+	await s.setPassword(mina, secret);
+	const recent = cookieOf(await s.send("password", { email: mina, password: secret }));
+	const finish = async (session) => {
+		const answer = await google.consent(s.mf, "member", session);
+		return fetch(answer.location, {
+			redirect: "manual",
+			headers: { cookie: [session, ...answer.cookies.map(c => c.split(";")[0])].filter(Boolean).join("; ") },
+		});
+	};
+	assert.equal((await finish(recent)).headers.get("location"), "/account");
+	const login = await finish("");
+	assert.equal(login.headers.get("location"), "/");
+	assert.ok(await s.signedIn(cookieOf(login)));
+	assert.equal((await s.choose(["code"], cookieOf(login))).status, 403);
+	assert.equal(await s.db.prepare("SELECT count(*) n FROM account WHERE providerId='google'").first("n"), 1);
+});
+
+test("uncertain delivery and excessive attempts do not connect or change sign-in", async (t) => {
+	let uncertain = false;
+	const mf = await worker(false, () => uncertain ? 503 : 204, [], googleSimulation());
+	t.after(() => mf.dispose());
+	const db = await mf.getD1Database("DB");
+	await migrate(db);
+	const session = await seed(mf, "Kit Vale");
+	uncertain = true;
+	const { origin } = await mf.ready;
+	const form = await reviewForm({
+		get: (path, cookie) => fetch(origin + path, { headers: { cookie } }),
+		send: (action, fields, cookie) => post(mf, { action, ...fields }, cookie),
+	}, session, true);
+	const before = mf.messages.length;
+	for (let i = 0; i < 2; i++) assert.equal((await form.submit("review-send")).status, 303);
+	assert.equal(mf.messages.length, before + 1);
+	for (let i = 0; i < 10; i++) assert.equal((await form.submit("review-code", { code: "wrong" })).status, 400);
+	assert.equal((await form.submit("review-code", { code: mf.messages.at(-1).code })).status, 429);
+	assert.equal((await form.submit("review-cancel")).status, 303);
+	assert.equal(await db.prepare("SELECT count(*) n FROM account").first("n"), 0);
+	assert.equal(await db.prepare("SELECT count(*) n FROM session").first("n"), 1);
 });

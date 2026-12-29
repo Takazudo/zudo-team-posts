@@ -36,7 +36,7 @@ The fixture enables **Show AI names and icons** so you can try Pico’s byline.
 
 The fixture turns on Slack notifications for the synthetic `fixture-news` channel, so each first publication leaves one outbox event. While `pnpm dev:fixture` runs, it delivers due events every two seconds through the runtime's own simulation (`simulateNext` with `FakeNotifications`, see [notification simulation](notification-simulation.md)). It prints each message and lists it on the quick sign-in page. Nothing is sent to Slack.
 
-With `--google`, the Worker gets Google credentials that only a local provider answers, which is the same simulation as `tests/google.test.mjs`. The quick sign-in page then offers **connect** and **sign in with Google** for each active identity. The helper starts the product's Google form action, approves the synthetic account and returns your browser to the real callback with a mock code. Google sign-in is invite-only, so connect while signed in first, then sign out and sign in with Google.
+With `--google`, the Worker gets Google credentials that only a local provider answers, which is the same simulation as `tests/google.test.mjs`. The quick sign-in page then offers **connect** and **sign in with Google** for each active identity. The helper starts the product's Google form action, approves the synthetic account and returns your browser to the real callback with a mock code. Google sign-in is invite-only. Choose quick sign-in first, then connect within five minutes. If the session is older, use quick sign-in again. Sign out to try signing in with Google.
 
 Quick sign-in and the fixture exist only in `scripts/fixtures/`. They are not part of the runtime package, the example Worker or the initializer, and `tests/fixtures.test.mjs` packs both packages the way the release does, generates an app with the packed initializer, and fails if any fixture marker appears in them. Every local Worker blocks outbound requests: only a simulated provider (the Google fixture in `tests/google.test.mjs` or `--google`) can answer, and anything else fails closed and is recorded in `mf.blocked`. Mail and Slack stay in the in-memory sinks described above.
 
@@ -122,7 +122,7 @@ An administrator opens **Team settings → Sign-in** and turns Google, passwords
 Google signs in existing members only. The first administrator and invited people enroll with an emailed code first. After that:
 
 - Choose **Sign in with Google** with the same email. Confirm the connection with an emailed code or your team password, depending on the methods your team allows. You can cancel and return to sign-in.
-- You can also choose **Your account → Connect Google** while signed in. Once connected, sign in directly with Google.
+- You can also choose **Your account → Connect Google** while signed in. If you have not signed in with an enabled method in the last five minutes, confirm your account with your team password or a separate confirmation code. Review your email, then choose **Connect Google** and finish within five minutes of verification, or **Cancel** to keep your current sign-in. Once connected, sign in directly with Google.
 - Before choosing Google alone, make sure members have connected their accounts. Otherwise an administrator needs to enable another method for them to confirm.
 
 A public reader does not become a member by signing in with Google.

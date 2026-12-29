@@ -354,7 +354,8 @@ test("dev-server Google simulation connects, then signs in, through the helper",
 	t.after(() => mf.dispose());
 	await migrate(await mf.getD1Database("DB"));
 	const { origin } = await mf.ready;
-	const admin = await seed(mf, people.admin.name);
+	await seed(mf, people.admin.name);
+	const admin = (await signIn(mf, "admin")).map(c => c.split(";")[0]).join("; ");
 	const helper = new URL(await quickSignIn(mf, { google }));
 	t.after(() => mf.quickSignIn.close());
 	const jar = (res) => res.headers.getSetCookie().map((c) => c.split(";")[0]);

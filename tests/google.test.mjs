@@ -108,11 +108,29 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 	const get = (url, c = "") =>
 		fetch(origin + url, { redirect: "manual", headers: { cookie: c } });
 	const start = async (c = "", back = "/") => {
-		const res = await post(
-			mf,
-			{ action: c ? "connect-google" : "google", back },
-			c,
-		);
+		let connection;
+		if (c) {
+			const review = "/account?step=google";
+			const read = async () => {
+				const body = await (await get(review, c)).text();
+				const id = body.match(/name="connection" value="([^"]+)"/)?.[1];
+				assert.ok(id, "a settings confirmation is present");
+				return { id, ready: body.includes('value="connect-google"') };
+			};
+			assert.equal((await post(mf, { action: "review-begin" }, c)).headers.get("location"), review);
+			const first = await read();
+			if (!first.ready) {
+				const count = mf.messages.length;
+				await post(mf, { action: "review-send", connection: first.id }, c);
+				assert.equal(mf.messages.length, count + 1);
+				const answer = await post(mf, { action: "review-code", connection: first.id, code: mf.messages.at(-1).code }, c);
+				assert.equal(answer.headers.get("location"), review);
+			}
+			const final = await read();
+			assert.ok(final.ready);
+			connection = final.id;
+		}
+		const res = await post(mf, c ? { action: "connect-google", connection, back } : { action: "google", back }, c);
 		assert.equal(res.status, 303);
 		assert.match(res.headers.getSetCookie().join(), /\.state=[^;]+; Max-Age=600;/);
 		const target = new URL(res.headers.get("location"));
@@ -169,7 +187,31 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 	claims = { email: "other@example.test" };
 	await denied(await start(member));
 	claims = {};
-	const linked = await (await start(member))();
+	// Consent is single use, including when the provider is cancelled or
+	// the five-minute deadline passes while the mock provider is answering.
+	const no = await start(member);
+	await denied(() => no(true, { error: "access_denied" }));
+	await denied(no);
+	const lateReturn = await start(member);
+	const beforeExpiry = exchanges;
+	await db.prepare("UPDATE verification SET createdAt=datetime('now','-301 seconds') WHERE identifier LIKE 'oauth:%'").run();
+	await denied(lateReturn);
+	assert.equal(exchanges, beforeExpiry);
+	for (const [change, restore] of [
+		["UPDATE verification SET expiresAt=datetime('now','-1 second') WHERE identifier LIKE 'oauth:%'"],
+		["UPDATE tp_sign_in SET code=0,password=1", "UPDATE tp_sign_in SET code=1,password=0"],
+		["UPDATE user SET emailVerified=0", "UPDATE user SET emailVerified=1"],
+		["UPDATE user SET email='other@example.test'", "UPDATE user SET email='admin@example.test'"],
+	]) {
+		const attempt = await start(member);
+		expireWhileExchanging = () => db.prepare(change).run();
+		await denied(attempt);
+		expireWhileExchanging = undefined;
+		if (restore) await db.prepare(restore).run();
+	}
+	const once = await start(member);
+	const linked = await once();
+	await denied(once);
 	assert.equal(
 		linked.headers.get("location"),
 		"/account",
@@ -193,6 +235,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 		{ email_verified: "false" },
 		{ email: "other@example.test" },
 		{ sub: "4567" },
+		{ iss: "https://other.example.test" },
 		{ aud: "foreign" },
 		{ nonce: "wrong" },
 		{ exp: now() - 600 },
@@ -271,7 +314,7 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			// Capture the real POST's 303 and post its destination as a link,
 			// so the Google navigation is separately intercepted before DNS.
 			await page.route(origin + "/account", async (route) => {
-				if (route.request().method() !== "POST" || !route.request().postData().includes("action=google")) return route.continue();
+				if (route.request().method() !== "POST" || !new URLSearchParams(route.request().postData()).get("action")?.match(/^(connect-)?google$/)) return route.continue();
 				const response = await route.fetch({ maxRedirects: 0 });
 				assert.equal(response.status(), 303);
 				const destination = new URL(response.headers().location);
@@ -364,6 +407,33 @@ test("packaged worker: invite-only Google connection, PKCE and Better Auth sessi
 			await input.press("Enter");
 			await page.waitForURL(origin + "/?view=feed", { timeout: 8000 });
 			assert.equal((await page.request.get(origin + "/")).status(), 200);
+			// The account page reuses the same controls and submits a separate
+			// consent after verification. No credentials enter the captured DOM.
+			await page.context().clearCookies();
+			claims = { email: "settings@example.test", sub: "settings" };
+			await post(mf, { action: "invite", email: claims.email }, cookie(success));
+			const joined = await post(mf, { action: "verify", code: mf.messages.at(-1).code });
+			const [name] = cookie(joined).split(";");
+			const [sessionName, sessionValue] = name.split("=");
+			await page.context().addCookies([{ name: sessionName, value: sessionValue, url: origin }]);
+			await page.goto(origin + "/account");
+			const connect = page.getByRole("button", { name: "Connect Google", exact: true });
+			await connect.press("Enter");
+			await page.getByRole("button", { name: "Cancel", exact: true }).press("Enter");
+			await page.waitForURL(origin + "/account#sign-in");
+			await connect.press("Enter");
+			await page.getByRole("button", { name: "Email me a code" }).press("Enter");
+			assert.equal(await input.getAttribute("autocomplete"), "one-time-code");
+			await input.fill("invalid");
+			await input.press("Enter");
+			await focused('[name="code"][aria-invalid="true"][aria-describedby~="feedback"]');
+			await input.fill(mf.messages.at(-1).code);
+			await input.press("Enter");
+			await page.getByText(claims.email, { exact: true }).waitFor({ timeout: 8000 });
+			await connect.press("Enter");
+			await page.getByRole("link", { name: "Open fixture" }).click({ timeout: 8000 });
+			await page.getByRole("link", { name: "Continue fixture" }).click({ timeout: 8000 });
+			await page.getByText("Google sign-in connected").waitFor({ timeout: 8000 });
 		} finally {
 			claims = {};
 			await browser.close();

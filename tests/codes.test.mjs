@@ -291,7 +291,9 @@ test("a sign-in deletes the codes and sessions that ended over a day ago", async
 	t.after(() => mf.dispose());
 	const db = await mf.getD1Database("DB");
 	await migrate(db);
-	const admin = await seed(mf, "Kit Vale");
+	await seed(mf, "Kit Vale");
+	await post(mf, { action: "request", email: "admin@example.test" });
+	const admin = cookieOf(await post(mf, { action: "verify", code: mf.messages.at(-1).code }));
 	// The later sign-in should exercise cleanup for an already connected member.
 	const connect = await google.consent(mf, "admin", admin);
 	const linked = await fetch(connect.location, {

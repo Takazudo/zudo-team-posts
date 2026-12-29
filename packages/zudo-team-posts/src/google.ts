@@ -14,12 +14,15 @@ import {
 	authOptions,
 	hash,
 	identity,
+	proofLife,
+	settingsKey,
 	sameOrigin,
 	validEmail,
 	type Bindings,
 	type Identity,
 } from "./auth.js";
 import {
+	admitGoogleCode,
 	checkPassword,
 	googleEnabled,
 	type GoogleBindings,
@@ -67,7 +70,7 @@ function refused(request: Request, error: unknown, back?: string) {
 	if (!expected) report(request, error);
 	return redirect(failure(back));
 }
-type Start = { connect: boolean; back: string };
+type Start = { connect: boolean; back: string; review?: string };
 /** The page to return to, as soon as it is known. */
 type Wanted = { back?: string; cookie?: string };
 // Keep the generic social sign-in and sign-up endpoints unmounted. The existing
@@ -101,6 +104,20 @@ async function flow(
 				if (start.connect ? !member || !session : !!session)
 					throw new Refused("Invalid action");
 				const nonce = crypto.randomUUID();
+				if (start.connect && session) {
+					// A direct Connect submission can use an unclaimed login receipt.
+					// Once the review page opens, only its exact form may proceed.
+					const claimed = await env.DB.prepare(`UPDATE verification SET identifier=?4
+ WHERE id IN (SELECT g.id ${eligible} AND ${currentProof}
+ AND ((?5 IS NULL AND g.identifier LIKE 'login:%') OR (g.identifier LIKE 'review:%' AND g.identifier=?5)))`)
+						.bind(settingsKey(session.session.id), session.session.id, env.BETTER_AUTH_URL,
+							"oauth:" + nonce, start.review ?? null).run();
+					if (!claimed.meta.changes) {
+						if (!start.review && await settingsReview(request, env, true))
+							return ctx.json({ location: reviewPath });
+						throw new Refused("Confirmation required");
+					}
+				}
 				const { state, codeVerifier } = await generateState(ctx, {
 					idTokenNonce: nonce,
 					additionalData: {
@@ -143,6 +160,12 @@ async function flow(
 				data.teamGoogle !== (session?.session.id ?? null)
 			)
 				throw new Refused("Invalid callback");
+			// The proof can expire before the return or during the exchange.
+			if (session && (!member || !await env.DB.prepare(
+				`SELECT 1 ${eligible} AND ${currentProof} AND g.identifier=?4 AND u.id=?5`,
+			).bind(settingsKey(session.session.id), session.session.id, env.BETTER_AUTH_URL,
+				"oauth:" + data.idTokenNonce, member.id).first()))
+				throw new Refused("Confirmation expired");
 			const tokens = await provider.validateAuthorizationCode({
 				code,
 				codeVerifier: data.codeVerifier,
@@ -171,20 +194,17 @@ async function flow(
 			if (session) {
 				// A single conditional D1 write prevents competing links in either direction.
 				if (!member || session.user.id !== member.id) throw new Refused("No member");
-				const result =
-					await env.DB.prepare(`INSERT INTO account(id,userId,providerId,accountId,createdAt,updatedAt)
-    SELECT ?1,u.id,'google',?2,datetime('now'),datetime('now')
-    FROM user u JOIN tp_members m USING(id) JOIN session s ON s.userId=u.id
-    WHERE u.id=?3 AND u.email=?4 AND u.emailVerified=1 AND m.role IN ('admin','member') AND s.id=?5 AND julianday(s.expiresAt)>julianday('now')
-    AND NOT EXISTS(SELECT 1 FROM account WHERE providerId='google' AND (accountId=?2 OR userId=?3))`)
-						.bind(
-							crypto.randomUUID(),
-							claims.sub,
-							member.id,
-							email,
-							session.session.id,
-						)
-						.run();
+				const key = settingsKey(session.session.id);
+				const grant = "oauth:" + data.idTokenNonce;
+				const [result] = await env.DB.batch([
+					env.DB.prepare(`INSERT INTO account(id,userId,providerId,accountId,createdAt,updatedAt)
+ SELECT ?5,u.id,'google',?6,datetime('now'),datetime('now') ${eligible}
+ AND ${currentProof} AND g.identifier=?4 AND u.id=?7 AND u.email=?8
+ AND NOT EXISTS(SELECT 1 FROM account WHERE providerId='google' AND accountId=?6)`)
+						.bind(key, session.session.id, env.BETTER_AUTH_URL, grant,
+							crypto.randomUUID(), claims.sub, member.id, email),
+					env.DB.prepare("DELETE FROM verification WHERE id=? AND identifier=?").bind(key, grant),
+				]);
 				if (result.meta.changes !== 1) throw new Refused("Cannot connect");
 			} else {
 				const link =
@@ -221,7 +241,7 @@ async function flow(
 	const target = new URL(location, env.BETTER_AUTH_URL);
 	if (
 		start
-			? target.origin !== "https://accounts.google.com"
+			? location !== reviewPath && target.origin !== "https://accounts.google.com"
 			: target.origin !== env.BETTER_AUTH_URL || !/^\/(?!\/)/.test(location)
 	)
 		return redirect(failure(wanted.back));
@@ -234,12 +254,13 @@ export async function googleStart(
 	env: Bindings,
 	connect: boolean,
 	back: string,
+	review?: string,
 ) {
 	if (!googleEnabled(env) || !(await signInMethods(env)).google)
 		return new Response(null, { status: 404, headers });
 	const wanted: Wanted = connect ? {} : { back };
 	try {
-		return await flow(request, env, wanted, { connect, back });
+		return await flow(request, env, wanted, { connect, back, review });
 	} catch (error) {
 		return refused(request, error, wanted.back);
 	}
@@ -327,6 +348,20 @@ export async function cancelConnection(env: Bindings, id: string) {
 	await env.DB.prepare("DELETE FROM verification WHERE id=?").bind(id).run();
 }
 
+async function connectionProof(
+	request: Request, env: Bindings, { id, email }: Pick<Candidate, "id" | "email">,
+	method: "code" | "password", input: string,
+) {
+	if (method === "password") {
+		const result = await checkPassword(request, env, email, input);
+		if (typeof result === "string") return result;
+		return { digest: result.passwordHash, credential: result.credential };
+	}
+	const code = input.normalize("NFKC").replace(/\s/g, "").toLowerCase();
+	if (!/^[a-f0-9]{32}$/.test(code)) return null;
+	return { digest: await hash(id + ":" + code), credential: null };
+}
+
 export async function confirmConnection(
 	request: Request,
 	env: Bindings,
@@ -335,16 +370,9 @@ export async function confirmConnection(
 	input: string,
 ) {
 	const { id, email, member, subject } = candidate;
-	let proof: string;
-	if (method === "password") {
-		const result = await checkPassword(request, env, email, input);
-		if (typeof result === "string") return result;
-		proof = result.passwordHash;
-	} else {
-		const code = input.normalize("NFKC").replace(/\s/g, "").toLowerCase();
-		if (!/^[a-f0-9]{32}$/.test(code)) return null;
-		proof = await hash(id + ":" + code);
-	}
+	const checked = await connectionProof(request, env, candidate, method, input);
+	if (!checked || typeof checked === "string") return checked;
+	const proof = checked.digest;
 	if (!member) return null;
 	// Recheck the proof, original member, method and pending request in the
 	// same write. Only the winner consumes the request and gets a session.
@@ -383,4 +411,87 @@ export async function confirmConnection(
 	]);
 	if (!linked?.meta.changes) return null;
 	return auth(env, email, member).api.redeem({ asResponse: true });
+}
+
+// One settings request per verified session. The identifier changes at each
+// transition, so a form from another tab cannot approve a later request.
+export const reviewPath = "/account?step=google";
+type Review = {
+	key: string;
+	id: string;
+	member: string;
+	email: string;
+	session: string;
+	ready: number;
+};
+const eligible = `FROM verification g JOIN session s ON s.id=?2
+ JOIN user u ON u.id=s.userId JOIN tp_members m ON m.id=u.id JOIN tp_sign_in t ON t.singleton=1
+ WHERE g.id=?1 AND julianday(g.expiresAt)>julianday('now')
+ AND julianday(s.expiresAt)>julianday('now') AND t.google=1
+ AND m.role IN ('admin','member') AND u.emailVerified=1
+ AND u.id=json_extract(g.value,'$.member') AND u.email=json_extract(g.value,'$.email')
+ AND json_extract(g.value,'$.origin')=?3
+ AND NOT EXISTS(SELECT 1 FROM account WHERE providerId='google' AND userId=u.id)`;
+const currentProof = `julianday(g.createdAt) BETWEEN julianday('now','-${proofLife} seconds') AND julianday('now')
+ AND ((json_extract(g.value,'$.method')='code' AND t.code=1)
+ OR (json_extract(g.value,'$.method')='password' AND t.password=1 AND EXISTS(
+ SELECT 1 FROM account WHERE userId=u.id AND providerId='credential' AND password IS NOT NULL
+ AND id=json_extract(g.value,'$.credential'))))`;
+
+export async function settingsReview(request: Request, env: Bindings, begin: boolean) {
+	const active = await auth(env).api.getSession({ headers: request.headers, query: { disableRefresh: true } });
+	if (!active?.user.emailVerified) return null;
+	const session = active.session.id;
+	const key = settingsKey(session);
+	const args = [key, session, env.BETTER_AUTH_URL];
+	if (begin) {
+		const id = "review:" + crypto.randomUUID();
+		// Carry over a recent sign-in without extending its deadline.
+		const fresh = await env.DB.prepare(`UPDATE verification SET identifier=?4 WHERE id IN
+ (SELECT g.id ${eligible} AND g.identifier LIKE 'login:%' AND ${currentProof})`)
+			.bind(...args, id).run();
+		if (!fresh.meta.changes) {
+			await env.DB.prepare(`INSERT OR REPLACE INTO verification(id,identifier,value,createdAt,updatedAt,expiresAt)
+ VALUES(?,?,?,datetime('now'),datetime('now'),strftime('%Y-%m-%dT%H:%M:%fZ','now',?))`)
+				.bind(key, id, JSON.stringify({ member: active.user.id, email: active.user.email,
+					origin: env.BETTER_AUTH_URL }), "+" + codeLife + " seconds").run();
+		}
+	}
+	return env.DB.prepare(`SELECT g.id AS key,g.identifier AS id,u.id AS member,u.email,s.id AS session,
+ json_extract(g.value,'$.method') IS NOT NULL AS ready ${eligible}
+ AND g.identifier LIKE 'review:%' AND (json_extract(g.value,'$.method') IS NULL OR (${currentProof}))`)
+		.bind(...args).first<Review>();
+}
+
+export async function cancelReview(env: Bindings, review: Review) {
+	await env.DB.prepare("DELETE FROM verification WHERE id=? AND identifier=?")
+		.bind(review.key, review.id).run();
+}
+
+export async function verifyReview(
+	request: Request, env: Bindings, review: Review, method: "password" | "code", input: string,
+) {
+	const forget = method === "code" ? await admitGoogleCode(request, env, review.email) : null;
+	if (method === "code" && !forget) return "limited";
+	const proof = await connectionProof(request, env, review, method, input);
+	if (!proof || typeof proof === "string") return proof;
+	const next = "review:" + crypto.randomUUID();
+	const [changed] = await env.DB.batch([
+		env.DB.prepare(`UPDATE verification SET identifier=?5,
+ value=json_set(value,'$.method',?6,'$.credential',?7),
+ createdAt=strftime('%Y-%m-%dT%H:%M:%fZ','now'),expiresAt=strftime('%Y-%m-%dT%H:%M:%fZ','now',?9)
+ WHERE id IN (SELECT g.id ${eligible} AND g.identifier=?4 AND json_extract(g.value,'$.method') IS NULL
+ AND ((?6='password' AND t.password=1 AND EXISTS(SELECT 1 FROM account
+ WHERE id=?7 AND userId=u.id AND providerId='credential' AND password=?8))
+ OR (?6='code' AND t.code=1 AND EXISTS(SELECT 1 FROM tp_codes
+ WHERE digest=?8 AND email=u.email AND kind='login' AND consumed IS NULL AND expires>unixepoch()))))`)
+			.bind(review.key, review.session, env.BETTER_AUTH_URL, review.id, next, method,
+				proof.credential, proof.digest, "+" + proofLife + " seconds"),
+		...(method === "code" ? [env.DB.prepare(`UPDATE tp_codes SET consumed=unixepoch()
+ WHERE digest=? AND EXISTS(SELECT 1 FROM verification WHERE id=? AND identifier=?)`)
+			.bind(proof.digest, review.key, next)] : []),
+	]);
+	if (!changed?.meta.changes) return null;
+	await forget?.();
+	return true;
 }

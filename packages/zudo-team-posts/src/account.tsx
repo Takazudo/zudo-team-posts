@@ -83,8 +83,9 @@ export const markup = (content: Parameters<typeof renderToString>[0]) =>
 export function page(
 	content: Parameters<typeof renderToString>[0],
 	head: Head = {},
+	language: MailLanguage = "en",
 ) {
-	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle(head.title)}</title>${articleHead(head)}${brandHead(head.origin)}<link rel="stylesheet" href="/team.css"></head><body>${markup(content)}</body></html>`;
+	return `<!doctype html><html lang="${language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${pageTitle(head.title)}</title>${articleHead(head)}${brandHead(head.origin)}<link rel="stylesheet" href="/team.css"></head><body>${markup(content)}</body></html>`;
 }
 export function home(name: string, accountHref = "/account") {
 	return (

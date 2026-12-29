@@ -360,7 +360,7 @@ export function SignInRows({
 							type="submit"
 							class="outlined"
 							name="action"
-							value="connect-google"
+							value="review-begin"
 						>
 							Connect Google
 						</button>
@@ -411,7 +411,17 @@ export function SignInRows({
 	);
 }
 
-export function ConnectionEnded({ back }: { back: string }) {
+export function ConnectionEnded({ back, settings }: { back: string; settings?: "en" | "ja" }) {
+	const ja = settings === "ja";
+	if (settings) return (
+		<div class="tp account" data-screen="signin">
+			<main>
+				<h1>{ja ? "Google の接続" : "Connect Google"}</h1>
+				<p role="alert" tabindex={-1} autofocus>{ja ? "本人確認が期限切れか、利用できなくなりました。" : "This confirmation has expired or is no longer available."}</p>
+				<a href="/account#sign-in">{ja ? "アカウントに戻る" : "Return to your account"}</a>
+			</main>
+		</div>
+	);
 	return (
 		<div class="tp account" data-screen="signin">
 			<main>
@@ -425,7 +435,7 @@ export function ConnectionEnded({ back }: { back: string }) {
 	);
 }
 
-export function ConfirmGoogle({ id, email, methods, sent, message, invalid, back }: {
+export function ConfirmGoogle({ id, email, methods, sent, message, invalid, back, settings, ready }: {
 	id: string;
 	email: string;
 	methods: SignInMethods;
@@ -433,45 +443,59 @@ export function ConfirmGoogle({ id, email, methods, sent, message, invalid, back
 	message?: string;
 	invalid?: "code" | "password";
 	back: string;
+	settings?: "en" | "ja";
+	ready?: boolean;
 }) {
 	const marker = <><input type="hidden" name="connection" value={id} /><Back back={back} /></>;
-	const button = "Connect Google and sign in";
+	const ja = settings === "ja";
+	const button = settings ? (ja ? "本人確認を続ける" : "Verify and continue") : "Connect Google and sign in";
+	const action = settings ? "review-" : "confirm-";
 	return (
 		<div class="tp account" data-screen="signin">
 			<main>
-				<h1>Connect Google?</h1>
-				<p>Google verified {email}. To use Google for future sign-ins, confirm your team account with the same email.</p>
+				<h1>{ja ? "Google を接続しますか？" : "Connect Google?"}</h1>
+				{!settings ? <p>Google verified {email}. To use Google for future sign-ins, confirm your team account with the same email.</p> :
+					ready ? <p>{ja ? "本人確認ができました。次回から Google でログインするには、5 分以内に次のメールアドレスと一致する Google アカウントを選択してください。" :
+						"To sign in with Google next time, choose the Google account matching this email within five minutes of verification."} <strong>{email}</strong></p> :
+					<p>{ja ? "普段のログイン方法で本人確認をしてください。キャンセルしても現在のログイン方法は変わりません。" :
+						"First, verify your account with a method you already use. You can cancel and keep your current sign-in."}</p>}
 				{message && <p role="alert" id="feedback" tabindex={-1} autofocus={!invalid}>{message}</p>}
 				<div class="sign-in">
-					{methods.code && sent && (
+					{ready && (
 						<form class="fields" method="post" action="/account">
 							{marker}
-							<p id="code-help">Use the Google confirmation code here within 15 minutes of starting. Wait a minute between requests. After two requests, you may need to wait an hour or sign in another way.</p>
-							<label>Confirmation code<input name="code" required autocomplete="one-time-code" spellcheck={false}
+							<button type="submit" class="primary" name="action" value="connect-google">{ja ? "Google を接続" : "Connect Google"}</button>
+						</form>
+					)}
+					{!ready && methods.code && sent && (
+						<form class="fields" method="post" action="/account">
+							{marker}
+							<p id="code-help">{ja ? "開始から 15 分以内に Google 接続用の確認コードを入力してください。再送は 1 分後にできます。2 回リクエストした場合は最大 1 時間お待ちください。" : "Use the Google confirmation code here within 15 minutes of starting. Wait a minute between requests. After two requests, you may need to wait an hour or sign in another way."}</p>
+							<label>{ja ? "確認コード" : "Confirmation code"}<input name="code" required autocomplete="one-time-code" spellcheck={false}
 								autofocus={invalid === "code"} aria-invalid={invalid === "code" ? "true" : undefined}
 								aria-describedby={invalid === "code" ? "feedback code-help" : "code-help"} /></label>
-							<button type="submit" class="primary" name="action" value="confirm-code">{button}</button>
+							<button type="submit" class="primary" name="action" value={action + "code"}>{button}</button>
 						</form>
 					)}
-					{methods.code && (
+					{!ready && methods.code && (
 						<form class="fields" method="post" action="/account">
 							{marker}
-							<button type="submit" name="action" value="confirm-send">{sent ? "Request another code" : "Email me a code"}</button>
+							<button type="submit" name="action" value={action + "send"}>{ja ? (sent ? "コードを再送" : "コードをメールで受け取る") : sent ? "Request another code" : "Email me a code"}</button>
 						</form>
 					)}
-					{methods.password && (
+					{!ready && methods.password && (
 						<form class="fields" method="post" action="/account">
 							{marker}
-							<label>Team password<input type="password" name="password" required autocomplete="current-password"
+							<label>{ja ? "チームのパスワード" : "Team password"}<input type="password" name="password" required autocomplete="current-password"
 								autofocus={invalid === "password"} aria-invalid={invalid === "password" ? "true" : undefined}
 								aria-describedby={invalid === "password" ? "feedback" : undefined} /></label>
-							<button type="submit" class="primary" name="action" value="confirm-password">{button}</button>
+							<button type="submit" class="primary" name="action" value={action + "password"}>{button}</button>
 						</form>
 					)}
-					{!methods.password && !methods.code && <p>No confirmation method is available. Ask a team administrator for help.</p>}
+					{!ready && !methods.password && !methods.code && <p>{ja ? "本人確認に使える方法がありません。チーム管理者にお問い合わせください。" : "No confirmation method is available. Ask a team administrator for help."}</p>}
 					<form class="fields" method="post" action="/account">
 						{marker}
-						<button type="submit" name="action" value="confirm-cancel">Cancel and return to sign-in</button>
+						<button type="submit" name="action" value={action + "cancel"}>{settings ? (ja ? "キャンセル" : "Cancel") : "Cancel and return to sign-in"}</button>
 					</form>
 				</div>
 			</main>
