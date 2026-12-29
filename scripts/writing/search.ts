@@ -462,6 +462,8 @@ document.addEventListener("focusin", (event) => {
 	const target = event.target;
 	if (!(target instanceof HTMLElement) || !target.matches(".hits a, [data-more-hits]"))
 		return;
+	// Moving a pressed link before pointer release can send the click to the row instead.
+	if (target.matches(":active")) return;
 	const panel = target.closest<HTMLElement>("[data-search-panel]");
 	const tools = panel?.querySelector(".search-tools");
 	if (!panel || !tools) return;
