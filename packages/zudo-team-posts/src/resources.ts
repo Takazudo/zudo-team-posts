@@ -59,7 +59,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		};
 		offer();
 		let observer;
-		let loading = false;
+		let loading;
 		let failed = false;
 		let returning = false;
 		const address = () => location.pathname + location.search;
@@ -100,6 +100,7 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		signal.addEventListener("abort", () => observer?.disconnect());
 		function watch() {
 			observer?.disconnect();
+			observer = undefined;
 			if (
 				!signal.aborted &&
 				!failed &&
@@ -109,7 +110,8 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 				"IntersectionObserver" in window
 			) {
 				observer = new IntersectionObserver(
-					(entries) => {
+					(entries, source) => {
+						if (source !== observer || !automatic.checked) return;
 						if (entries.some((item) => item.isIntersecting)) append();
 					},
 					{ rootMargin: "120px" },
@@ -118,6 +120,11 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 			}
 		}
 		automatic.addEventListener("change", () => {
+			// Retire the automatic load, but let Back restore its saved pages.
+			if (loading && loading === observer) {
+				loading = undefined;
+				status.textContent = "";
+			}
 			failed = false;
 			try {
 				localStorage.setItem(key + ":auto", automatic.checked ? "on" : "off");
@@ -153,12 +160,15 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 		}
 		async function append(early) {
 			if (loading || signal.aborted || !more || more.hidden) return false;
-			loading = true;
+			const attempt = early ?? observer;
+			loading = attempt;
+			const current = () => !signal.aborted && loading === attempt;
 			observer?.disconnect();
 			status.textContent = "Loading…";
 			try {
 				const next = more.href;
 				const { batch, link } = await (early?.get(next) ?? load(next));
+				if (!current()) return false;
 				const count = batch.children.length;
 				feed.append(...batch.children);
 				trail.push(next);
@@ -170,13 +180,16 @@ export const script: string = String.raw`// The Worker hashes these exact bytes.
 					count + " more posts loaded." + (link ? "" : " End of feed.");
 				return true;
 			} catch {
+				if (!current()) return false;
 				failed = true;
 				status.textContent =
 					"Automatic loading stopped. Use Load more to continue.";
 				return false;
 			} finally {
-				loading = false;
-				watch();
+				if (current()) {
+					loading = undefined;
+					watch();
+				}
 			}
 		}
 		async function resume() {

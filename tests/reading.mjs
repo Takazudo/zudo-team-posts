@@ -364,6 +364,7 @@ async function exerciseEnhancements(context, articles, url) {
 			assert.match(bytes.headers()["cache-control"], /private, no-store/);
 		}
 		await exercisePanels(page, articles, url);
+		await exerciseOptOut(page, path, oldest);
 		assert.deepEqual(errors, []);
 		console.log(
 			"Reader CSP, Inter, cursor fallback, resume, keyboard, JPEG and WebP passed",
@@ -371,6 +372,89 @@ async function exerciseEnhancements(context, articles, url) {
 	} finally {
 		await enabled.close();
 	}
+}
+
+/** Control delivery of the observer callback and the first real cursor response. */
+async function exerciseOptOut(page, path, oldest) {
+	await page.addInitScript(() => {
+		window.IntersectionObserver = class extends IntersectionObserver {
+			constructor(notify, options) {
+				super(notify, options);
+				this.notify = notify;
+			}
+			observe(target) {
+				if (!target.matches("[data-more]")) return super.observe(target);
+				window.showMore = () => this.notify([{ target, isIntersecting: true }], this);
+			}
+		};
+	});
+	await page.goto(path);
+	const auto = page.getByLabel("Load automatically");
+	const more = page.getByRole("link", { name: "Load more" });
+	const posts = page.locator(".posts article");
+	await auto.check();
+	const next = await more.evaluate((link) => link.href);
+	await page.evaluate((next) => {
+		const original = window.fetch;
+		window.requests = 0;
+		window.fetch = async (url, options) => {
+			if (url !== next || ++window.requests !== 1) return original(url, options);
+			const response = await original(url, options);
+			const body = await response.text();
+			response.text = () => new Promise((resolve) => {
+				window.release = () => resolve(body);
+			});
+			return response;
+		};
+		window.queued = window.showMore;
+		window.showMore();
+	}, next);
+	await page.waitForFunction(() => window.release !== undefined);
+	await auto.uncheck();
+	await page.evaluate(() => {
+		window.release();
+		return new Promise(requestAnimationFrame);
+	});
+	assert.equal(await posts.count(), 10);
+	assert.equal(await more.isVisible(), true);
+	assert.equal(await page.locator("[data-progress]").textContent(), "");
+	assert.equal(await page.evaluate(() => history.state?.trail?.length ?? 0), 0);
+	// A callback from the old observer stays stale even after re-enabling.
+	await page.evaluate(() => window.queued());
+	await auto.check();
+	await page.evaluate(() => window.queued());
+	assert.equal(await page.evaluate(() => window.requests), 1);
+	// The link still works manually after cancellation.
+	const end = page.getByRole("link", { name: "Paging 12", exact: true });
+	await auto.uncheck();
+	await more.click();
+	await end.waitFor();
+	assert.equal(await posts.count(), 2);
+	await page.goBack();
+	await more.waitFor();
+
+	// The new observer can load and save a real page.
+	await auto.check();
+	await page.evaluate(() => window.showMore());
+	await end.waitFor();
+	assert.deepEqual(await page.evaluate(() => history.state.trail), [next]);
+
+	// Opt out on a different feed, then restore the first feed.
+	await page.goto(oldest);
+	await auto.uncheck();
+	await page.goBack();
+	await page.waitForURL(path);
+	await end.waitFor();
+	assert.equal(await posts.count(), 12);
+	assert.equal(
+		await page.evaluate(() => localStorage.getItem("team-posts:" + document.querySelector("[data-reader]").dataset.reader + ":auto")),
+		"off",
+	);
+	// Back can restore the old checkbox value. A fresh document reads the preference.
+	await page.reload();
+	await end.waitFor();
+	assert.equal(await auto.isChecked(), false);
+	assert.equal(await posts.count(), 12);
 }
 
 /** Links to headings in tabs that aren't selected. */
