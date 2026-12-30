@@ -54,7 +54,7 @@
 		"themes": "node tests/themes.mjs && node tests/studio.mjs",
 		"sites": "node scripts/sites.mjs",
 		"sites:browser": "node tests/sites-browser.mjs",
-		"test": "node --test \"tests/*.test.mjs\"",
+		"test": "node --test tests/notation.test.mjs && node --test \"tests/!(notation).test.mjs\"",
 		"boundary": "node scripts/boundary.mjs",
 		"isolated": "node ops/isolated/build.mjs --fixture-qa && node ops/isolated/build.mjs --fixture && node ops/isolated/build.mjs --fixture-google",
 		"browser": "pnpm browser:writing && pnpm browser:screens && pnpm browser:motion",
