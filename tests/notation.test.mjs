@@ -91,6 +91,53 @@ test("lists, tasks, quotes, tables and rules nest", () => {
 	);
 });
 
+test("a standalone plain table preserves cell boundaries and repeated separator text", () => {
+	const body = "| Item 1 | 数量 |\n|--|---|\n| 東京 | 12 |\n|-|-|\n|A-2|3";
+	const text = (value) => [{ kind: "text", text: value }];
+	assert.deepEqual(parseArticle(body), {
+		blocks: [{
+			kind: "table",
+			align: [null, null],
+			head: [text("Item 1"), text("数量")],
+			rows: [
+				[text("東京"), text("12")],
+				[text("-"), text("-")],
+				[text("A-2"), text("3")],
+			],
+		}],
+		assets: [],
+		outline: [],
+	});
+	has(body, "<th>数量</th>", "<td>東京</td>", "<td>-</td>", "<td>A-2</td>");
+});
+
+test("uneven and escaped rows keep Markdown and stored table behavior", () => {
+	const body = "|a|b|\n|-|\n|x|\n|one\\|two|**三**|extra|\nAfter";
+	has(body, "<td>x</td><td></td>", "<td>one|two</td>", "<strong>三</strong>", "<p>After</p>");
+	assert.doesNotMatch(html(body), /extra/);
+});
+
+test("plain table cells keep their text beside formatted cells and references", () => {
+	const body =
+		"| 左 | Qty 2 | R |\n|:--|:-:|--:|\n|東京 12| - | |\n|**太字**|a &amp; b|[資料][doc]|\n\n[doc]: asset:guide";
+	const { blocks, assets } = parseArticle(body);
+	const [table] = blocks;
+	assert.deepEqual(table.align, ["left", "center", "right"]);
+	assert.deepEqual(table.head[1], [{ kind: "text", text: "Qty 2" }]);
+	assert.deepEqual(table.rows[0], [
+		[{ kind: "text", text: "東京 12" }],
+		[{ kind: "text", text: "-" }],
+		[],
+	]);
+	assert.deepEqual(assets, ["guide"]);
+	has(
+		body,
+		'<td class="align-left">東京 12</td>',
+		"<strong>太字</strong>",
+		'<td class="align-center">a &amp; b</td>',
+	);
+});
+
 test("every registry example parses and uses its own component", () => {
 	for (const item of notation) {
 		const { blocks } = parseArticle(item.example);
@@ -583,15 +630,15 @@ test("hostile input of the full length ends quickly", () => {
 	};
 	const slow = [];
 	for (const [name, unit] of Object.entries(units))
-		for (const body of [
-			fill(unit),
-			"<Note " + fill(unit, limits.body - 6),
-			"|a|\n|-|\n|" + fill(unit, limits.body - 9),
+		for (const [variant, body] of [
+			["bare", fill(unit)],
+			["note-prefix", "<Note " + fill(unit, limits.body - 6)],
+			["table-prefix", "|a|\n|-|\n|" + fill(unit, limits.body - 9)],
 		]) {
 			const start = performance.now();
 			html(body);
 			const time = performance.now() - start;
-			if (time > 1500) slow.push(name + " " + Math.round(time));
+			if (time > 1500) slow.push(name + "/" + variant + " " + Math.round(time));
 		}
 	assert.deepEqual(slow, []);
 	// Lines of "~~~" that never end, in each of many notices.

@@ -1235,11 +1235,39 @@ function convert(tokens: Token[], env: Env) {
 	return { blocks: tree, assets: [...assets] };
 }
 
+// A standalone rectangular table of plain text needs no intermediate Markdown
+// tokens. Leave alignment, escapes, uneven rows and mixed content to Markdown.
+function plainTable(source: string): Block | undefined {
+	if (!source.startsWith("|") || /[^\p{L}\p{N} |\n-]/u.test(source)) return;
+	const lines = source.trimEnd().split("\n");
+	if (lines.length < 2 || !/^\|(?:-+\|)+$/.test(lines[1])) return;
+	const width = lines[1].split("|").length - 2;
+	// convert counts the table itself and every header and body cell.
+	if (1 + width * (lines.length - 1) > limits.nodes) return;
+	const rows: Inline[][][] = [];
+	for (const [i, line] of lines.entries()) {
+		if (i === 1) continue;
+		if (!line.startsWith("|")) return;
+		const cells = line.trimEnd().slice(1).replace(/\|$/, "").split("|");
+		if (cells.length !== width) return;
+		const row: Inline[][] = [];
+		for (const cell of cells) {
+			const text = cell.trim();
+			if (!text) return;
+			row.push([{ kind: "text", text }]);
+		}
+		rows.push(row);
+	}
+	return { kind: "table", align: Array(width).fill(null), head: rows[0], rows: rows.slice(1) };
+}
+
 export function parseArticle(source: string) {
 	check(
 		typeof source === "string" && source.length <= limits.body,
 		`Body must be at most ${limits.body} characters`,
 	);
+	const table = plainTable(source);
+	if (table) return { blocks: [table], assets: [], outline: [] };
 	const { text, origin } = normalize(source);
 	const used = new Set<string>();
 	const env: Env = {
