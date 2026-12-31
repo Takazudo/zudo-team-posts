@@ -1,0 +1,197 @@
+name: Representative capacity for PR 398
+on:
+  pull_request:
+    types: [opened]
+    branches: [develop]
+    paths: ['.github/workflows/verify-398-preflight.yml']
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  capacity-398:
+    # Never merge. Independently approve both blobs, tree and commit before opening.
+    if: >-
+      github.repository_id == '1498986557' && github.repository == 'Takazudo/zudo-team-posts' &&
+      github.event.pull_request.head.repo.id == 1498986557 &&
+      github.head_ref == 'verify/398-preflight' && github.base_ref == 'develop' &&
+      github.event.pull_request.base.sha == '9aee8f96f0f7cbde400e07dc6d4ab28738342e25' &&
+      github.event.pull_request.draft == true && github.actor_id == '128233' &&
+      github.actor == 'Takazudo' && github.triggering_actor == 'Takazudo' &&
+      github.run_number == 1 && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Bind owner opening to the reviewed two-file source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, re, subprocess, sys
+          from pathlib import Path
+          def check(ok):
+              if not ok:
+                  sys.exit("Admission rejected")
+          def read(*args):
+              return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=20).strip()
+          repo = "Takazudo/zudo-team-posts"
+          base = "9aee8f96f0f7cbde400e07dc6d4ab28738342e25"
+          target = "215ee4718183e8b7d57c2e8aeac1d84979fb6326"
+          branch = "verify/398-preflight"
+          flow = ".github/workflows/verify-398-preflight.yml"
+          observer = ".github/aggregate/observe.py"
+          def api(path):
+              return json.loads(read("gh", "api", "--hostname", "github.com", "--method", "GET", "repos/"+repo+"/"+path))
+          def owner(u):
+              return (u["id"], u["login"], u["type"]) == (128233, "Takazudo", "User")
+          def revision(pr, number, name, sha):
+              check(pr["draft"] is True and pr["state"] == "open" and pr["number"] == number)
+              for side, ref, commit in [(pr["base"], "develop", base), (pr["head"], name, sha)]:
+                  check(side["repo"]["id"] == 1498986557 and side["repo"]["full_name"] == repo)
+                  check(side["ref"] == ref and side["sha"] == commit)
+          env = os.environ
+          event = json.loads(Path(env["GITHUB_EVENT_PATH"]).read_text())
+          n = event["number"]
+          check(type(n) is int and n > 398 and owner(event["sender"]) and event["action"] == "opened")
+          check(env["GITHUB_EVENT_NAME"] == "pull_request" and env["GITHUB_REF"] == f"refs/pull/{n}/merge")
+          check(env["GITHUB_WORKFLOW_REF"] == repo+"/"+flow+"@"+env["GITHUB_REF"])
+          check(env["GITHUB_WORKFLOW_SHA"] == env["GITHUB_SHA"])
+          head = read("git", "rev-parse", "HEAD")
+          tree = read("git", "rev-parse", "HEAD^{tree}")
+          check(read("git", "show", "-s", "--format=%P", "HEAD") == base)
+          check(not read("git", "status", "--porcelain"))
+          check(read("git", "diff", "--name-status", "--no-renames", base, head).splitlines()
+                == ["A\t"+p for p in (observer, flow)])
+          check(not Path(".github/workflows/verify-aggregate.yml").exists())
+          files = {}
+          for p in (observer, flow):
+              mode, kind, blob, path = read("git", "ls-tree", "HEAD", "--", p).split()
+              check((mode, kind, path) == ("100644", "blob", p))
+              files[p] = blob
+          check(files[observer] == "1201d83e9a61dd913532e95051362801e7dccf3e")
+          manifest = dict(base=base, commit=head, tree=tree, files=files, target=target, scope="capacity-only")
+          body = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
+          live = api(f"pulls/{n}")
+          for pr in (event["pull_request"], live):
+              revision(pr, n, branch, head)
+              check(owner(pr["user"]) and pr["title"] == "Capacity only for #398 via "+head and pr["body"] == body)
+          check(live["merge_commit_sha"] == env["GITHUB_SHA"])
+          merge = api("git/commits/"+env["GITHUB_SHA"])
+          check([p["sha"] for p in merge["parents"]] == [base, head] and merge["tree"]["sha"] == tree)
+          revision(api("pulls/398"), 398, "fix/397-search-focus", target)
+          for name, sha in [("develop", base), (branch, head), ("fix/397-search-focus", target)]:
+              check(api("git/ref/heads/"+name)["object"]["sha"] == sha)
+          run = api("actions/runs/"+env["GITHUB_RUN_ID"])
+          check(run["run_number"] == run["run_attempt"] == 1 and run["head_sha"] == head)
+          check(run["path"] == flow and run["event"] == "pull_request" and run["status"] == "in_progress")
+          check(owner(run["actor"]) and owner(run["triggering_actor"]))
+          aggregate = ".github/workflows/verify-aggregate.yml"
+          # Before opening, the manager must separately rule out deleted or hidden runs.
+          # An empty API history alone cannot authorize this one-shot probe.
+          def branch_tip(name):
+              tip = api("git/ref/heads/"+name)["object"]
+              check(tip["type"] == "commit" and re.fullmatch("[0-9a-f]{40}", tip["sha"]))
+              return tip["sha"]
+          main = branch_tip("main")
+          def check_paths():
+              for name, ref in (("main", main), ("develop", base)):
+                  check(branch_tip(name) == ref)
+                  entries = api("contents/.github/workflows?ref="+ref)
+                  check(isinstance(entries, list) and 0 < len(entries) < 1000)
+                  check(all(item["path"] not in (flow, aggregate) for item in entries))
+                  for path in (flow, aggregate):
+                      check(api(f"commits?sha={ref}&path={path}&per_page=1") == [])
+          def visible_runs():
+              seen = {}
+              total = None
+              for page in range(1, 102):
+                  result = api(f"actions/runs?per_page=100&page={page}")
+                  count, rows = result["total_count"], result["workflow_runs"]
+                  check(type(count) is int and 0 < count <= 10000 and isinstance(rows, list))
+                  if total is None:
+                      total = count
+                  check(count == total and len(rows) == min(100, total-len(seen)))
+                  if not rows:
+                      check(len(seen) == total and seen.get(int(env["GITHUB_RUN_ID"])) == (flow, 1))
+                      return seen
+                  for row in rows:
+                      rid, path, attempt = row["id"], row["path"], row["run_attempt"]
+                      check(type(rid) is int and rid > 0 and rid not in seen)
+                      check(type(attempt) is int and attempt > 0 and isinstance(path, str) and path.strip())
+                      check(path != aggregate)
+                      if path == flow:
+                          check(str(rid) == env["GITHUB_RUN_ID"] and attempt == 1)
+                      seen[rid] = (path, attempt)
+              sys.exit("Incomplete Actions history")
+          check_paths()
+          first = visible_runs()
+          check(first == visible_runs())
+          check_paths()
+          check(api("git/ref/heads/"+branch)["object"]["sha"] == head)
+          revision(api("pulls/398"), 398, "fix/397-search-focus", target)
+          current = api(f"pulls/{n}")
+          revision(current, n, branch, head)
+          check(owner(current["user"]) and current["title"] == live["title"]
+                and current["body"] == body and current["merge_commit_sha"] == env["GITHUB_SHA"])
+          print("Stable visible Actions run count", len(first))
+          print("Capacity source verified", head, tree)
+          PY
+      - name: Inspect capacity and existing tools only
+        shell: bash
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
+          COREPACK_ENABLE_NETWORK: '0'
+          COREPACK_ENABLE_AUTO_PIN: '0'
+          npm_config_offline: 'true'
+        run: |
+          echo '517aa228feb0088f4942cb8fa3515356f50e738486d9bd0ef9cd617fb7c5c4ed  .github/aggregate/observe.py' | sha256sum --check --status
+          python3 -I - <<'PY'
+          import json, os, platform, re, subprocess, sys
+          from pathlib import Path
+          env = os.environ
+          image = env.get("ImageVersion", "")
+          osinfo = platform.freedesktop_os_release()
+          if not (env.get("RUNNER_ENVIRONMENT") == "github-hosted" and env.get("ImageOS") == "ubuntu24"
+                  and re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", image) and platform.machine() == "x86_64"
+                  and osinfo["ID"] == "ubuntu" and osinfo["VERSION_ID"] == "24.04"):
+              sys.exit("Runner unqualified")
+          print("Hosted Ubuntu 24.04 x64", image, flush=True)
+          print("Playwright installed version, browser launch and aggregate NOT RUN", flush=True)
+          def version(*args):
+              try:
+                  return subprocess.check_output(args, cwd="/", text=True, stderr=subprocess.DEVNULL, timeout=10).strip()
+              except (OSError, UnicodeError, subprocess.SubprocessError):
+                  return ""
+          mismatches = []
+          for name, pin in [("node", "v26.15.0"), ("pnpm", "12.29.0"), ("npm", "11.9.0")]:
+              actual = version(name, "--version")
+              if actual == pin:
+                  print(name, "matched", pin)
+              else:
+                  mismatches.append(name)
+                  safe = actual if re.fullmatch(r"v?[0-9]{1,5}(?:[.][0-9]{1,5}){2}", actual) else "unavailable or invalid"
+                  print(name, "required", pin, "observed", safe, flush=True)
+          if json.loads(Path("package.json").read_text())["devDependencies"]["playwright"] != "1.58.2":
+              sys.exit("Playwright declaration mismatch")
+          print("Playwright 1.58.2 declared only", flush=True)
+          subprocess.run([sys.executable, "-I", ".github/aggregate/observe.py", "preflight"], check=True)
+          chrome = env["PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH"]
+          if chrome != "/usr/bin/google-chrome" or str(Path(chrome).resolve()) != "/opt/google/chrome/google-chrome":
+              sys.exit("Official Chrome NOT RUN")
+          v = version(chrome, "--version")
+          if not re.fullmatch(r"Google Chrome [0-9]+(?:\.[0-9]+){3}", v) or not version(
+                  "dpkg-query", "-W", "-f=${Status} ${Version}", "google-chrome-stable"
+                  ).startswith("install ok installed "+v.split()[-1]+"-"):
+              sys.exit("Official Chrome unverified")
+          print(v, chrome, "browser launch NOT RUN")
+          if mismatches:
+              sys.exit("Toolchain rejected: "+", ".join(mismatches))
+          print("Capacity only. Aggregate NOT RUN.")
+          PY
