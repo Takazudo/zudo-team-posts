@@ -228,6 +228,79 @@ const tests = {
 		await footer(page).getByText(`zudo-team-posts © ${year} Takazudo`).waitFor();
 	},
 
+	async "the navigation drawer works by keyboard and returns the focus"() {
+		const page = await open("member", paths.feed, {
+			viewport: { width: 390, height: 720 },
+		});
+		await page.evaluate(() => {
+			window.sameDocument = true;
+			window.openings = 0;
+			const { showModal } = HTMLDialogElement.prototype;
+			HTMLDialogElement.prototype.showModal = function () {
+				window.openings++;
+				showModal.call(this);
+			};
+		});
+		const menu = page.getByRole("button", { name: "Open navigation" });
+		const drawer = page.getByRole("dialog", { name: "Navigation" });
+		const close = drawer.getByRole("button", { name: "Close navigation" });
+		const links = drawer.getByRole("navigation", { name: "Team" }).getByRole("link");
+		const focused = (locator) =>
+			locator.evaluate((node) => node === document.activeElement);
+		let opened = 0;
+		const openDrawer = async () => {
+			assert.equal(await focused(menu), true);
+			await page.keyboard.press("Enter");
+			await drawer.waitFor();
+			// A second listener would open it twice.
+			assert.equal(await page.evaluate(() => window.openings), ++opened);
+			assert.equal(await drawer.locator("nav").count(), 1);
+			assert.equal(await focused(close), true);
+		};
+		const closed = async () => {
+			await drawer.waitFor({ state: "hidden" });
+			// The menu goes back to its place in the "close" event, a moment later.
+			await page.locator(".rail > nav").waitFor({ state: "attached" });
+			assert.equal(await focused(menu), true);
+		};
+
+		await page.keyboard.press("Tab");
+		await page.keyboard.press("Tab");
+		await openDrawer();
+		const expected = await links.evaluateAll((nodes) => nodes.map((node) => node.href));
+		assert.ok(expected.length > 4);
+		const reached = [];
+		for (let stop = 0; stop < expected.length; stop++) {
+			await page.keyboard.press("Tab");
+			reached.push(
+				await drawer.evaluate(
+					(dialog) =>
+						dialog.contains(document.activeElement) &&
+						document.activeElement.checkVisibility() &&
+						document.activeElement.href,
+				),
+			);
+		}
+		assert.deepEqual(reached, expected);
+		await page.keyboard.press("Escape");
+		await closed();
+
+		await openDrawer();
+		await page.keyboard.press("Enter");
+		await closed();
+
+		// The header stays when the page is swapped, but the script runs again.
+		await openDrawer();
+		await drawer.getByRole("link", { name: "Starred", exact: true }).press("Enter");
+		await page.getByRole("heading", { name: "Starred", level: 1 }).waitFor();
+		assert.equal(await page.evaluate(() => window.sameDocument), true);
+		await drawer.waitFor({ state: "hidden" });
+		await menu.focus();
+		await openDrawer();
+		await page.keyboard.press("Escape");
+		await closed();
+	},
+
 	async "the menu leads to the companions, below the images"() {
 		// Enough images to push the companions out of the window.
 		const db = await mf.getD1Database("DB");
