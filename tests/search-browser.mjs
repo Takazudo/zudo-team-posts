@@ -551,6 +551,33 @@ const tests = {
 		}
 	},
 
+	async "clicking the exposed part of a result under the tools opens it"() {
+		for (const width of [1280, 390]) {
+			const page = await open("admin", "/?view=feed", {
+				viewport: { width, height: 720 },
+			});
+			if (width === 390) await page.locator("[data-search-open]").click();
+			await field(page).fill("paging");
+			await total(page, "60 posts");
+			const link = panel(page).getByRole("link", { name: "Paging 41", exact: true });
+			const { x, y } = await link.evaluate((node) => {
+				const panel = node.closest("[data-search-panel]");
+				const edge = panel.querySelector(".search-tools").getBoundingClientRect().bottom;
+				// Hide the first six pixels, leaving the next six available to click.
+				panel.scrollTop += node.getBoundingClientRect().top - edge + 6;
+				const { left, top, bottom } = node.getBoundingClientRect();
+				const x = left + 6;
+				const y = edge + 6;
+				if (top >= edge || bottom <= y || !node.contains(document.elementFromPoint(x, y)))
+					throw Error("Expected a partially covered result at the click point");
+				return { x, y };
+			});
+			await page.mouse.click(x, y);
+			await page.getByRole("heading", { level: 1, name: "Paging 41" }).waitFor();
+			assert.equal(await panel(page).isVisible(), false);
+		}
+	},
+
 	async "opening a result and Back"() {
 		for (const [who, path, swapped] of [
 			["admin", "/?view=starred", true],
