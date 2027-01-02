@@ -186,18 +186,18 @@ export function clientNetwork(address: string) {
 const clientOf = (request: Request) =>
 	clientNetwork(request.headers.get("CF-Connecting-IP") ?? "unknown");
 /** What an attempt counts for: this account from here, everybody from here, and this account from everywhere. */
-const attemptKeys = (env: Bindings, client: string, email: string) =>
+const attemptKeys = (env: Bindings, client: string, email: string, purpose = "") =>
 	Promise.all(
 		[`pair\n${client}\n${email}`, "client\n" + client, "email\n" + email].map(
-			(value) => attemptKey(env, value),
+			(value) => attemptKey(env, purpose + value),
 		),
 	);
 /**
  * Counts an attempt before the password is checked. The limit for one account
  * from everywhere is high, so that a stranger cannot easily lock a member out.
  */
-async function admitAttempt(env: Bindings, client: string, email: string) {
-	const [pair, place, account] = await attemptKeys(env, client, email);
+async function admitAttempt(env: Bindings, client: string, email: string, purpose = "") {
+	const [pair, place, account] = await attemptKeys(env, client, email, purpose);
 	const limits = JSON.stringify([
 		[pair, 10],
 		[place, 50],
@@ -225,6 +225,10 @@ async function admitAttempt(env: Bindings, client: string, email: string) {
 					.run()
 		: null;
 }
+// Keep a connection's code attempts independent of ordinary sign-in.
+export function admitGoogleCode(request: Request, env: Bindings, email: string) {
+	return admitAttempt(env, clientOf(request), email, "google-code\n");
+}
 // Checked when there is no password, so the answer takes as long either way.
 const decoy = "0".repeat(32) + ":" + "0".repeat(128);
 
@@ -236,7 +240,7 @@ export async function passwordSignIn(
 	password: string,
 ): Promise<Response | "password" | "limited"> {
 	const proof = await checkPassword(request, env, address, password);
-	return typeof proof === "string" ? proof : openSession(request, env, proof.email);
+	return typeof proof === "string" ? proof : openSession(request, env, proof.email, { method: "password", credential: proof.credential });
 }
 
 export async function checkPassword(
@@ -251,15 +255,15 @@ export async function checkPassword(
 	const forget = await admitAttempt(env, clientOf(request), email);
 	if (!forget) return "limited";
 	const row = await env.DB.prepare(
-		`SELECT a.password FROM account a JOIN user u ON u.id=a.userId JOIN tp_members m ON m.id=u.id
+		`SELECT a.id, a.password FROM account a JOIN user u ON u.id=a.userId JOIN tp_members m ON m.id=u.id
  WHERE a.providerId='credential' AND u.email=? AND u.emailVerified=1 AND m.role IN ('admin','member')`,
 	)
 		.bind(email)
-		.first<{ password: string | null }>();
+		.first<{ id: string; password: string | null }>();
 	const matches = await verifyPassword(row?.password ?? decoy, password);
 	if (!matches || !row?.password) return "password";
 	await forget();
-	return { email, passwordHash: row.password };
+	return { email, credential: row.id, passwordHash: row.password };
 }
 
 /** Sets the password of whoever holds an emailed code, and signs out everywhere else. */

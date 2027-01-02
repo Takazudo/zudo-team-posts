@@ -171,7 +171,32 @@ async function forgetExpired(env: Bindings) {
 		report("expired codes and sessions", error);
 	}
 }
-export function auth(env: Bindings, verifiedEmail?: string, expectedId?: string) {
+type LoginProof = { method: "code"; digest: string } | { method: "password"; credential: string };
+export const settingsKey = (session: string) => "tp-settings-google:" + session;
+export const proofLife = 300;
+
+// Only a new member sign-in can supply this receipt. Neither session renewal
+// nor enrollment, password recovery or a legacy session establishes a method.
+async function rememberLogin(
+	env: Bindings, user: { id: string; email: string }, session: string, proof: LoginProof,
+) {
+	const credential = proof.method === "password" ? proof.credential : null;
+	const code = proof.method === "code" ? "tp-login:" + proof.digest : null;
+	await env.DB.prepare(`INSERT INTO verification(id,identifier,value,createdAt,updatedAt,expiresAt)
+ SELECT ?1,?2,?3,strftime('%Y-%m-%dT%H:%M:%fZ','now'),datetime('now'),strftime('%Y-%m-%dT%H:%M:%fZ','now',?4)
+ FROM tp_sign_in WHERE singleton=1 AND google=1 AND (
+ (code=1 AND EXISTS(SELECT 1 FROM verification WHERE id=?5 AND value=?6 AND julianday(expiresAt)>julianday('now')))
+ OR (password=1 AND EXISTS(SELECT 1 FROM account WHERE id=?7 AND userId=?6 AND providerId='credential')))`)
+		.bind(
+			settingsKey(session), "login:" + crypto.randomUUID(),
+			JSON.stringify({ member: user.id, email: user.email, method: proof.method,
+				credential, origin: env.BETTER_AUTH_URL }),
+			"+" + proofLife + " seconds", code, user.id, credential,
+		)
+		.run();
+}
+
+export function auth(env: Bindings, verifiedEmail?: string, expectedId?: string, proof?: LoginProof) {
 	return betterAuth({
 		...authOptions(env),
 		plugins: [
@@ -187,6 +212,8 @@ export function auth(env: Bindings, verifiedEmail?: string, expectedId?: string)
 							const user = (await adapter.findUserByEmail(verifiedEmail))?.user;
 							if (!user?.emailVerified || (expectedId && user.id !== expectedId)) throw Error("No identity");
 							const session = await adapter.createSession(user.id);
+							if (proof && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+								await rememberLogin(env, user, session.id, proof);
 							await setSessionCookie(ctx, { session, user });
 							return ctx.json({ ok: true });
 						},
@@ -411,10 +438,19 @@ export async function issueCode(
 				digest,
 			);
 		};
+		const statements = [issue];
+		if (issuer) statements.push(record(issuer.name));
+		// The legacy login and reset mail share a code format. Positively mark
+		// ordinary member sign-in mail without changing existing redemption.
+		else if (!reset && !connection && !waiting && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+			statements.push(env.DB.prepare(`INSERT INTO verification(id,identifier,value,createdAt,updatedAt,expiresAt)
+ SELECT 'tp-login:'||c.digest,'tp-login',u.id,datetime('now'),datetime('now'),datetime(c.expires,'unixepoch')
+ FROM tp_codes c JOIN user u ON u.email=c.email JOIN tp_sign_in s ON s.singleton=1
+ WHERE c.digest=? AND c.kind='login' AND s.google=1 AND s.code=1`).bind(digest));
 		// One transaction, so no invitation is mailed without its record.
 		const [issued] = await env.DB.batch<{
 			kind: "invite" | "login" | "bootstrap";
-		}>(issuer ? [issue, record(issuer.name)] : [issue]);
+		}>(statements);
 		const row = issued?.results[0];
 		if (!row) return "suppressed";
 		const response = await env.MAIL.fetch(
@@ -528,21 +564,22 @@ export async function consumeCode(
  (kind='login' AND EXISTS(SELECT 1 FROM user u JOIN tp_members m USING(id) WHERE u.email=tp_codes.email AND m.role!='revoked'))
  OR (kind='bootstrap' AND email=? AND NOT EXISTS(SELECT 1 FROM tp_installation))
  OR (kind='invite' AND EXISTS(SELECT 1 FROM tp_members WHERE id=issuer AND role='admin')
- AND NOT EXISTS(SELECT 1 FROM user u WHERE u.email=tp_codes.email))) RETURNING email,kind`)
+ AND NOT EXISTS(SELECT 1 FROM user u WHERE u.email=tp_codes.email))) RETURNING email,kind,digest`)
 		.bind(
 			await hash(typed),
 			use,
 			env.BOOTSTRAP_EMAIL?.trim().toLowerCase() ?? "",
 		)
-		.first<{ email: string; kind: "bootstrap" | "invite" | "login" }>();
+		.first<{ email: string; digest: string; kind: "bootstrap" | "invite" | "login" }>();
 }
 /** Signs in the member with this address. The caller has verified who asks. */
 export async function openSession(
 	request: Request,
 	env: Bindings,
 	email: string,
+	proof?: LoginProof,
 ): Promise<Response> {
-	const response = await auth(env, email).api.redeem({ asResponse: true });
+	const response = await auth(env, email, undefined, proof).api.redeem({ asResponse: true });
 	// The session of the cookie that the new one replaces would count as another browser.
 	if (request.headers.has("cookie"))
 		await auth(env).api.signOut({ headers: request.headers });
@@ -558,7 +595,8 @@ export async function redeem(
 	return (
 		used && {
 			enrolled: used.kind !== "login",
-			response: await openSession(request, env, used.email),
+			response: await openSession(request, env, used.email,
+				used.kind === "login" && use === "any" ? { method: "code", digest: used.digest } : undefined),
 		}
 	);
 }

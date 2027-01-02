@@ -4,6 +4,10 @@ import { readable } from "./failure.js";
 import { failed, report } from "./report.js";
 import {
 	cancelConnection,
+	cancelReview,
+	reviewPath,
+	settingsReview,
+	verifyReview,
 	confirmConnection,
 	connectionCookie,
 	connectionPath,
@@ -500,6 +504,65 @@ async function connectionPage(request: Request, env: Bindings, form?: URLSearchP
 		{ title: "Connect Google", origin: env.BETTER_AUTH_URL }), status);
 }
 
+/** A signed-in review has a fixed destination and never opens a new session. */
+async function reviewGoogle(request: Request, env: Bindings, form?: URLSearchParams) {
+	const me = await identity(request, env);
+	if (!me) return redirect("/account?back=%2Faccount");
+	const methods = await signInMethods(env);
+	if (!methods.google) return reply(404);
+	const action = form?.get("action");
+	// Older account forms post connect-google without a review identifier.
+	const begin = action === "review-begin" ||
+		(action === "connect-google" && !form?.has("connection"));
+	if (begin && await googleStatus(env, me) === "connected") return redirect("/account");
+	const review = await settingsReview(request, env, begin);
+	const settings = requestLanguage(request);
+	const ja = settings === "ja";
+	const render = async (body: Parameters<typeof page>[0], status: number) => {
+		const result = html(page(body, {
+			title: ja ? "Google の接続" : "Connect Google", origin: env.BETTER_AUTH_URL,
+		}, settings), status);
+		result.headers.set("Content-Security-Policy", headers["Content-Security-Policy"]
+			.replace("form-action 'self'", "form-action 'self' https://accounts.google.com"));
+		return accountTheme(result, me.theme);
+	};
+	if (!review || review.member !== me.id || (form && !begin && form.get("connection") !== review.id))
+		return render(ConnectionEnded({ back: "/account", settings }), 400);
+	if (begin) return redirect(reviewPath);
+	if (action === "review-cancel") {
+		await cancelReview(env, review);
+		return redirect("/account#sign-in");
+	}
+	if (action === "connect-google" && review.ready)
+		return googleStart(request, env, { connect: true, review: review.id });
+	if (methods.password) methods.password = (await ownSignIn(env, me.id)).hasPassword;
+	let message: string | undefined;
+	let status = 200;
+	let invalid: "code" | "password" | undefined;
+	let sent = new URL(request.url).searchParams.has("sent");
+	if (form) {
+		const method = action === "review-password" ? "password" : "code";
+		if (review.ready || !["review-send", "review-" + method].includes(action ?? "")) return reply(400);
+		if (!methods[method]) {
+			status = 400;
+			message = ja ? "この方法は現在利用できません。" : "That method is no longer available.";
+		} else if (action === "review-send") {
+			await guestCode(env, review.email, settings, { waiting: true, connection: review.id });
+			return redirect(reviewPath + "&sent=1");
+		} else {
+			const result = await verifyReview(request, env, review, method, form.get(method) ?? "");
+			if (result === true) return redirect(reviewPath);
+			sent = method === "code";
+			status = result === "limited" ? 429 : 400;
+			if (status === 400) invalid = method;
+			message = status === 429 ? (ja ? "時間をおいてお試しください。" : "Too many attempts. Try again later.") :
+				(ja ? "本人確認ができませんでした。入力内容を確認してください。" : "Could not verify your account. Check your details and try again.");
+		}
+	}
+	return render(ConfirmGoogle({ id: review.id, email: review.email, methods, sent, message,
+		invalid, back: "/account", settings, ready: !!review.ready }), status);
+}
+
 async function settings(
 	request: Request,
 	env: Bindings,
@@ -540,6 +603,7 @@ async function settings(
 				: reply(400);
 		});
 	if (request.method === "GET") {
+		if (url.searchParams.get("step") === "google") return reviewGoogle(request, env);
 		if (url.searchParams.get("step") === "connect") return connectionPage(request, env);
 		const left = /(?:^|;\s*)tp-left=(keep|delete|none)(?:;|$)/.exec(
 			request.headers.get("Cookie") ?? "",
@@ -564,6 +628,8 @@ async function settings(
 	const get = (key: string) => form.get(key)?.trim() ?? "";
 	const action = get("action"),
 		back = safeReturn(get("back"));
+	if (action.startsWith("review-") || action === "connect-google")
+		return reviewGoogle(request, env, form);
 	if (action.startsWith("confirm-")) return connectionPage(request, env, form);
 	// The sign-in page can stay open in one tab while another one signs in.
 	const already = async () =>
@@ -576,13 +642,12 @@ async function settings(
 	}
 	// Buttons of "Your account", which can stay open longer than its session.
 	if (
-		(action === "connect-google" ||
-			(action === "reset-request" && !form.has("email"))) &&
+		action === "reset-request" && !form.has("email") &&
 		!(await identity(request, env))
 	)
 		return redirect("/account?back=" + encodeURIComponent("/account"));
-	if (action === "google" || action === "connect-google")
-		return googleStart(request, env, action === "connect-google", back);
+	if (action === "google")
+		return googleStart(request, env, { connect: false, back });
 	const methods = await signInMethods(env);
 	if (action === "request") {
 		if (methods.code)
